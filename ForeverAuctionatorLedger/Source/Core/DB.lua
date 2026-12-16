@@ -895,6 +895,9 @@ local STEPS = {
   -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
   -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
   { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
+  -- one character under a first-name key and a full-name key (DB.MergeCharKeys); a new good key clears the mark
+  -- (Util.persist), and then the merge runs at once as well
+  { "charKeyMerge", function(db) DB.MergeCharKeys(db) end },
 }
 
 function DB.Remigrate(db)

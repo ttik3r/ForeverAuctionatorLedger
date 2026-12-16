@@ -437,10 +437,18 @@ function I.Storage(db, chars, priceOf, priceThenOf, windows, vendorOf)
   return R
 end
 
--- Short name for lists: "Aldric" when every character is on one realm, else "Aldric-Realm".
+-- Short name for lists: "Aldric" when every character is on one realm, else "Aldric-Realm". A key the client gave
+-- the surname as its realm ("Aldric-Stonehand", until the save knows the full name and DB.MergeCharKeys folds it into
+-- "Aldric Stonehand-PvP") is "Aldric Stonehand" when another character is on a ruleset (Forever's realm): the part
+-- after the dash is no realm there.
 function I.ShortName(char, allChars)
   local name, realm = char:match("^(.-)%-(.+)$")
   if not name then return char end
+  if not name:find(" ", 1, true) and realm ~= "Unknown" and not A.Util.RulesetName(realm) then
+    for _, c in ipairs(allChars or {}) do
+      if A.Util.RulesetName(c:match("%-(.+)$")) then return name .. " " .. realm end
+    end
+  end
   for _, c in ipairs(allChars or {}) do
     local r = c:match("%-(.+)$")
     if r and r ~= realm then return char end
