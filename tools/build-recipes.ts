@@ -92,8 +92,8 @@ type Row = {
 };
 // A spell a profession trainer teaches: its skill-up colours are SkillLineAbility's yellow (TrivialSkillLineRankLow) and
 // grey (TrivialSkillLineRankHigh), its skill (orange) the MinSkillLineRank where that is a real value; the client's
-// tables have no trainer price.
-type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out: number; outQty: number; reagents: number[]; starter: boolean };
+// tables have no trainer price. An enchant (an Enchanting spell that enchants an item) makes no item: no out or outQty.
+type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out?: number; outQty?: number; reagents: number[]; starter: boolean };
 // The skill-up thresholds of one recipe spell. Orange is the skill the recipe needs (MinSkillLineRank).
 type Levels = { yellow: number; grey: number; orange?: number };
 // SkillLineAbility's MinSkillLineRank is 1 for nearly every row (a placeholder); a real skill is above 1 and no higher
@@ -181,7 +181,8 @@ async function build() {
   }
   rows.sort((a, b) => a.id - b.id);
 
-  // Trainer spells: a profession spell no recipe item teaches that makes an item from materials and has skill-up colours.
+  // Trainer spells: a profession spell no recipe item teaches that makes an item from materials and has skill-up colours,
+  // or an enchant (an Enchanting spell with materials and colours that makes no item: the level up planner climbs on it).
   // The ones learned with the profession (AcquireMethod 1, starter = true) go to their own table: nobody buys them.
   const taught = new Set(learns.values());
   const inClient = new Set(sparse.map(s => Number(s.ID)));
@@ -197,8 +198,9 @@ async function build() {
     if (made && !inClient.has(made[0])) { skip("product is not an item in the Forever client"); continue; }
     // Classic's skill cap is 300: a craft that turns yellow above it is a quest or discovery craft, not a trainer's.
     if (yellow > 300) { skip("yellow above the skill cap of 300 (a quest or discovery craft)"); continue; }
-    if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
-    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, orange, out: made[0], outQty: made[1], reagents: mats, starter: a.AcquireMethod === "1" });
+    const enchant = !made && prof === "Enchanting";
+    if (!(made || enchant) || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
+    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, orange, out: made && made[0], outQty: made && made[1], reagents: mats, starter: a.AcquireMethod === "1" });
   }
 
   // The skill-up thresholds of every spell a recipe item teaches (a spell with no yellow below its grey has none: it
@@ -259,7 +261,8 @@ async function build() {
   L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id,`);
   L.push(`--   faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the client's id) }`);
   L.push(`-- trainer[spell] = { profession, yellow (skill where an orange craft stops: SkillLineAbility's`);
-  L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft,`);
+  L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft`);
+  L.push(`--   (both nil for an enchant, which makes no item),`);
   L.push(`--   materials { itemID, count, ... }, orange (the skill the trainer asks: SkillLineAbility's MinSkillLineRank where it is`);
   L.push(`--   a real value, above 1 and not above yellow; absent for the placeholder 1, then Ledger/RecipeSources.lua estimates`);
   L.push(`--   it from the colours) }: profession spells no recipe item teaches. The client has no trainer table, so the price a`);
@@ -293,7 +296,7 @@ async function build() {
   L.push(`  },`);
   L.push(`  trainer = {`);
   const trainerRow = (t: Trainer) =>
-    `[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`;
+    `[${t.spell}]={${t.prof},${t.yellow},${t.grey},${num(t.out)},${num(t.outQty)},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`;
   const bySpell = [...trainers.values()].sort((a, b) => a.spell - b.spell);
   for (const t of bySpell) if (!t.starter) L.push(trainerRow(t));
   L.push(`  },`);

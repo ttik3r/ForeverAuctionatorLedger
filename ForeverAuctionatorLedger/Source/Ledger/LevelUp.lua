@@ -3,7 +3,8 @@
 -- from PushList, which puts the reagents on an Auctionator list through the adapter.
 --
 -- Skill-up data, recorded by Recorder/Recipes.lua while the profession window is open, lives in the
--- recipe cache (FAL_DB.recipes[recipeID], see Ledger/Crafting.lua):
+-- recipe cache (FAL_DB.recipes[recipeID], see Ledger/Crafting.lua) and, for an enchant (no product, so not in the
+-- recipe cache), in FAL_DB.enchants[spellID] (Ledger/Services.lua); LU.Recipes gives the planner both:
 --   d  = { orange = { lo, hi }, yellow = { lo, hi }, green = ..., grey = ... }: the skill levels at which
 --        the recipe was seen with that colour (lowest, highest)
 --   th = { orange, yellow, green, grey }: numeric thresholds, when the client exposes them
@@ -20,7 +21,8 @@
 -- you paid for it (no "crafted" cost basis), else market value. Resale credit (FAL-561) = the product's market value
 -- x LU.AH_HAIRCUT (prices may drop before yours sell) after the AH cut, for at most LU.SHARE_OF_WEEK of the units the AH
 -- takes a week, over the whole plan; units above that count at the vendor sell price (0 without one). Without volume data:
--- that AH value x your own sell chance (0 when you have never posted it). Net = gross - credit.
+-- that AH value x your own sell chance (0 when you have never posted it). An enchant makes no item: no credit (FAL-572).
+-- Net = gross - credit.
 -- Each skill point takes the recipe with the lowest expected net cost per point; consecutive points on the
 -- same recipe make one step.
 local A = FAL
@@ -230,7 +232,7 @@ end
 -- ## Costs ----------------------------------------------------------------------------------------------
 
 local function price(fn, id, allowZero, bought)
-  if not fn then return nil end
+  if not fn or id == nil then return nil end
   local ok, p = pcall(fn, id, bought)
   if ok and type(p) == "number" and p == p and (p > 0 or (allowZero and p == 0)) then return p end
 end
@@ -239,7 +241,8 @@ end
 -- (one unit's AH credit: market x LU.AH_HAIRCUT after the cut), cap (units of the product the whole plan may count at the AH:
 -- LU.SHARE_OF_WEEK of a week's volume; nil without volume data), vendor (one unit's vendor price, when cap) }, or nil when a
 -- reagent has no price. credit is the craft's before the cap: q x unitAH with volume data, else q x unitAH x your own sell
--- chance (0 without one); LU.Plan applies the cap. src: { costOf(id, bought) (bought = true: only a cost you paid, no
+-- chance (0 without one); LU.Plan applies the cap. A recipe with no product (rec.o nil: an enchant) has no market and no
+-- credit: net = gross. src: { costOf(id, bought) (bought = true: only a cost you paid, no
 -- "crafted" one), marketOf(id), chanceOf(id) (own sell chance 0..1 or nil), volumeOf(id) (units the AH takes a week, or
 -- nil), vendorOf(id) (vendor sell price or nil), cut, bought (itemID -> true: reagents asked with bought, the products of
 -- cooldown crafts) }.
@@ -307,6 +310,28 @@ function LU.Sources(db, now)
 end
 
 -- ## Plan -----------------------------------------------------------------------------------------------
+
+-- The recipes the planner reads by default: the recipe cache (Crafting.AllRecipes) and the enchants the Enchanting window
+-- showed (db.enchants, Ledger/Services.lua: no product, so the cache skips them; FAL-572), keyed by spell id; a recipe id
+-- in both is the cache's. An enchant kept before it carried its profession counts as Enchanting by the client's name.
+-- A fresh table; the recipes inside are the stored ones, do not change them.
+function LU.Recipes(db)
+  local all = A.Crafting.AllRecipes(db)
+  local enchanting
+  for id, e in pairs(type(db.enchants) == "table" and db.enchants or {}) do
+    if all[id] == nil and type(e) == "table" and type(e.r) == "table" and #e.r > 0 then
+      if e.p == nil then enchanting = enchanting or LU.ClientName("Enchanting") end
+      all[id] = e.p and e or { n = e.n, r = e.r, kb = e.kb, p = enchanting, d = e.d, th = e.th, su = e.su }
+    end
+  end
+  return all
+end
+
+-- A recipe's name for a step: its own, else its product's, else the recipe spell's (an enchant from the trainer data has
+-- neither name nor product), else "Recipe <id>".
+function LU.RecipeName(id, rec)
+  return rec.n or (type(rec.o) == "number" and A.Market.NameOf(rec.o)) or A.Util.SpellName(id) or L["Recipe %s"]:format(tostring(id))
+end
 
 local function heldMap(db, now)
   if A.CraftStock and A.CraftStock.Holdings then
@@ -381,7 +406,7 @@ function LU.Plan(db, opts)
     for itemID in pairs(RS.CooldownProducts()) do src.bought[itemID] = true end
   end
   local mine, cands = {}, {}
-  local all = opts.recipes or A.Crafting.AllRecipes(db)
+  local all = opts.recipes or LU.Recipes(db)
   for id, rec in pairs(all) do
     if type(rec) == "table" then
       local own = (not R.prof or rec.p == R.prof) and type(rec.r) == "table" and #rec.r > 0
@@ -431,7 +456,7 @@ function LU.Plan(db, opts)
       else
         local rec = c and c.rec or type(all[k.id]) == "table" and all[k.id] or nil
         R.dropped = { index = ki, at = s, why = c and "grey" or rec and "unusable" or "unknown",
-          name = rec and (rec.n or A.Market.NameOf(rec.o)) or L["Recipe %s"]:format(tostring(k.id)) }
+          name = rec and LU.RecipeName(k.id, rec) or L["Recipe %s"]:format(tostring(k.id)) }
         kept = nil
       end
     end
@@ -454,7 +479,7 @@ function LU.Plan(db, opts)
         feePaid[best.id] = true
         step.fee, fees = best.fee, fees + best.fee
       end
-      step.name = best.rec.n or A.Market.NameOf(best.rec.o) or L["Recipe %s"]:format(tostring(best.id))
+      step.name = LU.RecipeName(best.id, best.rec)
       R.steps[#R.steps + 1] = step
     end
     step.exp = step.exp + 1 / bestUp
@@ -511,6 +536,11 @@ local function spellName(id)
   if not get then return nil end
   local ok, name = pcall(get, id)
   return ok and type(name) == "string" and name ~= "" and name or nil
+end
+
+-- The client's own name of a profession LU.PROFESSIONS knows by its English name; the English name when the client gives none.
+function LU.ClientName(en)
+  return LU.PROFESSIONS[en] and spellName(LU.PROFESSIONS[en]) or en
 end
 
 -- The English name of a profession your characters' skills are kept under (the client's own name, FAL_DB.profSkill):
@@ -672,19 +702,36 @@ LU.WHY_TEXT = { ["no skill"] = L["no profession skill seen yet: open the profess
 local COLOUR_TEXT = { orange = L["orange"], yellow = L["yellow"], green = L["green"], grey = L["grey"] }
 local DROPPED_TEXT = { grey = L["grey there"], unusable = L["no price or skill-up colours"], unknown = L["no longer among your recipes"] }
 
+-- A step on a recipe with no product (an enchant) has no resale: its text gives the cost only.
 function LU.StepText(st)
   local C = A.Util.CoinsShort
+  local note = (st.estimate and L[", estimate"] or "") .. (st.kept and L[", kept"] or "")
+  local colour = COLOUR_TEXT[st.colour] or st.colour
+  if not st.itemID then
+    return (st.crafts == 1 and L["%s: %d craft, %d-%d (%s%s), cost %s"] or L["%s: %d crafts, %d-%d (%s%s), cost %s"]):format(st.name,
+      st.crafts, st.from, st.to, colour, note, C(st.gross))
+  end
   return (st.crafts == 1 and L["%s: %d craft, %d-%d (%s%s), cost %s, resale %s, net %s"] or L["%s: %d crafts, %d-%d (%s%s), cost %s, resale %s, net %s"]):format(st.name, st.crafts,
-    st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, (st.estimate and L[", estimate"] or "") .. (st.kept and L[", kept"] or ""),
-    C(st.gross), C(st.credit), C(st.net))
+    st.from, st.to, colour, note, C(st.gross), C(st.credit), C(st.net))
 end
 
+-- No step at all (stuck where it starts) reads as no plan (FAL-572); a plan whose steps make no item (enchants) has no resale.
 function LU.SummaryText(r)
   if r.why then return LU.WHY_TEXT[r.why] or r.why end
   if r.reached then return L["%s is already at %d"]:format(r.prof or L["profession"], r.from) end
+  if #r.steps == 0 and r.stuckAt then
+    return L["can't plan %s from %d: none of your recipes gives skill-ups there"]:format(r.prof or L["profession"], r.from)
+  end
   local C = A.Util.CoinsShort
-  local out = L["%s %d to %d: cost %s, resale %s, net %s%s"]:format(r.prof or L["profession"], r.from, r.to,
-    C(r.gross), C(r.credit), C(r.net), r.estimate and L[" (estimate)"] or "")
+  local items = false
+  for _, st in ipairs(r.steps) do items = items or st.itemID ~= nil end
+  local out
+  if items then
+    out = L["%s %d to %d: cost %s, resale %s, net %s%s"]:format(r.prof or L["profession"], r.from, r.to,
+      C(r.gross), C(r.credit), C(r.net), r.estimate and L[" (estimate)"] or "")
+  else
+    out = L["%s %d to %d: cost %s%s"]:format(r.prof or L["profession"], r.from, r.to, C(r.gross), r.estimate and L[" (estimate)"] or "")
+  end
   if r.stuckAt then out = out .. L["; no recipe gives skill-ups at %d"]:format(r.stuckAt) end
   if r.capped then out = out .. L["; capped at %d (train for more)"]:format(r.capped) end
   return out
@@ -711,7 +758,9 @@ function LU.Slash(arg)
   end
   local res, err = LU.ForChar(db, target, prof, nil, en, replan)
   if not res then A.Print(L["level up: %s"]:format(err)); return end
-  A.Print(L["Level up %s"]:format(LU.SummaryText(res)))
+  -- no plan at all (no skill, no recipes, or none gives skill-ups where it starts) reads like the other refusals
+  local noPlan = res.why ~= nil or (#res.steps == 0 and res.stuckAt ~= nil)
+  A.Print((noPlan and L["level up: %s"] or L["Level up %s"]):format(LU.SummaryText(res)))
   if res.who then
     A.Print("  " .. L["you don't have %s: the plan starts from %s's skill"]:format(prof, A.Inventory.ShortName(res.who)))
   elseif res.fromOne then
@@ -725,6 +774,7 @@ function LU.Slash(arg)
   if res.kept > 0 then
     A.Print("  " .. L["kept: the route whose reagents you put on the list; /fal levelup replan plans again at today's prices"])
   end
+  if noPlan then return end
   for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
   if list then
     local n, perr, _, skipped = LU.PushList(res)

@@ -116,7 +116,7 @@ knows that the block does not show, not a second copy of it.
 ## Testing
 
 - In game: `/dump FAL.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
-- Offline: stub the global three ways: no `FAL` (and no `AHLedger`) at all, every call returning `nil`, and calls
+- Offline: stub the global three ways: no `FAL` (and no `AHLedger`, FAL-571) at all, every call returning `nil`, and calls
   returning values. The `nil` stub: `FAL = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
 - `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `FAL.API.v2` next
   to it.

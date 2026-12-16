@@ -43,7 +43,8 @@ local function enchants()
 end
 
 -- The enchants the Enchanting window showed (Recorder/Recipes R.Scan): FAL_DB.enchants[spellID] = { n = name,
--- r = { { itemID, count } }, kb = { [char] = true } }. Most enchants come from a trainer, and the static data only
+-- r = { { itemID, count } }, kb = { [char] = true }, p = the profession's name in the client }, with the level up
+-- planner's skill-up data (Ledger/LevelUp.lua: d, th, su). Most enchants come from a trainer, and the static data only
 -- has those a recipe item teaches.
 local function cached(db)
   db = db or (A.DB.ready and A.DB.Get())
@@ -51,9 +52,9 @@ local function cached(db)
 end
 
 -- Keeps a learned recipe with no product and some materials (an enchant) from the Enchanting window's schematic
--- (the caller checks the window is Enchanting). basicType = Enum.CraftingReagentType.Basic: optional and finishing
--- reagents are left out, as Crafting.FromSchematic does.
-function Sv.Remember(db, spellID, schematic, name, char, basicType)
+-- (the caller checks the window is Enchanting; prof: its name in the client). basicType = Enum.CraftingReagentType.Basic:
+-- optional and finishing reagents are left out, as Crafting.FromSchematic does. Returns the kept entry, or nil.
+function Sv.Remember(db, spellID, schematic, name, char, basicType, prof)
   if type(spellID) ~= "number" or type(schematic) ~= "table" or schematic.outputItemID ~= nil then return end
   local r = {}
   for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
@@ -66,9 +67,11 @@ function Sv.Remember(db, spellID, schematic, name, char, basicType)
   if type(db.enchants) ~= "table" then db.enchants = {} end
   local e = db.enchants[spellID] or {}
   e.n = type(name) == "string" and A.Util.Readable(name) and name or e.n
+  e.p = type(prof) == "string" and prof or e.p
   e.r, e.kb = r, type(e.kb) == "table" and e.kb or {}
   if type(char) == "string" then e.kb[char] = true end
   db.enchants[spellID] = e
+  return e
 end
 
 local function spellName(id, db)

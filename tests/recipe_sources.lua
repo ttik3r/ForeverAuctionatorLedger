@@ -377,13 +377,22 @@ return function(A, eq, fresh, NOW)
   eq(RS.Static(2153), nil, "a trainer spell is not a recipe item")
   local taughtByItem = {}
   for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
-  local badTrainer
+  local badTrainer, nEnchants = nil, 0
   for spell, raw in pairs(D.trainer) do
-    if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and raw[4] > 0 and raw[5] >= 1 and #raw[6] >= 2) then
+    -- an enchant (FAL-572) makes no item: no product and no units, Enchanting only
+    local enchant = raw[4] == nil and raw[5] == nil and D.profs[raw[1]] == "Enchanting"
+    if enchant then nEnchants = nEnchants + 1 end
+    if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and (enchant or raw[4] > 0 and raw[5] >= 1) and #raw[6] >= 2) then
       badTrainer = badTrainer or spell
     end
   end
-  eq(badTrainer, nil, "every trainer row has a profession, yellow under grey, a product and materials, and no recipe item teaches it")
+  eq(badTrainer, nil, "every trainer row has a profession, yellow under grey, a product (an enchant none) and materials, and no recipe item teaches it")
+  eq(nEnchants > 40, true, "the trainer's enchants are in the data: " .. nEnchants)
+  local chest = RS.StaticTrainer(7420) -- Enchant Chest - Minor Health
+  eq(chest and chest.prof == "Enchanting" and chest.out == nil and chest.reagents[1][1] == 10940 and chest.th.yellow == 70, true,
+    "a trainer enchant: Enchanting, no product, its dust, its colours")
+  local ench = RS.TrainerRecipes("Enchanting")[7420]
+  eq(ench and ench.o == nil and ench.r[1][1] == 10940, true, "the planner reads it with no product")
   eq(RS.SourceLabel(pants), "Trainer", "the Source word")
   eq((RS.WhereText(pants)), "Taught by a profession trainer", "the where line")
   eq(select(2, RS.WhereText(pants)), false, "it is not Classic data")
@@ -429,7 +438,8 @@ return function(A, eq, fresh, NOW)
   eq(tr and tr.profit, nil, "no profit while a material has no price")
   local nTrainerRows = 0
   for _, r in ipairs(rows) do if r.trainer then nTrainerRows = nTrainerRows + 1 end end
-  eq(nTrainerRows, nTrainer, "every trainer recipe none of the characters knows is listed")
+  eq(nTrainerRows, nTrainer - nEnchants, "every trainer recipe none of the characters knows is listed, but the enchants")
+  eq(byId[-7420], nil, "a trainer enchant makes no item: no Can learn row")
   -- prices make a profit
   local lwPrices = { [2303] = 5000 }
   for _, e in ipairs(pants.reagents) do lwPrices[e[1]] = 100 end
