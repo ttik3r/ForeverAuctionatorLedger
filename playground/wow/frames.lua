@@ -80,12 +80,18 @@ function Region:GetEffectiveScale() return 1 end
 for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", "SetSpacing", "SetNonSpaceWrap",
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
-  "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
+  "SetHitRectInsets", "SetClampRectInsets",
   "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do
   Region[n] = noop
 end
+
+-- Keyboard state only: no key reaches a frame by itself (a test calls its OnKeyDown script).
+function Region:EnableKeyboard(on) self._kb = on and true or nil end
+function Region:IsKeyboardEnabled() return self._kb == true end
+function Region:SetPropagateKeyboardInput(on) self._kbProp = on and true or nil end
+function Region:GetPropagateKeyboardInput() return self._kbProp == true end
 
 function Region:SetDesaturated(v) self._desat = v and true or nil; PG.touch() end
 function Region:IsDesaturated() return self._desat == true end

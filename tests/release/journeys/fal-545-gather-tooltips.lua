@@ -111,29 +111,6 @@ local function itemRow(P, id)
   for _, r in ipairs(rows(P)) do if r:find(name, 1, true) and r:find("%", 1, true) then return r end end
 end
 
--- Is the frame on screen where a click can reach it (not scrolled out of the page)?
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  local scroll = page.scroll
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = scroll:GetVerticalScroll()
-      P.wheel(scroll, delta)
-      if onScreen(P, f) then return true end
-      if scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
 return {
   name = "fal-545-gather-tooltips",
   title = "A player hovers a mob they skinned, a herb node and an ore vein they gathered and reads what each gave, sets lines to wait for Shift, and turns one off",
@@ -207,20 +184,20 @@ return {
     P.wait(0.2)
     P.expect(not rowWith(P, "Ledger"), "no Ledger block on a node never gathered", P.tooltip())
 
-    P.step("Settings > Tooltips has a button for each of the three lines, all On")
+    P.step("the Tooltip Editor has a row for each of the three lines, all On")
     P.game("the mouse leaves the node", function() GameTooltip:Hide() end)
-    P.open("settings")
-    local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
+    local TE = P.tipEditor()
+    if not TE then return end
+    P.tipSample("hnode")
     for _, key in ipairs({ "mobSkin", "nodeHerb", "nodeOre" }) do
-      P.expect(page.tipLines[key], "a button for " .. key)
+      P.expect(TE.Rows()[key] and TE.Rows()[key].modes, "a row with its buttons for " .. key)
       P.eq(A.Tooltip.Config().lines[key], "always", key .. " is On to begin with")
     end
 
     P.step("Herbs set to Shift waits for the key; the Mining line stays On")
-    if not reach(P, page, page.tipLines.nodeHerb) then return end
-    P.click(page.tipLines.nodeHerb)
-    P.eq(A.Tooltip.Config().lines.nodeHerb, "shift", "a click moves Herbs to Shift")
+    P.tipLine("nodeHerb", "shift")
+    P.eq(A.Tooltip.Config().lines.nodeHerb, "shift", "its Shift button moves Herbs to Shift")
+    P.press("close the Tooltip Editor", TE.Close)
     pointAt(P, "node", HERB_NODE)
     P.expect(not rowWith(P, "Per gather"), "the herb node waits for Shift", P.tooltip())
     P.expect(rowWith(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
@@ -231,12 +208,8 @@ return {
 
     P.step("Mining Off takes the ore vein's lines away, Skinning and Herbs stay")
     P.game("the mouse leaves the node", function() GameTooltip:Hide() end)
-    local b = page.tipLines.nodeOre
-    if not reach(P, page, b) then return end
-    for _ = 1, 5 do
-      if A.Tooltip.Config().lines.nodeOre == "off" then break end
-      P.click(b)
-    end
+    P.tipLine("nodeOre", "off")
+    P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
     P.eq(A.Tooltip.Config().lines.nodeOre, "off", "Mining goes Off")
     pointAt(P, "node", ORE_NODE, { shift = true })
     P.expect(not rowWith(P, "Ledger"), "the ore vein has no Ledger block", P.tooltip())

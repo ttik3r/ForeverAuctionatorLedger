@@ -1,5 +1,5 @@
--- Tests for FAL-538: the tooltip editor's pure parts (presets, chips) and the preview tooltip's skip in the hooks.
--- Loaded by tests/run.lua; the panel itself is covered by tests/ui_smoke.lua.
+-- Tests for FAL-538 and FAL-552: the Tooltip Editor's pure parts (presets, labels, samples) and the preview tooltip's skip in the hooks.
+-- Loaded by tests/run.lua; the window itself is covered by tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
   local T = A.Tooltip
   local function itemLines()
@@ -52,31 +52,18 @@ return function(A, eq, fresh, NOW)
   T.ApplyPreset(cfg, "minimal"); eq(T.PresetOf(cfg), "minimal", "back to minimal")
   eq(cfg.lastTrades, false, "minimal turns them off")
 
-  -- ## The chip table, per switch position
-  local function state(mode, view)
-    local checked, dim, tag = T.ChipState(mode, view)
-    return tostring(checked) .. "," .. tostring(dim) .. "," .. tostring(tag)
+  -- ## Every line has a short label for the editor's list, the mob and node lines too
+  for _, view in ipairs(T.VIEWS) do eq(T.VIEW_LABEL[view] ~= nil, true, view .. ": has a label") end
+  for _, l in ipairs(T.LINES) do eq(type(T.CHIP_LABEL[l.key]) == "string", true, l.key .. ": has a short label") end
+
+  -- ## The editor's mob and node samples draw their lines
+  fresh()
+  for _, case in ipairs({ { "mob", "mob", "mobWorth" }, { "ore", "node", "nodeOre" }, { "herb", "node", "nodeHerb" } }) do
+    local data, unit, sub = T.SampleUnit(case[1])
+    eq(unit, case[2], case[1] .. ": the sample's unit kind")
+    eq(type(data and data.name) == "string" and type(sub) == "string", true, case[1] .. ": a name and a second line")
+    eq(T.HasLine(data, nil, T.Config(), case[3], NOW, unit), true, case[1] .. ": the sample has " .. case[3])
   end
-  eq(state("always", "always"), "true,false,nil", "No key: a line on no key is ticked")
-  eq(state("shift", "always"), "false,false,Shift", "No key: a Shift line is unticked and tagged")
-  eq(state("alt", "always"), "false,false,Alt", "No key: an Alt line is unticked and tagged")
-  eq(state("off", "always"), "false,false,nil", "No key: an off line is unticked")
-  eq(state("shift", "shift"), "true,false,nil", "Shift: a Shift line is ticked")
-  eq(state("always", "shift"), "true,true,On", "Shift: an always line is ticked, dimmed and tagged On")
-  eq(state("alt", "shift"), "false,false,Alt", "Shift: an Alt line is unticked, tagged Alt")
-  eq(state("off", "shift"), "false,false,nil", "Shift: an off line is unticked")
-  eq(state("alt", "alt"), "true,false,nil", "Alt: an Alt line is ticked")
-  eq(state("always", "alt"), "true,true,On", "Alt: an always line is ticked, dimmed and tagged On")
-  eq(state("shift", "alt"), "false,false,Shift", "Alt: a Shift line is tagged Shift")
-  for _, view in ipairs(T.VIEWS) do
-    eq(T.ChipClick(view, view), "off", view .. ": a click on a line under this key turns it off")
-    for _, mode in ipairs(T.MODES) do
-      if mode ~= view then eq(T.ChipClick(mode, view), view, view .. ": a click on a " .. mode .. " line moves it here") end
-    end
-    eq(T.VIEW_LABEL[view] ~= nil and T.VIEW_HEAD[view] ~= nil, true, view .. ": has a label and a heading")
-  end
-  for _, l in ipairs(itemLines()) do eq(type(T.CHIP_LABEL[l.key]) == "string", true, l.key .. ": has a chip label") end
-  eq(T.CHIP_LABEL.mobWorth, nil, "no chip for a mob line"); eq(T.CHIP_LABEL.nodeOre, nil, "no chip for a node line")
 
   -- ## AddBlock marks each row with its line, the header with the verdict, and leaves the hint out
   fresh()
@@ -251,7 +238,8 @@ return function(A, eq, fresh, NOW)
   eq(drawn[soldMark.line]:find("|cff", 1, true), nil, "without its colour codes")
   eq(hintMark ~= nil, true, "the hint row is marked in the edit view")
 
-  -- ## The fixed sample items (UI/TooltipPreview.lua TP.FIXED: BoE green 3202, vendor recipe 2697, Light Leather 2318) are in the shipped Classic data
+  -- ## The fixed sample items (UI/TooltipEditor.lua TE.FIXED: BoE green 3202, vendor recipe 2697, Peacebloom 2447, the
+  -- Apprentice Herbs crate 248682) are in the shipped Classic data
   do -- read in a bare table: A.RecipeData and A.DropData stay unbuilt for the tests that check it
     local real = AHLedger
     AHLedger = {}
@@ -265,6 +253,9 @@ return function(A, eq, fresh, NOW)
     local found = false
     for _, id in ipairs(drops.ids) do if id == 3202 then found = true end end
     eq(found, true, "the fixed BoE green is in the shipped drop data")
+    local crate = A.CrateData.CRATES[248682]
+    eq(crate ~= nil, true, "the fixed crate is a shipped crate")
+    eq(crate and crate.bundles[1][1], 2447, "the fixed herb is in that crate's bundles")
   end
 
   -- ## The preview tooltip gets no block from the hooks

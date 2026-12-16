@@ -1,7 +1,7 @@
--- Item tooltips, three new lines and a button in Settings > Tooltips: "Your postings" (units sold of those posted, only
+-- Item tooltips, three new lines and a choice in the Tooltip Editor: "Your postings" (units sold of those posted, only
 -- for items you posted), "Dropped by" (the top three mobs with zone and percent, the Classic data with your own loot put
--- over it), "Other AH" (the price at the other auction house with its median, on Shift), and the button next to
--- Disenchant that picks which AH prices the materials.
+-- over it), "Other AH" (the price at the other auction house with its median, on Shift), and the Tooltip Editor's
+-- Disenchant priced at, which picks the AH that prices the materials.
 local SWORD, LINEN = 15210, 2589
 local DUST, ESSENCE, SHARD = 10940, 10998, 10978
 
@@ -46,41 +46,10 @@ local function rowStarting(P, label)
   for _, r in ipairs(rows(P)) do if r:sub(1, #label) == label then return r end end
 end
 
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = page.scroll:GetVerticalScroll()
-      P.wheel(page.scroll, delta)
-      if onScreen(P, f) then return true end
-      if page.scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
--- Settings > Tooltips with a button clicked until the line reads mode.
+-- The Tooltip Editor's button for that mode clicked.
 local function setLine(P, key, mode)
-  P.open("settings")
-  local page = P.view().pages.settings
-  P.click(page.rows.tooltips)
-  local b = page.tipChips[key]
-  local view = (mode == "shift" or mode == "alt") and mode or "always"
-  P.press("switch the preview to " .. view, P.A.UI.TooltipPreview.SetView, view)
-  if not reach(P, page, b) then return end
-  for _ = 1, 6 do
-    if P.A.Tooltip.Config().lines[key] == mode then break end
-    P.click(b)
-  end
+  P.tipLine(key, mode)
+  P.press("close the Tooltip Editor", P.A.UI.TooltipEditor.Close)
   P.eq(P.A.Tooltip.Config().lines[key], mode, key .. " is " .. mode)
 end
 
@@ -232,13 +201,9 @@ return {
     P.expect(header and not header.left:find("Blackwater", 1, true), "the current AH prices them: no AH named", header and header.left)
     local homeNet = copper(header.right)
 
-    P.open("settings")
-    local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
-    P.expect(page.tipDEAH, "a button sits next to the Disenchant line")
-    reach(P, page, page.tipDEAH)
-    P.click(page.tipDEAH)
-    P.eq(A.Tooltip.Config().deAH, "blackwater", "the button picks Blackwater")
+    P.tipChoose("deAH", "blackwater")
+    P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
+    P.eq(A.Tooltip.Config().deAH, "blackwater", "the Tooltip Editor's Disenchant priced at picks Blackwater")
     header, mats = deRows()
     P.expect(header.left:find("Blackwater", 1, true), "the header names Blackwater", header.left)
     local bwNet = copper(header.right)
@@ -255,8 +220,9 @@ return {
       expectBW = expectBW + (row and copper(row.right) or 0)
     end
     P.expect(math.abs(expectBW - bwNet) <= #mats, "the rows add up to the header", expectBW .. " vs " .. bwNet)
-    P.click(page.tipDEAH)
-    P.eq(A.Tooltip.Config().deAH, "best", "the button picks the better of the two")
+    P.tipChoose("deAH", "best")
+    P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
+    P.eq(A.Tooltip.Config().deAH, "best", "the choice picks the better of the two")
     header, mats = deRows()
     P.expect(header.left:find("best AH", 1, true), "the header says best AH", header.left)
     for _, r in ipairs(mats) do
@@ -264,7 +230,8 @@ return {
       if r.left:find("Strange Dust", 1, true) then P.expect(not r.left:find("Blackwater", 1, true), "the dust stays at the home AH", r.left) end
     end
     P.expect(copper(header.right) > math.max(homeNet, bwNet) - 1, "the better of both is worth at least either", copper(header.right))
-    P.click(page.tipDEAH)
+    P.tipChoose("deAH", "home")
+    P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
     P.eq(A.Tooltip.Config().deAH, "home", "and back to the current AH")
 
     P.step("Other AH: the price there with its market value and age, on Shift")

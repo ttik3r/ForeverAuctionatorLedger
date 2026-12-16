@@ -187,6 +187,72 @@ function Driver.new(ctx)
     end)
   end
 
+  -- ---------------------------------------------------------------- the Tooltip Editor (FAL-552)
+  -- Opens it the way a player does: Settings > Tooltips, then its button. Returns UI.TooltipEditor, or nil.
+  function P.tipEditor()
+    local TE = A.UI.TooltipEditor
+    if TE.Shown() then return TE end
+    P.open("settings")
+    local page = P.view().pages.settings
+    P.click(page.rows.tooltips)
+    P.click(page.tipEditorBtn)
+    if not TE.Shown() then P.emit("missing-control", "fail", "open the Tooltip Editor", "its button did not open it"); return nil end
+    return TE
+  end
+  -- Scrolls the editor's list until control f (inside it) is in view.
+  local function tipReveal(f, what)
+    local list = f:GetParent()
+    while list and list._cname ~= "ScrollFrame" do list = list:GetParent() end
+    if not list then return end
+    for _ = 1, 60 do
+      local _, y = f:GetCenter()
+      if not y or (y > list:GetBottom() + 12 and y < list:GetTop() - 12) then break end
+      local range = list:GetVerticalScrollRange() or 0
+      local at = list:GetVerticalScroll() or 0
+      local to = math.max(0, math.min(range, at + (y < list:GetBottom() + 12 and 40 or -40)))
+      if to == at then break end
+      P.press("scroll the editor's list to " .. what, list.SetVerticalScroll, list, to)
+    end
+  end
+  -- Picks `value` in the editor's Sell verdict goes (key verdictAt) or Disenchant priced at (key deAH) dropdown.
+  function P.tipChoose(key, value)
+    local TE = P.tipEditor()
+    if not TE then return false end
+    P.press("list every line", TE.SetOnlyItem, false)
+    local label
+    for _, o in ipairs(key == "deAH" and A.Tooltip.DE_AH or A.Tooltip.VERDICT_AT) do
+      if (o.key or o.value) == value then label = o.label or o.text end
+    end
+    local r = TE.Extras()[key]
+    if not (r and r.control and label) then P.emit("missing-control", "fail", "pick " .. tostring(value), "the editor has no " .. key .. " choice"); return false end
+    tipReveal(r.control, key)
+    return P.choose(r.control, label)
+  end
+  -- Clicks the editor's sample button whose sample has key `key` (gear, herb, recipe, crate, mob, ore, hnode).
+  function P.tipSample(key)
+    local TE = P.tipEditor()
+    if not TE then return false end
+    local want
+    for i, s in ipairs((TE.Samples())) do if s.key == key then want = i end end
+    for _, e in ipairs(PG.frameOrder()) do
+      if want and e.f.teSample == want and e.f:IsVisible() then return P.click(e.f) end
+    end
+    P.emit("missing-control", "fail", "pick the " .. key .. " sample", "no button for it")
+    return false
+  end
+  -- Sets line `key` (or a switch around the block: lastTrades, hint, sellPrice) to `mode` with its button in the editor's
+  -- list, every line listed (Only this item's lines off) and the list scrolled to it. Returns the click's result.
+  function P.tipLine(key, mode)
+    local TE = P.tipEditor()
+    if not TE then return false end
+    if TE.Rows()[key] then P.press("list every line", TE.SetOnlyItem, false) end
+    local r = TE.Rows()[key] or TE.Extras()[key]
+    local btn = r and r.modes and r.modes[mode]
+    if not btn then P.emit("missing-control", "fail", "set " .. key .. " to " .. mode, "the editor has no such button"); return false end
+    tipReveal(btn, key)
+    return P.click(btn)
+  end
+
   -- ---------------------------------------------------------------- keyboard
   local function chars(s)
     local out = {}

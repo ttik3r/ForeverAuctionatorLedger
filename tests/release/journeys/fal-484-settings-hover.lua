@@ -71,7 +71,7 @@ return {
 
     P.step("a disabled check box draws no highlight")
     P.click(page.rows.tooltips)
-    local gated = P.find({ text = L["Show the \"Hold <key> for more\" hint"] })
+    local gated = P.find({ text = L["Ledger rows in the item tooltips of Ledger's own lists"] })
     gated = gated and gated.f
     if not P.expect(gated, "a gated check box is on the Tooltips page") then return end
     P.click(page.tipMaster)

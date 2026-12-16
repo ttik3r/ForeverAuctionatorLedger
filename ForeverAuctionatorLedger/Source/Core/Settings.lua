@@ -219,6 +219,7 @@ SE.NO_CONTROL = {
   helpersTab = "the old Helpers tab's switch: moved into servicesPage when the Services tab first builds",
   servicesPage = "the Services tab's own page row (the page it shows)",
   helperWin = "each helper window's position and size (drag it, drag its corner; it opens where you left it)",
+  tipEditorWin = "the Tooltip Editor window's position and size (drag it, drag its corner; it opens where you left it)",
   mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
@@ -461,7 +462,7 @@ local RESET_WHAT = {
   data = L["Data & backups: price recording"],
 }
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true, helperWin = true }
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true, helperWin = true, tipEditorWin = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 -- The marks of what you made (they go and stay with it: watchKindsV says the watch groups were migrated, so without it

@@ -577,20 +577,26 @@ local function modePass(ctx, cell, pro, opts)
         sp:Select(s.key)
         state("settings " .. s.key)
         if s.key == "tooltips" then
-          -- the editor's preview panel: every switch position, the panel drawn wherever it found room (beside the
-          -- window, or docked inside it when there is none)
-          local TP = A.UI.TooltipPreview
-          for _, v in ipairs(A.Tooltip.VIEWS) do
-            TP.SetView(v)
-            ctx.tick(1)
-            if TP.Shown() then
-              state("settings tooltips panel " .. v .. " " .. tostring(TP.Side()), { win, TP.Frame() })
-            else
-              ctx.fail(mode .. " settings tooltips", "the preview panel is not shown")
-            end
-          end
-          TP.SetView("always")
+          -- the Tooltip Editor from the section's button: at its default size and its smallest, in the edit and the
+          -- player view, on an item and on the mob sample
+          sp.tipEditorBtn:Click()
           ctx.tick(1)
+          local TE = A.UI.TooltipEditor
+          if not TE.Shown() then
+            ctx.fail(mode .. " settings tooltips", "the Tooltip Editor did not open")
+          else
+            for _, size in ipairs({ { 1000, 620 }, { 840, 498 } }) do
+              TE.Frame():SetSize(size[1], size[2])
+              for _, pass in ipairs({ { 1, true }, { 5, false } }) do
+                TE.Select(pass[1]); TE.SetEdit(pass[2])
+                ctx.tick(1)
+                state(("tooltip editor %dx%d %s %s"):format(size[1], size[2], TE.Samples()[pass[1]].key, pass[2] and "edit" or "player"), { TE.Frame() })
+              end
+            end
+            TE.SetEdit(true); TE.Select(1)
+            TE.Close()
+            ctx.tick(1)
+          end
         end
         -- a long section's Jump to row: its last chip scrolls to the last sub-heading
         if sp.jump:IsShown() then

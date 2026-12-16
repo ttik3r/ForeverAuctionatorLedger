@@ -82,29 +82,6 @@ local function rowWith(P, text)
   for _, r in ipairs(rows(P)) do if r:find(text, 1, true) then return r end end
 end
 
--- Is the frame on screen where a click can reach it (not scrolled out of the page)?
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  local scroll = page.scroll
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = scroll:GetVerticalScroll()
-      P.wheel(scroll, delta)
-      if onScreen(P, f) then return true end
-      if scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
 return {
   name = "fal-494-mob-tooltip",
   title = "A player hovers a mob they farmed and reads what a kill is worth, its best drops and what skinning gave, sets Skinning to wait for Shift, and turns the lines off",
@@ -156,14 +133,15 @@ return {
 
     P.step("Settings > Tooltips has the mob lines under Mob and node tooltips; Skinning set to Shift waits for the key")
     P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
-    P.open("settings")
-    local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
-    P.expect(page.tipLines.mobWorth and page.tipLines.mobMore and page.tipLines.mobSkin, "a button for each mob line")
-    if not reach(P, page, page.tipLines.mobSkin) then return end
     P.eq(A.Tooltip.Config().lines.mobSkin, "always", "Skinning is On to begin with")
-    P.click(page.tipLines.mobSkin)
-    P.eq(A.Tooltip.Config().lines.mobSkin, "shift", "a click moves Skinning to Shift")
+    local TE = P.tipEditor()
+    if not TE then return end
+    P.tipSample("mob")
+    P.see(("Mob and node tooltips"):upper(), "the mob lines sit under a Mob and node tooltips heading")
+    P.expect(TE.Rows().mobWorth.modes and TE.Rows().mobMore.modes and TE.Rows().mobSkin.modes, "a row with its buttons for each mob line")
+    P.tipLine("mobSkin", "shift")
+    P.eq(A.Tooltip.Config().lines.mobSkin, "shift", "its Shift button moves Skinning to Shift")
+    P.press("close the Tooltip Editor", TE.Close)
     hoverMob(P, MERC)
     P.expect(not rowWith(P, "Skinning"), "Skinning waits for Shift", P.tooltip())
     P.expect(rowWith(P, "Hold Shift for more"), "the hint names Shift", P.tooltip())
@@ -173,15 +151,10 @@ return {
     P.step("Off takes the lines away")
     P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
     for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin" }) do
-      local b = page.tipLines[key]
-      if not reach(P, page, b) then return end
-      if key == "mobWorth" then P.see("Mob and node tooltips", "the lines sit under a Mob and node tooltips heading") end
-      for _ = 1, 5 do
-        if A.Tooltip.Config().lines[key] == "off" then break end
-        P.click(b)
-      end
+      P.tipLine(key, "off")
       P.eq(A.Tooltip.Config().lines[key], "off", key .. " goes Off")
     end
+    P.press("close the Tooltip Editor", TE.Close)
     hoverMob(P, MERC, { shift = true })
     P.expect(not rowWith(P, "Ledger"), "both lines Off: the mercenary has no Ledger block", P.tooltip())
   end,

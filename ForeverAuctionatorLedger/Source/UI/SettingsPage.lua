@@ -1159,22 +1159,20 @@ local function buildSections(add, page)
     page.tipMaster = b:check(Mod.Label("tooltip"), function() return Mod.On("tooltip") end,
       function(v) Mod.Set("tooltip", v and true or false) end, nil, true, true) -- the Modules page's search hit stands for it
     b:help(L["Off: no Ledger lines on any item tooltip. The same switch as on the Modules page."])
-    -- the sell price check is not a Ledger line: it works with the module off, so it sits before the gated block
+    -- the lines, their order, the presets and the switches around the block live in the Tooltip Editor (UI/TooltipEditor.lua):
+    -- their names are indexed on its button (rec.via: the text a hit lands on), so a search for one lands there
     b:head(L["What shows"])
-    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
-      function(v) T.Config().hideSellPrice = v end)
-    b:help(L["Takes the game's own Sell Price line off every item tooltip. Works with the Ledger lines off too."])
+    local function via(rec) if rec then rec.via = L["Open Tooltip Editor"] end end
+    for _, line in ipairs(T.LINES) do via(b:index(line.label)) end
+    for _, text in ipairs({ L["Presets"], L["Last sold and last bought under Auctionator's prices"], L["Show the \"Hold <key> for more\" hint"],
+      L["Game sell price line"], L["Sell verdict goes"], L["Disenchant priced at"], L["Mob and node tooltips"] }) do via(b:index(text)) end
+    page.tipEditorBtn = b:action(L["Open Tooltip Editor"], function() UI.TooltipEditor.Open() end,
+      { note = function() return L["Each line On, with Shift, with Alt or Off, its place in the tooltip, and presets, on a live preview."] end })
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-      o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
-        tipSet(function(cfg, v) cfg.lastTrades = v end))
-      o:help(L["Two lines with the price and age of your last sale and your last purchase."])
       o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
         tipSet(function(cfg, v) cfg.listRows = v end))
       o:help(L["Off: hovering an item in a Ledger list shows only that list's own tip."])
-      o:check(L["Show the \"Hold <key> for more\" hint"], function() return T.Config().hint end,
-        tipSet(function(cfg, v) cfg.hint = v end))
-      o:help(L["A last line that names the key which shows the lines still hidden."])
       o:head(L["Numbers"])
       local periods = {}
       for _, p in ipairs(IS.PERIODS) do
@@ -1182,9 +1180,6 @@ local function buildSections(add, page)
         for _, r in ipairs(M.RANGES) do if r.key == p.key then text = r.full or r.label; break end end
         periods[#periods + 1] = { value = p.key, text = text }
       end
-      o:dropdown(L["Sell verdict"], T.VERDICT_AT, function() return T.Config().verdictAt end,
-        tipSet(function(cfg, v) cfg.verdictAt = v end), nil, nil, true)
-      o:help(L["Where the sell verdict word goes: on the Ledger header or on a line of its own."])
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
       o:help(L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."])
       -- no cog behind Period: a cell's cog and its (?) share one column, and every row here has a (?)
@@ -1194,109 +1189,6 @@ local function buildSections(add, page)
       o:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
         tipSet(function(cfg, v) cfg.lowSupply = v end))
       o:help(L["Fewer units than this on the AH, on average, count as low supply."])
-      -- the AH that prices the Disenchant materials: its own button (not a mode)
-      page.tipDEAH = o:cycle(L["Disenchant: the AH that values the materials"], T.DE_AH, function() return T.Config().deAH end, function(ah)
-        T.Config().deAH = ah
-        IS.Invalidate()
-      end, nil, true, -- a long label: a line of its own
-        L["Which AH's prices value the materials: yours now, Blackwater, or the better of the two for each."])
-
-      -- The item editor: presets, then the item lines as chips under the key the preview's switch names (UI/TooltipPreview.lua).
-      local TP = UI.TooltipPreview
-      o:head(L["Presets"])
-      o:note(L["A preset sets every item line and the Last sold and last bought lines at once. The mob lines stay."])
-      local presetDefs = {}
-      for _, name in ipairs(T.PRESET_ORDER) do
-        presetDefs[#presetDefs + 1] = { label = T.PRESET_LABEL[name], w = 90,
-          onClick = function()
-            T.ApplyPreset(T.Config(), name)
-            IS.Invalidate()
-          end,
-          selected = function() return T.PresetOf(T.Config()) == name end }
-      end
-      local presetBtns = o:buttons(presetDefs)
-      page.tipPresets = {}
-      for i, name in ipairs(T.PRESET_ORDER) do
-        page.tipPresets[name] = presetBtns[i]
-        gateControl(o, presetBtns[i])
-      end
-
-      o:head(L["Item lines"]) -- one name for every key, so search and Jump to find it; the note under it names the key
-      local viewNote = o:note(T.VIEW_HEAD[TP.View()], C.text)
-      o:reg(function() viewNote:SetText(T.VIEW_HEAD[TP.View()]) end)
-      page.tipChips = {} -- the item line chips by key
-      for _, g in ipairs(T.GROUPS) do
-        local lines = {}
-        for _, line in ipairs(T.LINES) do
-          if line.group == g.key and not line.unit then lines[#lines + 1] = line end
-        end
-        if #lines > 0 then
-          o:head(g.label)
-          local host = CreateFrame("Frame", nil, o.f)
-          local flow = S.Flow(host, { wrap = true, gap = 6, rowGap = 4 })
-          local items = {}
-          local recs = {}
-          for _, line in ipairs(lines) do
-            recs[#items + 1] = o:index(line.label)
-            local label = T.CHIP_LABEL[line.key]
-            local chip = S.Check(host, label, function()
-              local cfg = T.Config()
-              cfg.lines[line.key] = T.ChipClick(cfg.lines[line.key], TP.View())
-              IS.Invalidate()
-              o.refresh()
-            end, S.Fonts.base)
-            gateControl(o, chip)
-            chip:HookScript("OnEnter", function(self_)
-              local tip = S.Tip(self_, "ANCHOR_RIGHT")
-              if not tip then return end
-              tip:Title(line.label)
-              tip:Line(line.help, nil, true)
-              tip:Line(L["Now: %s"]:format(T.MODE_LABEL[T.Config().lines[line.key]]), "gold")
-              tip:Show()
-            end)
-            chip:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-            o:reg(function()
-              local checked, dim, tag = T.ChipState(T.Config().lines[line.key], TP.View())
-              chip:SetChecked(checked)
-              chip:SetAlpha(dim and 0.55 or 1)
-              chip:SetLabel(tag and (label .. " " .. S.Color("(" .. tag .. ")", "dim")) or label)
-            end)
-            page.tipChips[line.key] = chip
-            items[#items + 1] = { b = chip }
-          end
-          flow:Set(items)
-          o:row(function(x, y, w)
-            host:ClearAllPoints()
-            host:SetPoint("TOPLEFT", o.f, "TOPLEFT", x, y - 2)
-            host:SetWidth(w)
-            local h = flow:Fit(w)
-            for i, rec in ipairs(recs) do -- a search hit scrolls to its chip, not to the top of a long group
-              local _, _, _, _, cy = items[i].b:GetPoint(1)
-              rec.rowY = y - 2 + math.min(0, cy or 0)
-            end
-            host:SetHeight(math.max(1, h))
-            return h + 8
-          end)
-        end
-      end
-      o:reg(function() TP.Refresh() end)
-      TP.OnEdit(function() page.refresh() end)
-
-      -- the mob and node lines: their own section, not chips, presets or preview
-      o:head(L["Mob and node tooltips"])
-      o:note(L["What hovering a mob you have looted, or a herb or ore node you have gathered, shows."])
-      o:note(L["On: every time.\nShift or Alt: only while you hold that key.\nOff: never."])
-      local modes = {}
-      for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
-      page.tipLines = {} -- the mob and node line buttons by key
-      for _, line in ipairs(T.LINES) do
-        if line.unit then
-          page.tipLines[line.key] = o:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
-            T.Config().lines[line.key] = mode
-            IS.Invalidate()
-          end, "off", nil, line.help)
-        end
-      end
     end, nil, true)
   end)
 
@@ -1962,7 +1854,7 @@ UI.settingsPages = {}
 
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
-local LAZY_FIELDS = { profileList = true, moduleRows = true, tipMaster = true, tipLines = true, tipChips = true, tipPresets = true, tipDEAH = true, expandCheck = true,
+local LAZY_FIELDS = { profileList = true, moduleRows = true, tipMaster = true, tipEditorBtn = true, expandCheck = true,
   goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyRows = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
@@ -2495,27 +2387,11 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   S.OnRelayout(function() if f:IsVisible() then page.layout() end end)
   right:HookScript("OnSizeChanged", function() if f:IsVisible() then page.layout() end end)
-  -- The tooltip editor's preview panel (UI/TooltipPreview.lua) is shown while this page is on screen at Tooltips (and no
-  -- search is). Docked over the page, it takes the page's right part: the body leaves it free.
-  local TP = UI.TooltipPreview
-  local function reserve()
-    local w = (TP.Side() == "inside" and TP.Shown()) and TP.Width() or 0
-    right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -w, 0)
-  end
-  function page.syncPreview()
-    TP.SetActive(f:IsVisible() and page.section == "tooltips" and not hits:IsShown())
-    reserve()
-  end
-  TP.OnPlace(function() if f:IsVisible() then reserve() end end)
-  f:HookScript("OnShow", function() page.syncPreview() end)
-  f:HookScript("OnHide", function() page.syncPreview() end)
-
   function page:ShowSearch(text)
     local on = tostring(text or ""):find("%S") ~= nil
     local was = hits:IsShown()
     hits:SetShown(on)
     scroll:SetShown(not on)
-    page.syncPreview()
     if not on then
       self.hitList, self.hitCount, self.hitCounts = nil, nil, nil
       if was then self.layout() end -- the tabs and the Jump to row come back
@@ -2592,7 +2468,6 @@ function UI.CreateSettingsPage(parent, ctx)
     for k, sec in pairs(self.secs) do sec.body:SetShown(k == key) end
     if not keepScroll then scroll:SetVerticalScroll(0) end
     self.refresh()
-    self.syncPreview()
   end
 
   function page:Refresh()

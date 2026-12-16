@@ -190,7 +190,8 @@ local function refresh(f)
   f.inst:Refresh()
 end
 
-local function grip(f)
+-- The resize grip of a movable window (bottom-right corner dots); onDone(f) runs when a resize ends (it saves the size).
+function UI.ResizeGrip(f, onDone)
   local g = CreateFrame("Button", nil, f)
   g:SetSize(14, 14)
   g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
@@ -212,7 +213,7 @@ local function grip(f)
   g:SetScript("OnLeave", function() tint(C.label, 0.8) end)
   g:RegisterForDrag("LeftButton")
   g:SetScript("OnDragStart", function() f:StartSizing("BOTTOMRIGHT") end)
-  g:SetScript("OnDragStop", function() f:StopMovingOrSizing(); save(f) end)
+  g:SetScript("OnDragStop", function() f:StopMovingOrSizing(); onDone(f) end)
   return g
 end
 
@@ -237,7 +238,7 @@ local function build(def)
   host:SetPoint("TOPLEFT", inset, "TOPLEFT", PAD, -PAD)
   host:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -PAD, PAD + 8) -- clear of the resize grip
   f.inst = instance(def, host)
-  f.grip = grip(f)
+  f.grip = UI.ResizeGrip(f, save)
   f:SetScript("OnShow", function(self) refresh(self) end)
   f:Hide()
   S.EscapeCloses(name)

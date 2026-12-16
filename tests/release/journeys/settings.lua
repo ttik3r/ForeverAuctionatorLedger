@@ -98,14 +98,12 @@ function H.section(P, page, key)
   return page.section == key
 end
 
--- The check rows (name left, box right) the player sees in the open Settings page, top to bottom. The tooltip editor's
--- line chips (page.tipChips: a box with its name after it, several to a line) are checks of another kind: left out.
+-- The check rows (name left, box right) the player sees in the open Settings page, top to bottom.
 function H.checkRows(P, page)
-  local rows, chips = {}, {}
-  for _, c in pairs(page.tipChips or {}) do chips[c] = true end
+  local rows = {}
   for _, e in ipairs(P.PG.frameOrder()) do
     local f = e.f
-    if f.box and f.tick and f.fs and not chips[f] and H.inScroll(page, f) then
+    if f.box and f.tick and f.fs and H.inScroll(page, f) then
       local p = f
       while p and p ~= page.scroll do p = p:GetParent() end
       if p then rows[#rows + 1] = f end
@@ -358,7 +356,7 @@ return {
         end
         if size[2] then
           -- the long pages at this size, each on its tab (a hit click earlier may have left another tab open)
-          for _, at in ipairs({ { "chat", "alerts" }, { "general", "general" }, { "tooltips" } }) do
+          for _, at in ipairs({ { "chat", "alerts" }, { "general", "general" } }) do
             local key = at[1]
             P.click(page.rows[key])
             if at[2] then P.settingsTab(at[2]) end
@@ -490,9 +488,9 @@ return {
             local top, bottom = PG.SH - page.scroll:GetTop(), PG.SH - page.scroll:GetBottom()
             local seen = false
             for _, p in ipairs(PG.drawList(true)) do
-              if p.k == "t" and p.o and p.o.GetText and P.Ids.plain(p.o:GetText()) == rec.text and p.y >= top and p.y <= bottom then seen = true end
+              if p.k == "t" and p.o and p.o.GetText and P.Ids.plain(p.o:GetText()) == (rec.via or rec.text) and p.y >= top and p.y <= bottom then seen = true end
             end
-            P.expect(seen, where .. ": \"" .. rec.text .. "\" is on screen after the click")
+            P.expect(seen, where .. ": \"" .. (rec.via or rec.text) .. "\" is on screen after the click")
           end
         end
         P.look("after the hits " .. where)
@@ -1024,9 +1022,6 @@ return {
       P.eq(cols, 2, "General at 1280x800 has two columns of rows")
       P.expect(paired >= 1, "two rows share a line at 1280x800")
       P.look("settings general wide")
-      H.section(P, page, "tooltips")
-      cols = H.rowGeometry(P, page, H.checkRows(P, page), "Tooltips at 1280x800")
-      P.eq(cols, 2, "Tooltips at 1280x800 has two columns of rows")
 
       P.step("the smallest window: one row to a line")
       P.size(840, 498)

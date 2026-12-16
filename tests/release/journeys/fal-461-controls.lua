@@ -112,11 +112,11 @@ return {
 
     P.step("a disabled check box dims and ignores a click")
     P.click(page.rows.tooltips)
-    local hint = L["Show the \"Hold <key> for more\" hint"]
+    local hint = L["Ledger rows in the item tooltips of Ledger's own lists"]
     local found = P.find({ text = hint })
     local box = found and found.f
-    if not P.expect(box, "the hint check box is on the Tooltips page") then return end
-    P.expect(box:IsEnabled(), "the hint check box works while the item tooltip lines are on")
+    if not P.expect(box, "the Ledger rows check box is on the Tooltips page") then return end
+    P.expect(box:IsEnabled(), "the check box works while the item tooltip lines are on")
     local was = box:GetChecked()
     P.click(page.tipMaster)
     P.expect(not A.Modules.On("tooltip"), "the master switch is off")

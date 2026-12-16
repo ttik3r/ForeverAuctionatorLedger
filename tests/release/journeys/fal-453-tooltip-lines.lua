@@ -43,30 +43,6 @@ local function rowStarting(P, label)
   for _, r in ipairs(rows(P)) do if r:sub(1, #label) == label then return r end end
 end
 
--- Is the frame on screen where a click can reach it (not scrolled out of the page)?
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  local scroll = page.scroll
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = scroll:GetVerticalScroll()
-      P.wheel(scroll, delta)
-      if onScreen(P, f) then return true end
-      if scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
 return {
   name = "fal-453-tooltip-lines",
   title = "A player holds Shift over a crafted item and reads its cost to make, the AH listing with its age, and the vendor price, then switches lines off",
@@ -121,26 +97,17 @@ return {
     P.step("the vendor price shows once the game's own Sell Price line is hidden")
     hoverItem(P, LINEN, true)
     P.expect(not rowStarting(P, "Vendor"), "the game's own line says the vendor price: no second row", P.tooltip())
-    P.open("settings")
-    local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
-    local hide = P.find({ text = "Hide the vendor sell price line", within = page.scroll })
-    P.expect(hide, "Settings > Tooltips has the hide check")
-    if hide then P.click(hide.f) end
+    P.expect(P.tipLine("sellPrice", "off"), "the Tooltip Editor has the game sell price line's Off button")
+    P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
     hoverItem(P, LINEN, true)
     local vendor = rowStarting(P, "Vendor")
     local unit = A.History.VendorPrice(LINEN)
     P.expect(vendor and unit and unit > 0 and vendor:find(P.Ids.plain(A.Util.CoinsShort(unit)), 1, true), "a single item shows its vendor price", vendor or P.tooltip())
 
     P.step("each line has its own setting")
-    P.expect(page.tipChips.marketLowest and page.tipChips.craftCost and page.tipChips.vendorPrice, "the page has a chip for each of the three lines")
     local function setOff(key)
-      local b = page.tipChips[key]
-      reach(P, page, b)
-      for _ = 1, 5 do
-        if A.Tooltip.Config().lines[key] == "off" then break end
-        P.click(b)
-      end
+      P.tipLine(key, "off")
+      P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
       P.eq(A.Tooltip.Config().lines[key], "off", key .. " goes Off")
     end
     setOff("marketLowest")
