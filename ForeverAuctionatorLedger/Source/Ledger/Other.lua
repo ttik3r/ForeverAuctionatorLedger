@@ -368,6 +368,248 @@ function O.RepairSendPostage(lists)
   return fixed
 end
 
+-- ## Restricted gold repairs (FAL-restricted-gold) --------------------------------------------------------------------
+-- Two load repairs of "Unexplained (restricted)" lines (the reconcile at a restriction's end, Recorder/OtherGold.lua),
+-- over the live list and every archive month taken together. RepairRestricted runs both, twins first: the day's flows
+-- the phantom line is measured against then no longer hold a loot coin twice.
+local UNEXPLAINED = "Unexplained (restricted)"
+O.TWIN_EXACT, O.TWIN_PARTIAL = 1, 2 -- seconds after a restricted line a loot record can be its twin
+O.PHANTOM_NEAR, O.PHANTOM_AFTER = 60, 600 -- seconds: a phantom is this near a logout; no give-back line follows within AFTER
+
+local function restrictedLine(r)
+  return type(r) == "table" and r.kind == "other" and r.source == UNEXPLAINED and type(r.amount) == "number"
+    and type(r.t) == "number" and type(r.id) == "number" and type(r.char) == "string"
+end
+
+-- Removes the records in `drop` from each list in place; returns how many went.
+local function dropRecords(lists, drop)
+  local gone = 0
+  for _, list in ipairs(lists) do
+    local count, n = #list, 0
+    for i = 1, count do
+      local r = list[i]
+      if drop[r] then gone = gone + 1 else n = n + 1; list[n] = r end
+    end
+    for i = count, n + 1, -1 do list[i] = nil end
+  end
+  return gone
+end
+
+local function byTimeId(a, b)
+  if a.t ~= b.t then return a.t < b.t end
+  return a.id < b.id
+end
+
+-- Loot twins. The reconcile at a restriction's end books the coin whose PLAYER_MONEY came inside the restriction; a
+-- coin chat line that arrives after the reconcile was booked again as loot. A restricted line with positive gold and
+-- loot records of the same character that follow it (higher id) within TWIN_EXACT seconds whose first records sum to
+-- exactly its amount is that coin twice: it goes. Each loot record settles one line. When no such sum exists, the loot
+-- records within TWIN_PARTIAL seconds that this line is the closest one before (no restricted line of the character
+-- between) and that sum to less than the line shrink it by that sum, once (the line keeps a `twinned` mark, so a
+-- second run does not take the same loot again). `before` is called once, before the first edit. Returns the lines
+-- dropped and the lines shrunk.
+local function repairTwins(lists, before)
+  local loots, lines = {}, {}
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      if type(r) == "table" and type(r.t) == "number" and type(r.id) == "number" and type(r.char) == "string" then
+        if r.kind == "loot" and type(r.amount) == "number" and r.amount > 0 then
+          local l = loots[r.char] or {}; loots[r.char] = l; l[#l + 1] = r
+        elseif restrictedLine(r) then
+          local l = lines[r.char] or {}; lines[r.char] = l; l[#l + 1] = r
+        end
+      end
+    end
+  end
+  local drop, dropped, shrinks = {}, 0, {}
+  for char, ls in pairs(lines) do
+    table.sort(ls, byTimeId)
+    local ps = loots[char] or {}
+    table.sort(ps, byTimeId)
+    local claimed, lo = {}, 1
+    -- records of loot that follow line L within `span` seconds, higher id, not settled by another line yet; `stop`: the
+    -- next restricted line (any sign) after L, past which a record belongs to that line
+    local function follow(L, span, stop)
+      local out = {}
+      while lo <= #ps and ps[lo].t < L.t do lo = lo + 1 end
+      for i = lo, #ps do
+        local p = ps[i]
+        if p.t - L.t > span then break end
+        if p.id > L.id and not claimed[p] and not (stop and (p.t > stop.t or p.id > stop.id)) then out[#out + 1] = p end
+      end
+      return out
+    end
+    local exact = {}
+    for i, L in ipairs(ls) do
+      if L.amount > 0 then
+        local sum, take = 0, follow(L, O.TWIN_EXACT)
+        for _, p in ipairs(take) do sum = sum + p.amount end
+        if #take > 0 and sum == L.amount then
+          drop[L], exact[L] = true, true
+          dropped = dropped + 1
+          for _, p in ipairs(take) do claimed[p] = true end
+        end
+      end
+    end
+    lo = 1
+    for i, L in ipairs(ls) do
+      if L.amount > 0 and not exact[L] and not L.twinned then
+        local take, sum = follow(L, O.TWIN_PARTIAL, ls[i + 1]), 0
+        for _, p in ipairs(take) do sum = sum + p.amount end
+        if sum > 0 and sum < L.amount then
+          shrinks[#shrinks + 1] = { L, L.amount - sum }
+          for _, p in ipairs(take) do claimed[p] = true end
+        end
+      end
+    end
+  end
+  if dropped == 0 and #shrinks == 0 then return 0, 0 end
+  if before then before() end
+  for _, s in ipairs(shrinks) do s[1].amount, s[1].twinned = s[2], true end
+  dropRecords(lists, drop)
+  return dropped, #shrinks
+end
+
+-- The cash an interval moved for char, from every record but the one in `skip`: AH sales (gross, deposit back, less the
+-- cut, at their mail estimate), purchases, deposits, cancel fees, and every other record (transfers included): the
+-- wallet's change over the interval when nothing is missing. t0 <= t < t1.
+local function intervalFlows(db, char, t0, t1, skip)
+  local sum = 0
+  local function ok(r, t) return type(r) == "table" and r ~= skip and r.char == char and type(t) == "number" and t >= t0 and t < t1 end
+  local function scan(m)
+    for _, s in ipairs(type(m.sales) == "table" and m.sales or {}) do
+      if ok(s, s.mailT or s.t) then sum = sum + (s.gross or 0) - (s.cut or 0) + (s.depositBack or 0) end
+    end
+    for _, b in ipairs(type(m.purchases) == "table" and m.purchases or {}) do
+      if ok(b, b.t) then sum = sum - (b.price or 0) end
+    end
+    for _, f in ipairs(type(m.failures) == "table" and m.failures or {}) do
+      if ok(f, f.t) then sum = sum - (f.fee or 0) end
+    end
+    for _, p in pairs(type(m.postings) == "table" and m.postings or {}) do
+      if ok(p, p.t) and p.state ~= "pending" and p.imported ~= "auctionator" then sum = sum - (p.deposit or 0) end
+    end
+    for _, r in ipairs(type(m.other) == "table" and m.other or {}) do
+      if ok(r, r.t) and type(r.amount) == "number" then sum = sum + r.amount end
+    end
+  end
+  scan(db)
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" then scan(m) end
+  end
+  return sum
+end
+
+-- Phantom lines. Before 3f0ab229 the reconcile had no guard for a balance read as 0 at a logout or loading screen: it
+-- booked the character's whole balance out as one restricted line, and nothing back (the next login read the balance
+-- again). A line is such a phantom when
+--   - it is negative, and about the character's whole balance just before it (0.9 to 1.1 times the previous gold
+--     snapshot plus the records since), and
+--   - no positive restricted line of the character follows within PHANTOM_AFTER seconds (a give-back belongs to the pair
+--     repair), and
+--   - either it was written within PHANTOM_NEAR seconds before a session of the character ended (a logout), or the
+--     gold was seen to be there: the first snapshot at or after its day, less what was recorded after the line, still
+--     holds a quarter of the balance (the line leaves at most a tenth).
+-- Its amount becomes the day's wallet change (day snapshot less the previous snapshot) less every other flow of the
+-- interval, but only when that is still a loss and at least a tenth smaller than the line: a real spend of the whole
+-- balance shows in the wallet and stays as it is. With no snapshot of the line's day, or a wallet change that is no
+-- loss, there is nothing to rebase to: the line goes when the gold is proven intact (four fifths of the balance still
+-- there at that snapshot), else it stays. Returns the lines rebased and the lines dropped.
+local function repairPhantoms(db, lists, before)
+  local gold = type(db.gold) == "table" and db.gold or {}
+  local stops = {}
+  for _, s in ipairs(type(db.sessions) == "table" and db.sessions or {}) do
+    if type(s) == "table" and type(s.char) == "string" then
+      local stop = s.stop or s.seen
+      if type(stop) == "number" then
+        local l = stops[s.char] or {}; stops[s.char] = l; l[#l + 1] = stop
+      end
+    end
+  end
+  local positives = {}
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      if restrictedLine(r) and r.amount > 0 then
+        local l = positives[r.char] or {}; positives[r.char] = l; l[#l + 1] = r.t
+      end
+    end
+  end
+  local drop, changes = {}, {}
+  local DAY = 86400
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      local snaps = restrictedLine(r) and r.amount < 0 and gold[r.char]
+      if type(snaps) == "table" then
+        local d = math.floor(r.t / DAY)
+        local pd
+        for k, v in pairs(snaps) do
+          if type(k) == "number" and type(v) == "number" and k < d and (not pd or k > pd) then pd = k end
+        end
+        local prev = pd and snaps[pd]
+        local follows = false
+        for _, t in ipairs(positives[r.char] or {}) do
+          if t > r.t and t - r.t <= O.PHANTOM_AFTER then follows = true; break end
+        end
+        if prev and prev > 0 and not follows then
+          local t0 = (pd + 1) * DAY
+          local bal = prev + intervalFlows(db, r.char, t0, r.t, r)
+          local ratio = bal > 0 and -r.amount / bal
+          if ratio and ratio >= 0.9 and ratio <= 1.1 then
+            -- the first snapshot at or after the line's day, and the flows between the line and its end
+            local nd
+            for k, v in pairs(snaps) do
+              if type(k) == "number" and type(v) == "number" and k >= d and (not nd or k < nd) then nd = k end
+            end
+            local after = nd and snaps[nd] - intervalFlows(db, r.char, r.t, (nd + 1) * DAY, r)
+            local seen = after and after * 4 >= bal -- the gold is there: a quarter of the balance the line says went
+            local proven = after and after * 5 >= bal * 4 -- and a line to drop: four fifths of it
+            local near = false
+            for _, stop in ipairs(stops[r.char] or {}) do
+              if stop >= r.t and stop - r.t <= O.PHANTOM_NEAR then near = true; break end
+            end
+            if near or seen then
+              local x = snaps[d] and snaps[d] - prev - intervalFlows(db, r.char, t0, (d + 1) * DAY, r)
+              if x and x < 0 and -x * 10 <= -r.amount * 9 then
+                changes[#changes + 1] = { r, x }
+              elseif proven and (x == nil or x >= 0) then
+                drop[r] = true
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if #changes == 0 and next(drop) == nil then return 0, 0 end
+  if before then before() end
+  for _, c in ipairs(changes) do c[1].amount = c[2] end
+  return #changes, dropRecords(lists, drop)
+end
+
+-- The lists of other records of a save: the live one and each archive month's.
+local function otherLists(db)
+  local lists = { type(db.other) == "table" and db.other or nil }
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" and type(m.other) == "table" then lists[#lists + 1] = m.other end
+  end
+  return lists
+end
+
+-- Both repairs over a save. `before` is called once, before the first edit (the safety copy). Returns the counts.
+function O.RepairRestricted(db, before)
+  local lists = otherLists(db)
+  local any = false
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do if restrictedLine(r) then any = true; break end end
+    if any then break end
+  end
+  if not any then return { twins = 0, shrunk = 0, rebased = 0, dropped = 0 } end
+  local out = {}
+  out.twins, out.shrunk = repairTwins(lists, before)
+  out.rebased, out.dropped = repairPhantoms(db, lists, before)
+  return out
+end
+
 -- Remembers keys for `window` seconds: Seen(key, now) is true when the key was seen recently.
 function O.NewDedupe(window)
   local d, seen = {}, {}

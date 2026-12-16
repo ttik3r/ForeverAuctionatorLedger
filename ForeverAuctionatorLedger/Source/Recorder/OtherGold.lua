@@ -246,11 +246,38 @@ end
 
 local function currentSource() return lootSource:Get(now()) end
 
--- While restricted the whole money change is reconciled afterwards, so a chat line is not double counted.
+-- The restricted line the last reconcile booked and the balance it read, while a coin chat line can still follow it
+-- (see takeFromLine).
+local lastLine
+
+-- A coin chat line that comes after the reconcile, with the balance unchanged since its reading, is a coin the balance
+-- (so the reconcile's line) already holds: its PLAYER_MONEY came inside the restriction. The line gives up the coin
+-- instead of the loot being booked on top of it (a double count). Only a line of at least the coin's size and only
+-- within LOOT_WINDOW of the reconcile take it. True when the line gave it up.
+local function takeFromLine(amount)
+  local rc = lastLine
+  if not rc then return false end
+  if now() - rc.t > O.LOOT_WINDOW or readMoney() ~= rc.m or rc.rec.amount < amount then return false end
+  rc.rec.amount = rc.rec.amount - amount
+  if rc.rec.amount == 0 then
+    local list = A.DB.Get().other
+    for i = #list, 1, -1 do
+      if list[i] == rc.rec then table.remove(list, i); break end
+    end
+    lastLine = nil
+  end
+  A.Data.OtherChanged()
+  return true
+end
+
+-- A readable coin chat line is the loot, in a restriction too (a combat lockdown, not a secret value): its record joins
+-- the held gold, so the reconcile books only what is left. After the reconcile, a coin its line already holds moves from
+-- that line to the loot record (takeFromLine), which then claims nothing: the balance showed the coin before.
 local function onChatMoney(_, msg)
-  if restricted then return end
   local amount, split = O.ParseLoot(msg)
-  if amount then R.Add(loot:Chat(amount, split, currentSource(), now())) end
+  if not amount then return end
+  local inLine = not (restricted or pending) and takeFromLine(amount)
+  R.Add(loot:Chat(amount, split, currentSource(), now()), inLine)
 end
 
 -- Money slots of the open loot window (the fallback when no chat line arrives).
@@ -680,7 +707,11 @@ function R.Reconcile()
   end
   local diff = lastMoney and (m - lastMoney - held) or 0
   pending, held, heldRecs, lastMoney = false, 0, {}, m
-  if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }, true) end
+  if diff ~= 0 then
+    local rec = R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }, true)
+    if rec and diff > 0 then lastLine = { rec = rec, m = m, t = now() } end
+    return rec
+  end
 end
 
 -- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the
@@ -689,6 +720,7 @@ function R.SetRestricted(on)
   on = on and true or false
   if on == restricted then return end
   if on then
+    lastLine = nil
     if not pending then
       held, heldRecs = 0, {}
       -- a 0 from the login or a loading screen is no baseline: read again (nil when 0 or secret)

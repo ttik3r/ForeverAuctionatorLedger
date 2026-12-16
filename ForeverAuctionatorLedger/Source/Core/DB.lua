@@ -895,6 +895,12 @@ local STEPS = {
   -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
   -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
   { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
+  -- Restricted gold: the loot twins of a reconcile line, then a whole-balance phantom line (Other.RepairRestricted). The pair
+  -- repair comes first, as at the login, so a pair is gone before a phantom is measured. Takes the safety copy before an edit.
+  { "restrictedGold", function(db, copy)
+    if not db.restrictedFixed then restrictedPairs(db, copy) end
+    A.Other.RepairRestricted(db, copy and DB.MigrationCopy or nil)
+  end },
 }
 
 function DB.Remigrate(db)
