@@ -5,34 +5,43 @@ CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
 
 ## Format
 
+- The release is titled with its version alone: `0.1.6`.
 - One bold line on top: the change most players will notice. A hotfix's line is "**Fixes <what the player saw,
   in their words>.**"
-- Then the groups, in this order, each left out when empty: 🌱 Added, ⚙️ Changed, 🐛 Fixed, 🔥 Removed, and last
-  🔧 For contributors. `scripts/changelog.sh notes $V` prints them from CHANGELOG.md.
-- Each bullet starts with its subject in bold, then one or two plain sentences: what the player sees and where
-  ("Settings > Tooltips > Sell verdict"), never the code behind it. Merge bullets that touch the same thing.
+- ✨ Highlights: at most 8 one-line bullets, each a bold name and what the player gets ("**Mass buy**: buy many
+  auctions of one item up to a price you set."). Merge entries that touch the same thing; a release with a few
+  entries leaves the highlights out.
+- Then every entry, collapsed: `scripts/changelog.sh notes $V` prints an "All N changes" block with the groups in
+  this order, each left out when empty: 🌱 Added, ⚙️ Changed, 🐛 Fixed, 🔥 Removed, and last 🔧 For contributors.
+  Each entry is its bold subject only; the sentences after it stay in CHANGELOG.md and `/fal new`.
 - ⚠️ Known issues say what the player sees and what to do about it, and appear only when there is one.
 - 🙏 Thanks credit reporters and contributors by their GitHub names: "**@name** for asking for it (#42)." Never a
   character, realm or real name they did not give.
 - Plain words, no dashes as punctuation, no marketing. Name no date or version for work that has not shipped.
 
-CHANGELOG.md has the same groups and bold subjects under plain `###` headings, without the top line and the
-emoji: the in-game What's new (`/fal new`) is generated from it, and the game's font has no emoji.
+CHANGELOG.md has the groups under plain `###` headings, without the top line and the emoji. Each entry starts with
+its subject in bold, then one or two plain sentences: what the player sees and where ("Settings > Tooltips > Sell
+verdict"), never the code behind it. The in-game What's new (`/fal new`) is generated from it, and the game's font
+has no emoji.
 
 ## GitHub release
 
 The Release workflow publishes the release with `scripts/changelog.sh notes $V` as its notes (step 6 of
-[RELEASING.md](RELEASING.md)). Once it has, add the top line, known issues, install and thanks:
+[RELEASING.md](RELEASING.md)). Once it has, add the top line, highlights, known issues, install and thanks:
 
 ```sh
-gh release view v$V --json body -q .body > dist/notes-$V.md   # add the parts the template has around the groups
+gh release view v$V --json body -q .body > dist/notes-$V.md   # add the parts the template has around the list
 gh release edit v$V --notes-file dist/notes-$V.md
 ```
 
 ```markdown
 **<The change most players will notice, in one line.>**
 
-<the groups, from scripts/changelog.sh notes $V>
+## ✨ Highlights
+
+- **<Name>**: <what the player gets, in one line>.
+
+<the collapsed list, from scripts/changelog.sh notes $V>
 
 ## ⚠️ Known issues
 

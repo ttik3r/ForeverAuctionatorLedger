@@ -36,7 +36,7 @@ section: added
 scripts/changelog.sh add added --name 42-sell-price --subject "Hide the vendor sell price line (#42)." --text "..."
 scripts/changelog.sh check          # validate them (CI runs it)
 scripts/changelog.sh show           # the next release's entries
-scripts/changelog.sh notes          # the same with the release notes' emoji headings
+scripts/changelog.sh notes          # the GitHub release's collapsed list of subjects
 scripts/changelog.sh build 0.2.0    # at release only
 ```
 
