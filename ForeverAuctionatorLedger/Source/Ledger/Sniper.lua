@@ -28,6 +28,9 @@
 --                                        untagged = true (Mass buy, Ledger/MassBuy.lua) stashes no snipe tag
 --   LastSent()                           { kind, itemID, auctionID, qty, unitPrice, totalPrice } of the last purchase
 --                                        Confirm sent (whichever press sent it), or nil; a new table per purchase
+--   BuyWarning(itemID, qty, ah)          days of the item's sales that qty units are, when over DealMath.BUY_DAYS_WARN, else
+--                                        nil (also when its sales are unknown); the confirm panels show it as a warning:
+--                                        Pending().days and AskInfo().days. Never changes the quantity or blocks a buy
 --   Buy guards (FAL-293, settings sniperAfford / sniperReserve / sniperSpendCap / sniperBagCheck / sniperAsk /
 --                        sniperAskAbove): CanAfford, WithinCap, FitsBags and AskReason are the pure decisions, CheckBuy
 --                        applies the first three to the live gold and bags. A blocked Buy returns false, why, kind
@@ -857,11 +860,29 @@ local function needAsk(p)
   return S.AskReason(S.AskMode(), S.AskAbove(), p.totalPrice, expectedTotal(p))
 end
 
+-- BuyWarning(itemID, qty, ah): the days of the item's sales that qty units are, when that is over DealMath.BUY_DAYS_WARN
+-- (a warning on the buy panels: the quantity is never changed and nothing is blocked), else nil, also when its sales
+-- are unknown or cannot be read. ah: the AH it sells at, default the resale AH.
+function S.BuyWarning(itemID, qty, ah)
+  local DM = A.DealMath
+  if not (DM and isID(itemID)) then return nil end
+  local ok, perDay = pcall(DM.SalesPerDay, itemID, time(), ah or S.ResaleAH())
+  return ok and DM.BuyWarn(qty, perDay) or nil
+end
+
+-- The days of sales of a quote the player is asked to confirm or accept at a new price: read once per purchase (the
+-- quantity never changes), nil for a quote not shown yet or a purchase with no figure.
+local function daysOf(p)
+  if p.status ~= "confirm" and not (p.status == "refused" and p.offer) then return nil end
+  if p.days == nil then p.days = S.BuyWarning(p.itemID, p.qty, p.hit and p.hit.ah) or false end
+  return p.days or nil
+end
+
 local function askInfo(p, reason)
   if not p.approval or p.approval.reason ~= reason then
     local h = p.hit
     p.approval = { reason = reason, itemID = p.itemID, link = h.link, qty = p.qty, unitPrice = p.unitPrice,
-      totalPrice = p.totalPrice, wasTotal = expectedTotal(p), above = S.AskAbove() }
+      totalPrice = p.totalPrice, wasTotal = expectedTotal(p), above = S.AskAbove(), days = daysOf(p) }
   end
   return p.approval
 end
@@ -1087,13 +1108,14 @@ end
 -- { kind = "commodity"|"item", itemID, qty, unitPrice, totalPrice, threshold, auctionID,
 --   status = "waiting"|"confirm"|"refused"|"sent", armed (= status "confirm"),
 --   why (a refused quote: "price" above the threshold, or the guard's text), offer (a refused quote the player may
---   still accept at its new price) } or nil
+--   still accept at its new price), days (a quote to confirm or accept: the days of the item's sales its quantity is
+--   when that is over DealMath.BUY_DAYS_WARN, else nil; only a warning) } or nil
 function S.Pending()
   local p = pending
   if not p then return nil end
   return { kind = p.kind, itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice,
     threshold = p.threshold, auctionID = p.auctionID, status = p.status, armed = p.status == "confirm",
-    why = p.why, offer = p.offer }
+    why = p.why, offer = p.offer, days = daysOf(p) }
 end
 
 -- True while a Sniper search or an auction's purchase check waits for its answer: UndercutScan.Press holds its own

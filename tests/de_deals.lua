@@ -185,6 +185,67 @@ return function(A, eq, fresh, NOW)
       "worth: the cut rounds down per unit, as the AH takes it")
   end
 
+  -- ## Essences: 3 lesser = 1 greater, so a unit counts as the better of its two sizes (FAL-560)
+  do
+    local LM, GM, LA, GA = 10938, 10939, 10998, 11082
+    eq(DD.EssenceConvert(LM, 6), 2, "6 lesser are 2 greater"); eq(DD.EssenceConvert(GM, 2), 6, "2 greater are 6 lesser")
+    eq(DD.EssenceConvert(LM, 1500), 500, "a greater at 1500 is 500 a lesser"); eq(DD.EssenceConvert(STRANGE, 1), nil, "dust does not convert")
+    eq(DD.EssenceTwin(GM), LM, "a greater splits into lesser of the same kind")
+    eq(DD.EssenceTwin(STRANGE), nil, "dust is no essence")
+    for _, pair in ipairs({ { 10938, 10939 }, { 10998, 11082 }, { 11134, 11135 }, { 11174, 11175 }, { 16202, 16203 } }) do
+      eq(DD.EssenceTwin(pair[1]), pair[2], "lesser " .. pair[1] .. " pairs with greater " .. pair[2])
+      eq(DD.EssenceTwin(pair[2]), pair[1], "greater " .. pair[2] .. " pairs with lesser " .. pair[1])
+    end
+    local keep = 1 - U.Cut("faction")
+    local function pr(tbl) return function(key) return tbl[tonumber(key)], 0 end end
+    -- DD.Value (the tooltip's and the bags' value): the greater is cheaper per unit, the lesser is
+    local cheapGreater = DD.Value({ mats = { { LM, 1, 1 } } }, "faction", pr({ [LM] = 900, [GM] = 1500 }))
+    eq(cheapGreater, math.floor(900 * keep), "lesser dearer than a third of the greater: its own price")
+    local v, mats = DD.Value({ mats = { { LM, 1, 2 } } }, "faction", pr({ [LM] = 100, [GM] = 1500 }))
+    eq(v, math.floor(2 * 500 * keep), "a lesser is worth a third of the greater when that is more (2 x 500)")
+    eq(mats[1].via, GM, "the row names the size it sold as"); near(mats[1].price, 500, "at the price per lesser")
+    eq(mats[1].id, LM, "and keeps the essence that dropped")
+    v, mats = DD.Value({ mats = { { GM, 1, 1 } } }, "faction", pr({ [LM] = 600, [GM] = 1500 }))
+    eq(v, math.floor(1800 * keep), "a greater is worth three lesser when that is more"); eq(mats[1].via, LM, "as lesser")
+    v, mats = DD.Value({ mats = { { GM, 1, 1 } } }, "faction", pr({ [LM] = 400, [GM] = 1500 }))
+    eq(v, math.floor(1500 * keep), "a greater dearer than three lesser: its own price"); eq(mats[1].via, nil, "no conversion")
+    v = DD.Value({ mats = { { GM, 1, 1 } } }, "faction", pr({ [LM] = 600 }))
+    eq(v, math.floor(1800 * keep), "a greater with no price of its own is three lesser")
+    v = DD.Value({ mats = { { LM, 1, 1 } } }, "faction", pr({ [GM] = 900 }))
+    eq(v, math.floor(300 * keep), "a lesser with no price of its own is a third of a greater")
+    eq(DD.Value({ mats = { { LM, 1, 1 } } }, "faction", pr({})), nil, "neither size priced: no value")
+    v = DD.Value({ mats = { { LA, 1, 1 }, { GA, 1, 1 } } }, "faction", pr({ [LA] = 30, [GA] = 300 }))
+    eq(v, math.floor((100 + 300) * keep), "each essence of a yield is valued on its own (astral lesser 100, greater 300)")
+    -- the better AH decides per essence: the other size may net more at the other AH
+    local best = { faction = { [LM] = 100, [GM] = 600 }, blackwater = { [LM] = 100, [GM] = 1500 } }
+    v, mats = DD.Value({ mats = { { LM, 1, 1 } } }, "best", function(key, ah) return best[ah][tonumber(key)], 0 end)
+    eq(mats[1].via, GM, "best AH: the lesser sold as a greater's third"); eq(mats[1].ah, "blackwater", "at the AH that nets more")
+    eq(v, math.floor(500 * (1 - U.Cut("blackwater"))), "best AH: value after that AH's cut")
+
+    -- DD.Worth (the deals): a market per size, units sold as the other size count in its units
+    local function mk(sell, deposit) return { ok = true, sell = sell, demand = math.huge, listed = 0, deposit = deposit or 0 } end
+    local function marketsOf(t) return function(id) return t[id] end end
+    local w, wm = DD.Worth({ mats = { { LM, 1, 3 } } }, "faction", marketsOf({ [LM] = mk(100), [GM] = mk(1500) }))
+    eq(w, 1500 - math.floor(1500 * U.Cut("faction")), "worth: 3 lesser sell as 1 greater at its price after the cut")
+    eq(wm[1].via, GM, "worth: via the greater"); near(wm[1].price, 500, "worth: price per lesser"); eq(wm[1].id, LM, "worth: the essence itself")
+    w, wm = DD.Worth({ mats = { { LM, 1, 3 } } }, "faction", marketsOf({ [LM] = mk(900), [GM] = mk(1500) }))
+    eq(w, math.floor(3 * (900 - math.floor(900 * U.Cut("faction")))), "worth: the lesser's own price when it brings more"); eq(wm[1].via, nil, "worth: no conversion")
+    w, wm = DD.Worth({ mats = { { GM, 1, 2 } } }, "faction", marketsOf({ [LM] = mk(600), [GM] = mk(1500) }))
+    eq(w, 2 * 3 * (600 - math.floor(600 * U.Cut("faction"))), "worth: a greater sells as three lesser when they bring more"); eq(wm[1].via, LM, "worth: via the lesser")
+    near(wm[1].price, 1800, "worth: price per greater")
+    w, wm = DD.Worth({ mats = { { GM, 1, 1 } } }, "faction", marketsOf({ [LM] = mk(600) }))
+    eq(w, 3 * (600 - math.floor(600 * U.Cut("faction"))), "worth: a greater with no market is three lesser")
+    local third = math.floor((1500 - math.floor(1500 * U.Cut("faction"))) / 3)
+    w, wm = DD.Worth({ mats = { { LM, 1, 1 } } }, "faction", marketsOf({ [LM] = { ok = false, reason = "thin" }, [GM] = mk(1500) }))
+    eq(w, third, "worth: an untrusted lesser sells as the greater's third"); eq(wm[1].reason, nil, "worth: and is not untrusted")
+    -- the deposit and the sell chance follow the units sold: 3 lesser are 1 greater
+    w = DD.Worth({ mats = { { LM, 1, 3 } } }, "faction", marketsOf({ [LM] = { ok = true, sell = 100, demand = 1, listed = 20, deposit = 10 },
+      [GM] = mk(1500, 50) }))
+    eq(w, 3 * third, "worth: the greater's own market and deposit when 3 lesser sell as 1 greater")
+    -- no essence: the row stays as it was
+    eq(select(3, DD.Worth({ mats = { { STRANGE, 1, 1 } } }, "faction", marketsOf({}))), 1, "worth: an unpriced dust is still untrusted")
+  end
+
   -- profit ties fall back to the margin
   local tie = DD.Rank({ { itemName = "b", profit = 100, margin = 0.1 }, { itemName = "a", profit = 100, margin = 0.5 }, { itemName = "c", profit = 200, margin = 0.01 } })
   eq(tie[1].itemName, "c", "rank: profit"); eq(tie[2].itemName, "a", "rank: tie by margin")

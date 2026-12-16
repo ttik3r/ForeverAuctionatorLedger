@@ -33,6 +33,21 @@ return function(A, eq, fresh, NOW)
     M.FairPrice = oldFair
     table.remove(db.destroys)
   end
+  do -- an essence is worth the better of its two sizes, in what the cast was worth then and what the materials are worth today (FAL-560)
+    local M, oldFair = A.Market, A.Market.FairPrice
+    local fair = { [10938] = 100, [10939] = 1500 }
+    M.FairPrice = function(id) return fair[id] end
+    local p = D.Record(db, NOW, "de", 1, 1, { { 10938, 3 } }, 2, 12)
+    eq(p.v, math.floor(M.AfterCut(1500, "faction")), "v: 3 lesser essences worth a greater, not 3 x 100")
+    local H = D.History(db, NOW - 10, nil, NOW)
+    eq(H.now, math.floor(M.AfterCut(1500, "faction")), "worth now: the same rule")
+    fair[10938] = 900
+    table.remove(db.destroys)
+    p = D.Record(db, NOW, "de", 1, 1, { { 10938, 3 } }, 2, 12)
+    eq(p.v, math.floor(M.AfterCut(2700, "faction")), "v: the lesser's own price when it is more than a third of the greater")
+    M.FairPrice = oldFair
+    table.remove(db.destroys)
+  end
   local m = D.Measured(db, "mill:2447")
   eq(m.n, 1, "one cast"); near(m.per[39151], 0.6, "per unit pigment"); near(m.per[39334], 0.2, "per unit second pigment")
   eq(D.Measured(db, "mill:1"), nil, "no casts, no measurement"); eq(D.Measured(db, nil), nil, "nil key")

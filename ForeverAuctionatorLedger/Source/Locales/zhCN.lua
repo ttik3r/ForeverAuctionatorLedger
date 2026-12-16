@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "没有分解后能赚钱的装备。\n扫描拍卖行让 Auctionator 获得最新价格。"
   L["Value = material price x sell chance in a day - deposit lost"] = "价值 = 材料价格 x 一天内售出几率 - 损失的保证金"
   L["%s, %d%% sell"] = "%s，%d%% 售出"
+  L["%s, %d%% sell, sold as %s"] = "%s，%d%% 售出，按%s计"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s种价格数据不可靠的材料按零计算"
   L["Yield is an estimate from Classic's disenchanting table"] = "产出为经典旧世分解表的估计值"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "材料在阵营拍卖行售价：%s；在Blackwater：%s"
@@ -3516,4 +3517,5 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Cancel & repost"] = "取消并重新上架"
   L["Cancel undercut skips ones better left up"] = "取消被压价时跳过更适合保留的拍卖"
   L["The Undercut tab weighs each cancel: the deposit it loses and the new one against what a repost earns.\nOff: Cancel undercut still takes the biggest undercut first."] = "“被压价”页会权衡每次取消：损失的保证金和新保证金，对比重新上架多赚的钱。\n关闭时：取消被压价仍先取消压价最多的拍卖。"
+  L["That's about %d days of sales."] = "这大约相当于 %d 天的销量。"
 end)
