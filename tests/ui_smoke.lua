@@ -7481,6 +7481,11 @@ do
     -- FAL-552: the card, the sidebar entry under Tooltips and /fal tooltips each open the editor; /fal help lists the command
     do
       check(sp.tipEditorBtn:GetHeight() > 28, "the card's button should be larger than a normal button")
+      local natural = sp.tipEditorBtn:GetWidth()
+      sp.tipEditorBtn:SetWidth(60) -- as a narrow window left it
+      sp:Refresh(); tickSeconds(0.2)
+      check(math.abs(sp.tipEditorBtn:GetWidth() - natural) < 0.5,
+        "the card's button stays as narrow as the last layout left it: " .. sp.tipEditorBtn:GetWidth() .. " of " .. natural)
       local row = sp.editorRow
       check(row and row:IsVisible() and row:GetTop() <= sp.rows.tooltips:GetBottom() + 0.5 and row:GetBottom() >= sp.rows.chat:GetTop() - 0.5,
         "the Tooltip Editor entry should sit between Tooltips and Chat & alerts in the sidebar")
@@ -7750,7 +7755,16 @@ do
       hoverAt(ov)
       check(ov:IsKeyboardEnabled() and ov:GetPropagateKeyboardInput(), "hovering a preview row does not take the keyboard (passing keys on)")
       local key = ov:GetScript("OnKeyDown")
+      -- pressing Alt redraws the preview under the Alt key; the hovered row must stay shown (a Hide fires OnLeave in game,
+      -- dropping the keyboard) so the first Alt+Down right after works
+      local hid = false
+      ov:HookScript("OnHide", function() hid = true end)
+      local chipView = TE.View()
       PG.mods.alt = true
+      PG.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1); tickSeconds(0.1)
+      check(TE.View() == "alt", "holding Alt did not switch the preview to Alt")
+      check(not hid and ov:IsVisible() and ov:IsKeyboardEnabled() and ov.key == moving,
+        "pressing Alt over a preview row hid it or lost its keyboard")
       key(ov, "DOWN"); tickSeconds(0.2)
       check(at() == 2, "Alt+Down did not move the line down one place: " .. shown("market"))
       check(not ov:GetPropagateKeyboardInput(), "an Alt+Down that moved a line went on to the game")
@@ -7762,6 +7776,8 @@ do
       check(at() == 1 and ov:GetPropagateKeyboardInput() and TE.Notice() == L["A line moves only inside its block."],
         "Alt+Up at the block's top does not pass the key on and say why")
       PG.mods.alt = false
+      PG.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 0); tickSeconds(0.1)
+      check(TE.View() == chipView and ov:IsKeyboardEnabled(), "releasing Alt over the row did not go back to the chip's key, keeping the keyboard")
       key(ov, "A")
       check(ov:GetPropagateKeyboardInput(), "a key other than Alt+Up/Down does not go on to the game")
       away()

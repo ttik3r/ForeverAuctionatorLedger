@@ -477,12 +477,16 @@ local function overlay(i)
   return ov
 end
 
+-- Overlays are reused in place: one that stays is never hidden, so the row under the cursor keeps its hover and its
+-- Alt+Up/Down keyboard across a redraw (a Hide fires OnLeave in game; pressing Alt redraws the preview). The row under
+-- the cursor may now be another line: the hover follows it.
 local function placeOverlays()
-  for _, ov in ipairs(overlays) do ov:Hide(); ov.key = nil end
-  for i, m in ipairs(marks) do
+  local n = 0
+  for _, m in ipairs(marks) do
     local fs = line(m.line)
     if fs then
-      local ov = overlay(i)
+      n = n + 1
+      local ov = overlay(n)
       ov.key, ov.group, ov.first = m.key, m.group, m.first
       ov:ClearAllPoints()
       ov:SetPoint("TOP", fs, "TOP", 0, 1)
@@ -492,6 +496,11 @@ local function placeOverlays()
       ov:Show()
       paintOverlay(ov)
     end
+  end
+  for i = n + 1, #overlays do overlays[i]:Hide(); overlays[i].key = nil end
+  for i = 1, n do
+    local ov = overlays[i]
+    if ov:IsMouseOver() and keyOf(ov) ~= hovered then setHover(keyOf(ov)) end
   end
 end
 

@@ -694,6 +694,7 @@ function Body:card(title, text, label, onClick)
     fs:ClearAllPoints()
     fs:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10 - hh - 4)
     local th = math.ceil(fs:GetStringHeight() or 12)
+    b.fit() -- the label's natural width each time, so a window widened again gets its full button back
     b:SetWidth(math.min(b:GetWidth(), inner))
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10 - hh - 4 - th - 10)
