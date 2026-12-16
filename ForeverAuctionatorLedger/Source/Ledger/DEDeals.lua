@@ -9,7 +9,8 @@
 -- DE value (DD.Worth) at one AH = the sum over materials of the units one disenchant gives (chance x qty) x what a
 -- unit brings there within a day: posted once for 24 h at DealMath's realistic sell price, it sells with
 -- DealMath.Sold's chance (the market's demand, the units listed, your own sell chance blended in by DealMath.OwnScale)
--- and nets the price after the AH cut, else it loses the deposit. A material whose price data DealMath does not
+-- and nets the price after the AH cut, else it loses the deposit. An essence counts as the better of its two sizes
+-- (3 lesser = 1 greater: DD.EssenceBest). A material whose price data DealMath does not
 -- trust (DealMath.Market: stale, thin, volatile, no demand) counts as nothing. Faction prices are Auctionator's (home
 -- candles while a Blackwater AH is open), Blackwater prices our Blackwater candles (Auctionator's while one is open).
 -- Profit = DE value - the item's AH price at the same AH; margin = profit / AH price. A row needs a profit of 1c and
@@ -32,6 +33,44 @@ local LMAGIC, GMAGIC, LASTRAL, GASTRAL, LMYSTIC, GMYSTIC = 10938, 10939, 10998, 
 local LNETHER, GNETHER, LETERNAL, GETERNAL = 11174, 11175, 16202, 16203
 local SGLIM, LGLIM, SGLOW, LGLOW, SRAD, LRAD, SBRIL, LBRIL = 10978, 11084, 11138, 11139, 11177, 11178, 14343, 14344
 local NEXUS = 20725
+
+-- Essences come in two sizes a player converts at will: 3 lesser make 1 greater, 1 greater splits into 3 lesser. So a
+-- unit of either is worth what the better of the two sizes brings: lesser = max(lesser, greater / 3), greater =
+-- max(greater, 3 x lesser) (FAL-560). Only the value used in a disenchant's expected value moves; an essence's own AH price
+-- stays what it is. [id] = { the other size, whether id is the lesser }.
+local ESSENCE = {
+  [LMAGIC] = { GMAGIC, true }, [GMAGIC] = { LMAGIC, false }, [LASTRAL] = { GASTRAL, true }, [GASTRAL] = { LASTRAL, false },
+  [LMYSTIC] = { GMYSTIC, true }, [GMYSTIC] = { LMYSTIC, false }, [LNETHER] = { GNETHER, true }, [GNETHER] = { LNETHER, false },
+  [LETERNAL] = { GETERNAL, true }, [GETERNAL] = { LETERNAL, false },
+}
+
+-- The other size of essence id; nil for any other item.
+function DD.EssenceTwin(id)
+  local t = ESSENCE[id]
+  return t and t[1] or nil
+end
+
+-- x of essence id converted to the other size: units of id as units of it, and a value per unit of it as the value per
+-- unit of id (a third for a lesser, three times for a greater: the same factor both ways). nil for any other item.
+function DD.EssenceConvert(id, x)
+  local t = ESSENCE[id]
+  if not t then return nil end
+  return t[2] and x / 3 or x * 3
+end
+
+-- What one unit of item id is worth, counting the other size of an essence: valueOf(id, units) -> what one unit of id
+-- is worth when `units` of it are sold (nil: no value). Returns the better of id's own and the other size's (per unit of
+-- id), and the other size's id when that one wins (nil when id's own does, or id is no essence). The other size sells the
+-- units of id converted, and its sell chance falls with the units sold.
+function DD.EssenceBest(id, units, valueOf)
+  local own = valueOf(id, units)
+  local t = ESSENCE[id]
+  if not t then return own end
+  local alt = valueOf(t[1], DD.EssenceConvert(id, units))
+  if alt then alt = DD.EssenceConvert(id, alt) end
+  if alt and (not own or alt > own) then return alt, t[1] end
+  return own
+end
 
 -- Classic's disenchanting tables (Warcraft Wiki, "Disenchanting tables"; docs/deal-math.md).
 -- Uncommon: { lo, hi, dust, { low, high }, essence, { low, high }, shard, armor chances { dust, essence, shard },
@@ -295,7 +334,7 @@ local function bestAH(priceOf, key, home)
 end
 
 -- DE value at one AH: value (copper, after the cut; nil when no material has a price), mats = { { id,
--- chance, qty, low, high, price, age, ah } }, unpriced (materials without a price), age (oldest priced material, days),
+-- chance, qty, low, high, price, age, ah, via (as DD.Worth's) } }, unpriced (materials without a price), age (oldest priced material, days),
 -- and the value before the cut (unrounded: Verdict applies the cut itself). priceOf(key, ah) -> price, age. ah "best"
 -- sells each material at the AH that nets more (its `ah`), each at that AH's cut; the gross is then of mixed AHs.
 function DD.Value(yield, ah, priceOf)
@@ -303,10 +342,25 @@ function DD.Value(yield, ah, priceOf)
   local keep = 1 - U.Cut(ah)
   local home = best and (U.AH() or "faction") or nil
   local v, gross, mats, unpriced, age, any = 0, 0, {}, 0, nil, false
+  local function look(id)
+    if best then return bestAH(priceOf, tostring(id), home) end
+    return priceOf(tostring(id), ah)
+  end
+  -- what a unit of id nets at its AH (the essences' two sizes compare there)
+  local function netOf(id)
+    local p, _, at = look(id)
+    return p and p > 0 and p * (at and 1 - U.Cut(at) or keep) or nil
+  end
   for i, m in ipairs(yield.mats) do
-    local p, a, at
-    if best then p, a, at = bestAH(priceOf, tostring(m[1]), home) else p, a = priceOf(tostring(m[1]), ah) end
-    mats[i] = { id = m[1], chance = m[2], qty = m[3], low = m[4] or m[3], high = m[5] or m[3], price = p, age = a, ah = at }
+    local p, a, at, via
+    if DD.EssenceTwin(m[1]) then via = select(2, DD.EssenceBest(m[1], 1, netOf)) end
+    if via then
+      p, a, at = look(via)
+      p = DD.EssenceConvert(m[1], p) -- the price of one unit of m[1] as the other size
+    else
+      p, a, at = look(m[1])
+    end
+    mats[i] = { id = m[1], chance = m[2], qty = m[3], low = m[4] or m[3], high = m[5] or m[3], price = p, age = a, ah = at, via = via }
     if p and p > 0 then
       any = true
       v = v + m[2] * m[3] * p * (at and 1 - U.Cut(at) or keep)
@@ -355,25 +409,38 @@ end
 -- What one disenchant of yield brings at ah (the screener's DE value): value (copper; nil when no material is
 -- trusted), mats = { { id, chance, qty, low, high, price (the realistic sell price; nil untrusted), sells (chance a
 -- unit sells within DD.SELL_DAYS), worth (copper a unit brings: sells x net - (1 - sells) x deposit, net = price -
--- floor(price x cut)), reason (DealMath.Market's, untrusted only) } }, untrusted (materials without a trusted market),
+-- floor(price x cut)), via (the other size of an essence a unit is sold as when that brings more, DD.EssenceBest: price and
+-- worth are then per unit of this one), reason (DealMath.Market's, untrusted only) } }, untrusted (materials without a trusted market),
 -- full (the trusted materials' net when every unit sells: what value tends to over a longer sell time; nil with value).
 -- marketOf(id, ah) -> m: { ok, reason, sell, demand, listed, own (nil | { chance }), deposit } (DD.ItemMarket).
 function DD.Worth(yield, ah, marketOf)
   local DM, cut = A.DealMath, U.Cut(ah)
+  -- one unit of id when units are sold: worth, price, chance to sell, net; else nil and its market (nil: none)
+  local function unit(id, units)
+    local m = marketOf(id, ah)
+    if m and m.ok and m.sell and units > 0 then
+      local p = DM.OwnScale(DM.Sold(m.demand, DD.SELL_DAYS, units, m.listed) / units, m, DD.SELL_DAYS)
+      local net = m.sell - math.floor(m.sell * cut)
+      return p * net - (1 - p) * (m.deposit or 0), m.sell, p, net
+    end
+    return nil, m
+  end
+  local function worthOf(id, units) return (unit(id, units)) end
   local v, full, mats, untrusted, any = 0, 0, {}, 0, false
   for i, y in ipairs(yield.mats) do
     local units = y[2] * y[3]
     local e = { id = y[1], chance = y[2], qty = y[3], low = y[4] or y[3], high = y[5] or y[3] }
-    local m = marketOf(y[1], ah)
-    if m and m.ok and m.sell and units > 0 then
-      local p = DM.OwnScale(DM.Sold(m.demand, DD.SELL_DAYS, units, m.listed) / units, m, DD.SELL_DAYS)
-      local net = m.sell - math.floor(m.sell * cut)
-      e.price, e.sells = m.sell, p
-      e.worth = p * net - (1 - p) * (m.deposit or 0)
+    local id, sold = y[1], units -- the size of essence a unit is sold as: the better of the two (DD.EssenceBest)
+    local via = DD.EssenceTwin(id) and units > 0 and select(2, DD.EssenceBest(id, units, worthOf)) or nil
+    if via then id, sold = via, DD.EssenceConvert(y[1], units) end
+    local w, sell, p, net = unit(id, sold) -- failed: w nil, sell the market (or nil)
+    if w then
+      e.price, e.sells, e.worth, e.via = sell, p, w, via
+      if via then e.price, e.worth, net = DD.EssenceConvert(y[1], sell), DD.EssenceConvert(y[1], w), DD.EssenceConvert(y[1], net) end
       v, full = v + units * e.worth, full + units * net
       any = true
     else
-      e.reason = m and m.reason or "noPrice"
+      e.reason = sell and sell.reason or "noPrice"
       untrusted = untrusted + 1
     end
     mats[i] = e
