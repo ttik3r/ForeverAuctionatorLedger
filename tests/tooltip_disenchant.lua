@@ -133,7 +133,7 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(held) do labels[#labels + 1] = l.text end
     local all = table.concat(labels, "\n")
     eq(#held > #lines and all:find("Disenchant", 1, true) ~= nil and all:find("Market value", 1, true) ~= nil
-      and all:find("Volatility", 1, true) ~= nil and all:find("Volume", 1, true) ~= nil and all:find("Trend 1d", 1, true) ~= nil
+      and all:find("Volatility", 1, true) ~= nil and all:find("Listed", 1, true) ~= nil and all:find("Trend 1d", 1, true) ~= nil
       and all:find("Hold Shift", 1, true) == nil, true, "Shift adds disenchant and the market rows, and drops the hint")
     eq(all:find("Sell chance", 1, true) == nil and all:find("Your postings", 1, true) == nil, true, "Shift leaves out the Off lines")
   end
