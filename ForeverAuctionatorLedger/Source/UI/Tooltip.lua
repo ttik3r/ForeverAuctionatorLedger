@@ -224,11 +224,8 @@ end
 
 -- ## Editor (UI/TooltipEditor.lua) ---------------------------------------------
 -- The Tooltip Editor window sets every line's mode (T.MODES), the order of each block and the switches around the block.
--- Its key switch (T.VIEWS) shows the tooltip as it reads with no key, Shift or Alt held (a line's mode with nothing held
+-- Its On / Shift / Alt chips show the tooltip as it reads with no key, Shift or Alt held (a line's mode with nothing held
 -- is "always").
-
-T.VIEWS = { "always", "shift", "alt" }
-T.VIEW_LABEL = { always = L["No key"], shift = L["Shift"], alt = L["Alt"] }
 
 -- Short names of the lines, for the editor's list (the long label stays in the search and the hover).
 T.CHIP_LABEL = {

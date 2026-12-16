@@ -2,7 +2,8 @@
 -- On / Shift / Alt / Off buttons, the presets, a filter, the switches around the block and Reset. Right, a live preview:
 -- a real tooltip of the addon's own (GameTooltipTemplate, T.SkipTooltip: the hooks leave it alone) for one of seven
 -- samples (gear, herb, recipe, crate, a mob, an ore node, a herb node) or an item shift-clicked or dropped on it, under
--- the key the switch names (No key / Shift / Alt), never the keys held. The edit view also draws the lines that are off
+-- the key its On / Shift / Alt chips name, or the Shift or Alt key the player holds while the editor is shown (a
+-- release goes back to the chip). The edit view also draws the lines that are off
 -- or wait for another key, dimmed; the player view is exactly what the player sees. A click on a preview row cycles its
 -- mode, a drag (or Alt+Up / Alt+Down over it) moves it inside its block, and hovering a row lights its row in the list
 -- and back. Every edit is saved at once.
@@ -35,12 +36,13 @@ local UNIT_ICON = { mob = "Interface\\Icons\\Ability_Hunter_Pet_Wolf", ore = "In
 local MODE_COLOR = { always = "green", shift = "blue", alt = "orange", off = "grey" }
 local SELL_PRICE_TEXT = rawget(_G, "SELL_PRICE")
 
-local view, edit = "always", true
+local view, edit = "always", true -- view: the key of the clicked chip
+local held             -- "shift" / "alt" while the player holds that key, over the clicked chip
 local samples, selected = {}, 1
 local filter, onlyItem = "", true
 local f, left, right, tip, slot, scroll, content, list, listContent, insert
 local master, presetBtns, presetLabel, search, onlyCheck, resetBtn, summary, presetHead
-local nameFs, holdFs, keyBtns, sampleFlow, sampleHost, sampleBtns, viewBtns, pills, viewNote, helpFs, doneBtn, backBtn
+local nameFs, sampleFlow, sampleHost, sampleBtns, viewBtns, pills, viewNote, helpFs, doneBtn, backBtn
 local rows, heads, extras, noMatch, listNote = {}, {}, {}, nil, nil
 local overlays, marks = {}, {}
 local hovered          -- the key lit in the list and the preview
@@ -50,7 +52,9 @@ local justDragged
 
 function TE.Frame() return f end
 function TE.Shown() return f ~= nil and f:IsShown() end
-function TE.View() return view end
+-- The key the preview reads: the one held, else the clicked chip's.
+local function shownView() return held or view end
+function TE.View() return shownView() end
 function TE.Edit() return edit end
 function TE.Samples() return samples, selected end
 function TE.Tooltip() return tip end
@@ -59,11 +63,13 @@ function TE.Rows() return rows end
 function TE.Presets() return presetBtns end
 function TE.PresetLabel() return presetLabel end
 function TE.Extras() return extras end
--- The window's own controls, for the tests: master, search (its .edit), only, reset, done, back, keys[i] (.view),
--- views[1] edit / views[2] player.
+-- The window's own controls, for the tests: master, search (its .edit), only, reset, done, back, keys[i] (the chips
+-- that switch the key, .view "always" / "shift" / "alt"), chips (all four, Off last), views[1] edit / views[2] player, note (the line under them).
 function TE.Controls()
+  local keys = {}
+  for _, p in ipairs(pills or {}) do if p.view then keys[#keys + 1] = p end end
   return { master = master, search = search, only = onlyCheck, reset = resetBtn, done = doneBtn, back = backBtn,
-    keys = keyBtns, views = viewBtns }
+    keys = keys, chips = pills, views = viewBtns, note = viewNote }
 end
 
 -- ## Items ------------------------------------------------------------------------
@@ -545,7 +551,8 @@ function TE.Draw()
   waitingID = nil
   local cfg = T.Config()
   local now = time()
-  local mods = { shift = view == "shift", alt = view == "alt" }
+  local v = shownView()
+  local mods = { shift = v == "shift", alt = v == "alt" }
   local opts = edit and { all = true } or nil
   local on = A.Modules.On("tooltip")
   own()
@@ -914,14 +921,28 @@ end
 
 -- ## The window -------------------------------------------------------------------
 
+-- A chip in its mode's colour; the one whose key the preview reads is filled and framed. Off names no key: in the edit
+-- view it stays as the legend of the rows' pills, the player view hides it.
+local function paintChip(p)
+  local c = C[MODE_COLOR[p.mode]] or C.text
+  local on = p.view ~= nil and p.view == shownView()
+  p.selected = on
+  S.SetColor(p.bg, c, on and 0.6 or 0.18)
+  p.edge.SetColor(c)
+  p.edge.SetShown(on)
+  local t = on and C.text or c
+  p.fs:SetTextColor(t[1], t[2], t[3])
+  p:SetShown(p.view ~= nil or edit)
+end
+
 local function paintRight()
   local s = samples[selected]
   if s then nameFs:SetText(s.unit and (T.SampleUnit(s.unit)).name or nameOf(s.id) or L["Loading..."]) end
-  for _, b in ipairs(keyBtns) do b:SetSelected(b.view == view) end
   viewBtns[1]:SetSelected(edit)
   viewBtns[2]:SetSelected(not edit)
-  local keyName = view ~= "always" and T.VIEW_LABEL[view] or nil
-  for _, p in ipairs(pills) do p:SetShown(edit) end
+  local v = shownView()
+  local keyName = v ~= "always" and T.MODE_LABEL[v] or nil
+  for _, p in ipairs(pills) do paintChip(p) end
   if edit then
     viewNote:SetText(keyName and L["Dimmed lines do not show while %s is held."]:format(keyName) or L["Dimmed lines do not show while no key is held."])
   else
@@ -1116,33 +1137,10 @@ layout = function()
   list:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, bh + 8)
   -- right, top down
   local rw = math.max(100, right:GetWidth() or (W - lw - 40))
-  local kx = 0
-  for i = 1, #keyBtns do kx = kx + keyBtns[i]:GetWidth() end
-  local hw = math.ceil(holdFs:GetStringWidth() or 40)
-  -- the item's name beside the key switch, or above it when it does not fit there
-  local avail = rw - kx - hw - 20
-  local nameTop = textW(nameFs) > avail
-  local ky = 0
   nameFs:ClearAllPoints()
-  nameFs:SetWordWrap(nameTop)
-  if nameTop then
-    nameFs:SetWidth(rw - 4)
-    nameFs:SetPoint("TOPLEFT", right, "TOPLEFT", 2, 0)
-    ky = math.ceil(nameFs:GetStringHeight() or bh) + 4
-  else
-    nameFs:SetWidth(math.max(40, avail))
-    nameFs:SetPoint("LEFT", right, "TOPLEFT", 2, -bh / 2)
-  end
-  local x = 0
-  for i = #keyBtns, 1, -1 do
-    local b = keyBtns[i]
-    b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -x, -ky)
-    x = x + b:GetWidth()
-  end
-  holdFs:ClearAllPoints()
-  holdFs:SetPoint("RIGHT", keyBtns[1], "LEFT", -8, 0)
-  local ry = ky + bh + 8
+  nameFs:SetWidth(rw - 4)
+  nameFs:SetPoint("TOPLEFT", right, "TOPLEFT", 2, 0)
+  local ry = math.max(bh, math.ceil(nameFs:GetStringHeight() or bh)) + 8
   local items = {}
   for i, b in ipairs(sampleBtns) do
     if samples[i] then
@@ -1164,17 +1162,16 @@ layout = function()
     vx = vx + b:GetWidth()
   end
   vx = vx + 10
-  local pillH = math.max(14, math.ceil(pills[1].fs:GetStringHeight() or 10) + 4)
+  local pillH = math.max(18, math.ceil(pills[1].fs:GetStringHeight() or 10) + 8)
   for _, p in ipairs(pills) do
-    local c = C[MODE_COLOR[p.mode]] or C.text
-    S.SetColor(p.bg, c, 0.22)
-    p.fs:SetTextColor(c[1], c[2], c[3])
-    local pw = math.ceil(p.fs:GetStringWidth() or 20) + 12
-    if vx + pw > rw then vx = 0; ry = ry + bh + 4 end
-    p:SetSize(pw, pillH)
-    p:ClearAllPoints()
-    p:SetPoint("LEFT", right, "TOPLEFT", vx, -(ry + bh / 2))
-    vx = vx + pw + 4
+    if p:IsShown() then
+      local pw = textW(p.fs) + 16
+      if vx + pw > rw then vx = 0; ry = ry + bh + 4 end
+      p:SetSize(pw, pillH)
+      p:ClearAllPoints()
+      p:SetPoint("LEFT", right, "TOPLEFT", vx, -(ry + bh / 2))
+      vx = vx + pw + 4
+    end
   end
   ry = ry + bh + 4
   viewNote:ClearAllPoints()
@@ -1218,7 +1215,7 @@ local function wire()
   end)
   f:HookScript("OnHide", function()
     tip:Hide()
-    drag, kb = nil, nil
+    drag, kb, held = nil, nil, nil
     if insert then insert:Hide() end
     if noticeFs then noticeFs:Hide() end
     releaseKeyboard()
@@ -1230,6 +1227,16 @@ local function wire()
   end)
   -- InCombatLockdown is still false here: the last chance to hand the keyboard back before combat.
   A.Events.Register("PLAYER_REGEN_DISABLED", function() kb = nil; releaseKeyboard() end)
+  -- Holding Shift or Alt shows that key's preview, as its chip would; a release goes back to the clicked chip. Not while
+  -- typing in a box (Shift for a capital). A shift-click on a bag item still previews it (the hook below).
+  A.Events.Register("MODIFIER_STATE_CHANGED", function()
+    if not TE.Shown() then return end
+    local h
+    if not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
+      h = IsAltKeyDown and IsAltKeyDown() and "alt" or IsShiftKeyDown and IsShiftKeyDown() and "shift" or nil
+    end
+    if h ~= held then held = h; TE.Refresh() end
+  end)
   if hooksecurefunc and HandleModifiedItemClick then
     pcall(hooksecurefunc, "HandleModifiedItemClick", function(link)
       if not TE.Shown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
@@ -1292,17 +1299,9 @@ local function build()
   summary = S.Text(left, S.FONT_SMALL, "RIGHT", C.muted)
   buildList()
 
-  -- right: name and key switch, samples, view switch, preview, help and Done
+  -- right: name, samples, view switch with the key chips, preview, help and Done
   nameFs = S.Text(right, S.FONT_TITLE, "LEFT", C.head or C.gold)
-  nameFs:SetWordWrap(false)
-  holdFs = S.Text(right, S.FONT_SMALL, "RIGHT", C.label)
-  holdFs:SetText(L["Holding"])
-  keyBtns = {}
-  for i, v in ipairs(T.VIEWS) do
-    local b = fitBtn(S.Button(right, T.VIEW_LABEL[v], 50, nil, function() TE.SetView(v) end), 50)
-    b.view = v
-    keyBtns[i] = b
-  end
+  nameFs:SetWordWrap(true)
   sampleHost = CreateFrame("Frame", nil, right)
   sampleFlow = S.Flow(sampleHost, { wrap = true, gap = 6, rowGap = 6 })
   sampleBtns = {}
@@ -1333,15 +1332,29 @@ local function build()
     fitBtn(S.Button(right, L["Edit view"], 70, nil, function() TE.SetEdit(true) end), 70),
     fitBtn(S.Button(right, L["Player view"], 70, nil, function() TE.SetEdit(false) end), 70),
   }
+  -- the chips: On / Shift / Alt switch the key the preview reads (On = no key); Off is the legend of the rows' pills
   pills = {}
   for i, m in ipairs(T.MODES) do
-    local p = CreateFrame("Frame", nil, right)
+    local p = CreateFrame("Button", nil, right)
     p.bg = p:CreateTexture(nil, "BACKGROUND")
     p.bg:SetAllPoints()
-    p.fs = S.Text(p, S.FONT_TINY, "CENTER")
+    p.edge = S.Border(p, C.text)
+    p.fs = S.Text(p, S.FONT_SMALL, "CENTER")
     p.fs:SetPoint("CENTER", p, "CENTER", 0, 0)
     p.fs:SetText(T.MODE_LABEL[m])
     p.mode = m
+    if m ~= "off" then
+      p.view = m
+      p:SetScript("OnClick", function() TE.SetView(m) end)
+      p:SetScript("OnEnter", function(self)
+        if not self.selected then S.SetColor(self.bg, C[MODE_COLOR[m]] or C.text, 0.35) end
+        rowTip(self, T.MODE_LABEL[m], m == "always" and L["The tooltip with no key held."]
+          or L["The tooltip with %s held. Holding the key while the editor is open shows it too."]:format(T.MODE_LABEL[m]))
+      end)
+      p:SetScript("OnLeave", function(self) paintChip(self); hideTip() end)
+    else
+      p:EnableMouse(false)
+    end
     pills[i] = p
   end
   viewNote = S.Text(right, S.FONT_SMALL, "LEFT", C.muted)
@@ -1375,7 +1388,7 @@ function TE.Open()
   f:SetScale(A.Settings.Scale(UI.Settings()))
   if not f:IsShown() then
     place()
-    view, edit, filter, onlyItem = "always", true, "", true
+    view, edit, filter, onlyItem, held = "always", true, "", true, nil
     search:SetText("")
     samples, selected = TE.FindSamples(), 1
     clearHas()

@@ -7478,6 +7478,34 @@ do
     SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
     check(sp.tipEditorBtn and visible(sp.tipEditorBtn), "Settings > Tooltips has no Open Tooltip Editor button")
     check(not TE.Shown(), "the editor is open before its button was clicked")
+    -- FAL-552: the card, the sidebar entry under Tooltips and /fal tooltips each open the editor; /fal help lists the command
+    do
+      check(sp.tipEditorBtn:GetHeight() > 28, "the card's button should be larger than a normal button")
+      local row = sp.editorRow
+      check(row and row:IsVisible() and row:GetTop() <= sp.rows.tooltips:GetBottom() + 0.5 and row:GetBottom() >= sp.rows.chat:GetTop() - 0.5,
+        "the Tooltip Editor entry should sit between Tooltips and Chat & alerts in the sidebar")
+      click(sp.tipEditorBtn, "the Tooltip Editor card"); tickSeconds(0.3)
+      check(TE.Shown(), "the card's button did not open the Tooltip Editor")
+      TE.Close(); tickSeconds(0.2)
+      check(not TE.Shown(), "the Tooltip Editor did not close")
+      click(sp.rows.chat, "settings Chat & alerts"); tickSeconds(0.2)
+      click(row, "sidebar Tooltip Editor"); tickSeconds(0.3)
+      check(TE.Shown(), "the sidebar entry did not open the Tooltip Editor")
+      check(sp.section == "chat", "the sidebar entry should leave Settings where it was, got " .. tostring(sp.section))
+      TE.Close(); tickSeconds(0.2)
+      click(sp.rows.tooltips, "settings Tooltips"); tickSeconds(0.2)
+      PG.slash("/fal tooltips"); tickSeconds(0.3)
+      check(TE.Shown(), "/fal tooltips did not open the Tooltip Editor")
+      TE.Close(); tickSeconds(0.2)
+      local oldPrint, printed = A.Print, {}
+      A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+      PG.slash("/fal help-me-please")
+      A.Print = oldPrint
+      local listed
+      for _, line in ipairs(printed) do if line == L["/fal tooltips: open the Tooltip Editor"] then listed = true end end
+      check(listed, "/fal's command list should include /fal tooltips")
+      check(not TE.Shown(), "the Tooltip Editor should be closed before the editor checks")
+    end
     local function cfg() return T.Config() end
     local function orderOf(g) return table.concat(T.OrderOf(cfg(), g), ",") end
     local function overlayOf(key)
@@ -7600,13 +7628,39 @@ do
       click(hint, "hint preview row (player view)"); tickSeconds(0.2)
       check(cfg().hint == false and not overlayOf("hint"), "a click on the player view's hint did not turn it off")
     end
-    local shiftKey
-    for _, k in ipairs(ctl.keys) do if k.view == "shift" then shiftKey = k end end
-    click(shiftKey, "Holding Shift"); tickSeconds(0.2)
-    check(TE.View() == "shift", "the Shift switch did not switch the view")
+    -- the On / Shift / Alt chips are the key switch, in the player view too; Off names no key and is hidden there
+    check(not visibleButton("No key") and not visibleButton("Holding"), "the old Holding / No key switch is still shown")
+    local chip = {}
+    for _, k in ipairs(ctl.keys) do chip[k.view] = k end
+    check(chip.always and chip.shift and chip.alt and visible(chip.shift), "the player view has no On / Shift / Alt chips")
+    check(not visible(ctl.chips[#ctl.chips]), "the player view shows the Off chip, which names no key")
+    check(chip.always and chip.always.selected and not chip.shift.selected, "the On chip is not the marked one on open")
+    click(chip.shift, "Shift chip"); tickSeconds(0.2)
+    check(TE.View() == "shift" and chip.shift.selected and not chip.always.selected, "the Shift chip did not switch the view or is not marked")
     check(overlayOf("marketLowest") and not overlayOf("marketVolume"), "the player view under Shift does not show the Shift line, or shows the Off one")
-    click(ctl.keys[1], "Holding No key"); click(ctl.views[1], "Edit view"); tickSeconds(0.2)
-    check(TE.View() == "always" and TE.Edit(), "No key / Edit view did not switch back")
+    check(ctl.note:GetText() == (A.L["Exactly what a player sees holding %s. Lines that are off or wait for another key are gone."]:format(A.L["Shift"])),
+      "the note does not follow the Shift chip")
+    click(chip.always, "On chip"); tickSeconds(0.2)
+    check(TE.View() == "always" and not overlayOf("marketLowest"), "the On chip did not go back to no key")
+    -- holding Shift or Alt with the editor open shows that key's preview; a release goes back to the clicked chip
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "shift" and chip.shift.selected and overlayOf("marketLowest"), "holding Shift does not switch the preview and its chip")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0); tickSeconds(0.1)
+    check(TE.View() == "always" and chip.always.selected and not overlayOf("marketLowest"), "releasing Shift does not go back to the On chip")
+    click(chip.alt, "Alt chip"); tickSeconds(0.1)
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "shift", "holding Shift over the Alt chip does not show Shift")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0); tickSeconds(0.1)
+    check(TE.View() == "alt" and chip.alt.selected, "releasing Shift does not go back to the clicked Alt chip")
+    -- typing a capital in the filter box does not flip the preview
+    ctl.search.edit:SetFocus()
+    PG.mods.shift = true; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1); tickSeconds(0.1)
+    check(TE.View() == "alt", "Shift held while typing in the filter switched the preview")
+    PG.mods.shift = false; PG.fireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+    ctl.search.edit:ClearFocus(); tickSeconds(0.1)
+    click(chip.always, "On chip"); click(ctl.views[1], "Edit view"); tickSeconds(0.2)
+    check(TE.View() == "always" and TE.Edit(), "On / Edit view did not switch back")
+    check(visible(ctl.chips[#ctl.chips]), "the edit view lost the Off chip, the legend of the rows' pills")
     hint = overlayOf("hint")
     check(hint, "the edit view does not draw the hint that is off")
     if hint then click(hint, "hint preview row (edit view)"); tickSeconds(0.2) end
