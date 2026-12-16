@@ -734,17 +734,14 @@ local function repairKind(db)
   end
 end
 
--- A postage line that held the gold sent with it (the recorder took the client's price, which can count the gold in,
--- as the postage): the postage alone, live and archived (Other.RepairSendPostage). Idempotent: a repaired line is
--- within one mail's postage and is not looked at again.
+-- A postage line that held the gold sent with it (the recorder, and Journalator imports, took a price that can count the
+-- gold in as the postage): the postage alone, live and archived together (Other.RepairSendPostage). Idempotent.
 local function sendPostage(db)
-  local lists = { db.other }
+  local lists = { type(db.other) == "table" and db.other or nil }
   for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
-    if type(m) == "table" then lists[#lists + 1] = m.other end
+    if type(m) == "table" and type(m.other) == "table" then lists[#lists + 1] = m.other end
   end
-  for _, list in pairs(lists) do
-    if type(list) == "table" then A.Other.RepairSendPostage(list) end
-  end
+  A.Other.RepairSendPostage(lists)
 end
 
 -- A cancel fee that is a purchase's price (FAL-305): the recorder took the money drop of an AH purchase made within
@@ -882,7 +879,7 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
-  { "sendPostage", function(db) sendPostage(db) end },
+  { "sendPostage2", function(db) sendPostage(db) end }, -- was sendPostage: reruns to fix sends under 3.6g too
   { "cancelFeeBuyRuns", function(db) clearBuyFees(db) end }, -- was cancelFeeBuy: the runs from any start rerun it
   -- before relink: Journalator outcomes pair their own imported posts first, so the native relink only takes the
   -- imported posts left open. After "ah": it redoes the tags of what it pairs.

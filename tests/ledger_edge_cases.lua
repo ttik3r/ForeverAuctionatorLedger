@@ -186,30 +186,80 @@ return function(A, eq, fresh, NOW)
     -- a Journalator import has no attachment count: only a price above any mail's postage holds the gold
     eq(O.SendPostage(5030, 5000), 30, "no attachment count: a price with the gold in it gives the postage")
     eq(O.SendPostage(60, 50), 60, "no attachment count: a price within one mail's postage stays")
-    -- One-time repair of saves the old recorder wrote: a postage line holding the gold sent becomes the postage.
+    eq(O.SendPostage(5000, 0), 5000, "no gold sent: the price is kept")
+    -- One-time repair, for every save, of the lines the old recorder and Journalator imports wrote.
     local t = NOW - 1000
-    local function rec(char, amount, source, at)
-      return { id = A.DB.NextId(), t = at or t, char = char, house = "PvP-Alliance", kind = "mail", amount = amount, source = source }
+    local A1 = "Aldric Stonehand-PvP"
+    local function rec(amount, source, at, char, extra)
+      local r = { id = A.DB.NextId(), t = at or t, char = char or A1, house = "PvP-Alliance", kind = "mail", amount = amount, source = source }
+      for k, v in pairs(extra or {}) do r[k] = v end
+      return r
     end
-    local sendA, postA = rec("Aldric Stonehand-PvP", -7000, "To Brynna Vale: gold"), rec("Aldric Stonehand-PvP", -7000, "Postage to Brynna Vale")
-    local sendB, postB = rec("Aldric Stonehand-PvP", -4000, "To Stranger"), rec("Aldric Stonehand-PvP", -4090, "Postage to Stranger")
-    local alone = rec("Aldric Stonehand-PvP", -5000, "Postage to Someone", t + 500) -- no gold sent with it: left
-    local normal = rec("Aldric Stonehand-PvP", -90, "Postage to Brynna Vale", t + 900)
-    local otherChar = rec("Brynna-Vale", -6000, "Postage to Stranger") -- another character's postage, not this send's
-    local archSend, archPost = rec("Aldric Stonehand-PvP", -9000, "To Brynna Vale: old", t - 40 * 86400),
-      rec("Aldric Stonehand-PvP", -9000, "Postage to Brynna Vale", t - 40 * 86400)
-    db.other = { sendA, postA, sendB, postB, alone, normal, otherChar }
-    db.archive = { ["2026-10"] = { other = { archSend, archPost } } }
-    db.applied.sendPostage = nil
+    local live, fix, keep = {}, {}, {}
+    local function pair(sendAmount, sendSource, postAmount, who, at, want, extra, list)
+      local s, p = rec(sendAmount, sendSource, at, nil, extra), rec(postAmount, "Postage to " .. who, at, nil, extra)
+      list = list or live
+      list[#list + 1] = s; list[#list + 1] = p
+      if want then fix[#fix + 1] = { p, want, sendSource } else keep[#keep + 1] = { p, postAmount, sendSource } end
+      return s, p
+    end
+    -- the bug's shapes
+    pair(-7000, "To Brynna Vale: gold", -7000, "Brynna Vale", t, -30)            -- the postage equal to the gold
+    pair(-4000, "To Stranger", -4030, "Stranger", t + 10, -30)                  -- the gold plus 30c, no subject
+    pair(-4000, "To Stranger: kit", -4090, "Stranger", t + 20, -90)             -- the gold plus 30c per attachment
+    pair(-250, "To Brynna Vale: small", -250, "Brynna Vale", t + 30, -30)        -- under 3.6g, equal
+    pair(-60, "To Brynna Vale: tiny", -60, "Brynna Vale", t + 40, -30)           -- equal and a multiple of 30c
+    pair(-100, "To Brynna Vale: coins", -130, "Brynna Vale", t + 50, -30)        -- under 3.6g, the gold plus 30c
+    pair(-8000, "To Corin Duskmane: j", -8000, "Corin Duskmane", t + 60, -30,
+      { src = "journalator", key = "k1", imp = 1 })                             -- a Journalator import
+    -- the postage line apart from its gold line, other records in between and a second later
+    local gap = rec(-6000, "To Brynna Vale: apart", t + 70)
+    live[#live + 1] = gap
+    for i = 1, 6 do live[#live + 1] = rec(-5, "Vendor " .. i, t + 70, nil, { kind = "vendor" }) end
+    local gapPost = rec(-6000, "Postage to Brynna Vale", t + 71)
+    live[#live + 1] = gapPost
+    fix[#fix + 1] = { gapPost, -30, "apart" }
+    -- archived months
+    local arch = {}
+    pair(-9000, "To Brynna Vale: old", -9000, "Brynna Vale", t - 40 * 86400, -30, nil, arch)
+    pair(-200, "To Brynna Vale: old small", -230, "Brynna Vale", t - 41 * 86400, -30, nil, arch)
+    -- left as they are: real postage, items only, no pair
+    pair(-5000, "To Stranger: real", -30, "Stranger", t + 100)                  -- a real 30c beside gold
+    pair(-5000, "To Stranger: full", -360, "Stranger", t + 110)                 -- a real 12-attachment postage
+    pair(-30, "To Stranger: 3 items", -90, "Stranger", t + 120)                 -- 30c gift, 3 attachments: could be real
+    pair(-10, "To Stranger: gift", -30, "Stranger", t + 130)                    -- real postage above a tiny gift
+    local itemsOnly = rec(-360, "Postage to Stranger", t + 140)                 -- items only, no gold line
+    local alone = rec(-5000, "Postage to Someone", t + 500)                     -- no gold sent with it
+    local otherChar = rec(-6000, "Postage to Stranger", t + 10, "Brynna-Vale")  -- another character's postage
+    local far = rec(-7000, "Postage to Corin Duskmane", t + 200)                -- its gold line too far apart
+    local farSend = rec(-7000, "To Corin Duskmane: far", t + 215)
+    for _, r in ipairs({ itemsOnly, alone, otherChar, far, farSend }) do live[#live + 1] = r end
+    db.other = live
+    db.archive = { ["2026-10"] = { other = arch } }
+    db.applied.sendPostage2 = nil
     A.DB.Init()
-    eq(postA.amount, -30, "repair: a postage equal to the gold sent becomes the standard postage")
-    eq(postB.amount, -90, "repair: a postage with the gold in it keeps the postage alone")
-    eq(sendA.amount, -7000, "repair: the gold sent is untouched")
-    eq(alone.amount, -5000, "repair: a postage with no gold sent beside it is left")
-    eq(normal.amount, -90, "repair: a normal postage is left")
-    eq(otherChar.amount, -6000, "repair: another character's line is not paired")
-    eq(archPost.amount, -30, "repair: archived lines too")
-    eq(A.DB.Get().applied.sendPostage, true, "repair: marked done")
+    for _, f in ipairs(fix) do eq(f[1].amount, f[2], "repair: " .. f[3]) end
+    for _, k in ipairs(keep) do eq(k[1].amount, k[2], "repair leaves: " .. k[3]) end
+    eq(itemsOnly.amount, -360, "repair leaves: an items-only postage")
+    eq(alone.amount, -5000, "repair leaves: a postage with no gold sent beside it")
+    eq(otherChar.amount, -6000, "repair leaves: another character's line")
+    eq(far.amount, -7000, "repair leaves: a gold line more than a couple of seconds away")
+    eq(live[1].amount, -7000, "repair: the gold sent is untouched")
+    eq(A.DB.Get().applied.sendPostage2, true, "repair: marked done")
+    eq(O.RepairSendPostage({ db.other, arch }), 0, "repair: a second run changes nothing")
+    -- a save from before the rename: the copy to FAL_DB keeps the records as they were, and the repair runs on it
+    local s1, p1 = rec(-7000, "To Brynna Vale: before", t + 300), rec(-7000, "Postage to Brynna Vale", t + 300)
+    db.other[#db.other + 1] = s1; db.other[#db.other + 1] = p1
+    db.applied.sendPostage2 = nil
+    local meta, bak, oldDB = FAL_META, FAL_BAK, AHLEDGER_DB
+    AHLEDGER_DB, FAL_DB, FAL_META, FAL_BAK = db, nil, nil, nil
+    eq(A.Rename.Saves(), true, "rename: the old save is copied")
+    A.DB.Init()
+    local copied
+    for _, r in ipairs(FAL_DB.other) do if r.source == "Postage to Brynna Vale" and r.t == t + 300 then copied = r end end
+    eq(copied and copied.amount, -30, "rename: the copied save is repaired")
+    eq(p1.amount, -7000, "rename: the old save stays as it was loaded")
+    AHLEDGER_DB, FAL_META, FAL_BAK = oldDB, meta, bak
     SendMail, GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, HasSendMailItem = rawS, rawM, rawC, rawP, rawH
   end)
 

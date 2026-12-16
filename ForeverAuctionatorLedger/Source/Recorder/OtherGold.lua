@@ -333,9 +333,12 @@ local function onSendMail(recipient, subject)
   if not A.DB.ready then return end
   local money = safe(GetSendMailMoney) or 0
   local cod = safe(GetSendMailCOD) or 0
-  local items = 0
-  for i = 1, O.MAIL_ATTACHMENTS do
-    if safe(HasSendMailItem, i) then items = items + 1 end
+  local items -- nil: the client has no HasSendMailItem, so the count is unknown
+  if type(HasSendMailItem) == "function" then
+    items = 0
+    for i = 1, O.MAIL_ATTACHMENTS do
+      if safe(HasSendMailItem, i) then items = items + 1 end
+    end
   end
   -- the client's price can count the gold attached in: Other.SendPostage keeps the postage alone
   local postage = O.SendPostage(safe(GetSendMailPrice) or 0, money, items)

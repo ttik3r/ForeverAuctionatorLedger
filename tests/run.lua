@@ -895,6 +895,27 @@ do
   -- an entry with no source is unusable, not fatal
   fresh()
   eq(J.Map({ { id = "x", logs = { Questing = { { rewardMoney = 5, time = NOW }, "junk" } } } }).stats.invalid, 2, "jo invalid")
+  -- a sendCost that holds the gold: the postage alone; the import key keeps the raw sendCost, so an older import of
+  -- the same entry (amount = sendCost) matches, and the load repair of that line does not let it in again
+  local function gfix()
+    return { { id = "Logs-1", logs = { BasicMailSent = {
+      { recipient = "Brynna Vale", subject = "gold", money = 7000, cod = 0, sendCost = 7000, time = NOW - 400, source = src() },
+      { recipient = "Corin Duskmane", subject = "", money = 0, cod = 0, sendCost = 390, time = NOW - 300, source = src() } } } } }
+  end
+  fresh()
+  J.Import(gfix())
+  local post, items
+  for _, r in ipairs(FAL_DB.other) do
+    if r.source == "Postage to Brynna Vale" then post = r elseif r.source == "Postage to Corin Duskmane" then items = r end
+  end
+  eq(post and post.amount, -30, "jo postage holding the gold: the postage alone")
+  eq(items and items.amount, -390, "jo postage with no gold sent: kept")
+  local n = #FAL_DB.other
+  post.amount = -7000 -- what an import before the fix saved
+  if FAL_DB.applied then FAL_DB.applied.sendPostage2 = nil end
+  A.DB.Init()
+  eq(post.amount, -30, "jo old import line repaired on load")
+  J.Import(gfix()); eq(#FAL_DB.other, n, "jo re-import after the repair adds nothing")
 end
 
 -- Availability messages without Journalator
