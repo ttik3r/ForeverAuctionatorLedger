@@ -1030,7 +1030,7 @@ function UI.CreateSniperPage(parent, ctx)
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), nil, true)
       if h.noData then
-        tip:Line(L["No usable sell chance yet: nothing of yours posted lately and no scan of this item.\nRanked after the listings with data; the rank score uses the average chance of everything you posted (%s)."]:format(
+        tip:Line(L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."]:format(
           U.Coins(math.floor(h.score or 0), true)), nil, true)
       elseif h.chance then
         tip:Line(L["Sell chance in %dh: %.0f%% (%s: %s).\nRank = profit per unit x sell chance = %s"]:format(
