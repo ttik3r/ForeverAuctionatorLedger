@@ -513,9 +513,21 @@ local function spellName(id)
   return ok and type(name) == "string" and name ~= "" and name or nil
 end
 
+-- The English name of a profession your characters' skills are kept under (the client's own name, AHLEDGER_DB.profSkill):
+-- the name itself when English, else the one of LU.PROFESSIONS whose client name it is; nil when none.
+local function englishOf(name)
+  if LU.PROFESSIONS[name] then return name end
+  for en, spell in pairs(LU.PROFESSIONS) do
+    if spellName(spell) == name then return en end
+  end
+  return nil
+end
+
 -- The profession a typed name means, without case, whole or its first 3+ letters: the name your characters' skills are
 -- kept under (AHLEDGER_DB.profSkill), else one of LU.PROFESSIONS by its English or client name. Returns the name to look
--- the skill up by and the English name (nil for a profession only your characters' skills name), or nil.
+-- the skill up and keep the route by, and the English name (nil for a profession only your characters' skills name), or
+-- nil. That name is the client's own (FAL-566): an English name typed on another client finds the skill a scan keeps
+-- under the client's name; a profession nobody has is the client's name too, as a later scan will keep it.
 function LU.FindProfession(db, query)
   local q = type(query) == "string" and query:lower() or ""
   if q == "" then return nil end
@@ -525,15 +537,23 @@ function LU.FindProfession(db, query)
     local score = n == q and 2 or (#q >= 3 and n:sub(1, #q) == q) and 1 or 0
     if score > bestScore or (score > 0 and score == bestScore and key < best) then best, bestEn, bestScore = key, en, score end
   end
+  local keyOf = {} -- English name -> the name a character's skill is kept under
   for _, c in pairs(type(db.profSkill) == "table" and db.profSkill or {}) do
     if type(c) == "table" then
-      for p in pairs(c) do if type(p) == "string" then try(p, LU.PROFESSIONS[p] and p or nil, p) end end
+      for p in pairs(c) do
+        if type(p) == "string" then
+          local en = englishOf(p)
+          if en and (not keyOf[en] or p < keyOf[en]) then keyOf[en] = p end
+          try(p, en, p)
+        end
+      end
     end
   end
   for en, spell in pairs(LU.PROFESSIONS) do
-    try(en, en, en)
     local name = spellName(spell)
-    if name then try(name, en, name) end
+    local key = keyOf[en] or name or en
+    try(key, en, en)
+    if name then try(key, en, name) end
   end
   return best, bestEn
 end
@@ -578,15 +598,16 @@ function LU.SavePlan(db, char, prof, steps)
   db.levelUpPlans[char][prof] = { t = time(), steps = out }
 end
 
--- LU.Plan with char's saved route for prof kept (replan: dropped first, res.replanned). A route the skill has passed is
--- dropped; one whose step can no longer be crafted is cut before that step (res.dropped says which).
+-- LU.Plan with char's saved route for prof kept (replan: dropped first, res.replanned); res.key = prof, the name the route
+-- is kept under. A route the skill has passed is dropped; one whose step can no longer be crafted is cut before that step
+-- (res.dropped says which).
 local function planKept(db, char, prof, opts, replan)
   local replanned = replan and LU.DropPlan(db, char, prof) or nil
   local kept = LU.SavedPlan(db, char, prof)
   if kept and (skillNum(opts.current) or 0) >= kept[#kept].to then LU.DropPlan(db, char, prof); kept = nil end
   opts.kept = kept
   local res = LU.Plan(db, opts)
-  res.char, res.replanned = char, replanned
+  res.char, res.key, res.replanned = char, prof, replanned
   if res.dropped and kept then LU.SavePlan(db, char, prof, { unpack(kept, 1, res.dropped.index - 1) }) end
   return res
 end
@@ -594,8 +615,9 @@ end
 -- The plan for this character's last seen profession (prof: that one) up to target (default its cap). A profession this
 -- character lacks plans from the highest skill another character has in it (res.who = that character), else, when no
 -- character has it, from skill 1 to target (default LU.FROM_ONE_TARGET) on the recipes learned with it and the trainer's
--- (res.fromOne; FAL-566: needs Recipe sources and en, the profession's English name). The route saved for the character
--- whose skill it plans (res.char) is kept, or dropped first with replan. Returns the Plan result, or nil and a reason.
+-- (res.fromOne; FAL-566: needs Recipe sources and en, the profession's English name, which the game data's recipes are
+-- under). The route saved for the character whose skill it plans (res.char) under prof is kept, or dropped first with
+-- replan. Returns the Plan result, or nil and a reason.
 function LU.ForChar(db, target, prof, now, en, replan)
   local me = A.Util.Char()
   local p, e = LU.Skill(db, me, prof)
@@ -614,9 +636,9 @@ function LU.ForChar(db, target, prof, now, en, replan)
   if not p then
     if not prof then return nil, L["no profession skill seen yet: open the profession window once"] end
     if not (en and withData) then return nil, L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(prof) end
-    local res = planKept(db, me, en, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
+    local res = planKept(db, me, prof, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
       recipes = RS.ClimbRecipes(db, en) }, replan)
-    res.fromOne = true
+    res.prof, res.fromOne = prof, true
     return res
   end
   target = skillNum(target) or skillNum(e.max)
@@ -707,7 +729,7 @@ function LU.Slash(arg)
   if list then
     local n, perr, _, skipped = LU.PushList(res)
     if n then
-      LU.SavePlan(db, res.char, res.prof, res.steps)
+      LU.SavePlan(db, res.char, res.key, res.steps)
       A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
         (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
     else
