@@ -91,14 +91,19 @@ eq(#notes, 2, "the cap counts releases with player entries only")
 eq(notes[2].version, "0.2.0", "the contributors-only release does not use up the cap")
 
 local release = run("notes 0.4.0")
-eq(release:sub(1, #"## 🌱 Added"), "## 🌱 Added", "the notes start at the first group, with its emoji heading")
-eq(release:find("## 🐛 Fixed", 1, true) ~= nil, true, "Fixed gets its emoji heading")
-eq(release:find("## 🔧 For contributors", 1, true) ~= nil, true, "For contributors gets its emoji heading")
-eq(release:find("###", 1, true), nil, "no plain group heading is left")
+eq(release:sub(1, #"<details><summary>All 3 changes</summary>\n\n### 🌱 Added\n"),
+  "<details><summary>All 3 changes</summary>\n\n### 🌱 Added\n", "the notes are one collapsed block counting every entry")
+eq(release:find("### 🐛 Fixed", 1, true) ~= nil, true, "Fixed gets its emoji heading")
+eq(release:find("### 🔧 For contributors", 1, true) ~= nil, true, "For contributors gets its emoji heading")
+eq(release:find("### Fixed", 1, true), nil, "no plain group heading is left")
 eq(release:find("Contributors only", 1, true), nil, "the notes stop at the next release")
-eq(release:find("- **A wrapped item** that goes on to the next line.\n", 1, true) ~= nil, true,
-  "a wrapped item is one line in the notes")
-eq(run("notes 0.1.0"):sub(1, 27), "The first release, wrapped.", "a release's intro paragraph comes first, one line")
+eq(release:find("- **A wrapped item**\n", 1, true) ~= nil, true, "a wrapped entry is cut to its subject")
+eq(release:find("goes on", 1, true), nil, "an entry's sentences after the subject stay out")
+eq(release:find("- **Prices say \"fresh\".**\n", 1, true) ~= nil, true, "a subject keeps its quotes and closing period")
+eq(release:sub(-#"\n\n</details>\n"), "\n\n</details>\n", "the block closes after the last entry")
+local first = run("notes 0.1.0")
+eq(first, "The first release, wrapped.\n\n<details><summary>1 change</summary>\n\n### 🌱 Added\n\n- **First release.**\n\n</details>\n",
+  "a release's intro paragraph comes first, one line, then its one change")
 eq(run("notes 9.9.9"), "", "no notes for a version CHANGELOG.md does not have")
 
 print(count .. " checks, " .. fails .. " failed")

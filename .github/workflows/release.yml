@@ -3,9 +3,9 @@ name: Release
 # A tag pushed by the maintainer (docs/RELEASING.md, step 6) publishes the tag's GitHub Release: `vX.Y.Z` (or
 # `vX.Y.Z.W`, a patch of X.Y.Z) a release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match
 # `## Version:` in the .toc (a prerelease: its version without the -<pre>). The run repeats CI's checks on the tagged commit, builds
-# dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it. The notes are the
-# version's section of CHANGELOG.md with emoji group headings; a prerelease has none yet and gets the next release's
-# entries (scripts/changelog.sh notes). The same zip goes to CurseForge by hand (step 8).
+# dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it, titled with the
+# version alone. The notes are the version's section of CHANGELOG.md as a collapsed list of subjects; a prerelease has
+# none yet and gets the next release's entries (scripts/changelog.sh notes). The same zip goes to CurseForge by hand (step 8).
 #
 # Free on a public repository: one standard Linux runner, no artifacts, no cache. Only people with write access
 # push tags, so no pull request's code runs here with the write token.
@@ -80,7 +80,7 @@ jobs:
           pre=()
           [[ "$VERSION" == *-* ]] && pre=(--prerelease)
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${pre[@]}" \
-            --title "Forever Auctionator Ledger $VERSION" --notes-file "$NOTES" \
+            --title "$VERSION" --notes-file "$NOTES" \
             "dist/ForeverAuctionatorLedger-v$VERSION-forever.zip"
           {
             echo "## Forever Auctionator Ledger $VERSION"

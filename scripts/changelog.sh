@@ -5,8 +5,8 @@
 #                                         section: added, changed, fixed, removed or contributors
 #   scripts/changelog.sh check            every fragment is valid; CHANGELOG.md has no Unreleased section
 #   scripts/changelog.sh show             the next release's entries, as CHANGELOG.md will have them
-#   scripts/changelog.sh notes [version]  a release's entries (the next one's without a version) with the release
-#                                         notes' emoji headings, for the GitHub release (docs/release-notes.md)
+#   scripts/changelog.sh notes [version]  a release's entries (the next one's without a version) for the GitHub
+#                                         release: subjects only, in a collapsed block (docs/release-notes.md)
 #   scripts/changelog.sh whatsnew         prints the in-game What's new table CHANGELOG.md gives (check compares it)
 #   scripts/changelog.sh build <version>  release only: adds the entries to CHANGELOG.md, writes the What's new table,
 #                                         deletes the fragments
@@ -130,9 +130,9 @@ whatsnew() {
   printf '}\n'
 }
 
-# A release's section of CHANGELOG.md (the next release's entries without a version), its ### group headings turned
-# into the release notes' emoji headings, and each wrapped list item or paragraph joined into one line: GitHub
-# releases and CurseForge show a line break where CHANGELOG.md wraps.
+# A release's section of CHANGELOG.md (the next release's entries without a version) for the GitHub release: an intro
+# paragraph first, one line, then a collapsed "All N changes" block with the emoji group headings and each entry cut
+# to its bold subject. The bold top line and the highlights above it are written by hand (docs/release-notes.md).
 notes() {
   local v=${1:-}
   if [ -n "$v" ]; then
@@ -147,8 +147,22 @@ notes() {
     /^- / || buf ~ /^- / { flush(); buf = $0; next }
     { buf = (buf == "") ? $0 : buf " " $0 }
     END { flush() }' |
-    sed -e '/./,$!d' -e 's/^### Added$/## 🌱 Added/' -e 's/^### Changed$/## ⚙️ Changed/' \
-      -e 's/^### Fixed$/## 🐛 Fixed/' -e 's/^### Removed$/## 🔥 Removed/' -e 's/^### For contributors$/## 🔧 For contributors/'
+    sed -e 's/^### Added$/### 🌱 Added/' -e 's/^### Changed$/### ⚙️ Changed/' -e 's/^### Fixed$/### 🐛 Fixed/' \
+      -e 's/^### Removed$/### 🔥 Removed/' -e 's/^### For contributors$/### 🔧 For contributors/' |
+    awk '
+      !list && /^$/ { next }
+      !list && !/^#/ && !/^- / { print; intro = 1; next }
+      { list = 1 }
+      /^- \*\*/ && match($0, /^- \*\*[^*]+\*\*/) { $0 = substr($0, 1, RLENGTH) }
+      /^- / { n++ }
+      { out = out $0 "\n" }
+      END {
+        if (!n) exit
+        sub(/\n+$/, "\n", out)
+        if (intro) print ""
+        summary = (n == 1) ? "1 change" : ("All " n " changes")
+        printf "<details><summary>%s</summary>\n\n%s\n</details>\n", summary, out
+      }'
 }
 
 add() {
