@@ -148,8 +148,14 @@ local function otherRecords(list, r)
   elseif list == "BasicMailReceived" then
     return O.MailTake({ sender = str(r.sender), subject = str(r.subject), money = num(r.money, 0), cod = num(r.cod, 0) }, "all")
   elseif list == "BasicMailSent" then
-    local money = num(r.money, 0)
-    return O.MailSend(str(r.recipient), str(r.subject), money, num(r.cod, 0), O.SendPostage(num(r.sendCost, 0), money))
+    -- The postage line keeps the raw sendCost in its import key (keyAmount): keys saved by imports before the postage was
+    -- worked out from it, and by imports of lines the load repair fixed since, still match, so a re-import adds nothing.
+    local money, cost = num(r.money, 0), num(r.sendCost, 0)
+    local out = O.MailSend(str(r.recipient), str(r.subject), money, num(r.cod, 0), O.SendPostage(cost, money))
+    for _, o in ipairs(out) do
+      if o.source:find("^Postage to ") then o.keyAmount = -cost end
+    end
+    return out
   elseif list == "Trades" then
     local out, who = {}, str(r.player) or "Unknown"
     if num(r.moneyIn, 0) > 0 then out[#out + 1] = { kind = "trade", amount = r.moneyIn, source = who, itemCount = cnt(r.itemsIn) } end
@@ -523,8 +529,9 @@ function J.Map(stores)
         else
           for _, o in ipairs(otherRecords(list, r)) do
             -- repairs were imported as "vendor" before they had their own kind: same key, no duplicates
-            local keyKind = o.kind == "repair" and "vendor" or o.kind
-            local key = newKey(occ, { "other", keyKind, t, o.amount, o.source, s.character, s.realm or "", s.faction or "" })
+            local keyKind, keyAmount = o.kind == "repair" and "vendor" or o.kind, o.keyAmount or o.amount
+            o.keyAmount = nil
+            local key = newKey(occ, { "other", keyKind, t, keyAmount, o.source, s.character, s.realm or "", s.faction or "" })
             if known[key] or seen[key] then
               stats.dup = stats.dup + 1
             else

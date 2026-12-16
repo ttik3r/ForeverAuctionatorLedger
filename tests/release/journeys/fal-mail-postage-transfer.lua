@@ -1,5 +1,6 @@
 -- Gold mailed to one of your own characters: the postage is the postage (the client's price can count the gold in), and
--- the gold is a transfer even when the alt is known by its first name only and the mail goes to "First Surname".
+-- the gold is a transfer even when the alt is known by its first name only and the mail goes to "First Surname". A save
+-- the old recorder wrote (the postage line equal to the gold) is repaired at the next login.
 local function plain(P, s) return (P.Ids.plain(s or "")) end
 
 local function sourceRow(P, key)
@@ -14,7 +15,7 @@ return {
   covers = { "fal-mail-postage-transfer" },
   features = { "What gets counted", "Activity" },
   boot = { data = "empty", pro = false },
-  run = function(P)
+  phases = { function(P)
     local A = P.A
     local gold, postage = 70000, 30
 
@@ -67,5 +68,38 @@ return {
       P.eq(transfer.d.out, gold, "Transfers OUT is the gold sent")
     end
     P.look("Where gold came from after mailing an alt")
-  end,
+
+    P.step("A save from the old version: an earlier send's postage line holds the gold")
+    P.game("the old recorder saved a 5g send to the alt as two 5g mail lines", function()
+      local db, t = P.db(), time() - 3600
+      local me = A.Util.Char()
+      local function put(char, amount, source)
+        local r = A.DB.Stamp({ kind = "mail", amount = amount, source = source, t = t })
+        r.char = char
+        db.other[#db.other + 1] = r
+      end
+      put(me, -50000, "To Corin Duskmane: older")
+      put(me, -50000, "Postage to Corin Duskmane")
+      put("Corin-Duskmane", 50000, me:match("^[^%-]+") .. ": older")
+      put("Corin-Duskmane", gold, me:match("^[^%-]+") .. ": Gold for you")
+      db.applied.sendPostage2 = nil -- the repair has not run on this save yet
+    end)
+  end, function(P)
+    local gold, older, postage = 70000, 50000, 30
+    P.step("After the reload: Where gold came from over 7 days")
+    P.open("ledger")
+    P.choose(P.view().rangeDrop, "7 days")
+    P.see("Where gold came from")
+    P.eq(P.db().applied.sendPostage2, true, "the login repair ran")
+    local mail = sourceRow(P, "mail")
+    if P.expect(mail, "a Mail row is listed") then
+      P.eq(mail.d.out, 2 * postage, "Mail OUT is the two postages alone, the old one repaired")
+    end
+    local transfer = sourceRow(P, "transfer")
+    if P.expect(transfer, "a Transfers row is listed") then
+      P.eq(transfer.d.out, gold + older, "Transfers OUT is the gold sent")
+      P.eq(transfer.d.inn, gold + older, "Transfers IN balances it")
+    end
+    P.look("Where gold came from after the login repair")
+  end },
 }

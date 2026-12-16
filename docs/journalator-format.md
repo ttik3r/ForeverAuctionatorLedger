@@ -76,7 +76,7 @@ Same decoded store, same `source` table on every entry. Imported into `FAL_DB.ot
 | `Questing` | `questName`, `rewardMoney`, `time` | `quest`, +rewardMoney, source = questName (0 gold ignored) |
 | `LootContainers` | `name`, `money`, `time` | `loot`, +money, source = name (0 gold ignored) |
 | `BasicMailReceived` | `sender`, `subject`, `money`, `cod`, `time` | `mail` via `Other.MailTake(.., "all")`: +money, -cod |
-| `BasicMailSent` | `recipient`, `subject`, `money`, `cod`, `sendCost`, `time` | `mail` via `Other.MailSend`: -money (no COD), -postage (`Other.SendPostage`: a `sendCost` above any mail's postage has the money taken out) |
+| `BasicMailSent` | `recipient`, `subject`, `money`, `cod`, `sendCost`, `time` | `mail` via `Other.MailSend`: -money (no COD), -postage (`Other.SendPostage`: with money sent, a `sendCost` above any mail's postage has the money taken out; the import key keeps the raw `sendCost`) |
 | `Trades` | `player`, `moneyIn`, `moneyOut`, `itemsIn`, `itemsOut`, `time` | `trade`, +moneyIn / -moneyOut, source = player, itemCount = item list length |
 | `Vendoring` | `vendorType` (`sell` / `purchase` / `buyback`), `itemName`, `itemLink`, `count`, `unitPrice`, `time` (`items`, `currencies` exist but are empty in real data) | `vendor`, amount = count x unitPrice: sell +, purchase -, buyback - (source "Buyback: name"); source = `Name × count` (plain name for 1); 0 gold ignored |
 | `TrainingCosts` | `item` (skill name), `group`, `money`, `requirements`, `trainer`, `time` | `trainer`, -money, source = item (else group) |
