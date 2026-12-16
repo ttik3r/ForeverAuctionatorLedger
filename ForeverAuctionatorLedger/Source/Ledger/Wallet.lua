@@ -141,6 +141,31 @@ function W.Series(db, char, startT, now, realm)
   return cut(full(db, "gold", char, now, realm), startT, now)
 end
 
+-- What a comparison of the wallet with the records since the start of UTC day `day` needs, per character with a gold
+-- snapshot (W.Chars order): { char, from, base, last }. A character with a snapshot from the day before `day` or
+-- earlier is compared from the start of `day` (from = day) against that snapshot (base). A character first seen on
+-- `day` or later has no such snapshot: unlike Series, which backfills its first value, this counts it from its first
+-- snapshot (base) and the day after it (from = first day + 1), so its records and its wallet cover the same span and a
+-- new character adds nothing to a gap. last = its newest snapshot up to today. realm: as in W.Chars.
+function W.Span(db, char, day, now, realm)
+  local out, today = {}, W.DayOf(now)
+  for _, c in ipairs(W.Chars(db, char, "gold", realm)) do
+    local bd, before, fd, first, ld, last
+    for d, v in pairs(db.gold[c]) do
+      if type(d) == "number" and type(v) == "number" and d <= today then
+        if d < day and (not bd or d > bd) then bd, before = d, v end
+        if not fd or d < fd then fd, first = d, v end
+        if not ld or d > ld then ld, last = d, v end
+      end
+    end
+    if ld then
+      if bd then out[#out + 1] = { char = c, from = day, base = before, last = last }
+      else out[#out + 1] = { char = c, from = fd + 1, base = first, last = last } end
+    end
+  end
+  return out
+end
+
 -- Net worth per day: gold plus the value of holdings and open auctions (db.worth, see
 -- Ledger/Inventory.lua). Days before the first value snapshot use that first value, like a new
 -- alt. Points add gold, items and the mailbox gold (from the day it was first read: no jump into the past). realm: as in W.Chars.
