@@ -664,7 +664,7 @@ function UI.CreateBagsColumns(parent)
           end
         end
       else
-        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
+        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or "") .. UI.WaitTag(it))
         r.amount:SetText(U.CoinsShort(it.total))
         if not col.noPct then
           local w = sellWin(it, win)

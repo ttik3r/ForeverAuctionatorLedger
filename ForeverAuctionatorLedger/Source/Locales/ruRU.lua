@@ -3503,5 +3503,11 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "Торговец %s выгоднее, чем %s ожидаемых на аукционе"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "Окупает себестоимость после комиссии аукциона %d%% и ожидаемой потери залога %s."
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "Пригодного шанса продажи для этого предмета пока нет.\nСтоит после лотов с данными; оценка ранга %s, исходя из среднего шанса продажи всего, что вы выставляли."
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(ждать)"
+  L["My Bags"] = "Мои сумки"
+  L["Mark vendor items worth waiting for"] = "Отмечать вещи для торговца, которые стоит придержать"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Добавляет (ждать) к строке «Моих сумок», у которой лучший способ сегодня — торговец, но обычная цена на аукционе (среднее за последние 60 дней) после комиссии и залога принесла бы больше."
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Стоит подождать: обычная цена на аукционе %s после комиссии и залога, торговец %s"
   L["That's about %d days of sales."] = "Это примерно %d дн. продаж."
 end)

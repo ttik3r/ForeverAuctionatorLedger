@@ -1036,6 +1036,10 @@ local function buildSections(add, page)
       page.expandCheck = o:key("settingsExpand"):check(L["Expand less common settings"],
         function() return st().settingsExpand == true end, function(v) st().settingsExpand = v and true or nil end)
       o:sub(L["Shows every setting behind a cog without a click."])
+      o:head(L["My Bags"])
+      o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
+        function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
+      o:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])
       o:head(L["Help"])
       o:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
         note = function() return L["Questions and answers, and what changed (also /fal help)."] end })

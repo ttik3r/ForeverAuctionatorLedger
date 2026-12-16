@@ -21,6 +21,27 @@ return function(A, eq, fresh, NOW)
   local rc = V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 0.9, confidence = "high", hours = 24, vendor = 1 })
   eq(rc.confidence, "high", "the chance's confidence carried"); eq(rc.hours, 24, "and its horizon")
 
+  -- ## Wait mark (FAL-567): vendor is best today but the usual AH price, after the cut and the deposit risk, pays more
+  -- vendor 900 beats today's AH (market 1000: 1000 - 50 - 50 = 900, a tie goes to the vendor)
+  local wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+  local wm = V.WaitMark(wv, 1200, 0.05)
+  eq(wm and wm.net, 1090, "usual 1200: 1200 - 60 cut - 50 deposit risk"); eq(wm and wm.vendor, 900, "against the vendor price")
+  eq(wm and wm.gain, 190, "worth waiting for by the difference")
+  eq(V.WaitMark(wv, 1000, 0.05), nil, "usual AH equal to today's: vendor still wins, no mark")
+  eq(V.WaitMark(wv, 950, 0.05), nil, "usual AH net under the vendor price: no mark")
+  eq(V.WaitMark(wv, 1001, 0.05).gain, 1, "usual net 1c over the vendor price: marked")
+  eq(V.WaitMark(wv, nil, 0.05), nil, "no usual price: no mark"); eq(V.WaitMark(wv, 0, 0.05), nil, "usual 0: no mark")
+  eq(V.WaitMark(nil, 1200, 0.05), nil, "no verdict: no mark")
+  eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 100 }), 2000, 0.05), nil, "AH best: no mark")
+  eq(V.WaitMark(V.Compute({ chance = 0.5, de = 5000, canDE = true, vendor = 100 }), 2000, 0.05), nil, "DE best: no mark")
+  eq(V.WaitMark(wv, 1200).net, 1200 - math.floor(1200 * U.Cut("faction")) - 50, "no cut given: the faction AH's")
+  -- the usual price: the mean of the daily lows over USUAL_DAYS, from USUAL_MIN_DAYS days of data
+  local M = A.Market
+  local function days(n, low) local t = {}; for i = 1, n do t[i] = { day = i, low = low + i } end; return t end
+  eq(M.MeanLow(days(M.USUAL_MIN_DAYS - 1, 100)), nil, "too few days: no usual price")
+  eq(M.MeanLow(days(8, 100)), 104, "the mean of 101..108 floored")
+  eq(M.MeanLow({ { day = 1, low = 0 }, { day = 2 } }), nil, "days without a low do not count")
+
   -- ## Blackwater: 15% cut tips the same item to the vendor
   eq(U.Cut("blackwater"), 0.15, "blackwater cut"); eq(U.Cut(nil), 0.05, "no AH open: faction cut")
   r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("blackwater"), deposit = 100, vendor = 850 })

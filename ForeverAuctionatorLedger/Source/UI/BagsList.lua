@@ -54,6 +54,11 @@ function UI.BagsGroupEntries(g, out, always)
   return out
 end
 
+-- " (wait)" after a bag row's name when its verdict carries the wait mark (settings.bagsWaitMark), else "".
+function UI.WaitTag(it)
+  return it.verdict and it.verdict.wait and (GREY .. " " .. L["(wait)"] .. "|r") or ""
+end
+
 -- "Skipped 11 soulbound, 15 quest" for a SellAdvisor result, nil when nothing was skipped.
 function UI.BagsSkipped(R)
   local parts = {}
@@ -87,6 +92,9 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
     if v.runner then
       tip:Line(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), "dim")
+    end
+    if v.wait then
+      tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(v.wait.net), U.CoinsShort(v.wait.vendor)), "blue")
     end
   end
   local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())
@@ -248,7 +256,8 @@ function UI.CreateBagsList(parent, opts)
           r.icon:Show()
           nameAt(r, nil)
           r.icon:Set(it.itemID or it.link, e.name)
-          r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
+          r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or "")
+            .. UI.WaitTag(it))
           r.amount:SetText(it.verdict and U.CoinsShort(it.total) or (GREY .. "-|r"))
           r:EnableMouse(true)
         end

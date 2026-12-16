@@ -3503,5 +3503,11 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "卖给商人 %s 胜过拍卖行预期的 %s"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "扣除%d%%拍卖行手续费和%s预期保证金损失后收回成本。"
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "该物品暂无可用的售出几率。\n排在有数据的拍卖之后；排名分数 %s，依据你上架过的所有物品的平均售出几率。"
+  -- UI/BagsList.lua, UI/SettingsPage.lua, Core/Settings.lua: the (wait) mark (FAL-567)
+  L["(wait)"] = "(等待)"
+  L["My Bags"] = "我的背包"
+  L["Mark vendor items worth waiting for"] = "标记值得等待的商人物品"
+  L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "在最佳出售方式为商人、但常规拍卖行价格(近60天均价)扣除拍卖行手续费和保证金后收益更高的“我的背包”行后加上(等待)。"
+  L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "值得等待:常规拍卖行价 %s(扣除手续费和保证金),商人价 %s"
   L["That's about %d days of sales."] = "这大约相当于 %d 天的销量。"
 end)
