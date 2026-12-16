@@ -147,9 +147,9 @@ capture() {
   if want ledger; then win ledger; fi
   if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data
     for k in stone blizzard classicdark terminal ellesmere; do
-      lua "FAL_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
+      lua "AHLEDGER_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
     done
-    lua "FAL_DB.settings.skin = 'stone'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1
+    lua "AHLEDGER_DB.settings.skin = 'stone'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1
   fi
   if want farming; then at "$V.tabs.farming"; at "$V.pages.farming.viewButtons.mobs"; tap "Silk Cloth"; win farming; fi   # who drops it
   if want stash; then at "$V.tabs.bags"; tap Stash; win stash; fi

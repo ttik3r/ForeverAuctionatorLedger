@@ -9,7 +9,7 @@
 --   ACT descriptor                             a monkey action, replayable
 --   ITEM kind name extra                       list output
 --   SKIP reason / END
--- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved FAL_DB), savedb=<file> (save it at
+-- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AHLEDGER_DB), savedb=<file> (save it at
 -- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N,
 -- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it).
 -- FAL_LOCALE picks the client locale.
@@ -98,11 +98,11 @@ function C.boot(spec)
   local generate = PG.data.generate
   PG.data.generate = function(seed)
     generate(seed)
-    if spec.data == "empty" then FAL_DB = nil; PG.data.afterLogin = nil end
+    if spec.data == "empty" then AHLEDGER_DB = nil; PG.data.afterLogin = nil end
     if spec.db and spec.db ~= "" then
       local db, err = Serialize.read(spec.db)
       if type(db) ~= "table" then error("cannot load the saved data " .. spec.db .. ": " .. tostring(err or ("it holds " .. type(db))), 0) end
-      FAL_DB = db
+      AHLEDGER_DB = db
       PG.data.afterLogin = nil -- the save already has what the first login added
     end
   end
@@ -161,7 +161,7 @@ function C.finish(P)
   end
   if opts.savedb and opts.savedb ~= "" then
     P.game("log out", function() C.PG.fireEvent("PLAYER_LOGOUT") end)
-    Serialize.write(opts.savedb, FAL_DB)
+    Serialize.write(opts.savedb, AHLEDGER_DB)
   end
   record("STAT", "steps", P.steps)
   record("STAT", "frames", C.PG.seq)

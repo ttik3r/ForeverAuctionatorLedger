@@ -53,7 +53,7 @@ Switching in place, rather than repointing `db.settings`, matters because code h
 | Import, replace / `DB.ApplyData` | keeps `db.profile` and `db.profiles` from the old db. Only the active settings are replaced. |
 | `DB.EraseRecords` | keeps `db.profile` and `db.profiles`, like the settings |
 | `DB.Reset` (erase everything) | drops every profile; back to a fresh Default |
-| Backups (`FAL_BAK`) | `profile` and `profiles` join `BACKUP_KEYS`, so a restore brings every profile back |
+| Backups (`AHLEDGER_BAK`) | `profile` and `profiles` join `BACKUP_KEYS`, so a restore brings every profile back |
 | Reset settings | resets the active profile only; the popup text names the profile |
 | `DB.MigrateSettings` | runs on `db.settings` at login, as today, and on each stored profile at login and on a switch, so an old inactive profile catches up |
 

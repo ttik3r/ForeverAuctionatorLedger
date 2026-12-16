@@ -3,14 +3,14 @@
 -- from PushList, which puts the reagents on an Auctionator list through the adapter.
 --
 -- Skill-up data, recorded by Recorder/Recipes.lua while the profession window is open, lives in the
--- recipe cache (FAL_DB.recipes[recipeID], see Ledger/Crafting.lua) and, for an enchant (no product, so not in the
--- recipe cache), in FAL_DB.enchants[spellID] (Ledger/Services.lua); LU.Recipes gives the planner both:
+-- recipe cache (AHLEDGER_DB.recipes[recipeID], see Ledger/Crafting.lua) and, for an enchant (no product, so not in the
+-- recipe cache), in AHLEDGER_DB.enchants[spellID] (Ledger/Services.lua); LU.Recipes gives the planner both:
 --   d  = { orange = { lo, hi }, yellow = { lo, hi }, green = ..., grey = ... }: the skill levels at which
 --        the recipe was seen with that colour (lowest, highest)
 --   th = { orange, yellow, green, grey }: numeric thresholds, when the client exposes them
 --   su = skill points one orange craft gives (only stored when above 1)
 --   cd = true: the recipe has a cooldown (transmutes); never planned, nor any cooldown craft Ledger/Cooldowns.lua knows
--- The last seen skill per character and profession: FAL_DB.profSkill[char][profession] = { cur, max, t, kb }
+-- The last seen skill per character and profession: AHLEDGER_DB.profSkill[char][profession] = { cur, max, t, kb }
 -- (kb = true once a whole recipe scan of that window marked its recipes with the character, Crafting.Knower).
 --
 -- Expected skill points per craft: orange 1, yellow 0.75, green 0.25, grey 0; with thresholds the standard
@@ -557,7 +557,7 @@ function LU.ClientName(en)
   return LU.PROFESSIONS[en] and spellName(LU.PROFESSIONS[en]) or en
 end
 
--- The English name of a profession your characters' skills are kept under (the client's own name, FAL_DB.profSkill):
+-- The English name of a profession your characters' skills are kept under (the client's own name, AHLEDGER_DB.profSkill):
 -- the name itself when English, else the one of LU.PROFESSIONS whose client name it is; nil when none.
 local function englishOf(name)
   if LU.PROFESSIONS[name] then return name end
@@ -568,7 +568,7 @@ local function englishOf(name)
 end
 
 -- The profession a typed name means, without case, whole or its first 3+ letters: the name your characters' skills are
--- kept under (FAL_DB.profSkill), else one of LU.PROFESSIONS by its English or client name. Returns the name to look
+-- kept under (AHLEDGER_DB.profSkill), else one of LU.PROFESSIONS by its English or client name. Returns the name to look
 -- the skill up and keep the route by, and the English name (nil for a profession only your characters' skills name), or
 -- nil. That name is the client's own (FAL-566): an English name typed on another client finds the skill a scan keeps
 -- under the client's name; a profession nobody has is the client's name too, as a later scan will keep it.
@@ -604,7 +604,7 @@ end
 
 -- ## Kept routes (FAL-568) --------------------------------------------------------------------------------
 
--- The route whose materials went on the list: FAL_DB.levelUpPlans[char][prof] = { t, steps = { { id, from, to } } }.
+-- The route whose materials went on the list: AHLEDGER_DB.levelUpPlans[char][prof] = { t, steps = { { id, from, to } } }.
 -- Later plans keep its steps (LU.Plan opts.kept) so the bought materials still fit, until /fal levelup replan, or until the
 -- skill passes its last step. Returns the steps by from, or nil.
 function LU.SavedPlan(db, char, prof)

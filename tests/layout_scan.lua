@@ -119,16 +119,16 @@ local function namesFromData(PG)
       else walk(v) end
     end
   end
-  walk(FAL_DB)
+  walk(AHLEDGER_DB)
   -- cached recipes name their product (Crafting.Rows shows rec.n when no item info has it)
   local A = rawget(_G, "FAL")
-  if A and A.Crafting and A.Crafting.AllRecipes and FAL_DB then
-    for _, rec in pairs(A.Crafting.AllRecipes(FAL_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
+  if A and A.Crafting and A.Crafting.AllRecipes and AHLEDGER_DB then
+    for _, rec in pairs(A.Crafting.AllRecipes(AHLEDGER_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
   end
   return names
 end
 -- The names a row may abbreviate because its tooltip names them: the items of the data and the saves, the characters
--- and other names in FAL_DB, cached recipes' products. The release engine reads the same (tests/release/engine/checks.lua).
+-- and other names in AHLEDGER_DB, cached recipes' products. The release engine reads the same (tests/release/engine/checks.lua).
 Scan.names = namesFromData
 
 local function controlItems(PG, roots)

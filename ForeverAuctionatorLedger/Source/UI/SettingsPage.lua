@@ -1,7 +1,7 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
 -- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
--- "main"). Every control writes straight to FAL_DB.settings and applies live; the selected section is
+-- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
 --
 -- Rows are built once. Each row registers a place(x, y, w) function that anchors its frames and returns its height;
@@ -1693,7 +1693,7 @@ local function buildSections(add, page)
     tab("backups", function(b)
       local copies
       local function backupInfo()
-        local bak = type(FAL_BAK) == "table" and FAL_BAK or {}
+        local bak = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
         local stamp = A.Data.version .. ":" .. tostring(bak.prev and bak.prev.t) .. ":" .. tostring(bak.safety and bak.safety.t)
         return cached("backups", stamp, A.DB.BackupInfo)
       end
@@ -1776,7 +1776,7 @@ local function buildSections(add, page)
       local sizes = b:note(L["Saved data size: press Measure."])
       b:action(L["Measure saved data size"], function()
         sizes:SetText(L["Estimated SavedVariables size (a sample of each part, not exact):"] .. "\n" ..
-          table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), FAL_BAK)), "\n"))
+          table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK)), "\n"))
       end, { w = 200 })
     end)
 
