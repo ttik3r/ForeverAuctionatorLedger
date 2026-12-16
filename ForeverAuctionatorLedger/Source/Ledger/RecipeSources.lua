@@ -598,7 +598,7 @@ end
 
 -- The climb curves of wants = { [prof] = { [from skill] = highest skill asked } }: one planner run per profession and
 -- start, not per recipe: the plan to the highest skill passes every lower one, and LevelUp.Plan's opts.curve gives the
--- net cost at each. src: { costOf, marketOf, chanceOf, cut, now } (LevelUp.Sources); src.memo = true keeps the curves
+-- net cost at each. src: { costOf, marketOf, chanceOf, volumeOf, vendorOf, cut, now } (LevelUp.Sources); src.memo = true keeps the curves
 -- until the data version, the recipe count, the price data (History.Stamp), SkillUp's answers or the hour moves, per
 -- prof:from:top.
 -- Returns { [prof] = { [from] = { net = { [skill] = copper }, est = { [skill] = true when a step is an estimate }, to
@@ -626,7 +626,8 @@ function RS.Climbs(db, wants, src, cached)
         recipes = recipes or RS.ClimbRecipes(db, prof, cached, trainer)
         local curve = {}
         local plan = LU.Plan(db, { prof = prof, current = from, target = top, recipes = recipes, held = {}, now = src.now,
-          costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, curve = curve })
+          costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, volumeOf = src.volumeOf,
+          vendorOf = src.vendorOf, cut = src.cut, curve = curve })
         c = { net = curve.net or {}, est = curve.est or {}, fee = curve.fee or {}, to = plan.to, stuckAt = plan.stuckAt, why = plan.why }
         if memo then memo.curves[key] = c end
       end

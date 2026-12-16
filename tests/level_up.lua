@@ -66,12 +66,18 @@ return function(A, eq, fresh, NOW)
   eq(v.gross, 8 + 12, "cost basis wins over market"); eq(v.fromCost, 1, "one reagent at cost")
   eq(LU.CraftValue(rec, { costOf = function() return 0 end, marketOf = marketOf }).gross, 0, "a cost basis of 0 counts")
   v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05 })
-  eq(v.credit, 190, "credit = market x (1 - cut) x own sell chance"); eq(v.net, 32 - 190, "net = gross - credit")
+  eq(v.credit, 152, "credit = market x 0.8 (haircut) x (1 - cut) x own sell chance"); eq(v.net, 32 - 152, "net = gross - credit")
+  -- FAL-561: with the AH's weekly volume, the whole craft counts at the discounted price, capped by the plan
+  v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05,
+    volumeOf = function() return 22 end, vendorOf = function() return 25 end })
+  eq(v.credit, 304, "volume data: market x 0.8 x (1 - cut), no sell chance"); eq(v.cap, 5, "cap = a quarter of 22 a week, whole units")
+  eq(v.vendor, 25, "units above the cap at the vendor price")
   eq(LU.CraftValue({ o = 100, r = { { 13, 1 } } }, { costOf = noCost, marketOf = marketOf }), nil, "unpriced reagent")
   fresh()
   local db = A.DB.Get()
   local src = LU.Sources(db, NOW)
   eq(src.chanceOf(100), nil, "never posted: no own sell chance, so no credit")
+  eq(src.volumeOf(100), nil, "no scans and no sales: no weekly volume, so no cap")
 
   -- ## Step choice by cost per point
   local recipes = {
@@ -86,8 +92,26 @@ return function(A, eq, fresh, NOW)
   eq(res.gross, 168, "total gross"); eq(res.net, 168, "no credit: net = gross"); eq(res.estimate, false, "observed colours: no estimate")
   res = LU.Plan(db, base({ recipes = recipes, chanceOf = function(id) return id == 100 and 0.5 or nil end }))
   eq(res.steps[1].name, "Bolt", "the resale credit changes the pick"); eq(res.steps[1].crafts, 10, "orange: a craft a point")
-  eq(res.steps[1].credit, 1900, "step credit"); eq(res.steps[1].net, 200 - 1900, "step net")
-  eq(res.credit, 1900, "total credit"); eq(res.net, -1700, "total net (a profit)")
+  eq(res.steps[1].credit, 1520, "step credit"); eq(res.steps[1].net, 200 - 1520, "step net")
+  eq(res.credit, 1520, "total credit"); eq(res.net, -1320, "total net (a profit)")
+
+  -- the resale cap (FAL-561): at most a quarter of a week's volume (20: 5 Bolts) at the AH over the whole plan
+  local week = { volumeOf = function(id) return id == 100 and 20 or nil end, vendorOf = function() return nil end }
+  res = LU.Plan(db, base({ recipes = recipes, volumeOf = week.volumeOf, vendorOf = week.vendorOf }))
+  eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "Bolt50-55", "Bolt while its AH units last")
+  eq(res.steps[1].credit, 5 * 304, "5 Bolts at the discounted AH price"); eq(res.steps[2].name, "Gem", "then Gem: no vendor price")
+  local capped = { [1] = { n = "Bolt", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, d = { orange = { 1, 51 }, grey = { 52, 100 } } },
+    [4] = { n = "Bolt Again", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, d = { orange = { 52, 100 } } },
+    [2] = recipes[2] }
+  local o = base({ recipes = capped, volumeOf = week.volumeOf, vendorOf = function(id) return id == 100 and 25 or nil end })
+  o.curve = {}
+  res = LU.Plan(db, o)
+  eq(res.steps[1].crafts .. "/" .. res.steps[2].name .. "/" .. res.steps[2].crafts, "2/Bolt Again/8", "two steps making Bolts")
+  eq(res.steps[2].credit, 3 * 304 + 5 * 25, "the cap spans the plan: 3 AH units left after the first step, the rest at the vendor")
+  eq(res.credit, 5 * 304 + 5 * 25, "total credit"); eq(res.net, 200 - (5 * 304 + 5 * 25), "total net")
+  eq(o.curve.net[60], res.net, "the curve ends at the plan's net")
+  eq(o.curve.net[53], LU.Plan(db, base({ recipes = capped, target = 53, volumeOf = week.volumeOf,
+    vendorOf = function(id) return id == 100 and 25 or nil end })).net, "the curve at 53 = the net of a plan to 53")
 
   -- switch when the colour drifts: Gem goes green at 55, Bolt is cheaper from there
   recipes[2].d = { yellow = { 1, 54 }, green = { 55, 100 } }
