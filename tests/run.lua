@@ -3692,7 +3692,8 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     BINDING_HEADER_FAL = true, BINDING_NAME_FAL_TOGGLE = true,
     BINDING_NAME_FAL_SNIPE_SCAN = true, BINDING_NAME_FAL_SNIPE_BUY = true, BINDING_NAME_FAL_MASS_BUY = true,
     BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true,
-    AHLedger = true } -- FAL-571: the old global, an alias of FAL for one release (Core/Rename.lua)
+    AHLedger = true, AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, -- FAL-571
+    AHLedger_SnipeBuy = true, AHLedger_MassBuy = true } -- FAL-571: the old globals, aliases through 0.1.7 (Core/Rename.lua)
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))

@@ -11,7 +11,9 @@
   <Binding name="FAL_HELPER_DISENCHANTING" category="ADDONS">FAL_ToggleHelper("disenchanting")</Binding>
   <Binding name="FAL_HELPER_SERVICES" category="ADDONS">FAL_ToggleHelper("services")</Binding>
   <!-- The commands before the rename to FAL (FAL-571), hidden from the key binding screen: the client keeps the keys
-       bound to them, the keys still work, and Core/Rename.lua moves each key to its new command at login. Gone in 0.1.8. -->
+       bound to them and Core/Rename.lua moves each key to its new command at login. Until then those keys run the new
+       functions, except the old Disenchant next key: its frame is gone and a Lua body cannot press the secure button,
+       so that one key does nothing until it moves. Gone in 0.1.8. -->
   <Binding name="AHLEDGER_TOGGLE" hidden="true" category="ADDONS">FAL_ToggleWindow()</Binding>
   <Binding name="AHLEDGER_SNIPE_SCAN" hidden="true" category="ADDONS">FAL_SnipeScan()</Binding>
   <Binding name="AHLEDGER_SNIPE_BUY" hidden="true" category="ADDONS">FAL_SnipeBuy()</Binding>

@@ -1,12 +1,19 @@
 -- The internal name was AHLedger up to 0.1.6.1 (FAL-571); it is FAL now. This file is the only code that still names the
--- old saved variables, key bindings and global, so the rename script leaves it alone. It goes, with the old entries in
+-- old saved variables, key bindings and globals, so the rename script leaves it alone. It goes, with the old entries in
 -- the .toc and Bindings.xml, in 0.1.8 (docs/design.md, "Rename to FAL").
 local A = FAL
 local R = {}
 A.Rename = R
 
--- Other addons, WeakAuras and macros written against the old global keep working: the whole table, one release.
+-- Other addons, WeakAuras and macros written against the old globals keep working through 0.1.7: the whole table, and
+-- the binding functions /run macros call. Each looks the new function up when called: the UI files that define them
+-- load after this one.
 AHLedger = A
+AHLedger_ToggleWindow = function(...) return FAL_ToggleWindow(...) end
+AHLedger_ToggleHelper = function(...) return FAL_ToggleHelper(...) end
+AHLedger_SnipeScan = function(...) return FAL_SnipeScan(...) end
+AHLedger_SnipeBuy = function(...) return FAL_SnipeBuy(...) end
+AHLedger_MassBuy = function(...) return FAL_MassBuy(...) end
 
 -- { new, old } saved variables. The .toc lists both, so the client loads a save written under the old names.
 R.SAVES = { { "FAL_DB", "AHLEDGER_DB" }, { "FAL_META", "AHLEDGER_META" }, { "FAL_BAK", "AHLEDGER_BAK" } }
@@ -42,8 +49,9 @@ function R.Saves()
   return copied
 end
 
--- { old, new } key binding commands. Bindings.xml keeps the old ones, hidden, so the client keeps the keys bound to them
--- and their keys still work until they move.
+-- { old, new } key binding commands. Bindings.xml keeps the old ones, hidden, so the client keeps the keys bound to them.
+-- Until they move, those keys run the new functions, except the old Disenchant next key: its frame is gone and a click
+-- binding has no body to point elsewhere, so that one key does nothing until it moves at login.
 R.BINDINGS = {
   { "AHLEDGER_TOGGLE", "FAL_TOGGLE" },
   { "AHLEDGER_SNIPE_SCAN", "FAL_SNIPE_SCAN" },

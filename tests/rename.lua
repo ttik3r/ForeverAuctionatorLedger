@@ -96,6 +96,17 @@ return function(A, eq, fresh, NOW)
   eq(AHLedger, FAL, "AHLedger is FAL")
   eq(AHLedger.API and AHLedger.API.v1, FAL.API.v1, "AHLedger.API.v1 is the API")
 
+  -- ## the old binding functions /run macros call: each runs the new one, looked up when called
+  local real, got = {}, {}
+  for _, n in ipairs({ "ToggleWindow", "ToggleHelper", "SnipeScan", "SnipeBuy", "MassBuy" }) do
+    real[n] = _G["FAL_" .. n]
+    _G["FAL_" .. n] = function(...) got[#got + 1] = { n, ... }; return n end
+    eq(_G["AHLedger_" .. n]("services"), n, "AHLedger_" .. n .. " returns what FAL_" .. n .. " returns")
+    _G["FAL_" .. n] = real[n]
+  end
+  eq(#got, 5, "every old function called its new one once")
+  eq(got[2][1] .. ":" .. tostring(got[2][2]), "ToggleHelper:services", "the argument reaches the new function")
+
   -- ## key bindings
   local saved = { GetBindingKey = GetBindingKey, SetBinding = SetBinding, SaveBindings = SaveBindings,
     GetCurrentBindingSet = GetCurrentBindingSet, InCombatLockdown = InCombatLockdown }
