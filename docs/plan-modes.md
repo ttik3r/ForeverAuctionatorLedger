@@ -46,7 +46,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 
 ## 2. Mode state
 
-- Key: `FAL_DB.settings.goblinomics` (boolean, account-wide). It is part of settings, so it rides the existing export string, `FAL_BAK` backups and "Reset settings" (reset = back to Ledger mode).
+- Key: `AHLEDGER_DB.settings.goblinomics` (boolean, account-wide). It is part of settings, so it rides the existing export string, `AHLEDGER_BAK` backups and "Reset settings" (reset = back to Ledger mode).
 - Default, fresh save: `nil`, read as off. A fresh DB is created at the new VERSION, so no migration runs.
 - Default, existing save: `DB.VERSION` 1 → 2 (the bump takes the `safety` backup first, as today). The v2 step sets `goblinomics = true` when the save already uses goldmaking (non-empty `db.sniper` snipe list, any `db.craftStock` target, `defaultTab == "sniper"`, or `sniperMode` set), else `false`. See Q1.
 - Same v2 step, idempotent through `DB.MigrateSettings`: `defaultTab` `desk`→`ledger`, `sniper`→`goldmaking`; `sniperMode` → `goldTab` (`snipe`→`sniper`, others keep their names); `settings.watchlist` → `settings.watchGroups = { {id="ungrouped", name="Ungrouped", items=<old list>} }`, old key removed. Record counts before and after are equal (asserted in tests).

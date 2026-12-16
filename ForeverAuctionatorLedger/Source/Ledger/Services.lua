@@ -42,7 +42,7 @@ local function enchants()
   return enchantRows
 end
 
--- The enchants the Enchanting window showed (Recorder/Recipes R.Scan): FAL_DB.enchants[spellID] = { n = name,
+-- The enchants the Enchanting window showed (Recorder/Recipes R.Scan): AHLEDGER_DB.enchants[spellID] = { n = name,
 -- r = { { itemID, count } }, kb = { [char] = true }, p = the profession's name in the client }, with the level up
 -- planner's skill-up data (Ledger/LevelUp.lua: d, th, su). Most enchants come from a trainer, and the static data only
 -- has those a recipe item teaches.

@@ -223,7 +223,7 @@ local function handler(msg)
     A.Print(L["export string: %d records, %d characters. Copy it from the window (Ctrl+C)."]:format(counts.total, #str))
     A.UI.ShowExport(str, L["Export string (Ctrl+C to copy)"])
   elseif cmd == "size" then
-    for _, line in ipairs(A.Export.SizeLines(A.Export.Size(A.DB.Get(), FAL_BAK))) do A.Print(line) end
+    for _, line in ipairs(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK))) do A.Print(line) end
   elseif cmd == "add" then
     local kind, rest = arg:match("^(%S+)%s+(.+)$")
     if not (kind and A.Manual.LIST[kind]) then

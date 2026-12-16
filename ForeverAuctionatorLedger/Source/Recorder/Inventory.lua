@@ -1,10 +1,10 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
 -- bank window is open), mail (only while the mailbox is open). Counts by itemID, the units of gear with a version
 -- of its own by version key (random-suffix gear), and the bag and bank units bound to the character or account (FAL-551:
--- valued at the vendor price), go to FAL_DB.inv. The same inbox walk adds up the gold waiting
+-- valued at the vendor price), go to AHLEDGER_DB.inv. The same inbox walk adds up the gold waiting
 -- in the mail (the money of every header, COD ignored) into inv[char].mailGold[day] (FAL-435); every MAIL_INBOX_UPDATE
 -- reads it again, so gold taken from the mail leaves it as it joins the cash, and values the holdings again soon after. The value of the items after the AH cut
--- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to FAL_DB.worth once per
+-- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
 -- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
 local A = FAL
 local R = {}

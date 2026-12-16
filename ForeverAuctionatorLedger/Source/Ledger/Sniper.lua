@@ -176,7 +176,7 @@ local function guard()
   return true
 end
 
--- ## Snipe list (FAL_DB.sniper)
+-- ## Snipe list (AHLEDGER_DB.sniper)
 
 local function store()
   local db = A.DB and A.DB.ready and A.DB.Get()

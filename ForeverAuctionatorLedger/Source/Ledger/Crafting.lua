@@ -4,7 +4,7 @@
 -- API, then our own numbers (cost basis, recorded candle). Auctionator already shows reagent cost in
 -- the profession window; this table adds your own sale rate and history across professions and
 -- builds the shopping list.
---   FAL_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
+--   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
 --                                      r = { { itemID, count }, ... }, p = profession name,
 --                                      kb = { [char] = true }: the characters seen knowing it,
 --                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }

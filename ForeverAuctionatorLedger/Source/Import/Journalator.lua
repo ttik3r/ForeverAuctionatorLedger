@@ -6,7 +6,7 @@
 -- Pipeline: decode one archive store per frame -> Map (pure: normalise, dedupe,
 -- pair postings with sales and failures) -> insert in batches per frame.
 -- Re-running imports nothing new: every record carries src = "journalator" and a
--- stable key, and the keys are kept in FAL_DB.importedKeys.
+-- stable key, and the keys are kept in AHLEDGER_DB.importedKeys.
 local A = FAL
 local L = A.L
 local J = {}

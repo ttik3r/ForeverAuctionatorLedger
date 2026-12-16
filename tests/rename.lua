@@ -1,6 +1,6 @@
--- Tests for Core/Rename.lua (FAL-571): a save written under the old names loads under the new ones and the old copy
--- stays as it was, the old global still reaches the API, and keys bound to the old binding commands move to the new
--- ones. Loaded by tests/run.lua. The rename script skips this file: it names the old saved variables on purpose.
+-- Tests for Core/Rename.lua (FAL-571, FAL-578): the saved data keeps its AHLEDGER_ names, a save a test build wrote under
+-- FAL_* moves back to them, the old global still reaches the API, and keys bound to the old binding commands move to the
+-- new ones. Loaded by tests/run.lua. The rename script skips this file: it names the old saved variables on purpose.
 return function(A, eq, fresh, NOW)
   local R = A.Rename
   local VERSION = A.DB.VERSION
@@ -23,71 +23,53 @@ return function(A, eq, fresh, NOW)
     A.installers = installers
   end
 
-  -- ## a save from before the rename: everything arrives under FAL_*, the old copy is left as loaded
+  -- ## a save from 0.1.6.1: it loads as it is, under the same names, and no FAL_* is made
   clear()
   AHLEDGER_DB = oldSave(700)
   AHLEDGER_META = { t = NOW - 7200, counts = { total = 1, sales = 1 }, version = VERSION }
   AHLEDGER_BAK = { prev = { t = NOW - 7200, reason = "login", counts = { total = 1 }, data = { sales = { sale(1, 650) } } } }
-  local oldDB, oldMeta, oldBak = AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
+  local oldDB = AHLEDGER_DB
+  eq(R.Saves(), false, "nothing to move")
   load()
   eq(A.DB.ready, true, "the ledger is ready")
-  eq(A.DB.Get(), FAL_DB, "it runs on FAL_DB")
-  eq(#FAL_DB.sales, 1, "the sale arrived under FAL_DB")
-  eq(FAL_DB.sales[1].gross, 700, "with its amount")
-  eq(FAL_DB.settings.skin, "stone", "and the settings")
-  eq(FAL_DB.nextId, 2, "the id counter came along")
-  eq(FAL_BAK and FAL_BAK.prev and FAL_BAK.prev.counts.total, 1, "the backup arrived under FAL_BAK")
-  eq(type(FAL_META), "table", "the meta is written under FAL_META")
-  eq(AHLEDGER_DB == oldDB and AHLEDGER_META == oldMeta and AHLEDGER_BAK == oldBak, true, "the old variables stay")
-  eq(FAL_DB ~= AHLEDGER_DB and FAL_DB.sales ~= AHLEDGER_DB.sales and FAL_BAK.prev ~= AHLEDGER_BAK.prev, true,
-    "the new ones are copies, not the same tables (the file would write every change twice)")
-  eq(AHLEDGER_DB.candles, nil, "the old save gets none of the defaults")
-  eq(AHLEDGER_BAK.prev.data.sales[1].gross, 650, "the old backup is as it was loaded")
-  eq(AHLEDGER_META.t, NOW - 7200, "the old meta is as it was loaded")
-  table.insert(FAL_DB.sales, sale(2, 900))
-  eq(#AHLEDGER_DB.sales, 1, "a new record goes to FAL_DB only")
+  eq(A.DB.Get(), oldDB, "it runs on the loaded AHLEDGER_DB itself, no copy (the file holds the data once)")
+  eq(AHLEDGER_DB.sales[1].gross, 700, "with its sale")
+  eq(AHLEDGER_DB.settings.skin, "stone", "and the settings")
+  eq(FAL_DB == nil and FAL_META == nil and FAL_BAK == nil, true, "no FAL_* is made")
 
-  -- ## the next login: both exist, the new names win and the old copy stays as it is
-  local db = FAL_DB
-  load()
-  eq(FAL_DB, db, "FAL_DB is kept")
-  eq(#FAL_DB.sales, 2, "with the record added since")
-  eq(AHLEDGER_DB, oldDB, "the old copy is not copied again")
-  eq(#AHLEDGER_DB.sales, 1, "and keeps its one sale")
-
-  -- ## new names only (a save written after the rename): nothing to copy
+  -- ## a save from a test build of next: FAL_* is newer than the AHLEDGER_* it left behind, and moves back
   clear()
-  FAL_DB = oldSave(300)
-  eq(R.Saves(), false, "nothing copied")
-  load()
-  eq(FAL_DB.sales[1].gross, 300, "the save loads as it is")
-  eq(AHLEDGER_DB == nil and AHLEDGER_META == nil and AHLEDGER_BAK == nil, true, "no old variables are made")
-
-  -- ## neither (a new install): an empty ledger, no old variables
-  clear()
-  load()
-  eq(A.DB.ready and type(FAL_DB) == "table" and #FAL_DB.sales, 0, "an empty ledger")
-  eq(AHLEDGER_DB, nil, "no old save is made")
-
-  -- ## a blank load after the move: FAL_BAK restores, the older AHLEDGER_DB copy never comes back
-  clear()
-  FAL_DB = oldSave(500)
-  load() -- a session under the new names: FAL_META and FAL_BAK.prev hold this save
-  FAL_DB = nil
   AHLEDGER_DB = oldSave(100)
-  eq(R.Saves(), false, "a blank FAL_DB with FAL_META set is not copied over")
+  FAL_DB = oldSave(300)
+  FAL_META = { t = NOW - 600, counts = { total = 1, sales = 1 }, version = VERSION }
+  FAL_BAK = { prev = { t = NOW - 600, reason = "login", counts = { total = 1 }, data = { sales = { sale(1, 300) } } } }
+  local testDB, testBak = FAL_DB, FAL_BAK
   load()
-  eq(FAL_DB.sales[1] and FAL_DB.sales[1].gross, 500, "the backup of the new save is restored")
-  eq(AHLEDGER_DB.sales[1].gross, 100, "the old copy is left alone")
-  A.DB.notice = nil
+  eq(A.DB.Get(), testDB, "it runs on the test build's data")
+  eq(AHLEDGER_DB, testDB, "now under AHLEDGER_DB")
+  eq(AHLEDGER_DB.sales[1].gross, 300, "with the newer sale, not the frozen copy's")
+  eq(AHLEDGER_BAK, testBak, "the backup moved too")
+  eq(FAL_DB == nil and FAL_META == nil and FAL_BAK == nil, true, "FAL_* is cleared, so the file holds the data once")
+  local db = AHLEDGER_DB
+  load()
+  eq(AHLEDGER_DB, db, "the next login keeps it")
 
-  -- ## only the old meta and backup (a blank load of an old save): they come along, so the blank-load guard restores
+  -- ## neither (a new install): an empty ledger under AHLEDGER_DB
   clear()
-  AHLEDGER_META = { t = NOW - 7200, counts = { total = 1, sales = 1 }, version = VERSION }
-  AHLEDGER_BAK = { prev = { t = NOW - 7200, reason = "login", counts = { total = 1, sales = 1 },
-    data = { version = VERSION, sales = { sale(1, 650) } } } }
   load()
-  eq(FAL_DB.sales[1] and FAL_DB.sales[1].gross, 650, "the old backup restores the blank old save")
+  eq(A.DB.ready and type(AHLEDGER_DB) == "table" and #AHLEDGER_DB.sales, 0, "an empty ledger")
+  eq(FAL_DB, nil, "no FAL_DB is made")
+
+  -- ## a blank load in a test build: FAL_BAK restores, the older AHLEDGER_DB never comes back
+  clear()
+  AHLEDGER_DB = oldSave(100)
+  FAL_META = { t = NOW - 600, counts = { total = 1, sales = 1 }, version = VERSION }
+  FAL_BAK = { prev = { t = NOW - 600, reason = "login", counts = { total = 1, sales = 1 },
+    data = { version = VERSION, sales = { sale(1, 500) } } } }
+  eq(R.Saves(), true, "the test build's meta and backup move")
+  eq(AHLEDGER_DB, nil, "the blank FAL_DB replaces the older copy")
+  load()
+  eq(AHLEDGER_DB.sales[1] and AHLEDGER_DB.sales[1].gross, 500, "the backup of the test build's save is restored")
   A.DB.notice = nil
   clear()
   fresh()

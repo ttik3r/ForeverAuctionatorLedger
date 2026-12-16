@@ -1,5 +1,5 @@
 -- Profession cooldown tracker (AHL-68, FAL-442). The recipe scan (Recorder/Recipes.lua) records each cooldown recipe a
--- character knows as an absolute time: FAL_DB.cooldowns[char][id] = { name, readyAt, len, est }, kept while the
+-- character knows as an absolute time: AHLEDGER_DB.cooldowns[char][id] = { name, readyAt, len, est }, kept while the
 -- cooldown is ready. len = the cooldown's length in seconds (the client's, else the longest time left seen, est = true).
 -- id is the recipe id (or the recipe name when the client gives no id). Shows in `/fal cd`, as one ready line at login
 -- (the Profession cooldown alerts module) and, priced, in the Crafts tool's Cooldowns list (CD.Rows: profit per
