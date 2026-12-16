@@ -553,6 +553,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["%s: %d crafts, %d-%d (%s%s), cost %s"] = "%s: %d fabricaciones, %d-%d (%s%s), coste %s"
   L["%s %d to %d: cost %s%s"] = "%s %d a %d: coste %s%s"
   L["can't plan %s from %d: none of your recipes gives skill-ups there"] = "no se puede planificar %s desde %d: ninguna de tus recetas da subidas de habilidad ahí"
+  L["; %d without skill-up colours: open the profession window to record them"] = "; %d sin colores de subida de habilidad: abre la ventana de la profesión para registrarlos"
   L["; capped at %d (train for more)"] = "; tope en %d (entrena para más)"
   L["level up: %s"] = "subir nivel: %s"
   L["Level up %s"] = "Subir nivel de %s"

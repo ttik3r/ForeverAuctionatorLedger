@@ -8,4 +8,5 @@ section: fixed
   costs its materials and has no resale. Open the Enchanting window once so
   its colours are recorded. When none of your recipes gives skill-ups at your
   skill, /fal levelup now says it can't plan from there instead of printing
-  an empty plan.
+  an empty plan, and asks you to open the profession window when some of
+  your recipes have no skill-up colours yet.
