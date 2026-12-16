@@ -28,11 +28,19 @@
 -- Scan prior (AHL-222): an item with enough of Auctionator's scans stored (Recorder/ScanDiff, ScanDiff.Get) uses
 -- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
 -- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
--- With no postings of yours the scan speed alone gives the chance (SC.ScanChance): a unit posted at or under the
--- lowest is first in the queue, so it sells when the market clears a unit; the market clears
--- DealMath.MARKET_SHARE x prior x listed units a day (listed: the newest scan's units, at least 1), and
--- chance = DealMath.Sold(that, T/24, 1, listed), the Plan's model of one unit. A one-sale prior read through the
--- lower bound above gave about a tenth of the prior (6% for a steady seller with 1401 listed).
+-- The scans' chance (SC.ScanChance): a unit posted at or under the lowest is first in the queue, so it sells when the
+-- market clears a unit. The market clears w x DealMath.MARKET_SHARE x prior x listed units a day (listed: the newest
+-- scan's units, at least 1; w = pairs / ScanDiff.HIGH_PAIRS, at most 1, so a speed read from few scans counts less),
+-- chance = DealMath.Sold(that, T/24, 1, listed), the Plan's model of one unit, at most SCAN_CAP (the scans see
+-- expiries and cancels as units cleared). None when the newest scan is over SCAN_FRESH_DAYS old: the listing it
+-- counted may be gone.
+--   No postings of yours: the chance is the scans' (else the one-sale prior above).
+--   Under SMALL_SAMPLE sold: your chance (the prior above, lower bound) and the scans' blend, yours weighted
+--   closed / (closed + DealMath.OWN_K), as the Plan weighs your own chance against the market's; each unsold
+--   posting pulls it toward yours. SMALL_SAMPLE sold or more: your chance alone.
+-- Where the scans give the chance, lambda and lambdaLow are the rate it implies (-ln(1 - chance) / T per unit-day),
+-- so Stats' Rate and Capital's days to sell read the same number. A one-sale prior read through the lower bound gave
+-- about a tenth of the prior (6% for a steady seller with 1401 listed).
 local A = AHLedger
 local L = A.L
 local SC = {}
@@ -46,6 +54,8 @@ SC.HORIZON_DURATION = 3     -- the 24 h posting: the sell chance horizon (deposi
                             -- and the end of unsold units on a posting without a duration or end (imports)
 SC.HORIZON_HOURS = 24       -- = HORIZON_DURATION's hours (DH below)
 SC.SMALL_SAMPLE = 10
+SC.SCAN_CAP = 0.9          -- the most the scans' chance reads (SC.ScanChance)
+SC.SCAN_FRESH_DAYS = 2     -- a newest scan older than this gives no scans' chance
 SC.STALE_DAYS = 3
 SC.LOW_SOLD, SC.LOW_HOURS = 3, 2
 SC.HIGH_SOLD, SC.HIGH_HOURS = 10, 24
@@ -282,19 +292,34 @@ function SC.Chance(itemID, opts)
   r.speed = speed
   if prior and r.confidence == "inferred" then
     r.scanOnly = true
-    r.chance = SC.ScanChance(speed, hours)
-    r.point = r.chance
     r.text = L["inferred from %d AH scans, no sales of yours"]:format( speed.pairs + 1)
+  end
+  local scan = prior and r.sold < SC.SMALL_SAMPLE and SC.ScanChance(speed, hours, now)
+  if scan then
+    if r.confidence == "inferred" then
+      r.chance = scan
+    else
+      local w = r.closed / (r.closed + A.DealMath.OWN_K)
+      r.ownChance = r.chance
+      r.chance = w * r.chance + (1 - w) * scan
+    end
+    r.point = r.chance
+    r.lambda = -math.log(1 - r.chance) / (hours / 24)
+    r.lambdaLow = r.lambda
   end
   return r
 end
 
 -- The chance that one unit posted at or under the lowest sells within `hours` (default HORIZON_HOURS), from a scan
--- speed s ({ prior, listed }; ScanDiff.Speeds) alone: see the header.
-function SC.ScanChance(s, hours)
+-- speed s ({ prior, listed, pairs, lastT }; ScanDiff.Speeds) alone: see the header. nil when its newest scan is over
+-- SCAN_FRESH_DAYS old at `now`.
+function SC.ScanChance(s, hours, now)
+  if not s.lastT or (now or time()) - s.lastT > SC.SCAN_FRESH_DAYS * 86400 then return nil end
   local DM = A.DealMath
   local listed = s.listed or 0
-  return DM.Sold(DM.MARKET_SHARE * s.prior * math.max(listed, 1), (hours or SC.HORIZON_HOURS) / 24, 1, listed)
+  local w = math.min(1, (s.pairs or 0) / A.ScanDiff.HIGH_PAIRS)
+  local p = DM.Sold(w * DM.MARKET_SHARE * s.prior * math.max(listed, 1), (hours or SC.HORIZON_HOURS) / 24, 1, listed)
+  return math.min(SC.SCAN_CAP, p)
 end
 
 

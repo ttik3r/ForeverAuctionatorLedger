@@ -188,10 +188,10 @@ function SD.Pair(a, b)
 end
 
 -- Raw speed of a ring: { pairs, hours, cleared (units), share, turnover (share / hours, nil without hours), enough,
--- listed (units in the newest entry) }.
+-- listed (units in the newest entry), lastT (its time) }.
 function SD.Speed(ring)
   local last = ring[#ring]
-  local s = { pairs = 0, hours = 0, cleared = 0, share = 0, listed = last and last[2] or 0 }
+  local s = { pairs = 0, hours = 0, cleared = 0, share = 0, listed = last and last[2] or 0, lastT = last and last[1] }
   for i = 2, #ring do
     local c, h, before = SD.Pair(ring[i - 1], ring[i])
     if c then

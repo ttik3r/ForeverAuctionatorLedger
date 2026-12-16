@@ -71,6 +71,17 @@ return function(A, eq, fresh, NOW)
   near(o.rate, 11 / 20, "ore shrunk rate (10 + 4 x 0.25) / (16 + 4)")
   near(o.days, 10 / (11 / 20), "ore days to sell"); eq(o.inferred, false, "ore rate is your own")
   near(s.days, 5 / 0.25, "silk days at the prior rate"); eq(s.inferred, true, "silk rate is inferred")
+  -- a never-posted item with fresh scans: its days to sell follow the rate its chance implies
+  do
+    local b2 = { lambda0 = 0.25, byItem = build.byItem, speeds = { [200] = { prior = 0.6, listed = 1401, pairs = 20, lastT = NOW } } }
+    local o3 = {}
+    for k, v in pairs(opts) do o3[k] = v end
+    o3.build = b2
+    local s3
+    for _, r in ipairs(CP.Compute(db, nil, NOW, nil, o3).rows) do if r.itemID == 200 then s3 = r end end
+    near(1 - math.exp(-s3.rate), s3.chance, "silk: the rate is the one its chance implies")
+    near(s3.days, 5 / s3.rate, "silk: days to sell from that rate")
+  end
   near(by[300].days, 3 / (3 / 14), "iron days to sell")
   -- gold-weighted turn days over the whole stock
   local w1, w2, w3 = 19000, 3800, 5415

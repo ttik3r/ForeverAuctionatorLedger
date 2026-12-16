@@ -1,7 +1,7 @@
 -- Sell chance for an item you have never sold: with no postings of yours, the item tooltip's sell chance reads
 -- Auctionator's scans as a unit posted at or under the lowest, first in the queue the market clears
--- (SellChance.ScanChance). A trade good that clears steadily from a deep listing reads close to a sure sale, as its
--- Speed line says; an item with two units listed that never clears stays low.
+-- (SellChance.ScanChance). A trade good that clears steadily from a deep listing reads 90%, the most the
+-- scans alone show, as its Speed line says; an item with two units listed that never clears stays low.
 local BUSY, THIN = 2449, 2997 -- Earthroot and Bolt of Woolen Cloth, never posted in the playground
 
 local post
@@ -81,7 +81,7 @@ return {
     P.tipLine("rateSpeed", "always")
     P.escape()
 
-    P.step("hover Earthroot: a steady seller reads close to a sure sale")
+    P.step("hover Earthroot: a steady seller reads the 90% cap")
     hoverItem(P, BUSY)
     local chance, label = right(P, "Sell chance")
     P.expect(label and label:find("inferred", 1, true), "the chance is badged inferred: no sales of the player's own", P.tooltip())
