@@ -139,7 +139,7 @@ SE.WHERE = {
   priceCheckChannels = { "chat", "alerts" }, debug = { "chat", "alerts" },
   alertSold = { "chat", "alerts" }, alertWon = { "chat", "alerts" }, alertUndercut = { "chat", "alerts" },
   alertSound = { "chat", "alerts" }, alertPos = { "chat", "alerts" }, alertDrop = { "chat", "alerts" },
-  alertDropMin = { "chat", "alerts" },
+  alertDropMin = { "chat", "alerts" }, cancelSkipsLeave = { "chat", "alerts" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
   sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },

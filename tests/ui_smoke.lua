@@ -8442,6 +8442,22 @@ do
     enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
   end
 
+  -- FAL-564: Cancel undercut skips ones better left up: off, a click turns it on, a second turns it off
+  do
+    open("chat", "alerts")
+    local label = "Cancel undercut skips ones better left up"
+    check(sset.cancelSkipsLeave == nil and not A.UndercutScan.SkipsLeave(), "the Undercut setting is off by default")
+    local box = checkBox(label)
+    check(box, "Chat & alerts has no '" .. label .. "' check")
+    if box then
+      click(reveal(sp, box), label)
+      check(sset.cancelSkipsLeave == true and A.UndercutScan.SkipsLeave(), "a click on '" .. label .. "' did not turn it on")
+      click(reveal(sp, box), label .. " again")
+      check(sset.cancelSkipsLeave == nil, "a second click did not turn it off")
+    end
+    checkNoErrors("undercut setting")
+  end
+
   -- UI.OpenSettings selects a section and a Goblinomics tab, and never closes the page
   open("goblinomics", "crafts")
   check(view.page == "settings" and sp.section == "goblinomics" and sset.settingsGoblinTab == "crafts", "OpenSettings did not select Goblinomics > Crafts")
@@ -10015,6 +10031,10 @@ do
     end
     A.UndercutScan.Clear()
     A.DB.Get().owned[ownedChar] = { t = time(), list = ownedList() }
+    -- FAL-564: the posting of auction 2 with the deposit its cancel would lose
+    local underPosting = { id = A.DB.NextId(), t = time() - 3600, itemID = hid, qty = 1, remaining = 1, unit = 9999999, duration = 3,
+      state = "open", char = ownedChar, house = "R-A", auctionID = 2, deposit = 1 }
+    A.DB.Get().postings[underPosting.id] = underPosting
     A.Data.Changed(); tickSeconds(0.5)
     check(#panel.events == 2 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auctions")
     check(panel.rows[1]:IsShown(), "undercut row not shown")
@@ -10053,6 +10073,46 @@ do
       check(first:find("Undercut by", 1, true) and first:find("%d+ ahead"), "the undercut row is not first or not red: " .. first)
       check(panel.events[1].kindText:find("|cffff", 1, true), "the undercut row is not red")
       check(second:find("Lowest", 1, true), "the cheapest row is not Lowest: " .. second)
+      do -- FAL-564: the undercut row shows the deposit a cancel loses and what to do; Leave it up skips it
+        local dtext = function(i) return plain(panel.rows[i].detail:GetText()) end
+        local R = panel.rows[1]
+        check(R.detail:IsShown() and dtext(1):find("Deposit lost 1", 1, true), "the undercut row shows the deposit a cancel loses: " .. dtext(1))
+        check(dtext(1):find("Cancel & repost", 1, true), "a repost worth more than 2c of deposits reads Cancel & repost: " .. dtext(1))
+        check(panel.events[1].skipID == 2 and R.skip:IsShown() and not panel.rows[2].skip:IsShown() and not panel.rows[2].detail:IsShown(),
+          "only the undercut row has the Leave it up button")
+        check(R.detail:GetStringWidth() <= R.detail:GetWidth() + 0.5, "the deposit line is clipped: " .. dtext(1))
+        check(R.skip:GetRight() <= R:GetRight() and R.skip:GetLeft() >= R:GetLeft() and R.detail:GetRight() <= R.skip:GetLeft(),
+          "Leave it up sits inside the row, right of the deposit line")
+        check(panel.rows[1]:GetHeight() > 34 and R.name:GetBottom() >= R.kind:GetTop() - 1 and R.kind:GetBottom() >= R.detail:GetTop() - 1,
+          "the three lines of the undercut row overlap")
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("A cancel loses the 1", 1, true) and tipText():find("Cancel & repost at", 1, true),
+          "undercut row tooltip names the deposit and the advice: " .. tipText())
+        GameTooltip:Hide()
+        underPosting.deposit = 50000000 -- a deposit no repost earns back: the advice flips
+        A.Data.Changed(); tickSeconds(0.5)
+        check(dtext(1):find("Leave it up", 1, true) and not dtext(1):find("Cancel & repost", 1, true), "a big deposit reads Leave it up: " .. dtext(1))
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("Leave it up: reposting at", 1, true), "tooltip reasons the Leave it up: " .. tipText())
+        GameTooltip:Hide()
+        check(panel.cancelBtn:IsEnabled(), "off by default: the advice does not stop Cancel undercut")
+        local st = A.DB.Get().settings
+        st.cancelSkipsLeave = true; A.UI.RefreshAHPanel(); tickSeconds(0.3)
+        check(not panel.cancelBtn:IsEnabled(), "with the setting on, Cancel undercut passes over the one better left up")
+        panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+        check(tipText():find("Only auctions left up remain", 1, true), "Cancel undercut tooltip with only left-up rows: " .. tipText())
+        GameTooltip:Hide()
+        st.cancelSkipsLeave = nil; underPosting.deposit = 1
+        A.Data.Changed(); tickSeconds(0.5)
+        check(panel.cancelBtn:IsEnabled(), "setting off and a small deposit: Cancel undercut is ready again")
+        click(R.skip, "Leave it up")
+        check(A.UndercutScan.Skipped(2) and dtext(1):find("Left up", 1, true), "Leave it up marks the row: " .. dtext(1))
+        check(not panel.cancelBtn:IsEnabled(), "a row left up is not the next cancel")
+        click(R.skip, "Leave it up, put it back")
+        check(not A.UndercutScan.Skipped(2) and panel.cancelBtn:IsEnabled() and dtext(1):find("Cancel & repost", 1, true),
+          "a second press puts it back: " .. dtext(1))
+        check(#cancels == 0, "an auction was cancelled by Leave it up")
+      end
       panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
       check(tipText():find("%d+ cheaper from other sellers"), "undercut row tooltip: " .. tipText())
       GameTooltip:Hide()
@@ -10076,6 +10136,7 @@ do
       A.UndercutScan.Clear()
     end
     checkNoErrors("undercut tab")
+    A.DB.Get().postings[underPosting.id] = nil
     A.DB.Get().owned[ownedChar] = nil
     do -- FAL-411: the small ribbon right of the X swaps the list for the shopping list, in both modes, and back
       local rib, db, Sh, api = panel.shopTab, A.DB.Get(), A.Shopping, Auctionator.API.v1

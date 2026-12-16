@@ -15,12 +15,17 @@
 --   Status()               { running, index, total, awaiting, throttled, done, failed, t (when the last scan ended) }
 --   Busy()                 true while a search of this scan waits for its answer (Sniper.Step holds its searches)
 --   CancelTarget(rows)     the undercut row to cancel next: the largest under, seen by a scan within RESULT_MAX_AGE, no
---                          bid, CanCancelAuction true (missing or an error = no), not sent or refused this session
+--                          bid, CanCancelAuction true (missing or an error = no), not sent or refused this session, not
+--                          left up by the player (Skip), and, with settings.cancelSkipsLeave on, not one whose
+--                          row.advice (PanelHints.Advise) says to leave it up
 --   CancelNext(rows)       the Cancel undercut button: CancelAuction of CancelTarget, once per press, only when the live
 --                          GetOwnedAuctions() still lists it with the snapshot's item, quantity and buyout and no
 --                          bidder. ok, row | false, why: "closed" | "none" | "changed" | "gone" | "missing" (a refused
 --                          row is skipped from then on)
---   OnUpdate(fn)           fn(kind): "start", "progress", "throttle", "stopped", "cancel"; returns the remover
+--   Skip(id, on)           mark an auction left up ("Leave it up", on) or put it back; Cancel undercut passes over it
+--                          until the next scan starts. Skipped(id) reads the mark.
+--   SkipsLeave()           settings.cancelSkipsLeave (default off): CancelTarget passes over rows the advice says to leave up
+--   OnUpdate(fn)           fn(kind): "start", "progress", "throttle", "stopped", "cancel", "skip"; returns the remover
 --   Clear()                forget every scan and result
 local A = AHLedger
 local AS = A.AHSearch
@@ -35,6 +40,7 @@ local scan      -- { queue = { { key, itemID, ilvl, suffix } }, idx, awaiting = 
 local results = {} -- [variant key] = { t, listings = { { unit, qty }, ... } cheapest first }
 local sent = {}    -- [auctionID] = true: cancels sent this session
 local refused = {} -- [auctionID] = why: the live check refused it this session (changed, gone, no live list)
+local skipped = {} -- [auctionID] = true: left up by the player until the next scan starts
 local lastT
 local callbacks = {}
 
@@ -51,7 +57,16 @@ end
 function US.VariantKey(itemID, ilvl, suffix) return (itemID or 0) .. ":" .. (ilvl or 0) .. ":" .. (suffix or 0) end
 local function keyOf(r) return US.VariantKey(r.itemID, r.ilvl, r.suffix) end
 
-function US.Clear() scan, results, sent, refused, lastT = nil, {}, {}, {}, nil end
+function US.Clear() scan, results, sent, refused, skipped, lastT = nil, {}, {}, {}, {}, nil end
+
+function US.Skip(id, on)
+  if not id then return end
+  skipped[id] = on and true or nil
+  fire("skip")
+end
+function US.Skipped(id) return skipped[id] == true end
+
+function US.SkipsLeave() return A.DB.ready and A.DB.Get().settings.cancelSkipsLeave == true end
 
 function US.Start(rows)
   local queue, seen = {}, {}
@@ -64,7 +79,8 @@ function US.Start(rows)
       end
     end
   end
-  scan, refused = { queue = queue, idx = 1, failed = 0 }, {} -- a new scan reads a fresh snapshot: refused rows get a new look
+  -- a new scan reads a fresh snapshot: refused and left-up rows get a new look
+  scan, refused, skipped = { queue = queue, idx = 1, failed = 0 }, {}, {}
   fire("start")
   return #queue
 end
@@ -181,8 +197,10 @@ end
 function US.CancelTarget(rows)
   local best
   local t = time()
+  local skipLeave = US.SkipsLeave()
   for _, r in ipairs(rows or {}) do
-    local v = r.auctionID and not r.bid and not sent[r.auctionID] and not refused[r.auctionID] and US.Verdict(r)
+    local v = r.auctionID and not r.bid and not sent[r.auctionID] and not refused[r.auctionID] and not skipped[r.auctionID]
+      and not (skipLeave and r.advice and r.advice.action == "leave") and US.Verdict(r)
     if v and v.status == "undercut" and t - v.t <= US.RESULT_MAX_AGE and (not best or v.under > best.under) then
       local ok, can = AS.Call("CanCancelAuction", r.auctionID)
       if ok and can == true then best = { row = r, under = v.under } end
