@@ -3503,4 +3503,5 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "賣給商人 %s 勝過拍賣場預期的 %s"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "扣除 %d%% 拍賣場手續費與 %s 預期保證金損失後回收成本。"
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "該物品尚無可用的售出機率。\n排在有資料的拍賣之後；排名分數 %s，依據你上架過的所有物品的平均售出機率。"
+  L["That's about %d days of sales."] = "這大約相當於 %d 天的銷量。"
 end)

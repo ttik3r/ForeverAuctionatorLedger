@@ -3503,4 +3503,5 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Vendor %s beats %s expected on the AH"] = "Vender por %s al vendedor supera los %s esperados en la CS"
   L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "Recupera el coste tras el %d%% de comisión de la CS y %s de pérdida de depósito esperada."
   L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "Aún sin probabilidad de venta utilizable para este objeto.\nVa después de las ofertas con datos; puntuación de rango %s, según la probabilidad media de venta de todo lo que publicaste."
+  L["That's about %d days of sales."] = "Eso son unos %d días de ventas."
 end)

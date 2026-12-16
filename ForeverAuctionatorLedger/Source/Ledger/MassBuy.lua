@@ -25,6 +25,8 @@
 --   Status()         { active, itemID, link, target, bought, spent, min, max, commodity, step ("search" | "buy" |
 --                    "confirm" | "waiting" | "sent" | "held" (late purchases cover what is left) | nil), next, quote,
 --                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), paused, note, bad } or { active = false }
+--                    next and quote carry `days` when the step's quantity is over about 3 days of the item's sales
+--                    (Sniper.BuyWarning): a warning only, the quantity is never changed and nothing is blocked
 --   EndText(st)      how the run ended, in words
 --   Busy()           a Mass buy search waits for its answer (Sniper.Step and UndercutScan.Press hold theirs)
 --   OnUpdate(fn)     fn(kind) on every change; returns the remover
@@ -355,12 +357,18 @@ function MB.Status()
   elseif f then
     local p = not f.sent and A.Sniper.Pending()
     if f.sent then step = "sent"
-    elseif p and p.status == "confirm" then step, quote = "confirm", { qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice }
+    elseif p and p.status == "confirm" then step, quote = "confirm", { qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice, days = p.days }
     else step = "waiting" end
   elseif free(r) <= 0 then step = "held"
   elseif r.awaiting and now() - r.awaiting < MB.SEARCH_TIMEOUT then step = "waiting"
   elseif r.ended == "none" or not n or now() - (r.searchedAt or 0) >= MB.STALE then step = "search"
-  else step = "buy" end
+  else
+    step = "buy"
+    -- a warning for the step about to be bought: read once per quantity in this run
+    r.days = r.days or {}
+    if r.days[n.qty] == nil then r.days[n.qty] = A.Sniper.BuyWarning(r.itemID, n.qty) or false end
+    n.days = r.days[n.qty] or nil
+  end
   return { active = not r.ended, itemID = r.itemID, link = r.link, target = r.target, bought = r.bought, spent = r.spent,
     min = r.min, max = r.max, commodity = r.commodity, step = step, next = n, quote = quote, inRange = inRange,
     cheapest = r.listings and r.listings[1] and r.listings[1].unit, listings = r.listings, ended = r.ended,
