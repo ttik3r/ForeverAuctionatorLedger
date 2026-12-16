@@ -377,6 +377,51 @@ local function renameKb(db, to)
   return n
 end
 
+-- seenMail["<char>|<content>"] = { send times } (Recorder/Mail): the keys of characters that change key move with them, so
+-- a mail still in the inbox is not recorded again under the new key. Lists of two keys that become one are joined.
+-- to(char) -> the new key or nil. Returns keys moved.
+local function renameSeenMail(db, to)
+  local sm, n = db.seenMail, 0
+  if type(sm) ~= "table" then return 0 end
+  local moves = {}
+  for gk in pairs(sm) do
+    local c, rest = gk:match("^([^|]*)|(.*)$")
+    local m = c and to(c)
+    if m and m ~= c then moves[#moves + 1] = { gk, m .. "|" .. rest } end
+  end
+  for _, mv in ipairs(moves) do
+    local src, dst = sm[mv[1]], sm[mv[2]]
+    sm[mv[1]] = nil
+    if type(dst) == "table" and type(src) == "table" then
+      for _, t in ipairs(src) do dst[#dst + 1] = t end
+      table.sort(dst, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+    elseif dst == nil then
+      sm[mv[2]] = src
+    end
+    n = n + 1
+  end
+  return n
+end
+
+-- The per-character tables and how two keys' entries become one (RepairKeys, MergeCharKeys). A third field marks the
+-- tables of readings by day, where MergeCharKeys keeps the later key's reading of a day both wrote.
+local function byDayLater(dst, src, srcLater)
+  for d, v in pairs(src) do if dst[d] == nil or srcLater then dst[d] = v end end
+  return dst
+end
+local CHAR_STORES = {
+  { "worth", byDayMax, true }, { "gold", byDayMax, true }, { "inv", invCombine }, { "owned", newerSnapshot },
+  { "canDE", eitherTrue }, { "classes", eitherTrue }, { "serviceSpells", unionTrue },
+  { "lockpicking", laterTime }, -- the higher skill
+  { "away", laterTime },
+  { "mailExpiry", newerSnapshot }, -- the newer inbox read wins
+  { "profSkill", skillCombine },
+  { "levelUpPlans", byKeyNewer("t") }, -- [profession] = route: the newer one
+  { "knownRecipes", unionTrue },
+  { "reputation", byDayMax }, -- [faction] = standing: the higher one
+  { "cooldowns", byKeyNewer("readyAt") },
+}
+
 function DB.RepairKeys(db)
   local counts = {}
   local function bump(list, what, by)
@@ -466,23 +511,10 @@ function DB.RepairKeys(db)
       end
     end
   end
-  merge("worth", byDayMax)
-  merge("gold", byDayMax)
-  merge("inv", invCombine)
-  merge("owned", newerSnapshot)
-  merge("canDE", eitherTrue)
-  merge("classes", eitherTrue)
-  merge("serviceSpells", unionTrue)
-  merge("lockpicking", laterTime) -- the higher skill
-  merge("away", laterTime)
-  merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
-  merge("profSkill", skillCombine)
-  merge("levelUpPlans", byKeyNewer("t")) -- [profession] = route: the newer one
-  merge("knownRecipes", unionTrue)
-  merge("reputation", byDayMax) -- [faction] = standing: the higher one
-  merge("cooldowns", byKeyNewer("readyAt"))
+  for _, s in ipairs(CHAR_STORES) do merge(s[1], s[2]) end
   -- who knows each recipe (Crafting.Knower)
   bump("recipes", "char", renameKb(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
+  bump("seenMail", "char", renameSeenMail(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
@@ -495,6 +527,129 @@ function DB.RepairKeys(db)
     end
   end)
   return counts
+end
+
+local CHANGEOVER_DAYS = 2
+local function copyTable(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = copyTable(x) end
+  return t
+end
+-- One character under two keys: "First-PvP", from the client's answer of the first name alone (the surname unknown at the
+-- time), and "First Surname-PvP" once it knew the full name. Net worth would count the character twice, and Mail and
+-- the other pages list it twice. (The surname answered as the realm, "First-Surname", is DB.RepairKeys'.) A bare key
+-- joins the full key of its realm only when the evidence says they are one character, all of:
+--   - exactly one full key "First <surname>-<realm>" passes the rest (two do: no guess);
+--   - both keys have a class (db.classes, recorded at login) and it is the same;
+--   - both have a gold or net worth snapshot, and one key's newest day is not after the other's oldest (a day both
+--     wrote is the day the client changed its answer) and the gap between them is at most CHANGEOVER_DAYS: a
+--     changeover, not weeks apart. Two characters played in turn interleave, and a deleted "Anna" and a later
+--     "Anna Smith" of the same class are weeks apart, so both stay apart.
+-- Everything per character (the stores, records and postings, recipe knowers, ignored characters, the saved session key)
+-- moves to the full key. Where both keys wrote the same day, the later key's reading stays. Idempotent; returns
+-- the number of keys and fields moved. A move that touched records clears the relink mark (the postings and records
+-- that shared a key now do).
+local function dayRange(db, c)
+  local lo, hi
+  for _, store in ipairs({ "gold", "worth" }) do
+    local days = type(db[store]) == "table" and db[store][c]
+    if type(days) == "table" then
+      for d in pairs(days) do
+        if type(d) == "number" then lo, hi = math.min(lo or d, d), math.max(hi or d, d) end
+      end
+    end
+  end
+  return lo, hi
+end
+
+function DB.MergeCharKeys(db, copy)
+  local classes = type(db.classes) == "table" and db.classes or {}
+  local bare, fulls = {}, {}
+  for _, t in ipairs({ "gold", "worth", "inv", "classes" }) do
+    for c in pairs(type(db[t]) == "table" and db[t] or {}) do
+      local n, r = splitChar(c)
+      if n and n ~= "" and not badRealm(r) then
+        local first = n:match("^([^ ]+) .")
+        if first then
+          local k = first .. "-" .. r
+          fulls[k] = fulls[k] or {}
+          if not fulls[k][c] then fulls[k][c] = true; fulls[k][#fulls[k] + 1] = c end
+        else
+          bare[c] = true
+        end
+      end
+    end
+  end
+  local map, bareLater, n = {}, {}, 0
+  for b in pairs(bare) do
+    local passing, later = {}, nil
+    local bc, blo, bhi = classes[b], dayRange(db, b)
+    for _, f in ipairs(fulls[b] or {}) do
+      local flo, fhi = dayRange(db, f)
+      if type(bc) == "string" and bc ~= "" and bc == classes[f] and blo and flo then
+        if bhi <= flo and flo - bhi <= CHANGEOVER_DAYS then passing[#passing + 1], later = f, false
+        elseif fhi <= blo and blo - fhi <= CHANGEOVER_DAYS then passing[#passing + 1], later = f, true end
+      end
+    end
+    if #passing == 1 then map[b], bareLater[b] = passing[1], later end
+  end
+  if next(map) == nil then return 0 end
+  -- a merge cannot be undone from the usual backups (they hold no per-character stores): the records and settings get
+  -- the migration copy, and the stores' entries of both keys stay in the save as they were (the last 3 merges)
+  if copy then DB.MigrationCopy() end
+  local saved = { t = time(), map = {}, stores = {} }
+  for from, to in pairs(map) do saved.map[from] = to end
+  for _, s in ipairs(CHAR_STORES) do
+    local t = db[s[1]]
+    if type(t) == "table" then
+      for from, to in pairs(map) do
+        for _, k in ipairs({ from, to }) do
+          if t[k] ~= nil then
+            saved.stores[s[1]] = saved.stores[s[1]] or {}
+            saved.stores[s[1]][k] = copyTable(t[k])
+          end
+        end
+      end
+    end
+  end
+  db.charKeyBackups = db.charKeyBackups or {}
+  table.insert(db.charKeyBackups, saved)
+  while #db.charKeyBackups > 3 do table.remove(db.charKeyBackups, 1) end
+  local function moveStore(name, combine, dayStore)
+    local t = db[name]
+    if type(t) ~= "table" then return end
+    for from, to in pairs(map) do
+      local src = t[from]
+      if src ~= nil then
+        local dst = t[to]
+        t[from] = nil
+        if dst == nil then t[to] = src
+        elseif dayStore then t[to] = byDayLater(dst, src, bareLater[from])
+        else t[to] = combine(dst, src) end
+        n = n + 1
+      end
+    end
+  end
+  for _, s in ipairs(CHAR_STORES) do moveStore(s[1], s[2], s[3]) end
+  local records = 0
+  eachRecordOf(db, function(_, r)
+    local to = type(r.char) == "string" and map[r.char]
+    if to then r.char = to; records = records + 1 end
+  end)
+  n = n + records + renameKb(db, function(k) return map[k] end)
+  local to = type(db.lastChar) == "string" and map[db.lastChar]
+  if to then db.lastChar, db.lastRealm = to, select(2, splitChar(to)); n = n + 1 end
+  eachIgnored(db, function(ig)
+    for from, dst in pairs(map) do
+      if ig[from] ~= nil then ig[dst] = ig[dst] or ig[from]; ig[from] = nil; n = n + 1 end
+    end
+  end)
+  n = n + renameSeenMail(db, function(k) return map[k] end)
+  if records > 0 and type(db.applied) == "table" then db.applied.relink = nil end
+  if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
+  if A.Wallet then A.Wallet.version = A.Wallet.version + 1 end
+  return n
 end
 
 -- Ruleset names in keys. Character keys ("Name-Realm") and houses ("Realm-Faction") whose realm part is a
@@ -876,6 +1031,10 @@ end
 local STEPS = {
   { "repairKeys", function(db) DB.RepairKeys(db) end },
   { "ruleset", function(db) DB.MigrateRuleset(db) end },
+  -- one character under a first-name key and a full-name key (DB.MergeCharKeys); a new good key clears the mark
+  -- (Util.persist), and then the merge runs at once as well. After ruleset (the realms are canonical) and before relink,
+  -- so the records it moves are linked in this pass
+  { "charKeyMerge", function(db, copy) DB.MergeCharKeys(db, copy) end },
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },

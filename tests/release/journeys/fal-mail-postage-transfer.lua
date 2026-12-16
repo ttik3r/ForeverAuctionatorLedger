@@ -23,7 +23,7 @@ return {
     P.wait(3.5)
     P.click("Skip setup")
     -- the client answered the alt's surname as its realm when it logged in, before any record had its full name
-    P.game("the alt Corin logged in once", function() P.db().gold["Corin-Duskmane"] = { [A.Wallet.DayOf(time())] = 1 } end)
+    P.game("the alt Corin logged in once", function() P.db().gold["Corin-Vane"] = { [A.Wallet.DayOf(time())] = 1 } end)
     P.game("the send window holds 7g and no item; the client's price counts the gold in", function()
       rawset(_G, "GetSendMailMoney", function() return gold end)
       rawset(_G, "GetSendMailCOD", function() return 0 end)
@@ -35,24 +35,24 @@ return {
     P.escape()
     P.mail.open()
     P.click({ text = "Send Mail", within = MailFrame })
-    P.type(SendMailNameEditBox, "Corin Duskmane")
-    P.press("send the mail", SendMail, "Corin Duskmane", "Gold for you", "")
+    P.type(SendMailNameEditBox, "Corin Vane")
+    P.press("send the mail", SendMail, "Corin Vane", "Gold for you", "")
     P.money(-(gold + postage))
     P.mail.close()
     local by = {}
     for _, r in ipairs(P.db().other) do by[r.source] = r.amount end
-    P.eq(by["To Corin Duskmane: Gold for you"], -gold, "the gold sent is recorded once")
-    P.eq(by["Postage to Corin Duskmane"], -postage, "the postage is 30c, not the gold sent")
+    P.eq(by["To Corin Vane: Gold for you"], -gold, "the gold sent is recorded once")
+    P.eq(by["Postage to Corin Vane"], -postage, "the postage is 30c, not the gold sent")
     local kinds = {}
     for _, r in ipairs(A.Other.Rows(P.db(), "all", nil, time())) do kinds[r.source] = r.kind end
-    P.eq(kinds["To Corin Duskmane: Gold for you"], "transfer", "gold to the alt by its full name is a transfer")
-    P.eq(kinds["Postage to Corin Duskmane"], "mail", "its postage stays mail")
+    P.eq(kinds["To Corin Vane: Gold for you"], "transfer", "gold to the alt by its full name is a transfer")
+    P.eq(kinds["Postage to Corin Vane"], "mail", "its postage stays mail")
 
     P.step("Activity shows the two lines")
     P.open("activity")
     P.click(P.view().pages.activity.viewButtons.other)
-    P.see("To Corin Duskmane: Gold for you")
-    P.see("Postage to Corin Duskmane")
+    P.see("To Corin Vane: Gold for you")
+    P.see("Postage to Corin Vane")
     P.look("Other activity after mailing an alt")
 
     P.step("Where gold came from: the postage is the only mail spending")
@@ -78,10 +78,10 @@ return {
         r.char = char
         db.other[#db.other + 1] = r
       end
-      put(me, -50000, "To Corin Duskmane: older")
-      put(me, -50000, "Postage to Corin Duskmane")
-      put("Corin-Duskmane", 50000, me:match("^[^%-]+") .. ": older")
-      put("Corin-Duskmane", gold, me:match("^[^%-]+") .. ": Gold for you")
+      put(me, -50000, "To Corin Vane: older")
+      put(me, -50000, "Postage to Corin Vane")
+      put("Corin-Vane", 50000, me:match("^[^%-]+") .. ": older")
+      put("Corin-Vane", gold, me:match("^[^%-]+") .. ": Gold for you")
       db.applied.sendPostage2 = nil -- the repair has not run on this save yet
     end)
   end, function(P)
