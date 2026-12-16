@@ -10,7 +10,7 @@ local C = S.C
 local H = A.Help
 
 local W, MIN_H, MAX_H, PAD, TOP, FOOT = 560, 240, 460, 16, 40, 44
-local BULLET = 4
+local BULLET, LOGO = 4, 56
 local dialog
 
 local function st() return A.DB.Get().settings end
@@ -61,6 +61,11 @@ local function build()
   content:SetSize(W - 2 * PAD - 6, 400)
   scroll:SetScrollChild(content)
   d.content = content
+  -- The addon's logo at the top right of the list (it scrolls with the first release; the rows beside it wrap short)
+  d.logo = content:CreateTexture(nil, "ARTWORK")
+  d.logo:SetTexture(UI.GOBLIN)
+  d.logo:SetSize(LOGO, LOGO)
+  d.logo:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
   local sync = S.ScrollIndicator(d, scroll, content, PAD - 4)
   scroll:SetScript("OnMouseWheel", function(_, delta)
     scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange() or 0, (scroll:GetVerticalScroll() or 0) - delta * 36)))
@@ -95,11 +100,13 @@ local function build()
       if kind == "version" and prev then y = y - 14
       elseif kind == "group" then y = y - 6 end
       local indent = (kind == "item" or kind == "fixes") and 14 or 0
-      row.fs:SetWidth(cw - indent - 4)
+      local w = cw - indent - 4
+      if -y < LOGO + 6 then w = w - LOGO - 10 end -- beside the logo
+      row.fs:SetWidth(w)
       local h = math.ceil(row.fs:GetStringHeight() or 14)
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
-      row:SetSize(cw, h)
+      row:SetSize(indent + w, h)
       if row.dot then -- beside the first line, at its middle
         local _, size = row.fs:GetFont()
         row.dot:ClearAllPoints()
@@ -109,7 +116,8 @@ local function build()
       prev = row
     end
     d:SetHeight(math.max(MIN_H, math.min(MAX_H, TOP + (-y + 8) + FOOT + 6)))
-    content:SetHeight(math.max(-y + 8, scroll:GetHeight() or 0))
+    -- No taller than its rows (the logo at least): the scroll range is 0 while they fit, so no scroll bar shows
+    content:SetHeight(math.max(-y + 8, LOGO + 4))
     local range = scroll:GetVerticalScrollRange() or 0
     if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
     sync()

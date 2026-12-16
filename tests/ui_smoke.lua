@@ -16167,6 +16167,14 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   local wn = _G.FALWhatsNew
   check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
+  -- FAL-576: the addon's logo at the top right, no row's text under it, and no scroll bar while the release fits
+  check(wn and visible(wn.logo), "the What's new window has no logo")
+  for _, r in ipairs(wn and wn.rows or {}) do
+    if r.fs:GetTop() > wn.logo:GetBottom() and r.fs:GetRight() > wn.logo:GetLeft() then
+      check(false, "the What's new line '" .. tostring(r.fs:GetText()) .. "' runs under the logo")
+    end
+  end
+  check(wn and (wn.scroll:GetVerticalScrollRange() or 0) == 0, "one release that fits should not scroll")
   local newest, entry = A.WhatsNew[1], nil
   for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end
   check(entry, "the window lists no entry of the newest release")
