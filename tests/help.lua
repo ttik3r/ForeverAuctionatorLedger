@@ -162,12 +162,12 @@ return function(A, eq, fresh, NOW)
   local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
   A.WhatsNew = { { version = "2.1.0", items = { { group = "added", subject = "A change.", text = "" } } } }
   fresh()
-  FAL_DB.settings.setupDone = true
+  AHLEDGER_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
   eq(A.Version(), nil, "no metadata API: no version")
   H.Notice()
   eq(#said, 0, "no version: no line")
-  eq(FAL_DB.whatsNewSeen, nil, "and nothing stored")
+  eq(AHLEDGER_DB.whatsNewSeen, nil, "and nothing stored")
   GetAddOnMetadata = function() error("boom") end
   eq(A.Version(), nil, "an API that fails: no version")
   C_AddOns = { GetAddOnMetadata = function(name, field) return name == A.name and field == "Version" and "2.0.0" or nil end }
@@ -194,9 +194,9 @@ return function(A, eq, fresh, NOW)
   H.Notice()
   eq(#said, 1, "the window, no line")
   eq(shown and #shown, 1, "with the releases since the one seen")
-  eq(FAL_DB.whatsNewSeen, "2.3.0", "and the version is seen")
-  FAL_DB.whatsNewSeen, shown = "2.2.0", nil
-  FAL_DB.settings.whatsNewPopup = false
+  eq(AHLEDGER_DB.whatsNewSeen, "2.3.0", "and the version is seen")
+  AHLEDGER_DB.whatsNewSeen, shown = "2.2.0", nil
+  AHLEDGER_DB.settings.whatsNewPopup = false
   H.Notice()
   eq(shown, nil, "turned off: no window")
   eq(said[2], "Updated to 2.3.0. /fal new shows what changed.", "the line instead")

@@ -54,7 +54,7 @@ else, search by hand.
 | Auctionator | `/fal bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
 | Imports | Journalator, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/fal import undo` removes the last import. |
 | Archive, lost postings | Records older than the archive setting move to the archive (`/fal archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |
-| Data "gone" | The blank-load guard restores `FAL_BAK` and warns in chat; `/fal restore previous` describes the copy. |
+| Data "gone" | The blank-load guard restores `AHLEDGER_BAK` and warns in chat; `/fal restore previous` describes the copy. |
 | Forever client | Secret values and restricted states are skipped on purpose (`/fal log` counts them; a restricted stretch is one "Unexplained (restricted)" line). Retail or Classic behaviour proves nothing here. |
 | Another addon | Tooltip lines, prices or mail handling drawn by TSM, Journalator or Auctionator, not by this addon. |
 | Works as designed | `docs/design.md` and `docs/features.md` have the rule: net counts the AH cut, deposits lost and cancel fees; a cancel is no failure in the sale rate; the red "!" is the stop-posting flag (5 closed units in 30 days, deposits lost above the profit before deposits or sell-through under 25%); cost basis is override, then purchases, crafts; market value is the 14-day median of daily closes; the AH cut is learned from your own invoices. |

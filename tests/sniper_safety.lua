@@ -43,7 +43,7 @@ return function(A, eq, fresh, NOW)
   eq(SN.AffordOn(), true, "default: afford check on"); eq(SN.BagCheckOn(), true, "default: bag check on")
   eq(SN.Reserve(), 0, "default: nothing kept back"); eq(SN.SpendCap(), nil, "default: no cap")
   eq(SN.AskMode(), "rise", "default: ask when the price went up"); eq(SN.AskAbove(), SN.DEFAULT_ASK_ABOVE, "default: ask above 100g")
-  local st = FAL_DB.settings
+  local st = AHLEDGER_DB.settings
   st.sniperAfford, st.sniperBagCheck, st.sniperReserve, st.sniperSpendCap = false, false, 500, 0
   eq(SN.AffordOn(), false, "afford check off"); eq(SN.BagCheckOn(), false, "bag check off")
   eq(SN.Reserve(), 500, "reserve read"); eq(SN.SpendCap(), nil, "a cap of 0 is off")
@@ -113,31 +113,31 @@ return function(A, eq, fresh, NOW)
   eq(#calls, 0, "the unreadable wallet does not start a purchase")
   gold = 100 * 600
   eq((SN.Buy(hit, 100)), true, "exactly the gold on hand starts"); SN.CancelPurchase()
-  FAL_DB.settings.sniperReserve = 1000
+  AHLEDGER_DB.settings.sniperReserve = 1000
   bok, bwhy, kind = SN.Buy(hit, 100)
   eq(bok, false, "the reserve is kept back"); eq(kind, "afford", "kind afford with a reserve")
   eq(SN.Budget(), 100 * 600 - 1000, "the buy list budget is the gold less the reserve")
-  FAL_DB.settings.sniperAfford = false
+  AHLEDGER_DB.settings.sniperAfford = false
   eq((SN.Buy(hit, 100)), false, "a reserve still blocks the buy with the afford check off")
   eq(SN.Budget(), 100 * 600 - 1000, "the buy list still keeps the reserve")
-  FAL_DB.settings.sniperReserve = nil
+  AHLEDGER_DB.settings.sniperReserve = nil
   gold = nil
   eq((SN.Buy(hit, 100)), true, "afford check off and no reserve: an unreadable wallet does not block"); SN.CancelPurchase()
-  FAL_DB.settings.sniperBudget = 777
-  FAL_DB.settings.sniperAfford = true
+  AHLEDGER_DB.settings.sniperBudget = 777
+  AHLEDGER_DB.settings.sniperAfford = true
   eq(SN.Budget(), 777, "a typed budget is used as it is")
 
   -- cap per purchase
   reset()
   hit = commodityHit()
-  FAL_DB.settings.sniperSpendCap = 100 * 600 - 1
+  AHLEDGER_DB.settings.sniperSpendCap = 100 * 600 - 1
   bok, bwhy, kind = SN.Buy(hit, 100)
   eq(bok, false, "buy over the cap is blocked"); eq(kind, "cap", "kind cap"); eq(#calls, 0, "no purchase API call over the cap")
   eq((SN.Buy(hit, 99)), true, "fewer units fit the cap"); SN.CancelPurchase()
-  FAL_DB.settings.sniperSpendCap = nil
+  AHLEDGER_DB.settings.sniperSpendCap = nil
   eq((SN.Buy(hit, 100)), true, "no cap: starts"); SN.CancelPurchase()
   -- the quote decides too: a quote over the cap is refused and its purchase cancelled
-  FAL_DB.settings.sniperSpendCap = 100 * 600 + 100
+  AHLEDGER_DB.settings.sniperSpendCap = 100 * 600 + 100
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 650, 65000)
   eq(SN.Pending().status, "refused", "a quote over the cap is refused"); eq(SN.Pending().offer, nil, "and not offered")
   eq(calls[#calls], "cancelc", "the quote is cancelled"); eq(ncalls("confirmc"), 0, "never confirmed")
@@ -146,7 +146,7 @@ return function(A, eq, fresh, NOW)
   reset()
   rows[100] = { { unitPrice = 600, quantity = 100, auctionID = 11 }, { unitPrice = 650, quantity = 2, auctionID = 12 } }
   scan(100, true)
-  FAL_DB.settings.sniperSpendCap = 2 * 650
+  AHLEDGER_DB.settings.sniperSpendCap = 2 * 650
   local n = #SN.Hits()
   bok, bwhy = SN.BuyPress()
   eq(bok, false, "Buy next on a listing over the cap fails"); eq(bwhy:find("listing skipped", 1, true) ~= nil, true, "and says it skipped it")
@@ -166,9 +166,9 @@ return function(A, eq, fresh, NOW)
   free = { [0] = 0, [1] = 0 }
   eq((SN.Buy(hit, 10)), true, "10 units fit the partial stacks of a full bag"); SN.CancelPurchase()
   eq((SN.Buy(hit, 16)), false, "16 units do not")
-  free = { [0] = 0, [1] = 0 }; FAL_DB.settings.sniperBagCheck = false
+  free = { [0] = 0, [1] = 0 }; AHLEDGER_DB.settings.sniperBagCheck = false
   eq((SN.Buy(hit, 100)), true, "bag check off: starts"); SN.CancelPurchase()
-  FAL_DB.settings.sniperBagCheck = true
+  AHLEDGER_DB.settings.sniperBagCheck = true
   C_Container.GetContainerNumFreeSlots = nil
   eq((SN.Buy(hit, 100)), true, "bag space unknown: not blocked"); SN.CancelPurchase()
   C_Container.GetContainerNumFreeSlots = function(bag) return free[bag] or 0, 0 end
@@ -212,14 +212,14 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
   -- ask above an amount
   reset()
-  FAL_DB.settings.sniperAsk, FAL_DB.settings.sniperAskAbove = "above", 60000
+  AHLEDGER_DB.settings.sniperAsk, AHLEDGER_DB.settings.sniperAskAbove = "above", 60000
   hit = commodityHit()
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 60000)
   eq(SN.AskInfo(), nil, "at the amount: no ask"); eq((SN.Confirm()), true, "sent"); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 601, 60100)
   eq(SN.AskInfo().reason, "above", "over the amount: ask"); eq((SN.Confirm()), false, "not sent"); SN.CancelPurchase()
   -- always
-  FAL_DB.settings.sniperAsk = "always"
+  AHLEDGER_DB.settings.sniperAsk = "always"
   SN.Buy(hit, 1); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 600)
   eq(SN.AskInfo().reason, "always", "always asks"); eq(select(2, SN.Confirm()), "ask", "Confirm asks"); eq(SN.Confirm(SN.AskInfo()), true, "OK sends")
   A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
@@ -258,15 +258,15 @@ return function(A, eq, fresh, NOW)
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 800, 80000)
   eq(SN.Confirm(info), false, "an earlier purchase's approval does not pay the same total again")
   eq(SN.CancelPurchase(), true, "Cancel drops the offer"); eq(calls[#calls], "cancelc", "and the quote"); eq(SN.Pending(), nil, "nothing pending")
-  FAL_DB.settings.sniperSpendCap = 70000
+  AHLEDGER_DB.settings.sniperSpendCap = 70000
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 800, 80000)
   eq(SN.Pending().offer, nil, "a new price over the cap is not offered"); eq(SN.AskInfo(), nil, "no ask")
   eq(SN.Confirm(info), false, "even an OK does not buy it"); SN.CancelPurchase()
-  FAL_DB.settings.sniperSpendCap = nil
+  AHLEDGER_DB.settings.sniperSpendCap = nil
   -- gold spent between the quote and the press
   calls = {}
   SN.Buy(hit, 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 60000)
-  FAL_DB.settings.sniperAsk = "above"
+  AHLEDGER_DB.settings.sniperAsk = "above"
   gold = 100
   bok, bwhy, kind = SN.Confirm()
   eq(bok, false, "Confirm re-checks the gold"); eq(kind, "afford", "afford"); eq(ncalls("confirmc"), 0, "nothing sent")

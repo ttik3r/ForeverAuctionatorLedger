@@ -1,5 +1,5 @@
 -- Shopping list window (FAL-321, FAL-373): a small movable window with the items on the Ledger's shopping list (Ledger/Shopping.lua,
--- saved in FAL_DB.shopping; nothing is written to Auctionator's lists). Opens from the minimap button's right-click menu,
+-- saved in AHLEDGER_DB.shopping; nothing is written to Auctionator's lists). Opens from the minimap button's right-click menu,
 -- the Shopping list button at the right end of the nav row (both modes) and /fal shopping; adding an item from the item menu
 -- never opens it. Each row: the item, a quantity box (1 to 9999, saved with the entry), the unit price (Auctionator's AH price,
 -- History.HomePriceOf), the total (unit x quantity) and an x. A price Auctionator does not have shows a dash. Click on the row

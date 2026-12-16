@@ -1,5 +1,5 @@
 -- Tiny draggable minimap button (no libraries), the addon's only minimap icon (no Addon
--- Compartment entry). The angle lives in FAL_DB.settings.minimap; whether it shows is the Minimap button module.
+-- Compartment entry). The angle lives in AHLEDGER_DB.settings.minimap; whether it shows is the Minimap button module.
 local A = FAL
 local L = A.L
 local UI = A.UI

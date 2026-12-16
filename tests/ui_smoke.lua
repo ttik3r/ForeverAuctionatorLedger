@@ -3079,7 +3079,7 @@ do -- FAL-304: a login relinks the sale and expiry; both modes show the resultin
     check(n and ledger() == n + 1, "before relinking, the sale's posting is still on the AH")
     activity(); inspect(false); clearSearch()
     ledger()
-    local backup, meta = FAL_BAK, FAL_META
+    local backup, meta = AHLEDGER_BAK, AHLEDGER_META
     db.applied.relink = nil; A.DB.Init(); A.Data.Changed(); tickSeconds(0.5)
     check(n and ledger() == n, "after relinking, the sale's posting is off the AH")
     activity(); inspect(true); clearSearch()
@@ -3087,7 +3087,7 @@ do -- FAL-304: a login relinks the sale and expiry; both modes show the resultin
       for i, r in ipairs(pair[1]) do if r.id == pair[2] then table.remove(pair[1], i); break end end
     end
     db.postings[postID], db.postings[importID] = nil, nil
-    FAL_BAK, FAL_META = backup, meta
+    AHLEDGER_BAK, AHLEDGER_META = backup, meta
     A.Data.Changed(); tickSeconds(0.3)
     checkNoErrors("relink in the UI")
   end
@@ -8272,7 +8272,7 @@ do
   check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("kept to restore", 1, true), "the dialog names what it keeps and that your settings are kept")
   check(dlg.keep:GetText():find("Price history and archive limits", 1, true), "the dialog should list the shared data settings as kept")
   check(not visibleButton("Restore settings from before the reset"), "the Danger restore button shows before any reset")
-  local safetyBefore = FAL_BAK and FAL_BAK.safety
+  local safetyBefore = AHLEDGER_BAK and AHLEDGER_BAK.safety
   click(visibleButton("Reset settings"), "dialog Reset settings")
   tickSeconds(0.3); checkNoErrors("reset settings")
   check(not dlg:IsShown(), "the dialog closes on reset")
@@ -8284,7 +8284,7 @@ do
   check(view.page == "settings" and sset.settingsSection == "data" and sset.setupDone == true, "Reset settings should keep the page, section and setup done")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
   check(#A.DB.Get().sales == nsales, "Reset settings erased records")
-  check((FAL_BAK and FAL_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
   local toast = _G.FALResetToast
   check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("arlier settings are kept", 1, true), "the toast should offer Restore")
   -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
@@ -8298,7 +8298,7 @@ do
   check(win:GetScale() == scaled and select(2, A.UI.Skin.Fonts.base:GetFont()) ~= baseSize, "Restore did not apply the scale and text size live")
   check(#A.DB.Get().sales == nsales, "Restore changed the records")
   check(A.Settings.UndoInfo() == nil and not visibleButton("Restore settings from before the reset"), "the restore button should go once used")
-  check((FAL_BAK and FAL_BAK.safety) == safetyBefore, "a restore must leave the safety slot alone")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a restore must leave the safety slot alone")
   A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
@@ -8309,7 +8309,7 @@ do
   check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.phaseMarkers == nil, "Reset everything left settings or what you made")
   check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
   check(sset.setupDone == nil and view.page == "setup" and sset.settingsSection == "data", "Reset everything should open setup and keep the Settings section")
-  check((FAL_BAK and FAL_BAK.safety) == safetyBefore, "Reset everything must leave the safety slot alone")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "Reset everything must leave the safety slot alone")
   check(toast:IsShown() and toast.restore:IsShown() and toast:GetFrameStrata() == "DIALOG", "the toast offers Restore above setup after Reset everything")
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end

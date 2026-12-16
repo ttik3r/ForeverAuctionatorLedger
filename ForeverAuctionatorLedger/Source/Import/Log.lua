@@ -2,7 +2,7 @@
 -- id (Import/Journalator.lua Apply); undo removes those records from the live lists and the month
 -- archive and forgets their dedupe keys. Records imported before this log existed have no imp and
 -- stay. Pure Lua.
---   FAL_DB.imports = { { id, source, t, n }, ... }   oldest first, at most KEEP entries
+--   AHLEDGER_DB.imports = { { id, source, t, n }, ... }   oldest first, at most KEEP entries
 local A = FAL
 local L = {}
 A.ImportLog = L

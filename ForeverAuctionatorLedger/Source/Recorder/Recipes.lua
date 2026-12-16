@@ -1,4 +1,4 @@
--- Caches recipe schematics (output, reagents) into FAL_DB.recipes when a profession window is
+-- Caches recipe schematics (output, reagents) into AHLEDGER_DB.recipes when a profession window is
 -- opened: the profession APIs only return data once that window has loaded. Every call is guarded
 -- because the C_TradeSkillUI names and shapes on Forever are unverified. Nothing is scanned from
 -- the AH. See Ledger/Crafting.lua. The same pass records skill-up data (colour at the current skill,

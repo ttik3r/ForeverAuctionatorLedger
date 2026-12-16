@@ -100,8 +100,8 @@ local function timed(name, fn, ...)
   return a, b
 end
 
--- The ledger save and its meta: FAL_DB and FAL_META, or in a save from before the rename (FAL-571) the old names, which
--- the addon copies to the new ones when it loads (Core/Rename.lua).
+-- The ledger save and its meta: AHLEDGER_DB and AHLEDGER_META, or in a save from a test build of next (FAL-578) FAL_DB
+-- and FAL_META, the newer data, which the addon moves back to the AHLEDGER_ names when it loads (Core/Rename.lua).
 local function ledgerDB() return type(FAL_DB) == "table" and FAL_DB or type(AHLEDGER_DB) == "table" and AHLEDGER_DB or nil end -- FAL-571
 local function ledgerMeta() return type(FAL_META) == "table" and FAL_META or type(AHLEDGER_META) == "table" and AHLEDGER_META or nil end -- FAL-571
 

@@ -381,7 +381,7 @@ local PROBLEM_FACTS = {
     f("screen", w and h and (math.floor(w) .. "x" .. math.floor(h)))
   end,
   slow = function(f, db)
-    local size = try(A.Export and A.Export.Size, db, FAL_BAK)
+    local size = try(A.Export and A.Export.Size, db, AHLEDGER_BAK)
     local bytes = A.Export and A.Export.Bytes
     if size and bytes then
       f("saved data", bytes(size.total or 0))

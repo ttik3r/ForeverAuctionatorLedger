@@ -265,7 +265,7 @@ function PG.boot(opts)
   if #extra > 0 then for _, f in ipairs(PG.CLIENT_FILES) do PG.runFile(f) end end
   for _, name in ipairs(extra) do PG.loadAddon(name) end
   PG.loadAddon(PG.addonName)
-  if opts.skin and FAL_DB then FAL_DB.settings.skin = opts.skin end
+  if opts.skin and AHLEDGER_DB then AHLEDGER_DB.settings.skin = opts.skin end
   PG.fireEvent("VARIABLES_LOADED")
   PG.fireEvent("PLAYER_LOGIN")
   PG.fireEvent("PLAYER_ENTERING_WORLD", true, false)

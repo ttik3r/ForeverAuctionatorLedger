@@ -75,7 +75,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Lookup and the Classic label
   fresh()
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   eq(type(db.knownRecipes) == "table" and type(db.recipeSeen) == "table", true, "new saves have the recipe tables")
   eq(RS.Get(db, 2598) == robe, true, "lookup by recipe item")
   eq(RS.Get(db, 12345678), nil, "an unknown item is not a recipe")
@@ -413,7 +413,7 @@ return function(A, eq, fresh, NOW)
   local nAll = 0
   for _ in pairs(all) do nAll = nAll + 1 end
   eq(nAll, nTrainer, "no profession: every trainer recipe")
-  local plan = A.LevelUp.Plan(FAL_DB, { prof = "Leatherworking", current = 1, target = 75, max = 75, held = {},
+  local plan = A.LevelUp.Plan(AHLEDGER_DB, { prof = "Leatherworking", current = 1, target = 75, max = 75, held = {},
     recipes = RS.TrainerRecipes("Leatherworking"), costOf = function() return nil end, marketOf = function(id) return 10 end,
     chanceOf = function() return nil end, cut = 0.05 })
   eq(plan.to, 75, "a profession nobody opened plans a climb to 75 from the data alone")
@@ -422,7 +422,7 @@ return function(A, eq, fresh, NOW)
 
   -- in the list: All recipes only, Source "Trainer", no price, the product opens in Market
   fresh()
-  db = FAL_DB
+  db = AHLEDGER_DB
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   rows = RS.LearnRows(db, buy, buy, onAH, nil)
   local byId = {}
@@ -482,7 +482,7 @@ return function(A, eq, fresh, NOW)
   -- ## Skill climb (FAL-446)
   do
     fresh()
-    db = FAL_DB
+    db = AHLEDGER_DB
     db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
     local skillRec, newRec = RS.Static(2601), RS.Static(2406) -- Tailoring above 50, Leatherworking (nobody has it)
     local prices = {}
@@ -800,7 +800,7 @@ return function(A, eq, fresh, NOW)
 
   -- the standing recorded per character
   fresh()
-  db = FAL_DB
+  db = AHLEDGER_DB
   eq(type(db.reputation), "table", "new saves have the reputation table")
   db.profSkill = { ["A-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } }, ["B-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } } }
   eq(RS.RecordStanding(db, "A-Realm", 576, 5), true, "a standing is recorded")
@@ -871,7 +871,7 @@ return function(A, eq, fresh, NOW)
 
   -- recording the current character's standing, cheaply and guarded
   fresh()
-  db = FAL_DB
+  db = AHLEDGER_DB
   local realInfo, realData, realRep = GetFactionInfoByID, C_Reputation, nil
   local asked = 0
   GetFactionInfoByID = function(id) asked = asked + 1; return "Faction " .. id, "", id == 576 and 6 or 4 end
