@@ -895,6 +895,10 @@ local STEPS = {
   -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
   -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
   { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
+  -- Sales on a posting that is not theirs (a posting with more sale units than it holds, a sale at another price than
+  -- its posting's with a posting at its price free) move to the posting they came from, live and archived; the gold of
+  -- a sale is never touched (Match.RelinkSales). After saleClamp: it dates a sale by its new posting itself.
+  { "saleLinks", function(db) A.Match.RelinkSales(db) end },
 }
 
 function DB.Remigrate(db)
