@@ -230,27 +230,9 @@ return {
 
       P.step("move the lines to Alt and Shift")
       P.press("release Shift", PG.setMods, false, false, false)
-      P.open("settings")
-      local settings = P.view().pages.settings
-      P.click(settings.rows.tooltips)
-      local function cycle(key)
-        local btn, scroll = settings.tipChips[key], settings.scroll
-        local y, bottom, top = select(2, btn:GetCenter()), scroll:GetBottom(), scroll:GetTop()
-        if y < bottom + 20 then
-          P.press("scroll the tooltip settings down to " .. key, function()
-            scroll:SetVerticalScroll(scroll:GetVerticalScroll() + bottom + 40 - y)
-          end)
-        elseif y > top - 20 then
-          P.press("scroll the tooltip settings up to " .. key, function()
-            scroll:SetVerticalScroll(math.max(0, scroll:GetVerticalScroll() - (y - top + 40)))
-          end)
-        end
-        P.click(btn)
-      end
-      P.press("switch the preview to Shift", P.A.UI.TooltipPreview.SetView, "shift")
-      cycle("stack")
-      P.press("switch the preview to Alt", P.A.UI.TooltipPreview.SetView, "alt")
-      cycle("disenchant")
+      P.tipLine("stack", "shift")
+      P.tipLine("disenchant", "alt")
+      P.press("close the Tooltip Editor", P.A.UI.TooltipEditor.Close)
       P.eq(A.Tooltip.Config().lines.stack, "shift", "Whole stack is set to Shift")
       P.eq(A.Tooltip.Config().lines.disenchant, "alt", "Disenchant is set to Alt")
       cols = open(P)

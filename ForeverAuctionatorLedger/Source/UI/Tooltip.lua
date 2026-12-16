@@ -222,15 +222,15 @@ function T.Config(settings)
   return c
 end
 
--- ## Editor (Settings > Tooltips) ---------------------------------------------
--- The item lines (every line of T.LINES without a unit) are edited as chips under one key at a time: T.VIEWS names the
--- keys (a line's mode when it shows with nothing held is "always"). Mob and node lines are not part of it: no chip, preset or preview.
+-- ## Editor (UI/TooltipEditor.lua) ---------------------------------------------
+-- The Tooltip Editor window sets every line's mode (T.MODES), the order of each block and the switches around the block.
+-- Its key switch (T.VIEWS) shows the tooltip as it reads with no key, Shift or Alt held (a line's mode with nothing held
+-- is "always").
 
 T.VIEWS = { "always", "shift", "alt" }
 T.VIEW_LABEL = { always = L["No key"], shift = L["Shift"], alt = L["Alt"] }
-T.VIEW_HEAD = { always = L["Shown with no key held"], shift = L["Shown while Shift is held"], alt = L["Shown while Alt is held"] }
 
--- Short names of the item lines, for the chips (the long label stays in the search and the hover).
+-- Short names of the lines, for the editor's list (the long label stays in the search and the hover).
 T.CHIP_LABEL = {
   verdict = L["Sell verdict"], runnerUp = L["Runner-up"], disenchant = L["Disenchant"], convert = L["Convert first"],
   rate = L["Sell chance"], rateSpeed = L["Sell speed"], rateStop = L["Stop warning"], market = L["Market value"],
@@ -241,6 +241,8 @@ T.CHIP_LABEL = {
   owned = L["Owned"], stack = L["Whole stack"], vendorPrice = L["Vendor price"], craftCost = L["Craft cost"],
   bagSlot = L["Bag price"], droppedBy = L["Dropped by"],
   recipeWhere = L["Where to learn"], recipeWho = L["Who knows it"], recipeProfit = L["Recipe profit"], crate = L["Crates and writs"],
+  mobWorth = L["Kill worth and best drops"], mobMore = L["More drops and coin"], mobSkin = L["Skinning"],
+  nodeHerb = L["Herb nodes"], nodeOre = L["Mining nodes"],
 }
 
 -- The modes of each preset, one row per set of lines: { lines, minimal, trader, full }.
@@ -333,20 +335,6 @@ function T.AllOn(cfg)
   for _, l in ipairs(T.LINES) do lines[l.key] = "always" end
   c.lines = lines
   return c
-end
-
--- A chip with the switch on `view` (a T.VIEWS key) for a line in `mode`: ticked, dimmed (it shows with no key too), and
--- the tag naming where else it shows ("On" or the key), or nil.
-function T.ChipState(mode, view)
-  if mode == view then return true, false, nil end
-  if mode == "always" then return true, true, T.MODE_LABEL.always end
-  if mode == "shift" or mode == "alt" then return false, false, T.MODE_LABEL[mode] end
-  return false, false, nil
-end
-
--- The mode a click on the chip sets: off when the line shows under this key already, else this key.
-function T.ChipClick(mode, view)
-  return mode == view and "off" or view
 end
 
 -- The tooltips that are ours to draw (the editor's preview): the hooks leave them alone.
@@ -979,6 +967,30 @@ function T.NodeText(n)
   local best = bestDrops(n, "items")
   for i = 1, math.min(#best, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(best[i].id, best[i].d, n.gathers) end
   return out
+end
+-- Canned data for the Tooltip Editor's Mob, Ore node and Herb node samples (kind "mob" | "ore" | "herb"), in the shape
+-- Farming.OwnMob and Farming.OwnNode return (what the unit builders read). Returns the data, the unit T.BuildLines takes
+-- ("mob" | "node") and the line under the name on the unit's tooltip.
+local function drops(per, rows, count)
+  local out = {}
+  for _, r in ipairs(rows) do out[r[1]] = { qty = r[2], [count] = r[2], value = r[3] * per } end
+  return out
+end
+function T.SampleUnit(kind)
+  if kind == "mob" then
+    local kills, skinned = 25, 12
+    return { name = L["Timber Wolf"], kills = kills, coin = 1100 * kills, perKill = 4700, value = 3500 * kills,
+      looted = drops(kills, { { 750, 8, 2100 }, { 2589, 9, 900 }, { 2934, 15, 500 }, { 2672, 6, 200 }, { 4865, 3, 100 } }, "kills"),
+      skinned = skinned, skins = drops(skinned, { { 2318, 10, 2700 }, { 783, 2, 500 } }, "kills") }, "mob", L["Level 7 Beast"]
+  elseif kind == "ore" then
+    local n = 14
+    return { name = L["Copper Vein"], kind = "ore", gathers = n, perGather = 11200, value = 11200 * n,
+      items = drops(n, { { 2770, 14, 3800 }, { 2835, 10, 4100 }, { 818, 1, 3300 } }, "gathers") }, "node", L["Mining"]
+  elseif kind == "herb" then
+    local n = 31
+    return { name = L["Peacebloom"], kind = "herb", gathers = n, perGather = 4600, value = 4600 * n,
+      items = drops(n, { { 2447, 31, 4000 }, { 765, 4, 600 } }, "gathers") }, "node", L["Herbalism"]
+  end
 end
 function unitBuilders.mobWorth(m) return T.MobWorthText(m) end
 function unitBuilders.mobMore(m) return T.MobMoreText(m) end

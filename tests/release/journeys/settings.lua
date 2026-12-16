@@ -98,14 +98,12 @@ function H.section(P, page, key)
   return page.section == key
 end
 
--- The check rows (name left, box right) the player sees in the open Settings page, top to bottom. The tooltip editor's
--- line chips (page.tipChips: a box with its name after it, several to a line) are checks of another kind: left out.
+-- The check rows (name left, box right) the player sees in the open Settings page, top to bottom.
 function H.checkRows(P, page)
-  local rows, chips = {}, {}
-  for _, c in pairs(page.tipChips or {}) do chips[c] = true end
+  local rows = {}
   for _, e in ipairs(P.PG.frameOrder()) do
     local f = e.f
-    if f.box and f.tick and f.fs and not chips[f] and H.inScroll(page, f) then
+    if f.box and f.tick and f.fs and H.inScroll(page, f) then
       local p = f
       while p and p ~= page.scroll do p = p:GetParent() end
       if p then rows[#rows + 1] = f end

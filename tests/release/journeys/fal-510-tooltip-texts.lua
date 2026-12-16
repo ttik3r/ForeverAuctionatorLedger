@@ -1,4 +1,4 @@
--- Settings > Tooltips reads clearer: the Lines note says what On, Shift or Alt and Off do, the hint check no longer names
+-- The Tooltip Editor reads clearly: its help says a click cycles On, Shift, Alt and Off, the hint row does not name
 -- Shift, the runner-up, Bags and Crates lines have shorter labels; on a bag tooltip the cheapest bag says "Cheapest now" and
 -- another bag is "Cheaper: ...".
 local BAG, CHEAPER_BAG = 14046, 4041
@@ -44,42 +44,6 @@ local function rowStarting(P, label)
   for _, r in ipairs(rows(P)) do if r:sub(1, #label) == label then return r end end
 end
 
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = page.scroll:GetVerticalScroll()
-      P.wheel(page.scroll, delta)
-      if onScreen(P, f) then return true end
-      if page.scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
-
-local function plain(P, f) return P.Ids.plain(f:GetText() or "") end
-
--- A font string with this text anywhere under the frame, scrolled into view or not.
-local function textIn(P, frame, text)
-  for _, r in ipairs({ frame:GetRegions() }) do
-    if r:GetObjectType() == "FontString" and plain(P, r) == text then return r end
-  end
-  for _, c in ipairs({ frame:GetChildren() }) do
-    local found = textIn(P, c, text)
-    if found then return found end
-  end
-end
-
 return {
   name = "fal-510-tooltip-texts",
   title = "A player reads the Tooltips settings texts and the Cheapest now / Cheaper: wording on a bag's tooltip",
@@ -90,10 +54,9 @@ return {
     local A = P.A
     local T, H, B = A.Tooltip, A.History, A.BagSlots
 
-    P.step("the Lines note lists On, Shift or Alt and Off")
-    P.open("settings")
-    local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
+    P.step("the Tooltip Editor's help lists On, Shift, Alt and Off")
+    local TE = P.tipEditor()
+    if not TE then return end
     local function squash(s) return (P.Ids.plain(s or ""):gsub("%s+", " ")) end
     local function shown(text)
       local function walk(f)
@@ -105,27 +68,28 @@ return {
           if found then return found end
         end
       end
-      return walk(page.scroll)
+      return walk(TE.Frame())
     end
-    local note = shown("On: every time.")
-    P.expect(note, "the Lines note starts with On: every time.")
-    local n = squash(note:GetText())
-    P.expect(n:find("Shift or Alt: only while you hold that key.", 1, true) and n:find("Off: never.", 1, true), "it also says what Shift or Alt and Off do", n)
-    P.expect(not n:find("Always", 1, true), "the mode is not called Always any more", n)
+    local note = shown("Click a line to cycle On, Shift, Alt, Off.")
+    P.expect(note, "the editor's help says a click cycles On, Shift, Alt, Off")
+    P.expect(note and not squash(note:GetText()):find("Always", 1, true), "the mode is not called Always", note and note:GetText())
 
-    P.step("the hint check does not name a key")
-    local hint = shown("Show the \"Hold <key> for more\" hint")
-    P.expect(hint, "the check reads Show the \"Hold <key> for more\" hint")
-    P.expect(not squash(hint:GetText()):find("Shift", 1, true), "it no longer names Shift", squash(hint:GetText()))
+    P.step("the hint row does not name a key")
+    local hint = TE.Extras().hint
+    P.expect(hint and squash(hint.label:GetText()) == "Hold-key hint", "the row reads Hold-key hint", hint and hint.label:GetText())
+    P.expect(hint and not squash(hint.label:GetText()):find("Shift", 1, true), "it does not name Shift")
 
     P.step("the runner-up, Bags and Crates labels are short")
+    P.press("list every line", TE.SetOnlyItem, false)
     local labels = { runnerUp = "Runner-up", bagSlot = "Bag price", crate = "Crates and writs" }
     for key, text in pairs(labels) do
-      local chip = page.tipChips[key]
-      P.expect(chip and squash(chip:GetText()):find(text, 1, true), "the " .. key .. " chip reads " .. text, chip and chip:GetText())
-      P.expect(chip and #squash(chip:GetText()) <= 24, text .. " is short", chip and chip:GetText())
+      local r = TE.Rows()[key]
+      local got = r and squash(r.label:GetText())
+      P.expect(got and got:find(text, 1, true), "the " .. key .. " row reads " .. text, got)
+      P.expect(got and #got <= 24, text .. " is short", got)
     end
-    P.look("Settings > Tooltips with the new texts")
+    P.look("the Tooltip Editor with the new texts")
+    P.press("close the Tooltip Editor", TE.Close)
 
     P.step("a bag tooltip: the cheapest bag says Cheapest now, another bag says Cheaper:")
     local settings = P.db().settings

@@ -36,12 +36,10 @@ local function bagItem(P, id)
   for _, it in ipairs(P.A.SellAdvisor.state.result.items) do if it.itemID == id then return it end end
 end
 
--- Settings > Tooltips > "Hide the vendor sell price line", ticked or unticked as a player does; checks it took.
+-- The Tooltip Editor's game sell price line set Off (on) or On as a player does; checks it took.
 local function hideSellPrice(P, on)
-  P.open("settings")
-  local page = P.view().pages.settings
-  P.click(page.rows.tooltips)
-  P.click({ text = P.A.L["Hide the vendor sell price line"], within = page.scroll })
+  P.tipLine("sellPrice", on and "off" or "always")
+  P.press("close the Tooltip Editor", P.A.UI.TooltipEditor.Close)
   P.eq(P.A.Tooltip.Config().hideSellPrice, on, on and "the game's sell price line is hidden" or "the game's sell price line shows again")
 end
 

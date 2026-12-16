@@ -1,6 +1,6 @@
--- Settings > Tooltips: it opens with the Item tooltip lines switch (the Modules page's switch) and dims the lines while it is
--- off; the lines sit under Advice, Market, Your trades, Values and Recipes and crates; every row has a (?) that says in one
--- line what it shows; the mode that shows every time is called On.
+-- Settings > Tooltips: it opens with the Item tooltip lines switch (the Modules page's switch) above the Open Tooltip Editor
+-- button; in the editor the lines sit under Advice, Market, Your trades, Values, Recipes and crates and Mob and node
+-- tooltips; hovering a row says in one line what it shows; the mode that shows every time is called On.
 local LINEN = 2589
 
 local post
@@ -44,29 +44,6 @@ local function rowStarting(P, label)
   for _, r in ipairs(rows(P)) do if r:sub(1, #label) == label then return r end end
 end
 
-local function onScreen(P, f)
-  if not (f and f:IsVisible()) then return false end
-  for _, c in ipairs(P.Ids.controls(P.PG, { f }, nil, nil, true)) do
-    if c.f == f then return not c.covered end
-  end
-  return false
-end
-
-local function reach(P, page, f)
-  if onScreen(P, f) then return true end
-  for _, delta in ipairs({ -2, 2 }) do
-    while true do
-      local before = page.scroll:GetVerticalScroll()
-      P.wheel(page.scroll, delta)
-      if onScreen(P, f) then return true end
-      if page.scroll:GetVerticalScroll() == before then break end
-    end
-  end
-  P.emit("missing-control", "fail", "reach " .. P.Ids.label(f), "the control never scrolled into view")
-  return false
-end
-
-
 local function plain(P, f) return P.Ids.plain(f:GetText() or "") end
 
 -- A font string with this text anywhere under the frame, scrolled into view or not.
@@ -82,7 +59,7 @@ end
 
 return {
   name = "fal-511-tooltip-settings",
-  title = "A player opens Settings > Tooltips: the master switch, the topic headings over the line chips, a help on every row, and the mob lines' On/Shift/Alt/Off",
+  title = "A player opens Settings > Tooltips and its Tooltip Editor: the master switch, the topic headings over the lines, a help on every row, and the On/Shift/Alt/Off buttons",
   covers = { "fal-511-tooltip-settings" },
   features = { "Selling" },
   boot = { pro = false },
@@ -97,99 +74,69 @@ return {
     local master = page.tipMaster
     P.expect(master and master:IsVisible() and master:GetChecked(), "the page opens with the Item tooltip lines switch on")
     P.eq(plain(P, master.text or master.label or master), "Item tooltip lines", "the switch is the Modules page's Item tooltip lines")
-    local firstLine = page.tipChips[T.LINES[1].key]
-    P.expect(master:GetTop() > firstLine:GetTop(), "the switch sits above the lines")
+    P.expect(page.tipEditorBtn and master:GetTop() > page.tipEditorBtn:GetTop(), "the switch sits above the Open Tooltip Editor button")
 
-    P.step("the lines sit under topic headings, in order")
-    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES", }
+    P.step("in the Tooltip Editor the lines sit under topic headings, in order")
+    local TE = P.tipEditor()
+    if not TE then return end
+    P.press("list every line", TE.SetOnlyItem, false)
+    local names = { advice = "ADVICE", market = "MARKET", trades = "YOUR TRADES", values = "VALUES", recipes = "RECIPES AND CRATES", mobs = "MOB AND NODE TOOLTIPS" }
     local headTop = {}
     for _, g in ipairs(T.GROUPS) do
-      if names[g.key] then
-        local h = textIn(P, page.scroll, names[g.key])
-        P.expect(h, "the heading " .. names[g.key] .. " is on the page")
-        headTop[g.key] = h and h:GetTop()
-      end
+      local h = textIn(P, TE.Frame(), names[g.key] or g.label:upper())
+      P.expect(h, "the heading " .. tostring(names[g.key]) .. " is in the list")
+      headTop[g.key] = h and h:GetTop()
     end
-    P.expect(textIn(P, page.scroll, "MOB AND NODE TOOLTIPS"), "the mob and node lines have their own Mob and node tooltips heading")
     for i, g in ipairs(T.GROUPS) do
-      if names[g.key] then
-      local nextTop = T.GROUPS[i + 1] and names[T.GROUPS[i + 1].key] and headTop[T.GROUPS[i + 1].key] or -math.huge
+      local nextTop = T.GROUPS[i + 1] and headTop[T.GROUPS[i + 1].key] or -math.huge
       local count = 0
       for _, l in ipairs(T.LINES) do
-        if l.group == g.key and not l.unit then
+        if l.group == g.key and TE.Rows()[l.key].frame:IsShown() then
           count = count + 1
-          local top = page.tipChips[l.key]:GetTop()
-          P.expect(headTop[g.key] and top < headTop[g.key] and top > nextTop, l.key .. " sits under " .. names[g.key] .. " and above the next heading", tostring(top))
+          local top = TE.Rows()[l.key].frame:GetTop()
+          P.expect(headTop[g.key] and top < headTop[g.key] and top > nextTop, l.key .. " sits under its heading and above the next", tostring(top))
         end
       end
-      P.expect(count > 0, names[g.key] .. " has lines")
-      end
+      P.expect(count > 0, g.key .. " has lines")
     end
 
-    P.step("every row has a (?) that says in one line what it shows")
-    local helpOf = {}
-    for _, e in ipairs(P.PG.frameOrder()) do
-      local f = e.f
-      if f._cname == "Button" and type(f.text) == "string" and f:IsVisible() then helpOf[f.text] = f end
-    end
+    P.step("hovering a row says in one line what it shows")
     for _, l in ipairs(T.LINES) do
-      local btn = helpOf[l.help]
-      if l.unit then P.expect(btn, "the " .. l.key .. " row has a (?)") end -- a chip has its help on hover
       P.expect(not l.help:find("\n", 1, true) and #l.help < 140, l.key .. "'s help is one line", l.help)
-      if not l.unit and (l.key == "verdict" or l.key == "droppedBy" or l.key == "crate") then
-        local chip = page.tipChips[l.key]
-        if reach(P, page, chip) then
-          local tip = P.hover(chip)
-          P.expect(tip and tip:gsub("%s+", " "):find(l.help, 1, true), "hovering the chip of " .. l.key .. " shows its help", tip)
-          P.unhover()
-        end
-      elseif btn and l.key == "mobWorth" then
-        if reach(P, page, btn) then
-          local tip = P.hover(btn)
-          P.expect(tip and tip:gsub("%s+", " "):find(l.help, 1, true), "hovering the (?) of " .. l.key .. " shows its help", tip)
-          P.unhover()
-        end
+      if l.key == "verdict" or l.key == "droppedBy" or l.key == "crate" or l.key == "mobWorth" then
+        P.press("show " .. l.key .. "'s row", TE.SetFilter, TE.Rows()[l.key].title)
+        local tip = P.hover(TE.Rows()[l.key].label)
+        P.expect(tip and tip:gsub("%s+", " "):find(l.help, 1, true), "hovering the row of " .. l.key .. " shows its help", tip)
+        P.unhover()
       end
     end
+    P.press("clear the filter", TE.SetFilter, "")
 
     P.step("the mode that shows every time is On")
-    local verdict = page.tipLines.mobWorth
-    reach(P, page, verdict)
-    T.Config().lines.mobWorth = "always"; P.click(page.rows.tooltips)
-    reach(P, page, verdict)
-    P.eq(plain(P, verdict.fs), "On", "its button reads On")
-    local seen = { "On" }
+    local r = TE.Rows().mobWorth
+    local seen = {}
+    for _, m in ipairs(T.MODES) do seen[#seen + 1] = plain(P, r.modes[m].fs) end
+    P.eq(table.concat(seen, ","), "On,Shift,Alt,Off", "the row's buttons read On, Shift, Alt, Off")
     for _, want in ipairs({ "shift", "alt", "off", "always" }) do
-      P.click(verdict)
-      P.eq(T.Config().lines.mobWorth, want, "a click moves to " .. want)
-      seen[#seen + 1] = plain(P, verdict.fs)
+      P.tipLine("mobWorth", want)
+      P.eq(T.Config().lines.mobWorth, want, "its " .. want .. " button stores " .. want)
     end
-    P.eq(table.concat(seen, ","), "On,Shift,Alt,Off,On", "the button cycles On, Shift, Alt, Off")
-    local tip = P.hover(verdict)
-    P.expect(tip and tip:find("> On", 1, true), "its tooltip marks On as the mode", tip)
-    P.unhover()
+    P.press("close the Tooltip Editor", TE.Close)
 
-    P.step("the master switch dims the lines and takes the Ledger lines off the item tooltips")
+    P.step("the master switch takes the Ledger lines off the item tooltips")
     hoverItem(P, LINEN, true)
     P.expect(rowStarting(P, "Ledger"), "with the lines on the item tooltip has the Ledger header", P.tooltip())
-    reach(P, page, master)
+    P.click(page.rows.tooltips)
     P.click(master)
     P.eq(Mod.On("tooltip"), false, "clicking the switch turns the Item tooltip lines module off")
-    for _, l in ipairs(T.LINES) do
-      P.expect(not (page.tipChips[l.key] or page.tipLines[l.key]):IsEnabled(), l.key .. " is dimmed")
-    end
-    P.expect(not page.tipDEAH:IsEnabled(), "the Disenchant AH button is dimmed")
+    P.expect(page.tipEditorBtn:IsEnabled(), "the editor's button stays live")
     hoverItem(P, LINEN, true)
     P.expect(not rowStarting(P, "Ledger") and not rowStarting(P, "Market value"), "the item tooltip has no Ledger lines", P.tooltip())
     P.click(page.rows.modules)
     P.expect(page.moduleRows.tooltip.check:GetChecked() == false, "the Modules page shows the same switch off")
     P.click(page.rows.tooltips)
-    reach(P, page, master)
     P.click(master)
     P.eq(Mod.On("tooltip"), true, "switching on again")
-    for _, l in ipairs(T.LINES) do
-      P.expect((page.tipChips[l.key] or page.tipLines[l.key]):IsEnabled(), l.key .. " is live again")
-    end
     hoverItem(P, LINEN, true)
     P.expect(rowStarting(P, "Ledger"), "the Ledger lines are back", P.tooltip())
   end,
