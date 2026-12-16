@@ -112,3 +112,17 @@ function V.Compute(inp)
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
     confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, options = opts }
 end
+
+-- Wait mark (FAL-567): the vendor is the best way today, but the usual AH price (Market.UsualPrice, not today's value)
+-- after the cut and the deposit risk (the verdict's own deposit and sell chance) would pay more than the vendor: worth
+-- holding until the AH recovers. v = a Compute result, usual = copper per unit, cut = fraction (default the faction
+-- AH's). Returns { net (usual AH net), vendor (vendor net), gain (net - vendor) } or nil: not vendor-best, no usual price,
+-- or the usual AH net does not beat the vendor.
+function V.WaitMark(v, usual, cut)
+  if not (v and v.best == "vendor" and v.options and v.options.vendor) then return nil end
+  if type(usual) ~= "number" or usual <= 0 then return nil end
+  local net = usual - math.floor(usual * (cut or A.Util.Cut("faction"))) - math.floor(v.deposit * (1 - v.chance) + 0.5)
+  local vendor = v.options.vendor.net
+  if net <= vendor then return nil end
+  return { net = net, vendor = vendor, gain = net - vendor }
+end

@@ -581,6 +581,22 @@ function M.ComputeValue(history, candles, current, now, day0)
   return R
 end
 
+-- The usual price (FAL-567): the mean of the daily lows over the last USUAL_DAYS days, a longer memory than the
+-- market value's 14-day median, so a price that sank lately still reads what the item normally fetches. Needs
+-- USUAL_MIN_DAYS days with a low.
+M.USUAL_DAYS = 60
+M.USUAL_MIN_DAYS = 7
+
+-- history: { day, low } entries. Returns the mean low in copper (floored), nil under USUAL_MIN_DAYS days with a low.
+function M.MeanLow(history)
+  local sum, n = 0, 0
+  for _, h in ipairs(history or {}) do
+    if type(h.low) == "number" and h.low > 0 then sum, n = sum + h.low, n + 1 end
+  end
+  if n < M.USUAL_MIN_DAYS then return nil end
+  return math.floor(sum / n)
+end
+
 -- Word and colour token for a volatility percentage.
 function M.VolatilityLabel(pct)
   if not pct then return nil end
@@ -632,6 +648,11 @@ function M.ValueOf(key, now, db, ah)
   end
   valueCache[ck] = { t = now, v = v }
   return v
+end
+
+-- The usual price of an item key at an AH (MeanLow of its last USUAL_DAYS days), or nil.
+function M.UsualPrice(key, now, db, ah)
+  return M.MeanLow(M.History(key, ah, db, M.DayOf(now, M.Day0()) - M.USUAL_DAYS + 1))
 end
 
 -- ## The Market page at one AH (FAL-550) ---------------------------------------------------------------------------

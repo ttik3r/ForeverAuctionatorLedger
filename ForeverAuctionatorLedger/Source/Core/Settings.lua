@@ -132,7 +132,7 @@ SE.WHERE = {
   homeLedger = { "home" }, homeGob = { "home" }, homeSame = { "home" },
   goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
   range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
-  settingsExpand = { "general", "general" },
+  settingsExpand = { "general", "general" }, bagsWaitMark = { "general", "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
   mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" },
