@@ -196,6 +196,37 @@ return function(A, eq, fresh, NOW)
     eq(LU.Plan(db, base({ current = 40, target = 60, recipes = { [2] = noLo } })).to, 60, "a recipe without lo works at any skill")
   end
 
+  -- an enchant (FAL-572): no product, so the recipe cache skips it; the enchants the Enchanting window showed
+  -- (db.enchants) plan by default, at the cost of their materials and with no resale credit
+  do
+    local keptR, keptE = db.recipes, db.enchants
+    db.recipes = { [9100] = { n = "Runed Rod", p = "Enchanting", o = 100, q = 1, r = { { 10, 1 } }, d = { grey = { 1, 300 } } } }
+    db.enchants = { [9101] = { n = "Enchant Bracer - Minor Health", p = "Enchanting", r = { { 10, 1 } }, d = { orange = { 1, 300 } } },
+      [9102] = { n = "Old Enchant", r = { { 11, 1 } } } }
+    local o4 = base({ prof = "Enchanting", current = 28, target = 30, chanceOf = function() return 1 end })
+    local r4 = LU.Plan(db, o4)
+    local st = r4.steps[1]
+    eq(#r4.steps .. "/" .. (st and st.name or "-"), "1/Enchant Bracer - Minor Health", "the enchant plans where the rod is grey")
+    eq(st and st.crafts .. "/" .. st.gross .. "/" .. st.credit .. "/" .. st.net, "2/20/0/20", "cost = its materials, no resale credit")
+    eq(st and st.itemID, nil, "the step makes no item")
+    eq(LU.StepText(st):find("resale", 1, true), nil, "the step's text gives the cost only")
+    eq(LU.SummaryText(r4):find("Enchanting 28 to 30: cost", 1, true) ~= nil and LU.SummaryText(r4):find("resale", 1, true) == nil, true,
+      "a plan of enchants only has no resale in its summary")
+    eq(A.Crafting.AllRecipes(db)[9101], nil, "the enchant stays out of the recipe cache: Crafts never lists it")
+    eq(LU.Recipes(db)[9102].p, LU.ClientName("Enchanting"), "an enchant kept before it had a profession counts as Enchanting")
+    db.recipes, db.enchants = keptR, keptE
+  end
+  -- nothing gives skill-ups where the plan starts: no plan, said so (FAL-572); a partial plan keeps its note
+  do
+    local r5 = LU.Plan(db, base({ prof = "Enchanting", current = 28, target = 30,
+      recipes = { [9100] = { n = "Runed Rod", p = "Enchanting", o = 100, q = 1, r = { { 10, 1 } }, d = { grey = { 1, 300 } } } } }))
+    eq(#r5.steps .. "/" .. tostring(r5.stuckAt), "0/28", "stuck where it starts")
+    eq(LU.SummaryText(r5), "can't plan Enchanting from 28: none of your recipes gives skill-ups there", "no-plan text")
+    local r6 = LU.Plan(db, base({ recipes = { [7] = { n = "Greyed", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 54 }, grey = { 55, 99 } } } } }))
+    eq(LU.SummaryText(r6):find("Tailoring 50 to 55: cost", 1, true) ~= nil and LU.SummaryText(r6):find("; no recipe gives skill-ups at 55", 1, true) ~= nil,
+      true, "a partial plan keeps its summary and says where it stops")
+  end
+
   -- ## Held reagents and the shopping list
   res = LU.Plan(db, base({ recipes = recipes, held = { [11] = 5, [10] = 50 } }))
   local by = {}
@@ -318,6 +349,25 @@ return function(A, eq, fresh, NOW)
   eq(RC.CaptureClassic(), 2, "classic colours recorded, headers skipped")
   eq(db.recipes[700].d.yellow[1], 50, "classic: by the recipe link"); eq(db.recipes[701].d.grey[1], 50, "classic: by name")
   GetNumTradeSkills, GetTradeSkillLine, GetTradeSkillInfo, GetTradeSkillRecipeLink = nil, nil, nil, nil
+  -- an enchant (FAL-572): kept in db.enchants with its profession and colours, never in the recipe cache
+  C_TradeSkillUI = {
+    GetAllRecipeIDs = function() return { 7418 } end,
+    GetRecipeSchematic = function() return { reagentSlotSchematics = { { reagents = { { itemID = 10940 } }, quantityRequired = 1, reagentType = 1 } } } end,
+    GetRecipeInfo = function() return { name = "Enchant Bracer - Minor Health", learned = true, relativeDifficulty = 0 } end,
+    GetBaseProfessionInfo = function() return { professionName = "Enchanting", professionID = 333, skillLevel = 28, maxSkillLevel = 75 } end,
+  }
+  eq(RC.Scan(), true, "Enchanting scan")
+  local ench = db.enchants and db.enchants[7418]
+  eq(ench and ench.p .. "/" .. ench.d.orange[1], "Enchanting/28", "the enchant's profession and colour recorded")
+  eq(db.recipes[7418], nil, "not in the recipe cache")
+  C_TradeSkillUI = nil
+  GetNumTradeSkills = function() return 1 end
+  GetTradeSkillLine = function() return "Enchanting", 30, 75 end
+  GetTradeSkillInfo = function() return "Enchant Bracer - Minor Health", "medium" end
+  eq(RC.CaptureClassic(), 1, "classic colours of an enchant")
+  eq(ench and ench.d.yellow and ench.d.yellow[1], 30, "classic: an enchant by name")
+  GetNumTradeSkills, GetTradeSkillLine, GetTradeSkillInfo = nil, nil, nil
+  db.enchants, db.profSkill[A.Util.Char()].Enchanting = nil, nil
 
   -- ## Slash command: the plan for this character's last profession
   local printed = {}
@@ -363,6 +413,23 @@ return function(A, eq, fresh, NOW)
   LU.Slash("60")
   eq(LU.SavedPlan(db, me, "Tailoring"), nil, "a route the skill has passed is forgotten")
   market[10], db.recipes[703], db.profSkill[me].Tailoring.cur = 10, nil, 50
+  -- nothing gives skill-ups where the plan starts (FAL-572): no 0-cost "28 to 28" summary; the enchants plan it
+  do
+    local keptR = db.recipes
+    db.recipes = { [9100] = { n = "Runed Rod", p = "Enchanting", o = 1900, q = 1, r = { { 10, 1 } }, d = { grey = { 1, 300 } } } }
+    db.profSkill[me].Enchanting = { cur = 28, max = 75, t = NOW }
+    printed = {}
+    LU.Slash("enchanting")
+    eq(table.concat(printed, "\n"), "level up: can't plan Enchanting from 28: none of your recipes gives skill-ups there", "slash: no plan, said so")
+    db.enchants = { [9101] = { n = "Enchant Bracer - Minor Health", p = "Enchanting", r = { { 10, 1 } }, d = { orange = { 1, 300 } } } }
+    printed = {}
+    LU.Slash("enchanting 30")
+    out = table.concat(printed, "\n")
+    eq(out:find("Enchanting 28 to 30: cost", 1, true) ~= nil and out:find("Enchant Bracer - Minor Health: 2 crafts, 28-30 (orange), cost", 1, true) ~= nil,
+      true, "slash plans the enchants")
+    eq(out:find("resale", 1, true), nil, "with no resale")
+    db.recipes, db.enchants, db.profSkill[me].Enchanting = keptR, nil, nil
+  end
   -- a cached recipe with no colours plans from the game data's thresholds (FAL-498), with Recipe sources on
   do
     local kept = db.recipes
@@ -390,6 +457,16 @@ return function(A, eq, fresh, NOW)
       local r = LU.ForChar(db, nil, p, NOW, p)
       eq(r and r.fromOne and r.steps[1] ~= nil and r.steps[1].from == 1 and r.steps[1].to > 1, true, p .. ": a plan from skill 1")
     end
+    -- Enchanting from 1 (FAL-572): the trainer's enchants are in the data, so the climb crafts them, without resale
+    local en1 = LU.ForChar(db, 100, "Enchanting", NOW, "Enchanting")
+    local enchSteps = 0
+    for _, st in ipairs(en1 and en1.steps or {}) do
+      if not st.itemID then
+        enchSteps = enchSteps + 1
+        eq(st.credit .. "/" .. st.net, "0/" .. st.gross, "an enchant step: no resale, net = cost")
+      end
+    end
+    eq(enchSteps > 0 and en1.to, 100, "Enchanting plans from 1 to 100 on enchants among the rest")
     printed = {}
     LU.Slash("tail 30")
     out = table.concat(printed, "\n")
