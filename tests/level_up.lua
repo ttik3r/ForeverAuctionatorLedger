@@ -66,12 +66,18 @@ return function(A, eq, fresh, NOW)
   eq(v.gross, 8 + 12, "cost basis wins over market"); eq(v.fromCost, 1, "one reagent at cost")
   eq(LU.CraftValue(rec, { costOf = function() return 0 end, marketOf = marketOf }).gross, 0, "a cost basis of 0 counts")
   v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05 })
-  eq(v.credit, 190, "credit = market x (1 - cut) x own sell chance"); eq(v.net, 32 - 190, "net = gross - credit")
+  eq(v.credit, 152, "credit = market x 0.8 (haircut) x (1 - cut) x own sell chance"); eq(v.net, 32 - 152, "net = gross - credit")
+  -- FAL-561: with the AH's weekly volume, the whole craft counts at the discounted price, capped by the plan
+  v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05,
+    volumeOf = function() return 22 end, vendorOf = function() return 25 end })
+  eq(v.credit, 304, "volume data: market x 0.8 x (1 - cut), no sell chance"); eq(v.cap, 5, "cap = a quarter of 22 a week, whole units")
+  eq(v.vendor, 25, "units above the cap at the vendor price")
   eq(LU.CraftValue({ o = 100, r = { { 13, 1 } } }, { costOf = noCost, marketOf = marketOf }), nil, "unpriced reagent")
   fresh()
   local db = A.DB.Get()
   local src = LU.Sources(db, NOW)
   eq(src.chanceOf(100), nil, "never posted: no own sell chance, so no credit")
+  eq(src.volumeOf(100), nil, "no scans and no sales: no weekly volume, so no cap")
 
   -- ## Step choice by cost per point
   local recipes = {
@@ -86,8 +92,26 @@ return function(A, eq, fresh, NOW)
   eq(res.gross, 168, "total gross"); eq(res.net, 168, "no credit: net = gross"); eq(res.estimate, false, "observed colours: no estimate")
   res = LU.Plan(db, base({ recipes = recipes, chanceOf = function(id) return id == 100 and 0.5 or nil end }))
   eq(res.steps[1].name, "Bolt", "the resale credit changes the pick"); eq(res.steps[1].crafts, 10, "orange: a craft a point")
-  eq(res.steps[1].credit, 1900, "step credit"); eq(res.steps[1].net, 200 - 1900, "step net")
-  eq(res.credit, 1900, "total credit"); eq(res.net, -1700, "total net (a profit)")
+  eq(res.steps[1].credit, 1520, "step credit"); eq(res.steps[1].net, 200 - 1520, "step net")
+  eq(res.credit, 1520, "total credit"); eq(res.net, -1320, "total net (a profit)")
+
+  -- the resale cap (FAL-561): at most a quarter of a week's volume (20: 5 Bolts) at the AH over the whole plan
+  local week = { volumeOf = function(id) return id == 100 and 20 or nil end, vendorOf = function() return nil end }
+  res = LU.Plan(db, base({ recipes = recipes, volumeOf = week.volumeOf, vendorOf = week.vendorOf }))
+  eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "Bolt50-55", "Bolt while its AH units last")
+  eq(res.steps[1].credit, 5 * 304, "5 Bolts at the discounted AH price"); eq(res.steps[2].name, "Gem", "then Gem: no vendor price")
+  local capped = { [1] = { n = "Bolt", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, d = { orange = { 1, 51 }, grey = { 52, 100 } } },
+    [4] = { n = "Bolt Again", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, d = { orange = { 52, 100 } } },
+    [2] = recipes[2] }
+  local o = base({ recipes = capped, volumeOf = week.volumeOf, vendorOf = function(id) return id == 100 and 25 or nil end })
+  o.curve = {}
+  res = LU.Plan(db, o)
+  eq(res.steps[1].crafts .. "/" .. res.steps[2].name .. "/" .. res.steps[2].crafts, "2/Bolt Again/8", "two steps making Bolts")
+  eq(res.steps[2].credit, 3 * 304 + 5 * 25, "the cap spans the plan: 3 AH units left after the first step, the rest at the vendor")
+  eq(res.credit, 5 * 304 + 5 * 25, "total credit"); eq(res.net, 200 - (5 * 304 + 5 * 25), "total net")
+  eq(o.curve.net[60], res.net, "the curve ends at the plan's net")
+  eq(o.curve.net[53], LU.Plan(db, base({ recipes = capped, target = 53, volumeOf = week.volumeOf,
+    vendorOf = function(id) return id == 100 and 25 or nil end })).net, "the curve at 53 = the net of a plan to 53")
 
   -- switch when the colour drifts: Gem goes green at 55, Bolt is cheaper from there
   recipes[2].d = { yellow = { 1, 54 }, green = { 55, 100 } }
@@ -95,6 +119,27 @@ return function(A, eq, fresh, NOW)
   eq(#res.steps, 2, "two steps"); eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "Gem50-55", "Gem while yellow")
   eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to, "Bolt55-60", "Bolt once Gem is green")
   eq(res.steps[1].colour, "yellow", "step colour"); eq(res.steps[1].crafts, 7, "5 points at 0.75: 7 crafts")
+
+  -- a kept route (FAL-568): its steps stand while their recipes give skill-ups, cheaper or not
+  res = LU.Plan(db, base({ recipes = recipes, kept = { { id = 1, from = 50, to = 60 } } }))
+  eq(#res.steps .. res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "1Bolt50-60", "the kept step stands though Gem is cheaper at first")
+  eq(res.steps[1].kept, true, "marked kept"); eq(res.kept, 1, "one kept step"); eq(res.dropped, nil, "nothing dropped")
+  res = LU.Plan(db, base({ recipes = recipes, current = 53, kept = { { id = 1, from = 50, to = 55 } } }))
+  eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to .. "/" .. res.steps[1].crafts, "Bolt53-55/2", "the skill gained drops the points done")
+  eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to, "Bolt55-60", "beyond the kept route the plan is free")
+  eq(res.steps[2].kept, nil, "a free step on the kept recipe stays its own step")
+  eq(#res.reagents .. "/" .. res.reagents[1].want, "1/14", "reagents: what the kept step still needs, then the free one")
+  local greyed = { [1] = recipes[1], [2] = { n = "Gem", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, d = { yellow = { 1, 54 }, grey = { 55, 100 } } } }
+  res = LU.Plan(db, base({ recipes = greyed, kept = { { id = 2, from = 50, to = 58 }, { id = 1, from = 58, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.at .. "/" .. res.dropped.why .. "/" .. res.dropped.index, "Gem/55/grey/1", "a kept recipe gone grey is dropped there")
+  eq(res.steps[1].name .. res.steps[1].to .. tostring(res.steps[1].kept), "Gem55true", "the kept part before it stays")
+  eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to .. tostring(res.steps[2].kept), "Bolt55-60nil", "the later kept steps are let go")
+  res = LU.Plan(db, base({ recipes = recipes, kept = { { id = 99, from = 50, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.why, "Recipe 99/unknown", "a recipe no longer known"); eq(res.kept, 0, "nothing kept")
+  eq(res.steps[1].name, "Gem", "planned freely")
+  greyed[7] = { n = "Unpriced", p = "Tailoring", o = 101, q = 1, r = { { 13, 1 } }, d = { orange = { 1, 100 } } }
+  res = LU.Plan(db, base({ recipes = greyed, kept = { { id = 7, from = 50, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.why, "Unpriced/unusable", "a recipe with no price")
 
   -- drift estimate and the threshold formula in a plan
   res = LU.Plan(db, base({ recipes = { [5] = { n = "Drift", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } },
@@ -195,6 +240,37 @@ return function(A, eq, fresh, NOW)
   res = LU.Plan(db, base({ recipes = { [8] = { n = "Transmute: Iron to Gold", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } } },
     [9] = { n = "Daily", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } }, cd = true } } }))
   eq(res.skipped.cooldown, 2, "cooldown recipes skipped"); eq(res.why, "no recipes", "only cooldown recipes: nothing to plan")
+  -- cooldown crafts by recipe id (FAL-562): Mooncloth and the Arcanite transmute carry neither a cd flag nor a "Transmute"
+  -- name, and are never planned; as a reagent their product is priced at what you pay, never at what making it cost
+  do
+    local oldCostOf = A.Crafts.CostOf
+    A.Crafts.CostOf = function(id) return ({ [14342] = 40, [12360] = 60, [10] = 7 })[id] end -- "crafted" cost basis
+    market[14342], market[14256], market[12360], market[12359], market[12363] = 300, 20, 500, 30, 30
+    local cd = {
+      [18560] = { n = "Mooncloth", p = "Tailoring", o = 14342, q = 1, r = { { 14256, 2 } }, d = { orange = { 1, 300 } } },
+      [17187] = { n = "Arcanite Bar", p = "Alchemy", o = 12360, q = 1, r = { { 12359, 1 }, { 12363, 1 } }, d = { orange = { 1, 300 } } },
+      [900] = { n = "Moon Robe", p = "Tailoring", o = 101, q = 1, r = { { 14342, 1 }, { 10, 1 } }, d = { orange = { 1, 300 } } },
+      [901] = { n = "Arcane Belt", p = "Tailoring", o = 101, q = 1, r = { { 12360, 1 } }, d = { orange = { 1, 300 } } },
+    }
+    local r = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, recipes = { [18560] = cd[18560], [900] = cd[900] }, held = {} })
+    eq(r.skipped.cooldown, 1, "Mooncloth is a cooldown craft by its id: skipped")
+    eq(r.steps[1].name, "Moon Robe", "a Mooncloth step is never planned, though it is the cheapest")
+    eq(r.steps[1].gross, 300 + 7, "Mooncloth as a reagent at its market price, not its crafted cost; other reagents at theirs")
+    eq(r.steps[1].perCraft.fromCost, 1, "only the reagent that is no cooldown product counts at the cost basis")
+    local cdAlch = LU.Plan(db, { prof = "Alchemy", current = 250, target = 251, recipes = cd, held = {} })
+    eq(cdAlch.why, "no recipes", "the Arcanite transmute is a cooldown craft by its id: never planned")
+    local belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {},
+      recipes = { [17187] = cd[17187], [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "a transmute's bar, made in another profession, is bought too")
+    eq(A.RecipeSources.CooldownProducts()[14342] and A.RecipeSources.CooldownProducts()[12360], true, "the recipe data names Mooncloth's and Arcanite's products")
+    belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {}, recipes = { [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "with the recipe data, the bar is bought though no transmute is among the recipes")
+    A.Modules.Set("recipes", false) -- without the recipe data: the recipes given still name the cooldown products
+    belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {}, recipes = { [17187] = cd[17187], [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "Recipe sources off: the transmute among the recipes still makes its bar bought")
+    A.Modules.Set("recipes", true)
+    A.Crafts.CostOf = oldCostOf
+  end
   res = LU.Plan(db, base({ recipes = { [7] = { n = "Unpriced", p = "Tailoring", o = 101, r = { { 13, 1 } }, d = { orange = { 1, 99 } } } } }))
   eq(res.skipped.noPrice, 1, "unpriced recipes skipped")
   res = LU.Plan(db, base({ recipes = { [7] = { n = "Greyed", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 54 }, grey = { 55, 99 } } } } }))
@@ -254,6 +330,39 @@ return function(A, eq, fresh, NOW)
   printed = {}
   LU.Slash("60 list")
   eq(lists[LU.LIST_NAME] ~= nil and lists[LU.LIST_NAME][1], '"Linen";;0;5', "slash list pushes the reagents")
+  -- the list keeps the plan's route (FAL-568): a price change later plans the same steps, marked kept
+  local me = A.Util.Char()
+  local saved = LU.SavedPlan(db, me, "Tailoring")
+  eq(saved and #saved == 1 and saved[1].id == 700 and saved[1].from == 50 and saved[1].to == 60, true, "list saves the route")
+  market[10] = 100
+  db.recipes[703] = { n = "R703", p = "Tailoring", o = 1703, q = 1, r = { { 11, 1 } }, d = { orange = { 1, 100 } } }
+  printed = {}
+  LU.Slash("60")
+  out = table.concat(printed, "\n")
+  eq(out:find("R700: 5 crafts, 50-60 (orange, kept)", 1, true) ~= nil, true, "a price change keeps the bought route, marked kept")
+  eq(out:find("R703", 1, true), nil, "the cheaper recipe waits for a replan")
+  eq(out:find("/fal levelup replan plans again", 1, true) ~= nil, true, "the note says how to plan again")
+  db.profSkill[me].Tailoring.cur = 55
+  printed = {}
+  LU.Slash("60 list")
+  out = table.concat(printed, "\n")
+  eq(out:find("R700: 3 crafts, 55-60 (orange, kept)", 1, true) ~= nil, true, "skill gained: the points done drop")
+  eq(lists[LU.LIST_NAME][1], '"Linen";;0;3', "the list asks for what the kept step still needs")
+  printed = {}
+  LU.Slash("replan 60")
+  out = table.concat(printed, "\n")
+  eq(out:find("kept route dropped", 1, true) ~= nil and out:find("R703: ", 1, true) ~= nil, true, "replan plans again at today's prices")
+  eq(out:find("kept)", 1, true), nil, "nothing kept"); eq(LU.SavedPlan(db, me, "Tailoring"), nil, "the route is forgotten until the next list")
+  LU.SavePlan(db, me, "Tailoring", { { id = 704, from = 50, to = 60 } })
+  printed = {}
+  LU.Slash("60")
+  out = table.concat(printed, "\n")
+  eq(out:find("Recipe 704 left the kept route at 55 (no longer among your recipes)", 1, true) ~= nil, true, "a kept recipe that is gone, with a note")
+  eq(LU.SavedPlan(db, me, "Tailoring"), nil, "and it leaves the saved route")
+  LU.SavePlan(db, me, "Tailoring", { { id = 700, from = 50, to = 55 } })
+  LU.Slash("60")
+  eq(LU.SavedPlan(db, me, "Tailoring"), nil, "a route the skill has passed is forgotten")
+  market[10], db.recipes[703], db.profSkill[me].Tailoring.cur = 10, nil, 50
   -- a cached recipe with no colours plans from the game data's thresholds (FAL-498), with Recipe sources on
   do
     local kept = db.recipes
@@ -274,6 +383,39 @@ return function(A, eq, fresh, NOW)
   db.profSkill = {}
   LU.Slash("60")
   eq((printed[1] or ""):find("open the profession window", 1, true) ~= nil, true, "slash without a recorded skill")
+  -- a profession nobody has plans from skill 1 (FAL-566), on the recipes learned with it and the trainer's
+  do
+    M.FairPrice = function(id) return market[id] or 10 end
+    for _, p in ipairs(A.RecipeSources.Data().profs) do
+      local r = LU.ForChar(db, nil, p, NOW, p)
+      eq(r and r.fromOne and r.steps[1] ~= nil and r.steps[1].from == 1 and r.steps[1].to > 1, true, p .. ": a plan from skill 1")
+    end
+    printed = {}
+    LU.Slash("tail 30")
+    out = table.concat(printed, "\n")
+    eq(out:find("Tailoring 1 to 30", 1, true) ~= nil, true, "slash: a profession by its first letters, from 1 to the target")
+    eq(out:find("nobody has Tailoring yet", 1, true) ~= nil, true, "and it says why it starts at 1")
+    eq(out:find("/fal levelup Tailoring 30 list", 1, true) ~= nil, true, "the list hint names the profession")
+    printed = {}
+    LU.Slash("first AID")
+    eq(table.concat(printed, "\n"):find("First Aid 1 to 75", 1, true) ~= nil, true, "a two-word name, any case; target 75 by default")
+    printed = {}
+    LU.Slash("knitting")
+    eq((printed[1] or ""):find('no profession called "knitting"', 1, true) ~= nil, true, "an unknown name says so")
+    db.profSkill = { ["Alt-Realm"] = { Tailoring = { cur = 40, max = 75, t = NOW } }, ["Low-Realm"] = { Tailoring = { cur = 20, max = 75, t = NOW } } }
+    printed = {}
+    LU.Slash("Tailoring 60")
+    out = table.concat(printed, "\n")
+    eq(out:find("Tailoring 40 to 60", 1, true) ~= nil, true, "you lack it: from the highest skill another character has")
+    eq(out:find("starts from Alt's skill", 1, true) ~= nil, true, "named")
+    db.profSkill = {}
+    A.Modules.Set("recipes", false)
+    printed = {}
+    LU.Slash("tailoring")
+    eq((printed[1] or ""):find("needs Recipe sources", 1, true) ~= nil, true, "without the recipe data, no plan from 1")
+    A.Modules.Set("recipes", true)
+    M.FairPrice = function(id) return market[id] end
+  end
 
   Auctionator = oldAuctionator
   RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end

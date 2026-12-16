@@ -712,6 +712,24 @@ return function(A, eq, fresh, NOW)
       eq(plan.estimate, true, p .. ": a climb on trainer recipes is an estimate")
     end
 
+    -- the recipes learned with a profession (FAL-566): in every climb of it, with no lo and no fee
+    local nStarter, nRows = 0, 0
+    for _ in pairs(D.starter) do nStarter = nStarter + 1 end
+    for _ in pairs(RS.StarterRecipes()) do nRows = nRows + 1 end
+    eq(nStarter > 0 and nRows == nStarter, true, "every starter spell of the data is a planner recipe")
+    local bolt = RS.ClimbRecipes(db, "Tailoring")[2963] -- Bolt of Linen Cloth, learned with Tailoring
+    eq(bolt and bolt.st == true and bolt.p == "Tailoring" and bolt.o == 2996, true, "a Tailoring climb has Bolt of Linen Cloth")
+    eq(bolt and bolt.lo == nil and bolt.fee == nil, true, "known from skill 1, no fee")
+    eq(RS.ClimbRecipes(db, "Alchemy")[2963], nil, "only in its own profession")
+    local boltTh = RS.StaticLevels(2963)
+    eq(boltTh and boltTh.yellow == 25 and boltTh.grey == 50, true, "a starter spell has its thresholds for a cached copy")
+    eq(RS.TrainerRecipes("Tailoring")[2963], nil, "it is no trainer recipe (not in Can learn)")
+    for _, p in ipairs(D.profs) do
+      local starters = 0
+      for _ in pairs(RS.StarterRecipes(p)) do starters = starters + 1 end
+      eq(starters > 0, true, p .. " has recipes learned with it")
+    end
+
     -- memo: with src.memo a repeat climb costs no planner run until the data, the recipes, the prices or the hour move
     db.recipes = {}
     local memoSrc = { costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, now = NOW, memo = true }

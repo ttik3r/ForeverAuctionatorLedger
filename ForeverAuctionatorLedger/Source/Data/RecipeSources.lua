@@ -17,6 +17,8 @@
 --   a real value, above 1 and not above yellow; absent for the placeholder 1, then Ledger/RecipeSources.lua estimates
 --   it from the colours) }: profession spells no recipe item teaches. The client has no trainer table, so the price a
 --   trainer asks is not here.
+-- starter[spell] = { the same fields }: the profession spells learned with the profession (AcquireMethod 1), so known
+--   to everyone who has it; the level up planner climbs from skill 1 on them and the trainer's.
 -- levels[spell] = { yellow, grey, orange }: the same skill-up thresholds for every spell a recipe item teaches (orange as
 --   in trainer). Green is not stored: it is the midpoint, floor((yellow + grey) / 2), and everything below yellow is orange.
 -- A.RecipeFactions[faction id] = faction name (English), for the factions recipe items need: small, kept outside the
@@ -2027,6 +2029,37 @@ return {
 [1249634]={5,130,155,249432,1,{249425,2,2996,1}},
 [1259342]={6,90,160,255716,3,{3174,1,2678,1,2723,1}},
 [1259347]={6,120,190,255720,1,{2592,2,2321,2}},
+  },
+  starter = {
+[2149]={7,40,70,2302,1,{2318,2,2320,1}},
+[2152]={7,30,60,2304,1,{2318,1}},
+[2387]={8,35,60,2570,1,{2996,1,2320,1}},
+[2538]={3,45,85,2679,1,{2672,1}},
+[2540]={3,45,85,2681,1,{769,1}},
+[2660]={2,15,55,2862,1,{2835,1}},
+[2663]={2,20,60,2853,1,{2840,2}},
+[2881]={7,20,40,2318,1,{2934,3}},
+[2963]={8,25,50,2996,1,{2589,2}},
+[3115]={2,15,55,3239,1,{2835,1}},
+[3275]={6,30,60,1251,1,{2589,1}},
+[3755]={8,30,65,4238,1,{2996,3,2320,3}},
+[3915]={8,35,60,4344,1,{2996,1,2320,1}},
+[3918]={5,20,40,4357,1,{2835,1}},
+[3919]={5,30,60,4358,2,{4357,1,2589,1}},
+[3920]={5,30,60,8067,200,{4357,1,2840,1}},
+[7126]={7,40,70,5957,1,{2318,3,2320,1}},
+[7183]={1,55,95,5997,1,{765,1,2447,1,3371,1}},
+[7421]={4,5,10,6218,1,{6217,1,247786,1}},
+[9058]={7,40,70,7276,1,{2318,2,2320,1}},
+[9059]={7,40,70,7277,1,{2318,2,2320,3}},
+[12044]={8,40,60,10045,1,{2996,1,2320,1}},
+[12260]={2,15,55,10421,1,{2840,4}},
+[1229737]={3,1,5,279981,1,{4470,1}},
+[1245246]={1,10,15,247754,1,{2447,1,3371,1}},
+[1245250]={1,10,15,247755,1,{765,1,3371,1}},
+[1245287]={2,10,15,6217,1,{2840,1}},
+[1245320]={4,10,15,247786,3,{10940,1}},
+[1245321]={4,10,15,247789,1,{4470,1,247786,1}},
   },
   levels = {
 [2158]={95,125},
