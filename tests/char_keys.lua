@@ -62,16 +62,16 @@ return function(A, eq, fresh, NOW)
 
   -- ## Net worth: one row, nothing counted twice
   fresh()
-  FAL_DB = A.DB.Get()
+  AHLEDGER_DB = A.DB.Get()
   local before = split()
   before.settings, before.lastChar, before.applied = nil, nil, nil
-  for k, v in pairs(before) do FAL_DB[k] = v end
-  local rs = rows(FAL_DB)
+  for k, v in pairs(before) do AHLEDGER_DB[k] = v end
+  local rs = rows(AHLEDGER_DB)
   eq(count(rs), 2, "before: the character is two rows")
   local total = 0
   for _, r in pairs(rs) do total = total + r.gold end
-  DB.MergeCharKeys(FAL_DB)
-  rs = rows(FAL_DB)
+  DB.MergeCharKeys(AHLEDGER_DB)
+  rs = rows(AHLEDGER_DB)
   eq(count(rs), 1, "after: one row")
   eq(rs["Corin Duskmane-PvP"].gold, 160, "after: the row is the newest balance, not the sum")
   eq(total > 160, true, "(before, the two rows added up to more)")
@@ -116,12 +116,12 @@ return function(A, eq, fresh, NOW)
 
   -- ## The step runs at login and marks itself; a save with the mark does not run it again
   fresh()
-  for k, v in pairs(split()) do FAL_DB[k] = v end
-  FAL_DB.applied = nil
-  FAL_DB.lastChar, FAL_DB.lastRealm = nil, nil
+  for k, v in pairs(split()) do AHLEDGER_DB[k] = v end
+  AHLEDGER_DB.applied = nil
+  AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = nil, nil
   A.DB.Init()
-  eq(FAL_DB.gold["Corin-PvP"], nil, "login: the step merged the split keys")
-  eq(FAL_DB.applied.charKeyMerge, true, "login: the step is marked")
+  eq(AHLEDGER_DB.gold["Corin-PvP"], nil, "login: the step merged the split keys")
+  eq(AHLEDGER_DB.applied.charKeyMerge, true, "login: the step is marked")
 
   -- ## Live: the client answers the first name, then the full name
   do
@@ -132,27 +132,27 @@ return function(A, eq, fresh, NOW)
     UnitFullName = nil
     fresh(); U.ResetCharCache()
     eq(U.Char(), "Corin-PvP", "live: the first name alone")
-    FAL_DB.classes = { ["Corin-PvP"] = "MAGE" }
-    FAL_DB.gold = { ["Corin-PvP"] = { [D - 3] = 5 } }
-    FAL_DB.sales = { { char = "Corin-PvP", house = "PvP-Alliance" } }
+    AHLEDGER_DB.classes = { ["Corin-PvP"] = "MAGE" }
+    AHLEDGER_DB.gold = { ["Corin-PvP"] = { [D - 3] = 5 } }
+    AHLEDGER_DB.sales = { { char = "Corin-PvP", house = "PvP-Alliance" } }
     -- the full name's own key already has data from another login that read it
-    FAL_DB.classes["Corin Duskmane-PvP"] = "MAGE"
-    FAL_DB.gold["Corin Duskmane-PvP"] = { [D - 1] = 9 }
+    AHLEDGER_DB.classes["Corin Duskmane-PvP"] = "MAGE"
+    AHLEDGER_DB.gold["Corin Duskmane-PvP"] = { [D - 1] = 9 }
     nm = "Corin Duskmane"
     eq(U.Char(), "Corin Duskmane-PvP", "live: the full name")
-    eq(FAL_DB.gold["Corin-PvP"], nil, "live: merged at once, not at the next login")
-    eq(FAL_DB.gold["Corin Duskmane-PvP"][D - 3], 5, "live: the old days came over")
-    eq(FAL_DB.sales[1].char, "Corin Duskmane-PvP", "live: the records came over")
+    eq(AHLEDGER_DB.gold["Corin-PvP"], nil, "live: merged at once, not at the next login")
+    eq(AHLEDGER_DB.gold["Corin Duskmane-PvP"][D - 3], 5, "live: the old days came over")
+    eq(AHLEDGER_DB.sales[1].char, "Corin Duskmane-PvP", "live: the records came over")
     -- the surname as the realm, then the full name
     fresh(); U.ResetCharCache(); nm, rl = "Brynna", "Vale"
     eq(U.Char(), "Brynna-Vale", "live: the surname as the realm")
-    FAL_DB.gold = { ["Brynna-Vale"] = { [D - 3] = 5 } }
-    FAL_DB.sales = { { char = "Brynna-Vale", house = "PvP-Alliance" } }
-    FAL_DB.gold["Brynna Vale-PvP"] = { [D - 1] = 7 }
+    AHLEDGER_DB.gold = { ["Brynna-Vale"] = { [D - 3] = 5 } }
+    AHLEDGER_DB.sales = { { char = "Brynna-Vale", house = "PvP-Alliance" } }
+    AHLEDGER_DB.gold["Brynna Vale-PvP"] = { [D - 1] = 7 }
     nm, rl = "Brynna Vale", "PvP"
     eq(U.Char(), "Brynna Vale-PvP", "live: the full name later")
-    eq(FAL_DB.gold["Brynna-Vale"], nil, "live: the surname-as-realm key merged at once")
-    eq(FAL_DB.sales[1].char, "Brynna Vale-PvP", "live: its records came over")
+    eq(AHLEDGER_DB.gold["Brynna-Vale"], nil, "live: the surname-as-realm key merged at once")
+    eq(AHLEDGER_DB.sales[1].char, "Brynna Vale-PvP", "live: its records came over")
     UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
     U.ResetCharCache()
   end
