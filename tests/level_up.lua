@@ -195,6 +195,37 @@ return function(A, eq, fresh, NOW)
   res = LU.Plan(db, base({ recipes = { [8] = { n = "Transmute: Iron to Gold", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } } },
     [9] = { n = "Daily", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } }, cd = true } } }))
   eq(res.skipped.cooldown, 2, "cooldown recipes skipped"); eq(res.why, "no recipes", "only cooldown recipes: nothing to plan")
+  -- cooldown crafts by recipe id (FAL-562): Mooncloth and the Arcanite transmute carry neither a cd flag nor a "Transmute"
+  -- name, and are never planned; as a reagent their product is priced at what you pay, never at what making it cost
+  do
+    local oldCostOf = A.Crafts.CostOf
+    A.Crafts.CostOf = function(id) return ({ [14342] = 40, [12360] = 60, [10] = 7 })[id] end -- "crafted" cost basis
+    market[14342], market[14256], market[12360], market[12359], market[12363] = 300, 20, 500, 30, 30
+    local cd = {
+      [18560] = { n = "Mooncloth", p = "Tailoring", o = 14342, q = 1, r = { { 14256, 2 } }, d = { orange = { 1, 300 } } },
+      [17187] = { n = "Arcanite Bar", p = "Alchemy", o = 12360, q = 1, r = { { 12359, 1 }, { 12363, 1 } }, d = { orange = { 1, 300 } } },
+      [900] = { n = "Moon Robe", p = "Tailoring", o = 101, q = 1, r = { { 14342, 1 }, { 10, 1 } }, d = { orange = { 1, 300 } } },
+      [901] = { n = "Arcane Belt", p = "Tailoring", o = 101, q = 1, r = { { 12360, 1 } }, d = { orange = { 1, 300 } } },
+    }
+    local r = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, recipes = { [18560] = cd[18560], [900] = cd[900] }, held = {} })
+    eq(r.skipped.cooldown, 1, "Mooncloth is a cooldown craft by its id: skipped")
+    eq(r.steps[1].name, "Moon Robe", "a Mooncloth step is never planned, though it is the cheapest")
+    eq(r.steps[1].gross, 300 + 7, "Mooncloth as a reagent at its market price, not its crafted cost; other reagents at theirs")
+    eq(r.steps[1].perCraft.fromCost, 1, "only the reagent that is no cooldown product counts at the cost basis")
+    local cdAlch = LU.Plan(db, { prof = "Alchemy", current = 250, target = 251, recipes = cd, held = {} })
+    eq(cdAlch.why, "no recipes", "the Arcanite transmute is a cooldown craft by its id: never planned")
+    local belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {},
+      recipes = { [17187] = cd[17187], [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "a transmute's bar, made in another profession, is bought too")
+    eq(A.RecipeSources.CooldownProducts()[14342] and A.RecipeSources.CooldownProducts()[12360], true, "the recipe data names Mooncloth's and Arcanite's products")
+    belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {}, recipes = { [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "with the recipe data, the bar is bought though no transmute is among the recipes")
+    A.Modules.Set("recipes", false) -- without the recipe data: the recipes given still name the cooldown products
+    belt = LU.Plan(db, { prof = "Tailoring", current = 250, target = 251, held = {}, recipes = { [17187] = cd[17187], [901] = cd[901] } }).steps[1]
+    eq(belt and belt.gross, 500, "Recipe sources off: the transmute among the recipes still makes its bar bought")
+    A.Modules.Set("recipes", true)
+    A.Crafts.CostOf = oldCostOf
+  end
   res = LU.Plan(db, base({ recipes = { [7] = { n = "Unpriced", p = "Tailoring", o = 101, r = { { 13, 1 } }, d = { orange = { 1, 99 } } } } }))
   eq(res.skipped.noPrice, 1, "unpriced recipes skipped")
   res = LU.Plan(db, base({ recipes = { [7] = { n = "Greyed", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 54 }, grey = { 55, 99 } } } } }))

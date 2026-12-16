@@ -172,6 +172,22 @@ function RS.TrainerRecipes(prof)
   return out
 end
 
+local cdProducts, cdProductsFor = {}, nil
+
+-- The products of the recipe data's cooldown crafts (FAL-562: a recipe item whose spell Cooldowns.IsCraft knows, such as
+-- the transmutes and Mooncloth): { [itemID] = true }, built once per data table. The level up planner prices them as a
+-- reagent at what you pay, never at what making one cost. Shared, do not change it.
+function RS.CooldownProducts()
+  local D = RS.Data()
+  if cdProductsFor ~= D then
+    cdProducts, cdProductsFor = {}, D
+    for _, raw in pairs(D and D.recipes or {}) do
+      if raw[5] and A.Cooldowns.IsCraft(raw[4]) then cdProducts[raw[5]] = true end
+    end
+  end
+  return cdProducts
+end
+
 -- Product item -> the recipe item that teaches it (the lowest id when several do), from the static rows; built on
 -- first use. Recipes with no product or no materials (enchants) are not in it.
 local byProduct

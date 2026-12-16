@@ -8,7 +8,7 @@
 --        the recipe was seen with that colour (lowest, highest)
 --   th = { orange, yellow, green, grey }: numeric thresholds, when the client exposes them
 --   su = skill points one orange craft gives (only stored when above 1)
---   cd = true: the recipe has a cooldown (transmutes); never planned
+--   cd = true: the recipe has a cooldown (transmutes); never planned, nor any cooldown craft Ledger/Cooldowns.lua knows
 -- The last seen skill per character and profession: AHLEDGER_DB.profSkill[char][profession] = { cur, max, t, kb }
 -- (kb = true once a whole recipe scan of that window marked its recipes with the character, Crafting.Knower).
 --
@@ -16,7 +16,8 @@
 -- formula (grey - skill) / (grey - yellow), 1 below yellow and 0 from grey. Without thresholds a recipe keeps
 -- the colour of its last observation below the skill (or the first above) until the next observation; such
 -- steps are marked as estimates.
--- Cost of a craft (gross) = reagents at your cost basis, else market value. Resale credit = the product's
+-- Cost of a craft (gross) = reagents at your cost basis, else market value; the product of a cooldown craft (FAL-562) at what
+-- you paid for it (no "crafted" cost basis), else market value. Resale credit = the product's
 -- market value after the AH cut x your own sell chance (0 when you have never posted it). Net = gross - credit.
 -- Each skill point takes the recipe with the lowest expected net cost per point; consecutive points on the
 -- same recipe make one step.
@@ -212,25 +213,31 @@ function LU.SkillUps(rec, s, th)
   return p, colour, est
 end
 
--- Cooldown recipes (transmutes) are never planned: one craft a day cannot level a profession.
-function LU.OnCooldown(rec)
-  return rec.cd == true or (type(rec.n) == "string" and rec.n:find("^Transmute") ~= nil)
+-- Cooldown crafts are never planned: one craft a day cannot level a profession. A recipe is one when it carries the cd flag,
+-- its name starts with "Transmute", or its id (the recipe spell) is a cooldown craft to Ledger/Cooldowns.lua (CD.IsCraft:
+-- the transmutes, Mooncloth, any spell the client gives a cooldown; FAL-562).
+function LU.OnCooldown(rec, id)
+  if rec.cd == true or (type(rec.n) == "string" and rec.n:find("^Transmute") ~= nil) then return true end
+  return A.Cooldowns ~= nil and A.Cooldowns.IsCraft(id)
 end
 
 -- ## Costs ----------------------------------------------------------------------------------------------
 
-local function price(fn, id, allowZero)
+local function price(fn, id, allowZero, bought)
   if not fn then return nil end
-  local ok, p = pcall(fn, id)
+  local ok, p = pcall(fn, id, bought)
   if ok and type(p) == "number" and p == p and (p > 0 or (allowZero and p == 0)) then return p end
 end
 
 -- One craft: { gross, credit, net, fromCost (reagents priced at your cost basis), market, chance }, or nil when
--- a reagent has no price. src: { costOf(id), marketOf(id), chanceOf(id) (own sell chance 0..1 or nil), cut }.
+-- a reagent has no price. src: { costOf(id, bought) (bought = true: only a cost you paid, no "crafted" one), marketOf(id),
+-- chanceOf(id) (own sell chance 0..1 or nil), cut, bought (itemID -> true: reagents asked with bought, the products of
+-- cooldown crafts) }.
 function LU.CraftValue(rec, src)
   local gross, fromCost = 0, 0
+  local bought = src.bought
   for _, e in ipairs(rec.r or {}) do
-    local p = price(src.costOf, e[1], true)
+    local p = price(src.costOf, e[1], true, bought and bought[e[1]] or nil)
     if p then fromCost = fromCost + 1 else p = price(src.marketOf, e[1]) end
     if not p then return nil end
     gross = gross + p * e[2]
@@ -246,12 +253,16 @@ function LU.CraftValue(rec, src)
   return { gross = gross, credit = credit, net = gross - credit, fromCost = fromCost, market = market, chance = chance }
 end
 
--- The real sources: cost basis, market value (Auctionator through Market.FairPrice), own sell chance
--- (none for items you have never posted), the faction AH cut.
+-- The real sources: cost basis (asked with bought: none from your crafts), market value (Auctionator through
+-- Market.FairPrice), own sell chance (none for items you have never posted), the faction AH cut.
 function LU.Sources(db, now)
   now = now or time()
   return {
-    costOf = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
+    costOf = function(id, bought)
+      local c, how = A.Cost.Basis(db, { itemID = id })
+      if bought and how == "crafted" then return nil end
+      return c
+    end,
     marketOf = function(id) return A.Market.FairPrice(id, now) end,
     chanceOf = function(id)
       local r = A.SellChance.Chance(id, { db = db, now = now })
@@ -301,21 +312,34 @@ function LU.Plan(db, opts)
 
   local def = opts.costOf and opts.marketOf and opts.chanceOf and opts.cut and opts or LU.Sources(db, now)
   local src = { costOf = opts.costOf or def.costOf, marketOf = opts.marketOf or def.marketOf,
-    chanceOf = opts.chanceOf or def.chanceOf, cut = opts.cut or def.cut }
-  local cands = {}
+    chanceOf = opts.chanceOf or def.chanceOf, cut = opts.cut or def.cut, bought = {} }
+  -- the products of cooldown crafts, of every profession (a transmute's bar is a smith's reagent): bought, never made
+  local RS = A.RecipeSources
+  if RS and A.Modules.On("recipes") then
+    for itemID in pairs(RS.CooldownProducts()) do src.bought[itemID] = true end
+  end
+  local mine, cands = {}, {}
   for id, rec in pairs(opts.recipes or A.Crafting.AllRecipes(db)) do
-    if type(rec) == "table" and (not R.prof or rec.p == R.prof) and type(rec.r) == "table" and #rec.r > 0 then
-      if LU.OnCooldown(rec) then
-        R.skipped.cooldown = R.skipped.cooldown + 1
-      elseif not (LU.CleanThresholds(rec.th) or (type(rec.d) == "table" and next(rec.d))) then
-        R.skipped.noColour = R.skipped.noColour + 1
-      else
-        local v = LU.CraftValue(rec, src)
-        local fee = tonumber(rec.fee) -- copper: not a skill number, a fee of 1g or more is real
-        fee = fee and fee == fee and fee > 0 and math.floor(fee) or nil
-        if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false,
-          lo = skillNum(rec.lo), loEst = rec.loEst == true, fee = fee } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+    if type(rec) == "table" then
+      local own = (not R.prof or rec.p == R.prof) and type(rec.r) == "table" and #rec.r > 0
+      if LU.OnCooldown(rec, id) then
+        if type(rec.o) == "number" then src.bought[rec.o] = true end
+        if own then R.skipped.cooldown = R.skipped.cooldown + 1 end
+      elseif own then
+        mine[#mine + 1] = { id = id, rec = rec }
       end
+    end
+  end
+  for _, m in ipairs(mine) do
+    local id, rec = m.id, m.rec
+    if not (LU.CleanThresholds(rec.th) or (type(rec.d) == "table" and next(rec.d))) then
+      R.skipped.noColour = R.skipped.noColour + 1
+    else
+      local v = LU.CraftValue(rec, src)
+      local fee = tonumber(rec.fee) -- copper: not a skill number, a fee of 1g or more is real
+      fee = fee and fee == fee and fee > 0 and math.floor(fee) or nil
+      if v then cands[#cands + 1] = { id = id, rec = rec, v = v, th = LU.CleanThresholds(rec.th) or false,
+        lo = skillNum(rec.lo), loEst = rec.loEst == true, fee = fee } else R.skipped.noPrice = R.skipped.noPrice + 1 end
     end
   end
   if #cands == 0 then R.why = "no recipes"; R.stuckAt = s; return R end
