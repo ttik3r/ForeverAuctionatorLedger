@@ -3498,4 +3498,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["no Blackwater price"] = "нет цены в Blackwater"
   L["Only one day of Blackwater prices so far."] = "Цены Blackwater пока есть только за один день."
   L["After cut"] = "После комиссии"
+  L["no data yet"] = "данных пока нет"
+  L["Vendor %s beats %s expected on the AH"] = "Торговец %s выгоднее, чем %s ожидаемых на аукционе"
+  L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "Окупает себестоимость после комиссии аукциона %d%% и ожидаемой потери залога %s."
+  L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."] = "Пригодного шанса продажи для этого предмета пока нет.\nСтоит после лотов с данными; оценка ранга %s, исходя из среднего шанса продажи всего, что вы выставляли."
 end)

@@ -1015,7 +1015,8 @@ function UI.CreateStatsPage(parent, ctx)
       text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or dash() end },
     { key = "avgPrice", title = A.L["Avg sell"], width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
     { key = "avgCost", title = A.L["Avg cost"], width = 62, align = "RIGHT", text = cost },
-    { key = "sellChance", drop = 3, title = A.L["Sell chance"], width = 76, kind = "bar", value = function(r) return r.sellChance end },
+    { key = "sellChance", drop = 3, title = A.L["Sell chance"], width = 76, kind = "bar", value = function(r) return r.sellChance end,
+      empty = function(r) return r.exposure and r.exposure.noData and S.Color(A.SellChance.NO_DATA, "muted") or nil end },
     { key = "sellThrough", drop = 2, title = A.L["Sale rate"], width = 50, align = "RIGHT", text = function(r)
         if not r.sellThrough then return dash() end
         local t = string.format("%.0f%%", r.sellThrough * 100)
@@ -1048,6 +1049,9 @@ function UI.CreateStatsPage(parent, ctx)
         if A.Mode.Pro() then
           tip:Line(A.L["Rate: %.2f sold per unit-day"]:format(d.exposure.lambda), "dim")
         end
+      elseif d.exposure and d.exposure.noData then
+        tip:Line(" ")
+        tip:Data(A.L["Sell chance"], A.SellChance.NO_DATA, "muted")
       end
       local stop = stopOf(d)
       if stop then tip:Line(A.L["Stop posting: %s (30d)"]:format(stop), "red", true) end

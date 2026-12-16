@@ -139,8 +139,13 @@ function UI.BuildCapital(page, ctx, section, H)
       end
       if r.breakEven then
         t:Data(L["Break-even"], U.CoinsShort(r.breakEven))
-        t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss (%d%% sell chance)."]:format(
-          math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
+        if r.noData then -- the loss is the prior's: no sell chance percent to print
+          t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."]:format(
+            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss)), "white", true)
+        else
+          t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss (%d%% sell chance)."]:format(
+            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
+        end
       end
       if r.underwater then t:Line(L["Underwater: %s lost if sold at market value now."]:format(U.CoinsShort(r.atRisk)), "red") end
       if r.bucket then t:Data(L["Aging"], r.bucket) end

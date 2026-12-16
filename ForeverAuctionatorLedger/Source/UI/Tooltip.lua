@@ -413,11 +413,12 @@ function builders.trendVol(S, Mk, cfg, now)
   return rows
 end
 
--- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
--- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans.
+-- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(inferred)" when it came
+-- from AH scans. No postings of yours and no scans of the item: "no data yet", in grey, not the prior's percent.
 function builders.rate(S)
   local c = S.exposure
   if not c then return nil end
+  if c.noData then return { text = lbl(L["Sell chance"]), right = lbl(A.SellChance.NO_DATA) } end
   local badge = S.confidence or (c.confidence == "inferred" and L["estimate"] or nil)
   return { text = lbl(L["Sell chance"] .. (badge and (" (" .. badge .. ")") or "")),
     right = string.format("%d%% ", U.Round(c.chance * 100)) .. lbl("(" .. L["%sh"]:format(c.horizon) .. ")") }

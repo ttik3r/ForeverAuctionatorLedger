@@ -3,7 +3,7 @@
 -- key: units listed and the lowest unit price; no single listings, no time left). They are read within FRAME_MS of
 -- profiler time (at most BATCH rows) per frame
 -- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
--- the outputs of known recipes), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
+-- the outputs of known recipes, then the items your characters hold), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
 -- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
 -- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
 -- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
@@ -69,15 +69,45 @@ function SD.House(ah)
   return U.House()
 end
 
--- Item ids to keep: price recorder keys (traded items, watchlist; gear variants by id) and recipe outputs.
+-- Item ids to keep: price recorder keys (traded items, watchlist; gear variants by id) and recipe outputs first, then the
+-- items your characters hold (db.inv bags and bank, ignored characters left out, an item bound everywhere left out too:
+-- it never reaches the AH), lowest item id first, while the set
+-- is under MAX_ITEMS: the held items never push out a traded, watched or crafted one, and the same ones are kept
+-- every scan.
 function SD.Tracked(db, now)
   local set, M = {}, A.Market
+  local n = 0
+  local function add(id)
+    if not set[id] then set[id] = true; n = n + 1 end
+  end
   for _, k in ipairs(A.Prices.TrackedKeys(db, db.settings, now)) do
     local d = M.ParseKey(k)
-    if d.itemID then set[d.itemID] = true end
+    if d.itemID then add(d.itemID) end
   end
   for _, r in pairs(type(db.recipes) == "table" and db.recipes or {}) do
-    if type(r) == "table" and type(r.o) == "number" then set[r.o] = true end
+    if type(r) == "table" and type(r.o) == "number" then add(r.o) end
+  end
+  if n < SD.MAX_ITEMS then
+    local held, seen = {}, {}
+    for char, inv in pairs(type(db.inv) == "table" and db.inv or {}) do
+      if type(inv) == "table" and not A.Query.IsIgnored(char) then
+        for _, loc in ipairs({ "bags", "bank" }) do
+          local bound = A.Inventory.BoundAt(inv, loc) or {}
+          for id, count in pairs(type(inv[loc]) == "table" and inv[loc] or {}) do
+            -- a unit bound to the character or account never goes to the AH: only free units count
+            if type(id) == "number" and type(count) == "number" and count > (bound[id] or 0) and not set[id] and not seen[id] then
+              seen[id] = true
+              held[#held + 1] = id
+            end
+          end
+        end
+      end
+    end
+    table.sort(held)
+    for _, id in ipairs(held) do
+      if n >= SD.MAX_ITEMS then break end
+      add(id)
+    end
   end
   return set
 end

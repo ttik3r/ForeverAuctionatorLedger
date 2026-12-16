@@ -121,7 +121,7 @@ end
 --   rows (most value first, one per item, per version held and per item's bound units) = { itemID, vk, bound,
 --     itemName, held, bags, bank, mail, ah, chars, unitCost, costSource, cost,
 --     market (median), marketNet (median after the cut), latest, value, marketValue (latest x held), counted,
---     unrealised, rate, days, inferred, confidence, deposit, depositSource, chance, depositLoss, breakEven,
+--     unrealised, rate, days, inferred, confidence, deposit, depositSource, chance, noData, depositLoss, breakEven,
 --     underwater, atRisk, age, bucket },
 --   chars (most value first) = { char, qty, items, cost, value, market, unrealised, costUnknownQty, unpricedQty,
 --     turnDays }, aging = Results.Aging }.
@@ -219,7 +219,7 @@ function CP.Compute(db, char, now, extra, opts)
 
         local deposit, dsrc = V.Deposit(lf, vendorOf(id), duration, opts.ah)
         r.deposit, r.depositSource = deposit, dsrc
-        r.chance = c.chance
+        r.chance, r.noData = c.chance, c.noData
         r.depositLoss = deposit and round(deposit * (1 - r.chance)) or 0
         if r.unitCost then
           r.breakEven = CP.BreakEven(r.unitCost, r.depositLoss, cut)
