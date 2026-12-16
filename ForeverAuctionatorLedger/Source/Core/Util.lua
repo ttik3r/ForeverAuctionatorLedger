@@ -93,12 +93,24 @@ local function filled(s) return type(s) == "string" and s ~= "" end
 local function persist()
   local db = AHLEDGER_DB
   if type(db) ~= "table" then return end
-  if db.lastChar ~= good.char or db.lastRealm ~= good.realm then
+  local changed = db.lastChar ~= good.char or db.lastRealm ~= good.realm
+  if changed then
     -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known,
     -- and the relink tie those records to their postings after it
-    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
+    if type(db.applied) == "table" then
+      db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.charKeyMerge = nil, nil, nil, nil
+    end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
+  -- a fuller key for a character the save knows by its first name: merge them now when the data is there (Recorder/Gold merges when its first reading and class are), not at the next login, or the
+  -- character is two rows in net worth until then
+  if changed and A.DB and A.DB.ready and db == A.DB.Get() then
+    A.DB.RepairKeys(db)
+    A.DB.MergeCharKeys(db, true)
+    -- both rewrite record and store keys: every cache over them is stale
+    if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
+    if A.Wallet then A.Wallet.version = A.Wallet.version + 1 end
+  end
 end
 
 -- Read the saved key back when it belongs to the character now logged in (name equal, or the
