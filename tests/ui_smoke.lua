@@ -10102,6 +10102,16 @@ do
         panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
         check(tipText():find("Only auctions left up remain", 1, true), "Cancel undercut tooltip with only left-up rows: " .. tipText())
         GameTooltip:Hide()
+        -- FAL-564: no deposit known (no posting deposit, none to estimate): the tooltip still says there is no advice
+        local realDeposit, realGame = A.Verdict.Deposit, A.Util.GameDeposit
+        underPosting.deposit = nil
+        A.Verdict.Deposit, A.Util.GameDeposit = function() return nil end, function() return nil end
+        A.Data.Changed(); tickSeconds(0.5)
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("No advice yet", 1, true) and not tipText():find("A cancel loses", 1, true),
+          "a row with no deposit known still shows the advice line in its tooltip: " .. tipText())
+        GameTooltip:Hide()
+        A.Verdict.Deposit, A.Util.GameDeposit = realDeposit, realGame
         st.cancelSkipsLeave = nil; underPosting.deposit = 1
         A.Data.Changed(); tickSeconds(0.5)
         check(panel.cancelBtn:IsEnabled(), "setting off and a small deposit: Cancel undercut is ready again")
