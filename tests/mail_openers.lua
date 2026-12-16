@@ -350,10 +350,68 @@ return function(A, eq, fresh, NOW)
     at = NOW; fresh(); install()
     inbox = { sale("Expired", 100) }
     A.Events.Dispatch("MAIL_SHOW")
-    at = NOW + 30 * 86400 + 60
+    at = NOW + 30 * 86400 + 3600 + 60
     inbox = {}
     A.Events.Dispatch("MAIL_INBOX_UPDATE")
     eq(sales()[1].takenT, nil, "takenT: an expired mail has no take time"); eq(sales()[1].inMail, nil, "takenT: and no longer waits")
+
+    -- the send time is an estimate: a mail taken a little before its 30 days are up is not taken to be expired
+    at = NOW; fresh(); install()
+    inbox = { sale("Late", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    at = NOW + 30 * 86400 + 60
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, NOW + 30 * 86400 + 60, "takenT: a mail gone at its 30 days by the estimate was taken")
+
+    -- a cached inbox serves a stale daysLeft: hours later its send time estimate is hours off, and the mail is still there
+    at = NOW; fresh(); install()
+    inbox = { sale("Stale", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    at = NOW + 3 * 3600
+    A.Mail.Scan()
+    eq(#sales(), 1, "takenT: the stale inbox books no second sale")
+    eq(sales()[1].inMail, NOW, "takenT: a mail 3 h off its estimate is still the sale's, still waiting")
+    eq(sales()[1].takenT, nil, "takenT: and not taken")
+    at = NOW + 3 * 3600 + 60
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, NOW + 3 * 3600 + 60, "takenT: it is taken when the mail is gone")
+
+    -- two identical sales five days apart: the mail left is the later sale's, whatever drift its estimate has
+    at = NOW; fresh(); install()
+    inbox = { sale("Twin", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    at = NOW + 5 * 86400
+    local older, newer = inbox[1], sale("Twin", 100)
+    older.daysLeft = 25 -- five days on, the first letter was sent at NOW
+    inbox = { older, newer }
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(#sales(), 2, "takenT: two sales for two mails five days apart")
+    at = NOW + 5 * 86400 + 3 * 3600 -- the cached inbox is 3 h stale by now
+    inbox = { newer }
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    local waits, takenOld = 0, false
+    for _, r in ipairs(sales()) do
+      if r.inMail then waits = waits + 1; eq(r.inMail, NOW + 5 * 86400, "takenT: the sale that waits is the later one") end
+      if r.takenT then takenOld = true end
+    end
+    eq(waits, 1, "takenT: one mail left: one sale waits"); eq(takenOld, true, "takenT: and the other was taken")
+
+    -- a mail whose Classify throws is not read: the inbox is not the whole truth, so nothing is marked taken
+    at = NOW; fresh(); install()
+    inbox = { sale("Thrown", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    local rawClassify2 = A.Mail.Classify
+    A.Mail.Classify = function() error("boom") end
+    at = NOW + 60
+    A.Mail.Scan()
+    A.Mail.Classify = rawClassify2
+    eq(sales()[1].takenT, nil, "takenT: a mail that could not be classified marks nothing taken")
+    eq(sales()[1].inMail, NOW, "takenT: the sale still waits")
+    at = NOW + 120
+    A.Mail.Scan()
+    eq(sales()[1].inMail, NOW, "takenT: the next scan still finds the mail")
 
     -- a sale recorded from a mail an opener took before its invoice loaded: taken when it was recorded
     at = NOW; fresh(); install()

@@ -335,8 +335,9 @@ function M.Wait(rec, t)
 end
 
 -- After a complete scan: a waiting sale whose mail the inbox no longer holds money for was taken, now. evs, mails: the
--- scan's Classify results and mails by inbox index. A mail is its sale by item, count and amounts, and the send
--- time estimate within PENDING_SLACK (a cached inbox serves a stale one); two identical mails are interchangeable.
+-- scan's Classify results and mails by inbox index. A mail is its sale by item, count and amounts; among identical
+-- ones the nearest send time estimate is the sale's, however far off (a cached inbox serves a stale daysLeft until
+-- the next reload, so the estimate drifts by hours), and two mails of the same time are interchangeable.
 local function markTaken(db, evs, mails, n, now)
   local list = waitingOf(db, A.Util.Char(), now)
   if #list == 0 then return end
@@ -349,7 +350,7 @@ local function markTaken(db, evs, mails, n, now)
         if not held[j] and r.itemName == ev.itemName and r.qty == ev.qty and r.gross == ev.bid and r.cut == ev.cut
            and (r.depositBack or 0) == ev.deposit then
           local d = math.abs(r.inMail - t)
-          if d <= PENDING_SLACK and (not bd or d < bd) then best, bd = j, d end
+          if not bd or d < bd then best, bd = j, d end
         end
       end
       if best then held[best] = true end
@@ -360,7 +361,9 @@ local function markTaken(db, evs, mails, n, now)
     if held[j] then
       keep[#keep + 1] = r
     else
-      r.takenT = now - r.inMail < MAIL_LIFETIME_DAYS * 86400 and now or nil -- past its 30 days: never taken
+      -- Past its 30 days the money is lost, not taken, and stays a visible gap. inMail is an estimate of the send time, an hour
+      -- either way, so a mail gone near its 30 days counts as taken.
+      r.takenT = now - r.inMail < MAIL_LIFETIME_DAYS * 86400 + 3600 and now or nil
       r.inMail, changed = nil, true
     end
   end
@@ -441,7 +444,7 @@ function M.Scan(opts)
     local okC, ev = false, nil
     if mails[i] then okC, ev = pcall(M.Classify, m) end
     retry[i] = okC and ev == "retry"
-    if okC then evs[i] = ev or false end
+    if okC then evs[i] = ev or false elseif mails[i] then scan.incomplete = true end -- not read: not the whole inbox
     if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or 0) > 0 then
       -- pending sale invoice: log what the client says so a PC session can confirm the delay (research.md probes)
       A.Util.DebugLog("invoice-eta|" .. tostring(m.subject) .. "|" .. tostring(m.daysLeft),
