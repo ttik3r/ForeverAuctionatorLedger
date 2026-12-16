@@ -84,11 +84,16 @@ end
 
 local function recKey(r) return D.KeyOf(r.method, r.srcItemID, r.q, r.il) end
 
+-- The fair price of a unit of item id at time t; an essence counts as the better of its two sizes (DEDeals.EssenceBest).
+local function unitPrice(id, t)
+  return (A.DEDeals.EssenceBest(id, 1, function(i) return A.Market.FairPrice(i, t) end))
+end
+
 -- What the results are worth at time t: Σ the after-cut fair price at the faction AH, floored; nil when none has a price.
 local function worth(results, t)
   local M, v = A.Market, nil
   for _, e in ipairs(results) do
-    local p = M.FairPrice(e[1], t)
+    local p = unitPrice(e[1], t)
     if p then v = (v or 0) + M.AfterCut(p * e[2], "faction") end
   end
   return v and math.floor(v) or nil
@@ -248,7 +253,7 @@ function D.History(db, startT, char, now)
     end
   end
   for id, mat in pairs(H.mats) do
-    local p = M.FairPrice(id, now)
+    local p = unitPrice(id, now)
     mat.now = p and math.floor(M.AfterCut(p * mat.qty, "faction")) or 0
     H.now = H.now + mat.now
   end

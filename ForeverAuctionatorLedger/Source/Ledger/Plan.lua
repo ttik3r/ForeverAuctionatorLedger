@@ -536,7 +536,7 @@ function P.FromDE(rows, ctx)
         local share = u * (mat.price or 0)
         if share > 0 then
           rev = rev + u * A.Market.AfterCut(mat.price, r.ah, ctx.cut)
-          local m = ctx.marketOf and ctx.marketOf(mat.id)
+          local m = ctx.marketOf and ctx.marketOf(mat.via or mat.id) -- an essence sold as its other size sells on that market
           local c, mh = 0, m and m.hours or hours
           if m and m.ok then
             local have = (ctx.haveOf and ctx.haveOf(mat.id) or 0) + (queued[mat.id] or 0)

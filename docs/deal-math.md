@@ -58,6 +58,10 @@ out"), so an empty list says why it is empty.
   (`demandMult`, off by default). No demand known means no deal.
 - **Days of supply** = `listed / D`, the sell-through measure of
   [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
+- **Days of sales of a purchase** = `qty / D` (`BuyDays`): the Sniper's and Mass buy's confirm steps warn ("That's
+  about N days of sales.", `BUY_DAYS_WARN = 3`) when the rounded figure is above 3: units you buy beyond what the
+  market takes in a few days sit in your bags or on your postings. It is a warning only: the quantity is never changed
+  and the buy is never blocked. No known `D` means no warning.
 - **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
   not a dip, so it is no buy.
 - **Units sold** of `n` you list within `t` days, listed `L` competing:
@@ -102,7 +106,9 @@ enough data"), never shown.
   (`stale`).
 - **Disenchant value**: per material, `u = chance × qty` units a disenchant yields, sold within `SELL_DAYS = 1` with
   `p = Sold(u) / u` (your own sell chance blended in): `worth = u × (p × net − (1 − p) × deposit)`, `net` the sell price
-  after the cut. A material without trusted data counts as nothing; a deal only at its price today is counted (`thin`).
+  after the cut. An essence is sold as the better of its two sizes (3 lesser = 1 greater, either way): per unit lesser =
+  max(lesser, greater / 3), greater = max(greater, 3 × lesser), with the units, sell chance and deposit of the size it
+  sells as. A material without trusted data counts as nothing; a deal only at its price today is counted (`thin`).
   `profit = DE value − price ≥ max(1c, minimum deal profit)`.
 - **Skill** to disenchant, Classic's table: 1 up to item level 20 (25 for rare gear), 25 more per 5 levels, 225 above 60.
 - **Vendor**: `vendor price − AH price ≥ max(1c, minimum deal profit)`: no cut, no deposit, no resale risk. Using an

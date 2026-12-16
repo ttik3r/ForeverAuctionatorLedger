@@ -1425,6 +1425,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["No gear makes money disenchanted.\nScan the AH so Auctionator has fresh prices."] = "Нет снаряжения, выгодного для распыления.\nОтсканируйте аукцион, чтобы у Auctionator были свежие цены."
   L["Value = material price x sell chance in a day - deposit lost"] = "Ценность = цена материала x шанс продажи за день - потерянный залог"
   L["%s, %d%% sell"] = "%s, продаётся %d%%"
+  L["%s, %d%% sell, sold as %s"] = "%s, продаётся %d%%, как %s"
   L["%s material(s) without price data good enough to trust count as nothing"] = "%s материал(ов) без надёжных данных о цене считаются за ноль"
   L["Yield is an estimate from Classic's disenchanting table"] = "Выход — оценка по таблице распыления Classic"
   L["Materials sold at the faction AH: %s; at Blackwater: %s"] = "Материалы на аукционе фракции: %s; в Blackwater: %s"
@@ -3508,4 +3509,5 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Mark vendor items worth waiting for"] = "Отмечать вещи для торговца, которые стоит придержать"
   L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Добавляет (ждать) к строке «Моих сумок», у которой лучший способ сегодня — торговец, но обычная цена на аукционе (среднее за последние 60 дней) после комиссии и залога принесла бы больше."
   L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Стоит подождать: обычная цена на аукционе %s после комиссии и залога, торговец %s"
+  L["That's about %d days of sales."] = "Это примерно %d дн. продаж."
 end)
