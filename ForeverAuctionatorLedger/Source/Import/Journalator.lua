@@ -148,7 +148,8 @@ local function otherRecords(list, r)
   elseif list == "BasicMailReceived" then
     return O.MailTake({ sender = str(r.sender), subject = str(r.subject), money = num(r.money, 0), cod = num(r.cod, 0) }, "all")
   elseif list == "BasicMailSent" then
-    return O.MailSend(str(r.recipient), str(r.subject), num(r.money, 0), num(r.cod, 0), num(r.sendCost, 0))
+    local money = num(r.money, 0)
+    return O.MailSend(str(r.recipient), str(r.subject), money, num(r.cod, 0), O.SendPostage(num(r.sendCost, 0), money))
   elseif list == "Trades" then
     local out, who = {}, str(r.player) or "Unknown"
     if num(r.moneyIn, 0) > 0 then out[#out + 1] = { kind = "trade", amount = r.moneyIn, source = who, itemCount = cnt(r.itemsIn) } end

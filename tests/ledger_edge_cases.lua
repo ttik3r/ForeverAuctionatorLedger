@@ -144,6 +144,75 @@ return function(A, eq, fresh, NOW)
     GetSendMailMoney, GetSendMailCOD, GetSendMailPrice = rawM, rawC, rawP
   end)
 
+  case("4b. postage is the postage, never the gold sent", function()
+    fresh()
+    local O, OG = A.Other, A.OtherGold
+    local db = A.DB.Get()
+    db.gold["Aldric Stonehand-PvP"] = { [1] = 1 }
+    db.gold["Brynna-Vale"] = { [1] = 1 } -- an own character keyed by its first name (the surname answered as the realm)
+    local hooks = {}
+    function hooksecurefunc(owner, name, fn) hooks[name] = fn end
+    local rawS, rawM, rawC, rawP, rawH = SendMail, GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, HasSendMailItem
+    SendMail = function() end
+    local money, price, items = 0, 0, 0
+    function GetSendMailMoney() return money end
+    function GetSendMailCOD() return 0 end
+    function GetSendMailPrice() return price end
+    function HasSendMailItem(i) return i <= items end
+    OG.InstallHooks()
+    local function send(to, subject, m, p, n)
+      money, price, items = m, p, n
+      hooks.SendMail(to, subject)
+      clock = clock + 20
+    end
+    local function last(source)
+      for i = #db.other, 1, -1 do if db.other[i].source == source then return db.other[i].amount end end
+    end
+    send("Brynna Vale", "gold", 7000, 7000, 0) -- the client's price is the gold sent
+    eq(last("Postage to Brynna Vale"), -30, "a price equal to the gold sent: the standard postage")
+    eq(last("To Brynna Vale: gold"), -7000, "the gold sent once")
+    send("Brynna Vale", "more", 4000, 4060, 2) -- the client's price counts the gold in
+    eq(last("Postage to Brynna Vale"), -60, "a price with the gold in it: the postage alone")
+    send("Stranger", "tip", 10, 30, 0) -- real postage above a tiny gift
+    eq(last("Postage to Stranger"), -30, "real postage above the gold sent stays")
+    send("Stranger", "tip2", 5000, 5030, 0)
+    eq(last("Postage to Stranger"), -30, "to a stranger: the postage alone")
+    eq(last("To Stranger: tip2"), -5000, "to a stranger: the gold sent")
+    local kinds = {}
+    for _, r in ipairs(O.Rows(db, "all", nil, NOW)) do kinds[r.source] = r.kind end
+    eq(kinds["To Brynna Vale: gold"], "transfer", "gold sent with the surname to a first-name key is a transfer")
+    eq(kinds["To Stranger: tip2"], "mail", "gold sent to a stranger stays mail")
+    eq(kinds["Postage to Stranger"], "mail", "postage to a stranger stays mail")
+    -- a Journalator import has no attachment count: only a price above any mail's postage holds the gold
+    eq(O.SendPostage(5030, 5000), 30, "no attachment count: a price with the gold in it gives the postage")
+    eq(O.SendPostage(60, 50), 60, "no attachment count: a price within one mail's postage stays")
+    -- One-time repair of saves the old recorder wrote: a postage line holding the gold sent becomes the postage.
+    local t = NOW - 1000
+    local function rec(char, amount, source, at)
+      return { id = A.DB.NextId(), t = at or t, char = char, house = "PvP-Alliance", kind = "mail", amount = amount, source = source }
+    end
+    local sendA, postA = rec("Aldric Stonehand-PvP", -7000, "To Brynna Vale: gold"), rec("Aldric Stonehand-PvP", -7000, "Postage to Brynna Vale")
+    local sendB, postB = rec("Aldric Stonehand-PvP", -4000, "To Stranger"), rec("Aldric Stonehand-PvP", -4090, "Postage to Stranger")
+    local alone = rec("Aldric Stonehand-PvP", -5000, "Postage to Someone", t + 500) -- no gold sent with it: left
+    local normal = rec("Aldric Stonehand-PvP", -90, "Postage to Brynna Vale", t + 900)
+    local otherChar = rec("Brynna-Vale", -6000, "Postage to Stranger") -- another character's postage, not this send's
+    local archSend, archPost = rec("Aldric Stonehand-PvP", -9000, "To Brynna Vale: old", t - 40 * 86400),
+      rec("Aldric Stonehand-PvP", -9000, "Postage to Brynna Vale", t - 40 * 86400)
+    db.other = { sendA, postA, sendB, postB, alone, normal, otherChar }
+    db.archive = { ["2026-10"] = { other = { archSend, archPost } } }
+    db.applied.sendPostage = nil
+    A.DB.Init()
+    eq(postA.amount, -30, "repair: a postage equal to the gold sent becomes the standard postage")
+    eq(postB.amount, -90, "repair: a postage with the gold in it keeps the postage alone")
+    eq(sendA.amount, -7000, "repair: the gold sent is untouched")
+    eq(alone.amount, -5000, "repair: a postage with no gold sent beside it is left")
+    eq(normal.amount, -90, "repair: a normal postage is left")
+    eq(otherChar.amount, -6000, "repair: another character's line is not paired")
+    eq(archPost.amount, -30, "repair: archived lines too")
+    eq(A.DB.Get().applied.sendPostage, true, "repair: marked done")
+    SendMail, GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, HasSendMailItem = rawS, rawM, rawC, rawP, rawH
+  end)
+
   case("5. identical mails each count once", function()
     local function setup()
       fresh()

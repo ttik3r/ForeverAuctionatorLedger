@@ -35,6 +35,43 @@ return function(A, eq, fresh, NOW)
   eq(O.Kind({ kind = "mail", source = "To Aldric Stonehand: x" }, own2), "transfer", "two-part name sent")
   eq(O.Kind({ kind = "trade", source = "Aldric Stonehand" }, own2), "transfer", "two-part name trade")
   eq(O.Kind({ kind = "mail", source = "Aldric Other: x" }, own2), "mail", "same first name, other surname")
+  -- A character keyed by its first name only (the client answered the surname as the realm, or no surname at all) is
+  -- still the one a mail to "First Surname" reaches, and a key with the surname is reached by the first name alone.
+  db.gold["Brynna-Vale"] = { [1] = 1 } -- the surname as the realm
+  db.inv["Corin-PvP"] = {} -- a first name on a ruleset realm: any surname
+  local own3 = O.OwnSet(db)
+  eq(O.IsOwn("Brynna Vale", own3), true, "first-name key, surname as realm: the full name is own")
+  eq(O.IsOwn("Brynna Ashford", own3), false, "first-name key, surname as realm: another surname is not")
+  eq(O.IsOwn("Corin Duskmane", own3), true, "first-name key on a ruleset realm: a name with a surname is own")
+  eq(O.IsOwn("Aldric", own3), true, "a key with a surname: the first name alone is own")
+  eq(O.Kind({ kind = "mail", source = "To Brynna Vale: gold" }, own3), "transfer", "gold sent with the surname to a first-name key")
+  eq(O.Kind({ kind = "mail", source = "To Corin Duskmane: gold" }, own3), "transfer", "gold sent with a surname to a first-name key")
+  eq(O.Kind({ kind = "mail", source = "To Aldric: gold" }, own3), "transfer", "gold sent with the first name to a surname key")
+  eq(O.Kind({ kind = "mail", source = "Postage to Brynna Vale" }, own3), "mail", "its postage stays mail")
+  eq(O.Kind({ kind = "mail", source = "To Aldric Other: gold" }, own3), "mail", "same first name, other surname, still a stranger")
+  -- One send between your characters nets to zero across both: out on the sender, in on the receiver, postage the cost.
+  do
+    local saved = db.other
+    db.other = {}
+    local function put(char, amount, source)
+      db.other[#db.other + 1] = { id = A.DB.NextId(), t = NOW - 50, char = char, kind = "mail", amount = amount, source = source }
+    end
+    put("Aldric Stonehand-PvP", -7000, "To Brynna Vale: gold")
+    put("Aldric Stonehand-PvP", -30, "Postage to Brynna Vale")
+    put("Brynna-Vale", 7000, "Aldric Stonehand: gold")
+    local function flow(char)
+      local out = {}
+      for _, r in ipairs(SM.GoldFlow(db, "all", char, NOW).rows) do out[r.key] = r end
+      return out
+    end
+    local all, a, b = flow(nil), flow("Aldric Stonehand-PvP"), flow("Brynna-Vale")
+    eq(all.transfer.inn - all.transfer.out, 0, "own send: transfers net to zero across both characters")
+    eq(all.mail.out, 30, "own send: only the postage is mail spending")
+    eq(a.transfer.out, 7000, "own send: a transfer out on the sender"); eq(a.mail.out, 30, "own send: the sender's postage")
+    eq(b.transfer.inn, 7000, "own send: a transfer in on the receiver"); eq(b.mail.inn, 0, "own send: no mail income on the receiver")
+    eq(SM.GoldFlow(db, "all", nil, NOW).total.net, -30, "own send: the total is the postage")
+    db.other = saved
+  end
   eq(k("transfer", "x"), "transfer", "idempotent")
 
   -- Gold flow: own transfers are a row, excluded from the total by default.
