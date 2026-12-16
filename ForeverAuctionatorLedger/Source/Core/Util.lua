@@ -91,7 +91,7 @@ local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Al
 local function filled(s) return type(s) == "string" and s ~= "" end
 
 local function persist()
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   if type(db) ~= "table" then return end
   if db.lastChar ~= good.char or db.lastRealm ~= good.realm then
     -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known,
@@ -104,7 +104,7 @@ end
 -- Read the saved key back when it belongs to the character now logged in (name equal, or the
 -- bare first name of the saved "First Surname").
 local function fromSaved(name)
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   if type(db) ~= "table" or not (filled(db.lastChar) and filled(db.lastRealm)) or not filled(name) then return end
   local saved = db.lastChar:match("^(.*)%-" .. db.lastRealm:gsub("%p", "%%%0") .. "$")
   if saved and (saved == name or saved:sub(1, #name + 1) == name .. " ") then
@@ -116,7 +116,7 @@ end
 -- surname as the realm: the key on this client's ruleset first, else the only such key on a real realm (not ""
 -- or "Unknown"). Returns the key and its realm, or nil.
 local function knownFull(name, surname)
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   if type(db) ~= "table" then return nil end
   local prefix = name .. " " .. surname .. "-"
   local found, n = {}, 0
@@ -160,7 +160,7 @@ end
 -- The ruleset of this client: Normal, PvP, RP, RPPvP or Hardcore. From C_GameRules; without it, from the
 -- realm string; when neither answers, the last good value saved in the DB (db.lastRuleset), else Normal.
 function U.Ruleset()
-  local db = FAL_DB
+  local db = AHLEDGER_DB
   local pvp, rp, hc = gameRule("PvPRuleset"), gameRule("RPRuleset"), gameRule("HardcoreRuleset")
   local found
   if pvp ~= nil or rp ~= nil or hc ~= nil then

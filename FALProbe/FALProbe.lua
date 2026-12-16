@@ -1298,7 +1298,7 @@ local deSkipUp = false -- the press that was blanked on its down click is also b
 local function isDE(spellID, name) return spellID == DE_SPELL_ID or name == "Disenchant" end
 
 local function isKept(itemID)
-  local k = FAL_DB and FAL_DB.kept
+  local k = AHLEDGER_DB and AHLEDGER_DB.kept
   return type(k) == "table" and k[itemID] ~= nil
 end
 

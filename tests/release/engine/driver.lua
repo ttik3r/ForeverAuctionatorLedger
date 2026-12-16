@@ -478,7 +478,7 @@ function Driver.new(ctx)
     end)
   end
 
-  function P.db() return FAL_DB end
+  function P.db() return AHLEDGER_DB end
   function P.calls(name, from) return Guard.count(name, from) end
   function P.mark() return #Guard.calls end
 

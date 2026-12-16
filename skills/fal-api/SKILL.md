@@ -7,12 +7,12 @@ compatibility: WoW Forever (Interface 16001, Lua 5.1) with Forever Auctionator L
 # Reading Forever Auctionator Ledger from another addon
 
 The Ledger's public API is the global table `FAL.API.v1`, and nothing else. The rest of `FAL`,
-the saved variables (`FAL_DB`, `FAL_META`, `FAL_BAK`) and the slash commands are internal
+the saved variables (`AHLEDGER_DB`, `AHLEDGER_META`, `AHLEDGER_BAK`) and the slash commands are internal
 and change without notice. The API only reads: no call changes the Ledger's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/ForeverAuctionatorLedger/blob/main/docs/api.md).
 
-The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.7 renamed it `FAL` and keeps `AHLedger` as another
-name for the same table through 0.1.7 only, so code written for `AHLedger.API.v1` still works there (FAL-571).
+The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.6.2 renamed it `FAL` and keeps `AHLedger` as another
+name for the same table through 0.1.6.2 only, so code written for `AHLedger.API.v1` still works there (FAL-571).
 Write `FAL`, and look it up as `FAL or AHLedger` so a player still on an older Ledger is served too (FAL-571).
 
 ## Setup
@@ -27,7 +27,7 @@ Look the API up when you use it, not once at file load: the Ledger may be missin
 
 ```lua
 local function LedgerAPI()
-  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.6.2 (FAL-571)
   local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
@@ -74,7 +74,7 @@ docs/api.md has what each field means.
 
 ```lua
 local function LedgerAPI()
-  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.6.2 (FAL-571)
   local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
@@ -126,10 +126,10 @@ knows that the block does not show, not a second copy of it.
 | Mistake | Instead |
 |---|---|
 | A global named after the folder (`ForeverAuctionatorLedger`) | `FAL.API.v1` |
-| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.8 on, `FAL` is missing before 0.1.7 (FAL-571) |
+| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.7 on, `FAL` is missing before 0.1.6.2 (FAL-571) |
 | Days as a number (`30`) or a start time as the period | `"30d"`; anything else means all time |
 | `avgSellPrice`, `profit`, `lastSold` as field names | the names in the table above |
-| Reading `FAL_DB` or other `FAL` tables | only `FAL.API.v1`; the rest changes without notice |
+| Reading `AHLEDGER_DB` or other `FAL` tables | only `FAL.API.v1`; the rest changes without notice |
 | Using a return without a `nil` check | every call returns `nil` when it does not know |
 | `GetMarketValue("Linen Cloth")` | pass the itemID or a link |
 | Calling from `OnUpdate` or for every bag slot every frame | call on demand, keep your own results |

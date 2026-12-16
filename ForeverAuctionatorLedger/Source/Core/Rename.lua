@@ -1,11 +1,11 @@
--- The internal name was AHLedger up to 0.1.6.1 (FAL-571); it is FAL now. This file is the only code that still names the
--- old saved variables, key bindings and globals, so the rename script leaves it alone. It goes, with the old entries in
--- the .toc and Bindings.xml, in 0.1.8 (docs/design.md, "Rename to FAL").
+-- The internal name was AHLedger up to 0.1.6.1 (FAL-571); it is FAL now, except the saved variables, which keep their
+-- AHLEDGER_ names. This file is the only code that still names the old key bindings and globals, so the rename script
+-- leaves it alone. It goes, with the old entries in the .toc and Bindings.xml, in 0.1.7 (docs/design.md, "Rename to FAL").
 local A = FAL
 local R = {}
 A.Rename = R
 
--- Other addons, WeakAuras and macros written against the old globals keep working through 0.1.7: the whole table, and
+-- Other addons, WeakAuras and macros written against the old globals keep working through 0.1.6.2: the whole table, and
 -- the binding functions /run macros call. Each looks the new function up when called: the UI files that define them
 -- load after this one.
 AHLedger = A
@@ -15,38 +15,22 @@ AHLedger_SnipeScan = function(...) return FAL_SnipeScan(...) end
 AHLedger_SnipeBuy = function(...) return FAL_SnipeBuy(...) end
 AHLedger_MassBuy = function(...) return FAL_MassBuy(...) end
 
--- { new, old } saved variables. The .toc lists both, so the client loads a save written under the old names.
-R.SAVES = { { "FAL_DB", "AHLEDGER_DB" }, { "FAL_META", "AHLEDGER_META" }, { "FAL_BAK", "AHLEDGER_BAK" } }
+-- { kept, from } saved variables. The data stays under AHLEDGER_*: new names would leave a player who goes back to
+-- 0.1.6.1 without what was recorded since, and the file at twice its size while it kept both. Test builds of next
+-- between #533 and FAL-578 wrote FAL_* instead; the .toc still lists them so such a save loads.
+R.SAVES = { { "AHLEDGER_DB", "FAL_DB" }, { "AHLEDGER_META", "FAL_META" }, { "AHLEDGER_BAK", "FAL_BAK" } }
 
--- A copy that keeps tables shared within the source shared in the copy too (none are in a loaded save, but one cost
--- nothing to keep).
-local function copy(v, seen)
-  if type(v) ~= "table" then return v end
-  if seen[v] then return seen[v] end
-  local t = {}
-  seen[v] = t
-  for k, x in pairs(v) do
-    if type(x) == "table" then t[k] = copy(x, seen) else t[k] = x end
-  end
-  return t
-end
-
--- Run at ADDON_LOADED before DB.Init. Nothing saved under the new names yet (first login after the update): each old
--- variable is copied to its new name. The old ones stay as they were loaded and the client writes them back unchanged,
--- so going back to 0.1.6.1 finds its data; they are copies, never the same tables, or every change would be written
--- twice. Once FAL_META exists (every login writes it) the new names win: a FAL_DB missing then is a blank load, which
--- DB.Init restores from FAL_BAK, never from the older copy. Returns whether it copied.
+-- Run at ADDON_LOADED before DB.Init. A save from a test build holds FAL_*, and those builds never wrote AHLEDGER_*,
+-- so FAL_* is the newer data: each moves back to its kept name, a missing one too (a FAL_DB missing beside FAL_META is
+-- a blank load, which DB.Init restores from the backup, never from the older AHLEDGER_DB), and FAL_* is cleared so the
+-- client leaves it out of the file. Returns whether it moved.
 function R.Saves()
-  if FAL_DB ~= nil or FAL_META ~= nil or FAL_BAK ~= nil then return false end
-  local copied = false
+  if FAL_DB == nil and FAL_META == nil and FAL_BAK == nil then return false end
   for _, p in ipairs(R.SAVES) do
-    local old = _G[p[2]]
-    if old ~= nil then
-      _G[p[1]] = copy(old, {})
-      copied = true
-    end
+    _G[p[1]] = _G[p[2]]
+    _G[p[2]] = nil
   end
-  return copied
+  return true
 end
 
 -- { old, new } key binding commands. Bindings.xml keeps the old ones, hidden, so the client keeps the keys bound to them.

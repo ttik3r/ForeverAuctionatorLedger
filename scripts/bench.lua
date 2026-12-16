@@ -109,7 +109,7 @@ for i = 1, N_PLAIN - N_ITEMS do aucDB[tostring(5000 + i)] = entry(397, 3, 1000 +
 for i = 1, N_GR do aucDB["gr:" .. (20000 + i % N_GEAR_IDS) .. ":" .. math.floor(i / N_GEAR_IDS)] = entry(397, 3, 2000 + (i * 37) % 9000) end
 
 local function build()
-  FAL_DB = nil; A.DB.Init()
+  AHLEDGER_DB = nil; A.DB.Init()
   local db = A.DB.Get()
   local nid = 1
   local function id() local v = nid; nid = nid + 1; return v end

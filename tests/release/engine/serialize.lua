@@ -1,6 +1,6 @@
 -- SavedVariables as the client writes them: plain tables of strings, numbers and booleans. Serialize.dump writes a
 -- value as Lua-table-looking text (keys sorted, so two dumps of the same data are equal) and Serialize.load reads it
--- back with a strict data-only parser (nothing is ever compiled or run), so a run can "/reload": save FAL_DB in
+-- back with a strict data-only parser (nothing is ever compiled or run), so a run can "/reload": save AHLEDGER_DB in
 -- one process and boot the next one on it. Serialize.health lists what the
 -- client could not save or would load back changed: functions, frames, cycles, NaN and inf, odd key types.
 local Serialize = {}
@@ -199,7 +199,7 @@ function Serialize.health(value, limit)
       add(path, "value of type " .. t)
     end
   end
-  walk(value, "FAL_DB", 0)
+  walk(value, "AHLEDGER_DB", 0)
   return out
 end
 

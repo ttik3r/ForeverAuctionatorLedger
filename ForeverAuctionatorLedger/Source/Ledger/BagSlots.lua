@@ -3,7 +3,7 @@
 --
 -- Slot counts come from the tooltip text ("16 Slot Bag": the client's CONTAINER_SLOTS, else a "<n> Slot" match;
 -- secret lines are skipped), the bags you wear (C_Container) and, for a bag you never hovered,
--- C_TooltipInfo.GetItemByID when the client has it. They are saved account-wide in FAL_DB.bagSlots[itemID] = n
+-- C_TooltipInfo.GetItemByID when the client has it. They are saved account-wide in AHLEDGER_DB.bagSlots[itemID] = n
 -- (a bag never changes its size). Only container items (item class 1) have slots.
 --
 -- API
