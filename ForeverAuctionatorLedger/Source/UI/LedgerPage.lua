@@ -569,9 +569,10 @@ function UI.CreateLedgerPage(parent, ctx)
     tip:Data(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held))
     tip:Data(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained))
     tip:Data(A.L["Not explained"], U.SignedMoney(d.unexplained))
+    if d.inMail then tip:Data(A.L["In the mail"], U.Money(d.inMail)) end
     tip:Help({ sections = { { rows = {
       A.L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } },
-      foot = A.L["Counts from the start of the range's first day (UTC)."] })
+      foot = A.L["Counts from the start of the UTC day the range starts in; a character first seen later counts from the day after its first reading."] })
     tip:Show()
   end)
   srcFoot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -702,6 +703,7 @@ function UI.CreateLedgerPage(parent, ctx)
       -- the longest wording that fits the panel (the tooltip has the numbers)
       local u, held = d.unexplained, S.Signed(d.held)
       local rest = u == 0 and A.L["all of it recorded"] or A.L["%s not explained"]:format(U.CoinsShort(math.abs(u)))
+      if d.inMail then rest = rest .. ", " .. A.L["%s in the mail"]:format(U.CoinsShort(d.inMail)) end
       local room = srcW - 2 * SP.xs - 2 * SP.s
       for _, s in ipairs({ A.L["Gold on hand %s, %s"]:format(held, rest), A.L["On hand %s, %s"]:format(held, rest),
         A.L["On hand %s"]:format(held) }) do

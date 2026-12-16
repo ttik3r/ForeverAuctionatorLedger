@@ -23,6 +23,15 @@
 -- also flagged estimated = true, or nothing when no market price is known. It is recorded once per
 -- character, subject, money and occurrence within SEND_SLACK of its send time. If the same mail later
 -- shows a readable invoice, Handle updates that row in place instead of adding a second one.
+--
+-- WHEN THE MONEY ARRIVES: the sale is booked at the sale (Match.RecordSale), but its money reaches the wallet when
+-- the mail is taken, which can be days later. A sale recorded from a mail that still holds its money (or whose
+-- invoice says the money is still to come) gets inMail = its send time estimate. The first complete scan after that
+-- no longer finding the mail with money on it stores takenT = that time and clears inMail, so the gold on hand
+-- comparison (DeskData.Sources) counts the money when the wallet got it. A sale with neither field (recorded by an
+-- older build, imported, or from a mail already empty) is counted at its sale time as before. A mail that ran out its
+-- 30 days with the money in it is cleared without a take time. A sale recorded provisionally (the mail left unread)
+-- is taken at that moment.
 local A = FAL
 local M = {}
 A.Mail = M
@@ -180,9 +189,10 @@ function M.Handle(m, scan, ev)
        and m.money ~= ev.bid - ev.cut + ev.deposit then
       mismatch = m.money
     end
-    A.Match.RecordSale({ itemName = ev.itemName, qty = ev.qty, gross = ev.bid,
+    local rec = A.Match.RecordSale({ itemName = ev.itemName, qty = ev.qty, gross = ev.bid,
       cut = ev.cut, depositBack = ev.deposit, buyer = ev.who, t = t,
       moneyMismatch = mismatch })
+    if (m.money or 0) > 0 or (ev.delay or 0) > 0 then M.Wait(rec, t) end
   elseif ev.kind == "purchase" then
     A.Purchase.Record({ itemName = ev.itemName, qty = ev.qty, price = ev.bid,
       seller = ev.who, t = t, itemID = ev.itemID, link = ev.link })
@@ -223,6 +233,7 @@ end
 -- ## Provisional rows ------------------------------------------------------------------------
 
 local PENDING_SLACK = 7200 -- seconds an unread mail's send time estimate may move between two scans
+local waiting = { byChar = {} } -- character -> the sale records of this save still waiting for their money (inMail)
 local pending = {}   -- pkey -> { subject, kind, name, count, occ, occOld, t, money, daysLeft, taken, now, scan }
 local indexKey = {}  -- inbox index -> pkey, from the latest scan
 local pendingSeq = 0
@@ -258,6 +269,7 @@ end
 -- Forgets the unread mails being tracked (tests start each case from a clean slate).
 function M.Reset()
   pending, indexKey, pendingSeq, lastMaint = {}, {}, 0, nil
+  waiting = { byChar = {} }
 end
 
 -- A sold or won mail is gone and its invoice was never read: record it from the subject, once per
@@ -290,7 +302,70 @@ function M.RecordProvisional(e)
     rec = A.Match.RecordSale({ itemName = e.name, qty = qty, gross = e.money or 0, cut = 0, depositBack = 0, t = t })
   end
   rec.provisional = true
+  if e.kind ~= "won" then rec.takenT = math.floor(time()) end -- the mail is gone: its money was taken
   return true
+end
+
+-- ## Sale money in the mail ------------------------------------------------------------------
+
+local WAIT_LOOKBACK = 34 * 86400 -- a waiting sale's mail is at most 30 days old, the sale at most a day older
+-- The waiting sales of char: read from the sales (newest first, as far back as a mail can be) once per save and
+-- character, then kept as sales are added and taken.
+local function waitingOf(db, char, now)
+  if waiting.db ~= db then waiting = { db = db, byChar = {} } end
+  local list = waiting.byChar[char]
+  if not list then
+    list = {}
+    for i = #db.sales, 1, -1 do
+      local r = db.sales[i]
+      if (r.t or 0) < now - WAIT_LOOKBACK then break end
+      if r.char == char and type(r.inMail) == "number" and not r.takenT then list[#list + 1] = r end
+    end
+    waiting.byChar[char] = list
+  end
+  return list
+end
+
+-- A sale recorded from a mail that still holds its money: waits for the take. t: the mail's send time estimate.
+function M.Wait(rec, t)
+  local list = waitingOf(A.DB.Get(), rec.char or A.Util.Char(), time()) -- reads the sales: rec may be in it
+  rec.inMail = t
+  for _, r in ipairs(list) do if r == rec then return end end
+  list[#list + 1] = rec
+end
+
+-- After a complete scan: a waiting sale whose mail the inbox no longer holds money for was taken, now. evs, mails: the
+-- scan's Classify results and mails by inbox index. A mail is its sale by item, count and amounts, and the send
+-- time estimate within PENDING_SLACK (a cached inbox serves a stale one); two identical mails are interchangeable.
+local function markTaken(db, evs, mails, n, now)
+  local list = waitingOf(db, A.Util.Char(), now)
+  if #list == 0 then return end
+  local held = {}
+  for i = 1, n do
+    local ev, m = evs[i], mails[i]
+    if type(ev) == "table" and ev.kind == "sale" and m and ((m.money or 0) > 0 or (ev.delay or 0) > 0) then
+      local t, best, bd = math.floor(sendTimeOf(m.daysLeft, now)), nil, nil
+      for j, r in ipairs(list) do
+        if not held[j] and r.itemName == ev.itemName and r.qty == ev.qty and r.gross == ev.bid and r.cut == ev.cut
+           and (r.depositBack or 0) == ev.deposit then
+          local d = math.abs(r.inMail - t)
+          if d <= PENDING_SLACK and (not bd or d < bd) then best, bd = j, d end
+        end
+      end
+      if best then held[best] = true end
+    end
+  end
+  local keep, changed = {}, false
+  for j, r in ipairs(list) do
+    if held[j] then
+      keep[#keep + 1] = r
+    else
+      r.takenT = now - r.inMail < MAIL_LIFETIME_DAYS * 86400 and now or nil -- past its 30 days: never taken
+      r.inMail, changed = nil, true
+    end
+  end
+  waiting.byChar[A.Util.Char()] = keep
+  if changed then A.Data.Changed() end
 end
 
 -- Called after a scan: pending mails not seen this scan have left the inbox.
@@ -351,7 +426,7 @@ local scanSeq = 0
 -- vanished are only settled when a take was seen on them.
 function M.Scan(opts)
   if not A.DB.ready then return end
-  local okN, n = pcall(GetInboxNumItems)
+  local okN, n, total = pcall(GetInboxNumItems)
   if not okN or not n then return end
   local scan, pcounts, mails, retry, evs = { reserved = {} }, {}, {}, {}, {}
   scanSeq = scanSeq + 1
@@ -426,6 +501,10 @@ function M.Scan(opts)
   end
   local open = type(opts) == "table" and opts.open
   settle(scanSeq, not open)
+  -- the inbox is the whole truth only when every mail was read and listed, and not the first scan of a visit
+  if not (scan.incomplete or open or (type(total) == "number" and total > n)) then
+    pcall(markTaken, db, evs, mails, n, now)
+  end
   -- A complete scan saw every listed mail: claims it did not renew belong to mail that left. The first
   -- scan of a visit may see an inbox not loaded yet, so it only adds.
   if scan.incomplete or open then

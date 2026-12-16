@@ -198,6 +198,15 @@ return function(A, eq, fresh, NOW)
   A.Match.ClampSales(newData)
   eq(newData.sales[1].mailT, NOW, "merge: the export is clamped")
   merged(db, newData, "clamped export into an old save")
+  -- an export taken while a sale's money waited in the mail, into the save after it was taken (and the other way round)
+  db, q = preClamp()
+  db.sales[1].inMail = NOW
+  local waitData = X.Parse((X.Build(db, NOW))).data
+  db.sales[1].inMail, db.sales[1].takenT = nil, NOW + 600
+  merged(db, waitData, "export from before the take into the save after it")
+  local takenData = X.Parse((X.Build(db, NOW))).data
+  db.sales[1].takenT, db.sales[1].inMail = nil, NOW
+  merged(db, takenData, "export from after the take into the save before it")
 
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved.n, saved.h, saved.i
   fresh()

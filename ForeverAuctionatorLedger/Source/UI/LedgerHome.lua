@@ -300,8 +300,10 @@ function UI.LedgerFlow(parent, ctx)
       tip:Data(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
       tip:Data(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
       tip:Data(L["Not explained"], U.SignedMoney(R.unexplained))
+      if R.inMail then tip:Data(L["In the mail"], U.Money(R.inMail)) end
       tip:Help({ sections = { { rows = {
-        L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } } })
+        L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } },
+        foot = L["Counts from the start of the UTC day the range starts in; a character first seen later counts from the day after its first reading."] })
     end
     tip:Show()
   end)
@@ -509,8 +511,9 @@ function UI.LedgerFlow(parent, ctx)
     foot.data = R
     local parts = { L["Recorded"] .. " " .. money(R.total.net) }
     if R.held then
-      parts[2] = L["Gold on hand"] .. " " .. money(R.held)
+      parts[2] = L["Gold on hand"] .. " " .. money(R.held) .. S.Color(" " .. L["since %s"]:format(date("%m-%d %H:%M", R.since)), "muted")
       parts[3] = L["Not explained"] .. " " .. money(R.unexplained)
+      if R.inMail then parts[4] = L["In the mail"] .. " " .. U.CoinsUnit(R.inMail) end
     end
     foot.text:SetText(table.concat(parts, "  ·  ") .. S.Color("  (?)", "muted"))
     self:Layout()

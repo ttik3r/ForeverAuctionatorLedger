@@ -71,15 +71,76 @@ function D.Tiles(db, range, char, now, extra)
     range = change(db, range, char, now, extra) }
 end
 
--- "Where gold came from" for a range key: { rows, total, held, unexplained, since }.
+-- A sale's money is taken from the mail up to 30 days after the mail, and the sale is booked at most a day before the
+-- mail: how far before a window a sale may be booked and still have its money taken inside it.
+local SALE_LOOKBACK = 34 * 86400
+
+-- The wallet change of the characters in spans (Wallet.Span) against what the records say, each character over its own
+-- span: held, the records' net, and the sale money still in the mail. A record counts for a character from the start of
+-- its span; a character with no snapshot has no span and no records counted. A sale counts when its money was taken
+-- (takenT); one with no take time at its sale time (t), as sales always did; one still in the mail (inMail, no takenT)
+-- not at all, its money is not in the wallet yet.
+local function reconcile(db, spans, char, now, extra)
+  local from, minFrom, held = {}, nil, 0
+  for _, s in ipairs(spans) do
+    from[s.char] = s.from * 86400
+    minFrom = math.min(minFrom or from[s.char], from[s.char])
+    held = held + s.last - s.base
+  end
+  local scope = Q.RealmScope(extra)
+  local view = A.Archive.View(db, minFrom - SALE_LOOKBACK)
+  local per, inMail = {}, 0
+  local function of(r)
+    local f = from[r.char]
+    if not f then return nil end
+    local g = per[r.char]
+    if not g then g = { sold = {}, posted = {}, failed = {}, bought = {}, other = 0 }; per[r.char] = g end
+    return g, f
+  end
+  for _, r in ipairs(Q.Filter(view.sales, { start = minFrom - SALE_LOOKBACK }, char, now, scope)) do
+    local g, f = of(r)
+    if g then
+      local t = r.takenT or r.t or 0
+      if r.inMail and not r.takenT then
+        if t >= f then inMail = inMail + (r.gross or 0) - (r.cut or 0) + (r.depositBack or 0) end
+      elseif t >= f then
+        g.sold[#g.sold + 1] = r
+      end
+    end
+  end
+  local from0 = { start = minFrom }
+  local lists = { { Q.PostingList(view, minFrom), "posted" }, { view.failures, "failed" }, { view.purchases, "bought" } }
+  for _, l in ipairs(lists) do
+    for _, r in ipairs(Q.Filter(l[1], from0, char, now, scope)) do
+      local g, f = of(r)
+      if g and (r.t or 0) >= f then g[l[2]][#g[l[2]] + 1] = r end
+    end
+  end
+  for _, r in ipairs(otherRecords(db, from0, char, now, extra, true)) do
+    local g, f = of(r)
+    if g and (r.t or 0) >= f then g.other = g.other + (r.amount or 0) end
+  end
+  local recorded = 0
+  for _, g in pairs(per) do
+    recorded = recorded + Q.TotalsOf(g.sold, g.posted, g.failed, g.bought).net + g.other
+  end
+  return held, held - recorded, inMail
+end
+
+-- "Where gold came from" for a range key: { rows, total, held, unexplained, inMail, since }.
 --   rows: StatsMore.GoldFlow rows (key, label, color, inn, out, net, count): the AH always, first; then every source
 --     that moved gold, the most gold (in plus out) first. The transfer row has excluded = true and comes last while
 --     transfers are left out of the total.
 --   total: GoldFlow's total (in, out, net, count).
 --   held: how much the gold your characters on extra's realm hold changed since `since`, the start of the UTC day the
---     range starts in (wallet snapshots are per UTC day, Ledger/Wallet.lua), up to now; unexplained: the part of held
---     no record covers (held minus the AH net and every other record, transfers included, since then, on that realm).
---     Both nil for "all", without a snapshot from the day before, or while extra narrows the records within the realm.
+--     range starts in (wallet snapshots are per UTC day, Ledger/Wallet.lua), up to now. The rows start at the range's
+--     own start, which falls inside that day, so `since` is the footer's window to show. A character first seen after
+--     `since` counts from the day after its first snapshot (Wallet.Span).
+--     unexplained: the part of held no record covers (held minus the AH net and every other record, transfers
+--     included, over the same span of each character, on that realm). A sale counts at the time its money was taken
+--     from the mail when that was stored; inMail: the money of sales in the window still in the mailbox, which the
+--     wallet does not hold yet and unexplained leaves out.
+--     All nil for "all", without a snapshot from the day before, or while extra narrows the records within the realm.
 function D.Sources(db, range, char, now, extra)
   local F = A.StatsMore.GoldFlow(db, range, char, now, extra)
   local with = A.Other.IncludeTransfers(db)
@@ -100,15 +161,13 @@ function D.Sources(db, range, char, now, extra)
   local S = { rows = rows, total = F.total }
   local start = Q.RangeStart(range, now)
   if start and not Q.Narrowed(extra) then
-    local realm = extra and extra.realm
     local day = A.Wallet.DayOf(start)
-    local series = A.Wallet.Series(db, char, (day - 1) * 86400, now, realm)
-    local first, last = series[1], series[#series]
-    if first and first.uday == day - 1 then
-      local since = day * 86400
-      S.since, S.held = since, last.value - first.value
-      S.unexplained = S.held - Q.Totals(db, { start = since }, char, now, Q.RealmScope(extra)).net
-        - sum(otherRecords(db, { start = since }, char, now, extra, true))
+    local spans, anchored = A.Wallet.Span(db, char, day, now, extra and extra.realm), false
+    for _, s in ipairs(spans) do anchored = anchored or s.from == day end
+    if anchored then
+      S.since = day * 86400
+      S.held, S.unexplained, S.inMail = reconcile(db, spans, char, now, extra)
+      if S.inMail == 0 then S.inMail = nil end
     end
   end
   return S
