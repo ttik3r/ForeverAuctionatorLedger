@@ -1,8 +1,8 @@
 name: Release
 
-# A tag pushed by the maintainer (docs/RELEASING.md, step 6) publishes the tag's GitHub Release: `vX.Y.Z` a
-# release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match `## Version:` in the .toc
-# (a prerelease: its X.Y.Z). The run repeats CI's checks on the tagged commit, builds
+# A tag pushed by the maintainer (docs/RELEASING.md, step 6) publishes the tag's GitHub Release: `vX.Y.Z` (or
+# `vX.Y.Z.W`, a patch of X.Y.Z) a release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match
+# `## Version:` in the .toc (a prerelease: its version without the -<pre>). The run repeats CI's checks on the tagged commit, builds
 # dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it. The notes are the
 # version's section of CHANGELOG.md with emoji group headings; a prerelease has none yet and gets the next release's
 # entries (scripts/changelog.sh notes). The same zip goes to CurseForge by hand (step 8).
@@ -36,8 +36,8 @@ jobs:
       - name: Version
         run: |
           v=${TAG#v}
-          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Tag $TAG is not vX.Y.Z or vX.Y.Z-<pre>."; exit 1
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $TAG is not vX.Y.Z, vX.Y.Z.W or one of them with -<pre>."; exit 1
           fi
           toc=$(sed -n 's/^##[[:space:]]*Version:[[:space:]]*//p' ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc | tr -d '\r' | head -n1)
           if [ "$toc" != "$v" ] && [ "$toc" != "${v%%-*}" ]; then
