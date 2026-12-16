@@ -151,7 +151,7 @@ The internal name was AHLedger up to 0.1.6.1 (FAL-571); from 0.1.7 the globals, 
 - Key bindings: the binding commands changed name, so `Bindings.xml` keeps the old ones (`AHLEDGER_TOGGLE` ... and `CLICK AHLedgerDEButton:LeftButton`) with `hidden="true"`, no header and the new bodies: the client keeps the keys bound to them and the keys still work (FAL-571). At `PLAYER_LOGIN`, out of combat (else at `PLAYER_REGEN_ENABLED`), `Rename.Bindings()` moves each key of an old command to its new one (`GetBindingKey`, `SetBinding`) and saves the set in use (`SaveBindings(GetCurrentBindingSet())`) when it moved one. It checks every login, since each character can have its own set; every API is guarded (FAL-571).
 - The global `AHLedger` is the same table as `FAL` through 0.1.7, for other addons, WeakAuras and macros that read it (`docs/api.md`) (FAL-571).
 - Not moved: frame positions the client keeps by frame name (its layout cache), so those windows open at their default place once; `/click` macros naming an old frame; the probe's saved variable (`FALProbe`, a test tool).
-- The rename was made by a script kept in the pull request (#PR), which skips `Core/Rename.lua`, `tests/rename.lua`, CHANGELOG.md, every line holding "FAL-571", the old binding entries and the old Auctionator list names ("AHLedger Level up", "AHLedger Crafts", still looked for by the list moves).
+- The rename was made by a script kept in pull request #533, which skips `Core/Rename.lua`, `tests/rename.lua`, its release journey, CHANGELOG.md, every line holding "FAL-571", the old binding entries and the old Auctionator list names ("AHLedger Level up", "AHLedger Crafts", still looked for by the list moves).
 
 ## Code layout
 ```
