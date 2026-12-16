@@ -347,18 +347,23 @@ end
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
 -- costOf, marketOf, chanceOf, volumeOf, vendorOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
 -- the climb from `current` to each skill s it reaches, curve.est[s] whether that climb has an estimate step and curve.fee[s]
--- the recipe fees in it, so one plan to the highest target prices every lower one: the same net as a plan to s) }.
+-- the recipe fees in it, so one plan to the highest target prices every lower one: the same net as a plan to s),
+-- kept (FAL-568: a saved route, { { id, from, to } } by from: at each skill a kept step covers, its recipe is crafted
+-- whatever is cheaper, as long as it is a candidate that still gives skill-ups there; at the first that is not, that
+-- kept step and all later ones are let go and R.dropped says why) }.
 -- Returns { prof, from, to (skill the plan reaches), target, capped (max when the target was above it),
 --   reached (already at the target), stuckAt (no recipe gives skill-ups there), why ("no skill", "no recipes"),
 --   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross (reagents and the recipe's fee),
---     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate } }, gross, credit, net, fees, estimate,
+--     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate, kept (on a kept step) } }, gross,
+--   credit, net, fees, estimate, kept (steps kept), dropped = { index (into opts.kept), at (skill), name, why ("grey": no
+--   skill-ups there, "unusable": no colours, no price or a cooldown, "unknown": not among the recipes) } or nil,
 --   reagents = { { itemID, want, held, need } } by id (every reagent), buy = the ones with need > 0,
 --   skipped = { cooldown, noColour, noPrice } (recipe counts) }.
 function LU.Plan(db, opts)
   opts = opts or {}
   local now = opts.now or time()
   local R = { prof = opts.prof, target = skillNum(opts.target), steps = {}, gross = 0, credit = 0, net = 0, fees = 0,
-    reagents = {}, buy = {}, estimate = false, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
+    reagents = {}, buy = {}, estimate = false, kept = 0, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
   local s = skillNum(opts.current)
   R.from, R.to = s, s
   if not (s and R.target) then R.why = "no skill"; return R end
@@ -376,7 +381,8 @@ function LU.Plan(db, opts)
     for itemID in pairs(RS.CooldownProducts()) do src.bought[itemID] = true end
   end
   local mine, cands = {}, {}
-  for id, rec in pairs(opts.recipes or A.Crafting.AllRecipes(db)) do
+  local all = opts.recipes or A.Crafting.AllRecipes(db)
+  for id, rec in pairs(all) do
     if type(rec) == "table" then
       local own = (not R.prof or rec.p == R.prof) and type(rec.r) == "table" and #rec.r > 0
       if LU.OnCooldown(rec, id) then
@@ -401,6 +407,9 @@ function LU.Plan(db, opts)
   end
   if #cands == 0 then R.why = "no recipes"; R.stuckAt = s; return R end
   table.sort(cands, function(a, b) return tostring(a.id) < tostring(b.id) end)
+  local kept, ki = opts.kept, 1
+  local byId, NONE = {}, {}
+  if kept then for _, c in ipairs(cands) do byId[c.id] = c end end
 
   local step, done, curve = nil, 0, opts.curve
   if curve then curve.net, curve.est, curve.fee = {}, {}, {} end
@@ -410,8 +419,23 @@ function LU.Plan(db, opts)
   -- used = units of each product the closed steps' whole crafts make (their credit, in step order, as the summary counts it)
   local sold, used = {}, {}
   while s < goal do
-    local best, bestPer, bestUp, bestColour, bestEst
-    for _, c in ipairs(cands) do
+    local best, bestPer, bestUp, bestColour, bestEst, isKept
+    while kept and kept[ki] and s >= kept[ki].to do ki = ki + 1 end
+    local k = kept and kept[ki]
+    if k and s >= k.from then
+      local c = byId[k.id]
+      local up, colour, est
+      if c then up, colour, est = LU.SkillUps(c.rec, s, c.th) end
+      if up and up > 0 and not (c.lo and s < c.lo) then
+        best, bestUp, bestColour, bestEst, isKept = c, up, colour, est or c.loEst, true
+      else
+        local rec = c and c.rec or type(all[k.id]) == "table" and all[k.id] or nil
+        R.dropped = { index = ki, at = s, why = c and "grey" or rec and "unusable" or "unknown",
+          name = rec and (rec.n or A.Market.NameOf(rec.o)) or L["Recipe %s"]:format(tostring(k.id)) }
+        kept = nil
+      end
+    end
+    for _, c in ipairs(isKept and NONE or cands) do -- a kept step's recipe stands: no choice to make
       local up, colour, est = LU.SkillUps(c.rec, s, c.th)
       if up and up > 0 and not (c.lo and s < c.lo) then
         local v = c.v
@@ -422,10 +446,10 @@ function LU.Plan(db, opts)
       end
     end
     if not best then R.stuckAt = s; break end
-    if not (step and step.recipeID == best.id) then
+    if not (step and step.recipeID == best.id and step.kept == isKept) then
       if step then done = done + closeStep(step, math.ceil(step.exp - 1e-9), used) end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
-        from = s, exp = 0, estimate = false }
+        from = s, exp = 0, estimate = false, kept = isKept }
       if best.fee and best.fee > 0 and not feePaid[best.id] then
         feePaid[best.id] = true
         step.fee, fees = best.fee, fees + best.fee
@@ -456,6 +480,7 @@ function LU.Plan(db, opts)
     st.net = st.gross - st.credit
     R.gross, R.credit, R.net, R.fees = R.gross + st.gross, R.credit + st.credit, R.net + st.net, R.fees + (st.fee or 0)
     R.estimate = R.estimate or st.estimate
+    if st.kept then R.kept = R.kept + 1 end
     for _, e in ipairs(st.rec.r) do
       if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end
       want[e[1]] = want[e[1]] + e[2] * st.crafts
@@ -513,12 +538,65 @@ function LU.FindProfession(db, query)
   return best, bestEn
 end
 
+-- ## Kept routes (FAL-568) --------------------------------------------------------------------------------
+
+-- The route whose materials went on the list: AHLEDGER_DB.levelUpPlans[char][prof] = { t, steps = { { id, from, to } } }.
+-- Later plans keep its steps (LU.Plan opts.kept) so the bought materials still fit, until /fal levelup replan, or until the
+-- skill passes its last step. Returns the steps by from, or nil.
+function LU.SavedPlan(db, char, prof)
+  local c = type(db.levelUpPlans) == "table" and db.levelUpPlans[char]
+  local p = type(c) == "table" and c[prof]
+  if type(p) ~= "table" or type(p.steps) ~= "table" then return nil end
+  local steps = {}
+  for _, st in ipairs(p.steps) do
+    if type(st) == "table" and st.id ~= nil then
+      local from, to = skillNum(st.from), skillNum(st.to)
+      if from and to and to > from then steps[#steps + 1] = { id = st.id, from = from, to = to } end
+    end
+  end
+  if #steps == 0 then return nil end
+  table.sort(steps, function(a, b) return a.from < b.from end)
+  return steps
+end
+
+-- Drop char's saved route for prof; true when there was one.
+function LU.DropPlan(db, char, prof)
+  local c = type(db.levelUpPlans) == "table" and db.levelUpPlans[char]
+  if type(c) ~= "table" or c[prof] == nil then return false end
+  c[prof] = nil
+  if next(c) == nil then db.levelUpPlans[char] = nil end
+  return true
+end
+
+-- Save steps (Plan steps or saved ones) as char's route for prof; no steps drops it.
+function LU.SavePlan(db, char, prof, steps)
+  local out = {}
+  for _, st in ipairs(steps) do out[#out + 1] = { id = st.recipeID or st.id, from = st.from, to = st.to } end
+  if #out == 0 then LU.DropPlan(db, char, prof); return end
+  if type(db.levelUpPlans) ~= "table" then db.levelUpPlans = {} end
+  if type(db.levelUpPlans[char]) ~= "table" then db.levelUpPlans[char] = {} end
+  db.levelUpPlans[char][prof] = { t = time(), steps = out }
+end
+
+-- LU.Plan with char's saved route for prof kept (replan: dropped first, res.replanned). A route the skill has passed is
+-- dropped; one whose step can no longer be crafted is cut before that step (res.dropped says which).
+local function planKept(db, char, prof, opts, replan)
+  local replanned = replan and LU.DropPlan(db, char, prof) or nil
+  local kept = LU.SavedPlan(db, char, prof)
+  if kept and (skillNum(opts.current) or 0) >= kept[#kept].to then LU.DropPlan(db, char, prof); kept = nil end
+  opts.kept = kept
+  local res = LU.Plan(db, opts)
+  res.char, res.replanned = char, replanned
+  if res.dropped and kept then LU.SavePlan(db, char, prof, { unpack(kept, 1, res.dropped.index - 1) }) end
+  return res
+end
+
 -- The plan for this character's last seen profession (prof: that one) up to target (default its cap). A profession this
 -- character lacks plans from the highest skill another character has in it (res.who = that character), else, when no
 -- character has it, from skill 1 to target (default LU.FROM_ONE_TARGET) on the recipes learned with it and the trainer's
--- (res.fromOne; FAL-566: needs Recipe sources and en, the profession's English name). Returns the Plan result, or nil and
--- a reason.
-function LU.ForChar(db, target, prof, now, en)
+-- (res.fromOne; FAL-566: needs Recipe sources and en, the profession's English name). The route saved for the character
+-- whose skill it plans (res.char) is kept, or dropped first with replan. Returns the Plan result, or nil and a reason.
+function LU.ForChar(db, target, prof, now, en, replan)
   local me = A.Util.Char()
   local p, e = LU.Skill(db, me, prof)
   local who
@@ -536,8 +614,8 @@ function LU.ForChar(db, target, prof, now, en)
   if not p then
     if not prof then return nil, L["no profession skill seen yet: open the profession window once"] end
     if not (en and withData) then return nil, L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(prof) end
-    local res = LU.Plan(db, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
-      recipes = RS.ClimbRecipes(db, en) })
+    local res = planKept(db, me, en, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
+      recipes = RS.ClimbRecipes(db, en) }, replan)
     res.fromOne = true
     return res
   end
@@ -545,7 +623,7 @@ function LU.ForChar(db, target, prof, now, en)
   if not target then return nil, L["no target skill"] end
   -- with Recipe sources on, a recipe without colours of its own plans from the game data's thresholds (FAL-498)
   local recipes = withData and RS.PlanRecipes(db) or nil
-  local res = LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now, recipes = recipes })
+  local res = planKept(db, who or me, p, { prof = p, current = e.cur, max = e.max, target = target, now = now, recipes = recipes }, replan)
   res.who = who
   return res
 end
@@ -570,11 +648,13 @@ LU.WHY_TEXT = { ["no skill"] = L["no profession skill seen yet: open the profess
   ["no recipes"] = L["no recipe with skill-up colours and prices: open the profession window to record them"] }
 
 local COLOUR_TEXT = { orange = L["orange"], yellow = L["yellow"], green = L["green"], grey = L["grey"] }
+local DROPPED_TEXT = { grey = L["grey there"], unusable = L["no price or skill-up colours"], unknown = L["no longer among your recipes"] }
 
 function LU.StepText(st)
   local C = A.Util.CoinsShort
   return (st.crafts == 1 and L["%s: %d craft, %d-%d (%s%s), cost %s, resale %s, net %s"] or L["%s: %d crafts, %d-%d (%s%s), cost %s, resale %s, net %s"]):format(st.name, st.crafts,
-    st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.estimate and L[", estimate"] or "", C(st.gross), C(st.credit), C(st.net))
+    st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, (st.estimate and L[", estimate"] or "") .. (st.kept and L[", kept"] or ""),
+    C(st.gross), C(st.credit), C(st.net))
 end
 
 function LU.SummaryText(r)
@@ -588,14 +668,17 @@ function LU.SummaryText(r)
   return out
 end
 
--- /fal levelup [<profession>] [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
+-- /fal levelup [<profession>] [<target>] [list|replan]: the plan in chat; "list" also pushes the shopping list and keeps
+-- the plan's route for later plans, "replan" drops the kept route first.
 function LU.Slash(arg)
   arg = A.Util.ReadableString(arg, "slash") or ""
   local db = A.DB.Get()
-  local target, list, words = nil, false, {}
+  local target, list, replan, words = nil, false, false, {}
   for w in arg:gmatch("%S+") do
+    local lw = w:lower()
     if w:match("^%d+$") then target = target or w
-    elseif w:lower() == "list" then list = true
+    elseif lw == "list" then list = true
+    elseif lw == "replan" then replan = true
     else words[#words + 1] = w end
   end
   local prof, en
@@ -604,7 +687,7 @@ function LU.Slash(arg)
     prof, en = LU.FindProfession(db, query)
     if not prof then A.Print(L["level up: %s"]:format(L["no profession called \"%s\""]:format(query))); return end
   end
-  local res, err = LU.ForChar(db, target, prof, nil, en)
+  local res, err = LU.ForChar(db, target, prof, nil, en, replan)
   if not res then A.Print(L["level up: %s"]:format(err)); return end
   A.Print(L["Level up %s"]:format(LU.SummaryText(res)))
   if res.who then
@@ -612,10 +695,19 @@ function LU.Slash(arg)
   elseif res.fromOne then
     A.Print("  " .. L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"]:format(prof))
   end
+  if res.replanned then A.Print("  " .. L["kept route dropped: planned again at today's prices"]) end
+  if res.dropped then
+    A.Print("  " .. L["%s left the kept route at %d (%s): planned again from there"]:format(res.dropped.name, res.dropped.at,
+      DROPPED_TEXT[res.dropped.why] or res.dropped.why))
+  end
+  if res.kept > 0 then
+    A.Print("  " .. L["kept: the route whose reagents you put on the list; /fal levelup replan plans again at today's prices"])
+  end
   for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
   if list then
     local n, perr, _, skipped = LU.PushList(res)
     if n then
+      LU.SavePlan(db, res.char, res.prof, res.steps)
       A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
         (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
     else

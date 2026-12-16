@@ -120,6 +120,27 @@ return function(A, eq, fresh, NOW)
   eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to, "Bolt55-60", "Bolt once Gem is green")
   eq(res.steps[1].colour, "yellow", "step colour"); eq(res.steps[1].crafts, 7, "5 points at 0.75: 7 crafts")
 
+  -- a kept route (FAL-568): its steps stand while their recipes give skill-ups, cheaper or not
+  res = LU.Plan(db, base({ recipes = recipes, kept = { { id = 1, from = 50, to = 60 } } }))
+  eq(#res.steps .. res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "1Bolt50-60", "the kept step stands though Gem is cheaper at first")
+  eq(res.steps[1].kept, true, "marked kept"); eq(res.kept, 1, "one kept step"); eq(res.dropped, nil, "nothing dropped")
+  res = LU.Plan(db, base({ recipes = recipes, current = 53, kept = { { id = 1, from = 50, to = 55 } } }))
+  eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to .. "/" .. res.steps[1].crafts, "Bolt53-55/2", "the skill gained drops the points done")
+  eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to, "Bolt55-60", "beyond the kept route the plan is free")
+  eq(res.steps[2].kept, nil, "a free step on the kept recipe stays its own step")
+  eq(#res.reagents .. "/" .. res.reagents[1].want, "1/14", "reagents: what the kept step still needs, then the free one")
+  local greyed = { [1] = recipes[1], [2] = { n = "Gem", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, d = { yellow = { 1, 54 }, grey = { 55, 100 } } } }
+  res = LU.Plan(db, base({ recipes = greyed, kept = { { id = 2, from = 50, to = 58 }, { id = 1, from = 58, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.at .. "/" .. res.dropped.why .. "/" .. res.dropped.index, "Gem/55/grey/1", "a kept recipe gone grey is dropped there")
+  eq(res.steps[1].name .. res.steps[1].to .. tostring(res.steps[1].kept), "Gem55true", "the kept part before it stays")
+  eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to .. tostring(res.steps[2].kept), "Bolt55-60nil", "the later kept steps are let go")
+  res = LU.Plan(db, base({ recipes = recipes, kept = { { id = 99, from = 50, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.why, "Recipe 99/unknown", "a recipe no longer known"); eq(res.kept, 0, "nothing kept")
+  eq(res.steps[1].name, "Gem", "planned freely")
+  greyed[7] = { n = "Unpriced", p = "Tailoring", o = 101, q = 1, r = { { 13, 1 } }, d = { orange = { 1, 100 } } }
+  res = LU.Plan(db, base({ recipes = greyed, kept = { { id = 7, from = 50, to = 60 } } }))
+  eq(res.dropped and res.dropped.name .. "/" .. res.dropped.why, "Unpriced/unusable", "a recipe with no price")
+
   -- drift estimate and the threshold formula in a plan
   res = LU.Plan(db, base({ recipes = { [5] = { n = "Drift", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } },
     d = { orange = { 50, 54 }, yellow = { 58, 58 } } } } }))
@@ -309,6 +330,39 @@ return function(A, eq, fresh, NOW)
   printed = {}
   LU.Slash("60 list")
   eq(lists[LU.LIST_NAME] ~= nil and lists[LU.LIST_NAME][1], '"Linen";;0;5', "slash list pushes the reagents")
+  -- the list keeps the plan's route (FAL-568): a price change later plans the same steps, marked kept
+  local me = A.Util.Char()
+  local saved = LU.SavedPlan(db, me, "Tailoring")
+  eq(saved and #saved == 1 and saved[1].id == 700 and saved[1].from == 50 and saved[1].to == 60, true, "list saves the route")
+  market[10] = 100
+  db.recipes[703] = { n = "R703", p = "Tailoring", o = 1703, q = 1, r = { { 11, 1 } }, d = { orange = { 1, 100 } } }
+  printed = {}
+  LU.Slash("60")
+  out = table.concat(printed, "\n")
+  eq(out:find("R700: 5 crafts, 50-60 (orange, kept)", 1, true) ~= nil, true, "a price change keeps the bought route, marked kept")
+  eq(out:find("R703", 1, true), nil, "the cheaper recipe waits for a replan")
+  eq(out:find("/fal levelup replan plans again", 1, true) ~= nil, true, "the note says how to plan again")
+  db.profSkill[me].Tailoring.cur = 55
+  printed = {}
+  LU.Slash("60 list")
+  out = table.concat(printed, "\n")
+  eq(out:find("R700: 3 crafts, 55-60 (orange, kept)", 1, true) ~= nil, true, "skill gained: the points done drop")
+  eq(lists[LU.LIST_NAME][1], '"Linen";;0;3', "the list asks for what the kept step still needs")
+  printed = {}
+  LU.Slash("replan 60")
+  out = table.concat(printed, "\n")
+  eq(out:find("kept route dropped", 1, true) ~= nil and out:find("R703: ", 1, true) ~= nil, true, "replan plans again at today's prices")
+  eq(out:find("kept)", 1, true), nil, "nothing kept"); eq(LU.SavedPlan(db, me, "Tailoring"), nil, "the route is forgotten until the next list")
+  LU.SavePlan(db, me, "Tailoring", { { id = 704, from = 50, to = 60 } })
+  printed = {}
+  LU.Slash("60")
+  out = table.concat(printed, "\n")
+  eq(out:find("Recipe 704 left the kept route at 55 (no longer among your recipes)", 1, true) ~= nil, true, "a kept recipe that is gone, with a note")
+  eq(LU.SavedPlan(db, me, "Tailoring"), nil, "and it leaves the saved route")
+  LU.SavePlan(db, me, "Tailoring", { { id = 700, from = 50, to = 55 } })
+  LU.Slash("60")
+  eq(LU.SavedPlan(db, me, "Tailoring"), nil, "a route the skill has passed is forgotten")
+  market[10], db.recipes[703], db.profSkill[me].Tailoring.cur = 10, nil, 50
   -- a cached recipe with no colours plans from the game data's thresholds (FAL-498), with Recipe sources on
   do
     local kept = db.recipes

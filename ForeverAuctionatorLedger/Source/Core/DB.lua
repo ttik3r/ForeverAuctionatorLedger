@@ -30,6 +30,7 @@ local function defaults()
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
+    levelUpPlans = {}, -- [char][profession] = { t, steps = { { id, from, to } } }: the route whose materials went on the list, see Ledger/LevelUp
     knownRecipes = {}, -- [char][recipeID] = true: recipes the character learned, see Ledger/RecipeSources
     recipeSeen = {},   -- [recipe itemID][npcID] = { n, z, c, cur, amt, t }: recipes seen at vendors, see Ledger/RecipeSources
     placePoints = {},  -- [zone][subzone] = { t, { uiMapID, x, y }, ... }: where gathers and kills happened, at most 4 points a place, see Ledger/PlacePoints
@@ -476,6 +477,7 @@ function DB.RepairKeys(db)
   merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
+  merge("levelUpPlans", byKeyNewer("t")) -- [profession] = route: the newer one
   merge("knownRecipes", unionTrue)
   merge("reputation", byDayMax) -- [faction] = standing: the higher one
   merge("cooldowns", byKeyNewer("readyAt"))
@@ -561,6 +563,7 @@ function DB.MigrateRuleset(db)
   rename("canDE", eitherTrue); rename("classes", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
   rename("serviceSpells", unionTrue); rename("lockpicking", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
+  rename("levelUpPlans", byKeyNewer("t"))
   rename("reputation", byDayMax)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
@@ -907,6 +910,7 @@ local function migrate(db, from, init)
   if type(db.away) ~= "table" then db.away = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
+  if type(db.levelUpPlans) ~= "table" then db.levelUpPlans = {} end -- the routes the level up planner keeps
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
   if type(db.serviceSpells) ~= "table" then db.serviceSpells = {} end -- service spells each character knows (Services)
   if type(db.lockpicking) ~= "table" then db.lockpicking = {} end -- each rogue's Lockpicking skill (Services)
@@ -1068,7 +1072,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1220,6 +1224,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
   AHLEDGER_DB.enchants = old.enchants or AHLEDGER_DB.enchants
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
+  AHLEDGER_DB.levelUpPlans = old.levelUpPlans or AHLEDGER_DB.levelUpPlans
   AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
   AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
   AHLEDGER_DB.reputation = old.reputation or AHLEDGER_DB.reputation
