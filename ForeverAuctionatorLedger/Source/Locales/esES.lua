@@ -3271,7 +3271,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: objetos que nunca se sugieren para vender"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: ocultar o mostrar objetos en las listas"
   L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"] = "/fal craftlist [<item> <crafts>|clear]: materiales de fabricaciones en la lista de Auctionator"
-  L["/fal levelup [<target skill>] [list]: leveling plan"] = "/fal levelup [<target skill>] [list]: plan de subida de nivel"
+  L["/fal levelup [<profession>] [<target skill>] [list]: leveling plan"] = "/fal levelup [<profession>] [<target skill>] [list]: plan de subida de nivel"
   L["/fal craft [scan|probe]: cached recipes"] = "/fal craft [scan|probe]: recetas en caché"
   L["/fal cost <item> <gold|clear>: set an item's cost"] = "/fal cost <item> <gold|clear>: fijar el coste de un objeto"
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"] = "/fal add sale|purchase|other <item or text> <qty> <gold>: añadir un registro"
@@ -3510,4 +3510,8 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Añade (esperar) a una fila de Mis bolsas cuya mejor vía hoy es el vendedor pero cuyo precio habitual en la SA (la media de sus últimos 60 días) pagaría más tras la comisión y el depósito."
   L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Merece la pena esperar: precio habitual en la SA %s tras comisión y depósito, vendedor %s"
   L["That's about %d days of sales."] = "Eso son unos %d días de ventas."
+  L["no profession called \"%s\""] = "no hay ninguna profesión llamada \"%s\""
+  L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"] = "nadie tiene %s todavía: un plan desde la habilidad 1 necesita Fuentes de recetas (Ajustes > Módulos)"
+  L["you don't have %s: the plan starts from %s's skill"] = "no tienes %s: el plan empieza en la habilidad de %s"
+  L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"] = "nadie tiene %s todavía: el plan empieza en la habilidad 1, con las recetas que se aprenden con ella y las del instructor"
 end)

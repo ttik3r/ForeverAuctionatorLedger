@@ -73,7 +73,7 @@ local USAGE = {
   L["/fal kept [<item>|clear]: items never suggested for sale"],
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
   L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"],
-  L["/fal levelup [<target skill>] [list]: leveling plan"],
+  L["/fal levelup [<profession>] [<target skill>] [list]: leveling plan"],
   L["/fal craft [scan|probe]: cached recipes"],
   L["/fal cost <item> <gold|clear>: set an item's cost"],
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"],

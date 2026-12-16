@@ -329,6 +329,39 @@ return function(A, eq, fresh, NOW)
   db.profSkill = {}
   LU.Slash("60")
   eq((printed[1] or ""):find("open the profession window", 1, true) ~= nil, true, "slash without a recorded skill")
+  -- a profession nobody has plans from skill 1 (FAL-566), on the recipes learned with it and the trainer's
+  do
+    M.FairPrice = function(id) return market[id] or 10 end
+    for _, p in ipairs(A.RecipeSources.Data().profs) do
+      local r = LU.ForChar(db, nil, p, NOW, p)
+      eq(r and r.fromOne and r.steps[1] ~= nil and r.steps[1].from == 1 and r.steps[1].to > 1, true, p .. ": a plan from skill 1")
+    end
+    printed = {}
+    LU.Slash("tail 30")
+    out = table.concat(printed, "\n")
+    eq(out:find("Tailoring 1 to 30", 1, true) ~= nil, true, "slash: a profession by its first letters, from 1 to the target")
+    eq(out:find("nobody has Tailoring yet", 1, true) ~= nil, true, "and it says why it starts at 1")
+    eq(out:find("/fal levelup Tailoring 30 list", 1, true) ~= nil, true, "the list hint names the profession")
+    printed = {}
+    LU.Slash("first AID")
+    eq(table.concat(printed, "\n"):find("First Aid 1 to 75", 1, true) ~= nil, true, "a two-word name, any case; target 75 by default")
+    printed = {}
+    LU.Slash("knitting")
+    eq((printed[1] or ""):find('no profession called "knitting"', 1, true) ~= nil, true, "an unknown name says so")
+    db.profSkill = { ["Alt-Realm"] = { Tailoring = { cur = 40, max = 75, t = NOW } }, ["Low-Realm"] = { Tailoring = { cur = 20, max = 75, t = NOW } } }
+    printed = {}
+    LU.Slash("Tailoring 60")
+    out = table.concat(printed, "\n")
+    eq(out:find("Tailoring 40 to 60", 1, true) ~= nil, true, "you lack it: from the highest skill another character has")
+    eq(out:find("starts from Alt's skill", 1, true) ~= nil, true, "named")
+    db.profSkill = {}
+    A.Modules.Set("recipes", false)
+    printed = {}
+    LU.Slash("tailoring")
+    eq((printed[1] or ""):find("needs Recipe sources", 1, true) ~= nil, true, "without the recipe data, no plan from 1")
+    A.Modules.Set("recipes", true)
+    M.FairPrice = function(id) return market[id] end
+  end
 
   Auctionator = oldAuctionator
   RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end

@@ -3271,7 +3271,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: предметы, которые не предлагаются к продаже"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: скрыть или показать предметы в списках"
   L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"] = "/fal craftlist [<item> <crafts>|clear]: материалы ремесла в списке Auctionator"
-  L["/fal levelup [<target skill>] [list]: leveling plan"] = "/fal levelup [<target skill>] [list]: план прокачки"
+  L["/fal levelup [<profession>] [<target skill>] [list]: leveling plan"] = "/fal levelup [<profession>] [<target skill>] [list]: план прокачки"
   L["/fal craft [scan|probe]: cached recipes"] = "/fal craft [scan|probe]: сохранённые рецепты"
   L["/fal cost <item> <gold|clear>: set an item's cost"] = "/fal cost <item> <gold|clear>: задать стоимость предмета"
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"] = "/fal add sale|purchase|other <item or text> <qty> <gold>: добавить запись"
@@ -3510,4 +3510,8 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "Добавляет (ждать) к строке «Моих сумок», у которой лучший способ сегодня — торговец, но обычная цена на аукционе (среднее за последние 60 дней) после комиссии и залога принесла бы больше."
   L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "Стоит подождать: обычная цена на аукционе %s после комиссии и залога, торговец %s"
   L["That's about %d days of sales."] = "Это примерно %d дн. продаж."
+  L["no profession called \"%s\""] = "нет профессии с названием \"%s\""
+  L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"] = "ни у кого ещё нет профессии %s: для плана с навыка 1 нужны Источники рецептов (Настройки > Модули)"
+  L["you don't have %s: the plan starts from %s's skill"] = "у вас нет профессии %s: план начинается с навыка персонажа %s"
+  L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"] = "ни у кого ещё нет профессии %s: план начинается с навыка 1, на рецептах, изучаемых вместе с ней, и рецептах учителя"
 end)

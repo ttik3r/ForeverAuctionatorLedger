@@ -3271,7 +3271,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["/fal kept [<item>|clear]: items never suggested for sale"] = "/fal kept [<item>|clear]: 永不建议出售的物品"
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"] = "/fal ignore [<item>|clear], unignore <item>: 在工具列表中隐藏或显示物品"
   L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"] = "/fal craftlist [<item> <crafts>|clear]: 制造所需材料加入 Auctionator 清单"
-  L["/fal levelup [<target skill>] [list]: leveling plan"] = "/fal levelup [<target skill>] [list]: 升级计划"
+  L["/fal levelup [<profession>] [<target skill>] [list]: leveling plan"] = "/fal levelup [<profession>] [<target skill>] [list]: 升级计划"
   L["/fal craft [scan|probe]: cached recipes"] = "/fal craft [scan|probe]: 已缓存的配方"
   L["/fal cost <item> <gold|clear>: set an item's cost"] = "/fal cost <item> <gold|clear>: 设置物品成本"
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"] = "/fal add sale|purchase|other <item or text> <qty> <gold>: 添加记录"
@@ -3510,4 +3510,8 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."] = "在最佳出售方式为商人、但常规拍卖行价格(近60天均价)扣除拍卖行手续费和保证金后收益更高的“我的背包”行后加上(等待)。"
   L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"] = "值得等待:常规拍卖行价 %s(扣除手续费和保证金),商人价 %s"
   L["That's about %d days of sales."] = "这大约相当于 %d 天的销量。"
+  L["no profession called \"%s\""] = "没有名为“%s”的专业"
+  L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"] = "还没有角色学会%s：从技能 1 开始的计划需要配方来源（设置 > 模块）"
+  L["you don't have %s: the plan starts from %s's skill"] = "你没有%s：计划从%s的技能开始"
+  L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"] = "还没有角色学会%s：计划从技能 1 开始，使用学会该专业时附带的配方和训练师的配方"
 end)

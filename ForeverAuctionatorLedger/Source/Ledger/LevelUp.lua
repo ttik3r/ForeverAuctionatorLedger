@@ -474,17 +474,80 @@ function LU.Plan(db, opts)
   return R
 end
 
--- The plan for this character's last seen profession (prof: that one) up to target (default its cap).
--- Returns the Plan result, or nil and a reason.
-function LU.ForChar(db, target, prof, now)
-  local p, e = LU.Skill(db, A.Util.Char(), prof)
-  if not p then return nil, L["no profession skill seen yet: open the profession window once"] end
+-- The professions /fal levelup knows by name with nobody having them (FAL-566): English name -> the apprentice spell,
+-- whose name the client gives in its own language. LU.FROM_ONE_TARGET: the target of a plan from skill 1 when none is
+-- given (the apprentice cap).
+LU.PROFESSIONS = { Alchemy = 2259, Blacksmithing = 2018, Cooking = 2550, Enchanting = 7411, Engineering = 4036,
+  ["First Aid"] = 3273, Leatherworking = 2108, Tailoring = 3908 }
+LU.FROM_ONE_TARGET = 75
+
+local function spellName(id)
+  local get = C_Spell and C_Spell.GetSpellName or GetSpellInfo
+  if not get then return nil end
+  local ok, name = pcall(get, id)
+  return ok and type(name) == "string" and name ~= "" and name or nil
+end
+
+-- The profession a typed name means, without case, whole or its first 3+ letters: the name your characters' skills are
+-- kept under (AHLEDGER_DB.profSkill), else one of LU.PROFESSIONS by its English or client name. Returns the name to look
+-- the skill up by and the English name (nil for a profession only your characters' skills name), or nil.
+function LU.FindProfession(db, query)
+  local q = type(query) == "string" and query:lower() or ""
+  if q == "" then return nil end
+  local best, bestEn, bestScore = nil, nil, 0
+  local function try(key, en, name)
+    local n = name:lower()
+    local score = n == q and 2 or (#q >= 3 and n:sub(1, #q) == q) and 1 or 0
+    if score > bestScore or (score > 0 and score == bestScore and key < best) then best, bestEn, bestScore = key, en, score end
+  end
+  for _, c in pairs(type(db.profSkill) == "table" and db.profSkill or {}) do
+    if type(c) == "table" then
+      for p in pairs(c) do if type(p) == "string" then try(p, LU.PROFESSIONS[p] and p or nil, p) end end
+    end
+  end
+  for en, spell in pairs(LU.PROFESSIONS) do
+    try(en, en, en)
+    local name = spellName(spell)
+    if name then try(name, en, name) end
+  end
+  return best, bestEn
+end
+
+-- The plan for this character's last seen profession (prof: that one) up to target (default its cap). A profession this
+-- character lacks plans from the highest skill another character has in it (res.who = that character), else, when no
+-- character has it, from skill 1 to target (default LU.FROM_ONE_TARGET) on the recipes learned with it and the trainer's
+-- (res.fromOne; FAL-566: needs Recipe sources and en, the profession's English name). Returns the Plan result, or nil and
+-- a reason.
+function LU.ForChar(db, target, prof, now, en)
+  local me = A.Util.Char()
+  local p, e = LU.Skill(db, me, prof)
+  local who
+  if not p and prof then
+    for char in pairs(type(db.profSkill) == "table" and db.profSkill or {}) do
+      local cp, ce = LU.Skill(db, char, prof)
+      if cp and char ~= me then
+        local cur, top = skillNum(ce.cur), e and skillNum(e.cur)
+        if not e or cur > top or (cur == top and char < who) then p, e, who = cp, ce, char end
+      end
+    end
+  end
+  local RS = A.RecipeSources
+  local withData = RS and A.Modules.On("recipes")
+  if not p then
+    if not prof then return nil, L["no profession skill seen yet: open the profession window once"] end
+    if not (en and withData) then return nil, L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(prof) end
+    local res = LU.Plan(db, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
+      recipes = RS.ClimbRecipes(db, en) })
+    res.fromOne = true
+    return res
+  end
   target = skillNum(target) or skillNum(e.max)
   if not target then return nil, L["no target skill"] end
   -- with Recipe sources on, a recipe without colours of its own plans from the game data's thresholds (FAL-498)
-  local RS = A.RecipeSources
-  local recipes = RS and A.Modules.On("recipes") and RS.PlanRecipes(db) or nil
-  return LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now, recipes = recipes })
+  local recipes = withData and RS.PlanRecipes(db) or nil
+  local res = LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now, recipes = recipes })
+  res.who = who
+  return res
 end
 
 -- ## Shopping list ---------------------------------------------------------------------------------------
@@ -525,16 +588,32 @@ function LU.SummaryText(r)
   return out
 end
 
--- /fal levelup [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
+-- /fal levelup [<profession>] [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
 function LU.Slash(arg)
   arg = A.Util.ReadableString(arg, "slash") or ""
   local db = A.DB.Get()
-  local target = arg:match("(%d+)")
-  local res, err = LU.ForChar(db, target)
+  local target, list, words = nil, false, {}
+  for w in arg:gmatch("%S+") do
+    if w:match("^%d+$") then target = target or w
+    elseif w:lower() == "list" then list = true
+    else words[#words + 1] = w end
+  end
+  local prof, en
+  if #words > 0 then
+    local query = table.concat(words, " ")
+    prof, en = LU.FindProfession(db, query)
+    if not prof then A.Print(L["level up: %s"]:format(L["no profession called \"%s\""]:format(query))); return end
+  end
+  local res, err = LU.ForChar(db, target, prof, nil, en)
   if not res then A.Print(L["level up: %s"]:format(err)); return end
   A.Print(L["Level up %s"]:format(LU.SummaryText(res)))
+  if res.who then
+    A.Print("  " .. L["you don't have %s: the plan starts from %s's skill"]:format(prof, A.Inventory.ShortName(res.who)))
+  elseif res.fromOne then
+    A.Print("  " .. L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"]:format(prof))
+  end
   for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
-  if arg:find("list") then
+  if list then
     local n, perr, _, skipped = LU.PushList(res)
     if n then
       A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
@@ -543,6 +622,6 @@ function LU.Slash(arg)
       A.Print(L["Auctionator List not updated: %s"]:format(tostring(perr)))
     end
   elseif #res.buy > 0 then
-    A.Print(L["/fal levelup %s list puts the reagents on \"%s\""]:format(res.to, LU.LIST_NAME))
+    A.Print(L["/fal levelup %s list puts the reagents on \"%s\""]:format((prof and prof .. " " or "") .. res.to, LU.LIST_NAME))
   end
 end
