@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Manual pre-release gate (skills/fal-release-test/SKILL.md). --quick is a diagnostic, not a release pass.
+# FAL_BROWSER=1 adds the browser playground pass (about 5 minutes); pull requests click through the playground.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 case "${CI:-false}:${GITHUB_ACTIONS:-false}" in true:*|*:true) echo 'Release tests run locally, outside CI.' >&2; exit 2;; esac
@@ -34,17 +35,36 @@ step() {
   printf ' %s (%ds)\n' "$name" "$((SECONDS-start))" >> "$summary"
   return "$rc"
 }
+# CI's Tests job (offline tests on both engines, UI smoke on both, layout in every locale) passed on HEAD or a parent
+# with HEAD's exact files: a pull request head that already held next, merged into it. The gate then skips those.
+ci_covered() {
+  local tree c
+  tree=$(git rev-parse 'HEAD^{tree}')
+  for c in $(git rev-list --no-walk HEAD 'HEAD^@'); do
+    [ "$(git rev-parse "$c^{tree}")" = "$tree" ] || continue
+    [ "$(gh api "repos/{owner}/{repo}/commits/$c/check-runs?check_name=Tests" \
+      -q '[.check_runs[] | select(.conclusion == "success")] | length' 2>/dev/null)" = 1 ] && { ci_commit=$c; return 0; }
+  done
+  return 1
+}
 step 'Changelog coverage' lua5.1 tests/release/run.lua --coverage || { cat "$out/steps.log" >&2; exit 1; }
 step 'Changelog format' scripts/changelog.sh check
-step "Offline tests (lua5.1 and luajit)" env LUA="lua5.1 luajit" scripts/test.sh
-for lua in lua5.1 luajit; do
-  step "Player journeys, sweep, tours, random play and soak ($lua)" lua5.1 tests/release/run.lua \
-    ${quick[@]+"${quick[@]}"} --lua "$lua" --out "$out/engine-$lua"
-done
-step 'UI smoke' lua5.1 tests/ui_smoke.lua
-for loc in enUS esES ruRU zhCN zhTW; do
-  step "Layout ($loc)" env FAL_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
-done
+if [ ${#quick[@]} -eq 0 ] && command -v gh >/dev/null && ci_covered; then
+  printf -- '- SKIP offline tests, UI smoke and layout: CI Tests passed on %s, the same files\n' "${ci_commit:0:8}" >> "$summary"
+  ci=1
+else
+  ci=
+  step "Offline tests (lua5.1 and luajit)" env LUA="lua5.1 luajit" scripts/test.sh
+fi
+# The long run on Lua 5.1, the game's engine; LuaJIT runs the offline tests and UI smoke above and in CI.
+step "Player journeys, sweep, tours, random play and soak (lua5.1)" lua5.1 tests/release/run.lua \
+  ${quick[@]+"${quick[@]}"} --lua lua5.1 --out "$out/engine-lua5.1"
+if [ -z "$ci" ]; then
+  step 'UI smoke' lua5.1 tests/ui_smoke.lua
+  for loc in enUS esES ruRU zhCN zhTW; do
+    step "Layout ($loc)" env FAL_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
+  done
+fi
 step 'Auctionator integration (when linked)' lua5.1 scripts/addons_smoke.lua
 if [ -n "${FAL_SAVES:-}" ] || [ -d playground/data/real ]; then
   step 'Local SavedVariables smoke' lua5.1 scripts/real_smoke.lua
@@ -70,7 +90,9 @@ sys.exit(0 if report['errors'] == 0 and report['shots'] > 0 and len(report['skin
          all(s['status'].startswith('Running') and not s['errors'] for s in report['skins']) else 1)
 PY
 )
-if command -v playwright-cli >/dev/null && command -v python3 >/dev/null; then
+if [ "${FAL_BROWSER:-}" != 1 ]; then
+  echo '- SKIP browser playground (FAL_BROWSER=1 runs it)' >> "$summary"
+elif command -v playwright-cli >/dev/null && command -v python3 >/dev/null; then
   step 'Browser playground' browser
 else
   echo '- SKIP browser playground (requires playwright-cli and python3)' >> "$summary"
