@@ -3414,6 +3414,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Around the block"] = "Вокруг блока"
   L["Back to Settings > Tooltips"] = "Назад в Настройки > Подсказки"
   L["Click a line to cycle On, Shift, Alt, Off. Drag a line to move it inside its block. Shift-click an item in your bags, or drop it here, to preview it."] = "Щелчок по строке переключает Вкл, Shift, Alt, Выкл. Перетащите строку, чтобы переместить её в её блоке. Shift-щелчок по предмету в сумках или перетаскивание сюда показывает его."
+  L["A line moves only inside its block."] = "Строка перемещается только внутри своего блока."
   L["Copper Vein"] = "Медная жила"
   L["Custom"] = "Своё"
   L["Default"] = "По умолчанию"

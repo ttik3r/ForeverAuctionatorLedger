@@ -1536,6 +1536,14 @@ function S.EscapeCloses(name)
   table.insert(UISpecialFrames, next(escShown) and escOff(name) or name)
 end
 
+-- A named frame that opens over the window (a dialog, the Tooltip Editor): while it is shown, Esc closes it alone.
+function S.EscapeClosesAlone(d, name)
+  table.insert(UISpecialFrames, name)
+  d:HookScript("OnShow", function(self) escTrack(self, true) end)
+  d:HookScript("OnHide", function(self) escTrack(self, false) end)
+  escTrack(d, d:IsShown())
+end
+
 -- Standalone dialog in the skin: a panel with a title (d:SetTitle) and a Close button over everything; Esc closes it
 -- (and only it) when it has a name. Content anchors to d below the 30 px title row.
 function S.Dialog(name, w, h, title)
@@ -1554,12 +1562,7 @@ function S.Dialog(name, w, h, title)
   d.closeButton = S.Button(d, L["Close"], 70, nil, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText(t or "") end
-  if name then
-    table.insert(UISpecialFrames, name)
-    d:HookScript("OnShow", function(self) escTrack(self, true) end)
-    d:HookScript("OnHide", function(self) escTrack(self, false) end)
-    escTrack(d, d:IsShown())
-  end
+  if name then S.EscapeClosesAlone(d, name) end
   return d
 end
 

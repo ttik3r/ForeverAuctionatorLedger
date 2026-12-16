@@ -3414,6 +3414,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Around the block"] = "Alrededor del bloque"
   L["Back to Settings > Tooltips"] = "Volver a Ajustes > Tooltips"
   L["Click a line to cycle On, Shift, Alt, Off. Drag a line to move it inside its block. Shift-click an item in your bags, or drop it here, to preview it."] = "Pulsa una línea para pasar por Sí, Mayús, Alt, No. Arrastra una línea para moverla dentro de su bloque. Pulsa con Mayús un objeto de tus bolsas, o suéltalo aquí, para verlo."
+  L["A line moves only inside its block."] = "Una línea solo se mueve dentro de su bloque."
   L["Copper Vein"] = "Filón de cobre"
   L["Custom"] = "Personalizado"
   L["Default"] = "Predeterminado"

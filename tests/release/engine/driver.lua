@@ -199,6 +199,21 @@ function Driver.new(ctx)
     if not TE.Shown() then P.emit("missing-control", "fail", "open the Tooltip Editor", "its button did not open it"); return nil end
     return TE
   end
+  -- Scrolls the editor's list until control f (inside it) is in view.
+  local function tipReveal(f, what)
+    local list = f:GetParent()
+    while list and list._cname ~= "ScrollFrame" do list = list:GetParent() end
+    if not list then return end
+    for _ = 1, 60 do
+      local _, y = f:GetCenter()
+      if not y or (y > list:GetBottom() + 12 and y < list:GetTop() - 12) then break end
+      local range = list:GetVerticalScrollRange() or 0
+      local at = list:GetVerticalScroll() or 0
+      local to = math.max(0, math.min(range, at + (y < list:GetBottom() + 12 and 40 or -40)))
+      if to == at then break end
+      P.press("scroll the editor's list to " .. what, list.SetVerticalScroll, list, to)
+    end
+  end
   -- Picks `value` in the editor's Sell verdict goes (key verdictAt) or Disenchant priced at (key deAH) dropdown.
   function P.tipChoose(key, value)
     local TE = P.tipEditor()
@@ -210,6 +225,7 @@ function Driver.new(ctx)
     end
     local r = TE.Extras()[key]
     if not (r and r.control and label) then P.emit("missing-control", "fail", "pick " .. tostring(value), "the editor has no " .. key .. " choice"); return false end
+    tipReveal(r.control, key)
     return P.choose(r.control, label)
   end
   -- Clicks the editor's sample button whose sample has key `key` (gear, herb, recipe, crate, mob, ore, hnode).
@@ -233,16 +249,7 @@ function Driver.new(ctx)
     local r = TE.Rows()[key] or TE.Extras()[key]
     local btn = r and r.modes and r.modes[mode]
     if not btn then P.emit("missing-control", "fail", "set " .. key .. " to " .. mode, "the editor has no such button"); return false end
-    local list = btn:GetParent():GetParent():GetParent()
-    for _ = 1, 60 do
-      local _, y = btn:GetCenter()
-      if not y or (y > list:GetBottom() + 12 and y < list:GetTop() - 12) then break end
-      local range = list:GetVerticalScrollRange() or 0
-      local at = list:GetVerticalScroll() or 0
-      local to = math.max(0, math.min(range, at + (y < list:GetBottom() + 12 and 40 or -40)))
-      if to == at then break end
-      P.press("scroll the editor's list to " .. key, list.SetVerticalScroll, list, to)
-    end
+    tipReveal(btn, key)
     return P.click(btn)
   end
 

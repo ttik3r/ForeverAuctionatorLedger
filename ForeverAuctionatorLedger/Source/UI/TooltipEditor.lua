@@ -59,6 +59,12 @@ function TE.Rows() return rows end
 function TE.Presets() return presetBtns end
 function TE.PresetLabel() return presetLabel end
 function TE.Extras() return extras end
+-- The window's own controls, for the tests: master, search (its .edit), only, reset, done, back, keys[i] (.view),
+-- views[1] edit / views[2] player.
+function TE.Controls()
+  return { master = master, search = search, only = onlyCheck, reset = resetBtn, done = doneBtn, back = backBtn,
+    keys = keyBtns, views = viewBtns }
+end
 
 -- ## Items ------------------------------------------------------------------------
 
@@ -173,13 +179,16 @@ local function modeOf(key)
   return cfg.lines[key]
 end
 
--- The lines sample s has (whatever their modes), by key; kept until the data, the samples or a switch changes.
+-- The lines sample s has (whatever their modes), by key; kept until the samples or a switch changes. A data change drops
+-- the selected sample's memo and marks the others stale: they are read again at most every STALE_AFTER seconds, and only
+-- when a greyed row asks which samples have its line.
+local STALE_AFTER = 30
 local function hasOf(s)
   local memo = hasMemo[s]
-  if memo then return memo end
-  memo = {}
-  local cfg = T.Config()
   local now = time()
+  if memo and not (memo._stale and now - memo._t >= STALE_AFTER) then return memo end
+  memo = { _t = now }
+  local cfg = T.Config()
   if s.unit then
     local data, unit = T.SampleUnit(s.unit)
     for _, l in ipairs(T.LINES) do memo[l.key] = T.HasLine(data, nil, cfg, l.key, now, unit) end
@@ -197,7 +206,18 @@ end
 
 local function clearHas() hasMemo = {} end
 
+local function staleHas()
+  for s, memo in pairs(hasMemo) do
+    if s == samples[selected] then hasMemo[s] = nil else memo._stale = true end
+  end
+end
+
 local function color(key) return C[MODE_COLOR[key] or "grey"] or C.text end
+
+-- Whether a preview row can be dragged: a line's row, but not the verdict while it sits in the header.
+local function movable(key)
+  return T.LINE[key] ~= nil and not (key == "verdict" and T.Config().verdictAt == "header")
+end
 
 local function paintOverlay(ov)
   local lit = hovered ~= nil and ov.key == hovered
@@ -211,7 +231,7 @@ local function paintOverlay(ov)
     ov.pillText:SetTextColor(c[1], c[2], c[3])
     S.SetColor(ov.pillBg, c, 0.18)
     ov.pill:SetWidth(math.ceil(ov.pillText:GetStringWidth() or 20) + 10)
-    ov.grip:SetShown(T.LINE[ov.key] ~= nil)
+    ov.grip:SetShown(movable(ov.key))
   else
     ov.pill:Hide()
     ov.grip:Hide()
@@ -266,54 +286,83 @@ local function cycle(key)
   end
 end
 
--- The first rows of group g's lines in the preview, top to bottom.
+-- The first rows of group g's movable lines in the preview, top to bottom.
 local function firstRows(g)
   local out = {}
   for _, ov in ipairs(overlays) do
-    if ov:IsShown() and ov.first and ov.group == g and T.LINE[ov.key] then out[#out + 1] = ov end
+    if ov:IsShown() and ov.first and ov.group == g and movable(ov.key) then out[#out + 1] = ov end
   end
   return out
 end
 
--- Moves line `key` one shown place up (dir -1) or down (dir 1) in its block.
-local function moveBy(key, dir)
+-- A short message over the preview ("A line moves only inside its block."), gone after a few seconds.
+local noticeFs, noticeN = nil, 0
+local function notify(text)
+  if not noticeFs then return end
+  noticeN = noticeN + 1
+  local mine = noticeN
+  noticeFs:SetText(text)
+  noticeFs:Show()
+  if C_Timer and C_Timer.After then
+    C_Timer.After(3, function() if noticeN == mine then noticeFs:Hide() end end)
+  end
+end
+function TE.Notice() return noticeFs and noticeFs:IsShown() and noticeFs:GetText() or nil end
+
+-- The shown line line `key` would swap with going up (dir -1) or down (dir 1) in its block, or nil at the block's edge.
+local function neighbour(key, dir)
   local l = T.LINE[key]
-  if not l then return false end
+  if not l then return nil end
   local list_ = firstRows(l.group)
   for i, ov in ipairs(list_) do
-    if ov.key == key then
-      local t = list_[i + dir]
-      if t and T.MoveLine(T.Config(), key, t.key, dir > 0) then edited(); return true end
-      return false
-    end
+    if ov.key == key then return list_[i + dir] end
   end
+end
+
+-- Moves line `key` one shown place up (dir -1) or down (dir 1) in its block; at the edge it says why it does not.
+local function moveBy(key, dir)
+  local t = neighbour(key, dir)
+  if not t then
+    if T.LINE[key] then notify(L["A line moves only inside its block."]) end
+    return false
+  end
+  if T.MoveLine(T.Config(), key, t.key, dir > 0) then edited(); return true end
   return false
 end
 TE.MoveBy = moveBy
 
-local function cursorY()
-  local _, y = GetCursorPosition()
-  return (y or 0) / (content:GetEffectiveScale() or 1)
+local function cursor()
+  local x, y = GetCursorPosition()
+  return x or 0, y or 0
 end
 
--- Where a dragged line would go: the first row it would sit before, else after the block's last line.
+-- Where a dragged line would go: the row it would sit before (or after the block's last row), only while the cursor is
+-- over the preview and inside the block's span (a few pixels of slack); nil elsewhere, and a drop there does nothing.
+local SLACK = 6
 local function dropTarget()
+  if not (scroll:IsMouseOver() and drag) then return nil end
   local list_ = firstRows(drag.group)
   if #list_ == 0 then return nil end
-  local y = cursorY()
-  for _, ov in ipairs(list_) do
-    local top, bottom = ov:GetTop(), ov:GetBottom()
-    if top and bottom and y > (top + bottom) / 2 then return ov, false end
-  end
   local last
-  for _, ov in ipairs(overlays) do if ov:IsShown() and ov.group == drag.group and T.LINE[ov.key] then last = ov end end
+  for _, ov in ipairs(overlays) do if ov:IsShown() and ov.group == drag.group and movable(ov.key) then last = ov end end
+  local _, cy = cursor()
+  local y = cy / (content:GetEffectiveScale() or 1)
+  local top, bottom = list_[1]:GetTop(), (last or list_[#list_]):GetBottom()
+  if not (top and bottom) or y > top + SLACK or y < bottom - SLACK then return nil end
+  for _, ov in ipairs(list_) do
+    local t, b = ov:GetTop(), ov:GetBottom()
+    if t and b and y > (t + b) / 2 then return ov, false end
+  end
   return list_[#list_], true, last
 end
 
 local function trackDrag()
-  if not drag then insert:Hide(); return end
   local t, after, last = dropTarget()
-  if not t then insert:Hide(); return end
+  if not t then
+    if drag then drag.target = nil end
+    insert:Hide()
+    return
+  end
   drag.target, drag.after = t.key, after
   insert:ClearAllPoints()
   local ref = after and (last or t) or t
@@ -323,11 +372,27 @@ local function trackDrag()
   insert:Show()
 end
 
+-- Alt+Up / Alt+Down: the keyboard is the hovered row's (out of combat only) and passes every other key on. After a move
+-- the moved line keeps the keys while the cursor stays where it was, so a second Alt+Up moves it again.
+local kb -- { key, x, y }
 local function keyboardOn(ov, on)
   if InCombatLockdown and InCombatLockdown() then return end
   if not ov.EnableKeyboard then return end
   ov:EnableKeyboard(on)
-  if on and ov.SetPropagateKeyboardInput then ov:SetPropagateKeyboardInput(true) end
+  if ov.SetPropagateKeyboardInput then ov:SetPropagateKeyboardInput(true) end
+end
+local function releaseKeyboard()
+  for _, ov in ipairs(overlays) do keyboardOn(ov, false) end
+end
+TE.ReleaseKeyboard = releaseKeyboard
+
+local function keyOf(ov)
+  if kb then
+    local x, y = cursor()
+    if x == kb.x and y == kb.y then return kb.key end
+    kb = nil
+  end
+  return ov.key
 end
 
 local function overlay(i)
@@ -362,25 +427,32 @@ local function overlay(i)
     if self.key and A.DB.ready then cycle(self.key) end
   end)
   ov:SetScript("OnEnter", function(self)
-    setHover(self.key, true)
+    setHover(keyOf(self), true)
     keyboardOn(self, true)
   end)
   ov:SetScript("OnLeave", function(self)
-    if hovered == self.key then setHover(nil) end
+    setHover(nil)
     keyboardOn(self, false)
   end)
   ov:SetScript("OnKeyDown", function(self, key)
     if InCombatLockdown and InCombatLockdown() then return end
-    local alt = IsAltKeyDown and IsAltKeyDown()
-    if alt and (key == "UP" or key == "DOWN") and T.LINE[self.key] then
-      if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-      moveBy(self.key, key == "UP" and -1 or 1)
+    if not self:IsMouseOver() then keyboardOn(self, false); return end
+    local dir = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
+    local moving = dir and IsAltKeyDown and IsAltKeyDown() and keyOf(self)
+    if moving and movable(moving) then
+      local can = neighbour(moving, dir) ~= nil
+      if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(not can) end
+      if moveBy(moving, dir) then
+        local x, y = cursor()
+        kb = { key = moving, x = x, y = y }
+        setHover(moving)
+      end
     elseif self.SetPropagateKeyboardInput then
       self:SetPropagateKeyboardInput(true)
     end
   end)
   ov:SetScript("OnDragStart", function(self)
-    local l = T.LINE[self.key]
+    local l = movable(self.key) and T.LINE[self.key]
     if not l then return end
     drag = { key = self.key, group = l.group }
     trackDrag()
@@ -390,7 +462,9 @@ local function overlay(i)
     drag = nil
     insert:Hide()
     justDragged = true
-    if d and d.target and T.MoveLine(T.Config(), d.key, d.target, d.after) then edited() end
+    if not d then return end
+    if not d.target then notify(L["A line moves only inside its block."]); return end
+    if T.MoveLine(T.Config(), d.key, d.target, d.after) then edited() end
   end)
   ov:SetScript("OnReceiveDrag", function() TE.Drop() end)
   overlays[i] = ov
@@ -450,6 +524,17 @@ end
 
 local drawN = 0
 local waitingID
+-- T.AddBlock into the preview. In the player view the hint row carries no mark from AddBlock: it gets one here, so a
+-- click turns it off there too.
+local function addBlock(St, Mk, cfg, mods, now, unit, opts)
+  local n0 = tip:NumLines()
+  if not T.AddBlock(tip, St, Mk, cfg, mods, now, unit, marks, opts) or opts then return end
+  local n, last = tip:NumLines(), marks[#marks]
+  if cfg.hint and n > n0 + 1 and (not last or last.line < n) then
+    marks[#marks + 1] = { line = n, key = "hint", first = true }
+  end
+end
+
 function TE.Draw()
   if not (TE.Shown() and A.DB.ready) then return end
   local s = samples[selected]
@@ -468,7 +553,7 @@ function TE.Draw()
     local data, unit, sub = T.SampleUnit(s.unit)
     tip:SetText(data.name, 1, unit == "mob" and 0.82 or 1, unit == "mob" and 0 or 1)
     tip:AddLine(sub, 1, 1, 1)
-    if on then T.AddBlock(tip, data, nil, cfg, mods, now, unit, marks, opts) end
+    if on then addBlock(data, nil, cfg, mods, now, unit, opts) end
   elseif not nameOf(s.id) and not s.bag then
     waitingID = s.id -- the client has not loaded it: its name comes with GET_ITEM_INFO_RECEIVED
     tip:SetText(L["Loading..."])
@@ -479,6 +564,7 @@ function TE.Draw()
     if s.bag then tip:SetBagItem(s.bag, s.slot) else tip:SetHyperlink(s.link) end
     local data = tipData()
     local it = itemOf(s, data or textLines())
+    if not s.it then hasMemo[s] = nil end -- a memo built before the first draw had no tooltip data
     s.it = it
     local n0 = tip:NumLines()
     markSellPrice(n0)
@@ -493,7 +579,7 @@ function TE.Draw()
         if not cfg.lastTrades then dimLines(n0 + 1, n1) end
       end
       local St, Mk = T.Gather(it, dbKey, use, now)
-      T.AddBlock(tip, St, Mk, cfg, mods, now, false, marks, opts)
+      addBlock(St, Mk, cfg, mods, now, false, opts)
     end
   end
   local prev
@@ -1072,6 +1158,52 @@ layout = function()
 end
 
 
+-- The notice line, the resize, hide, data and combat hooks and the shift-click hook (out of build: Lua 5.1 caps a
+-- function at 60 upvalues).
+local function wire()
+  -- the notice sits on a frame of its own above the preview's rows
+  local nf = CreateFrame("Frame", nil, right)
+  nf:SetFrameLevel(tip:GetFrameLevel() + 10)
+  nf:SetAllPoints(scroll)
+  noticeFs = S.Text(nf, S.FONT_SMALL, "CENTER", C.gold)
+  noticeFs:SetPoint("BOTTOMLEFT", scroll, "BOTTOMLEFT", 4, 4)
+  noticeFs:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", -4, 4)
+  noticeFs:SetWordWrap(true)
+  noticeFs:Hide()
+  for _, fr in ipairs({ f, right, scroll, content, slot }) do fr:SetScript("OnReceiveDrag", function() TE.Drop() end) end
+  f:SetScript("OnUpdate", function() if drag then trackDrag() end end)
+
+  -- Resizing only lays out again; the grip's release redraws once.
+  f:HookScript("OnSizeChanged", function()
+    if not f:IsShown() then return end
+    if layout then layout() end
+    fit()
+    placeOverlays()
+    TE.LayoutList()
+  end)
+  f:HookScript("OnHide", function()
+    tip:Hide()
+    drag, kb = nil, nil
+    if insert then insert:Hide() end
+    if noticeFs then noticeFs:Hide() end
+    releaseKeyboard()
+  end)
+  S.OnRelayout(function() if TE.Shown() then TE.Refresh() end end)
+  A.Data.Subscribe(function() if TE.Shown() then staleHas(); TE.Refresh() end end)
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, id)
+    if waitingID and (id == nil or id == waitingID) and TE.Shown() then staleHas(); TE.Refresh() end
+  end)
+  -- InCombatLockdown is still false here: the last chance to hand the keyboard back before combat.
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() kb = nil; releaseKeyboard() end)
+  if hooksecurefunc and HandleModifiedItemClick then
+    pcall(hooksecurefunc, "HandleModifiedItemClick", function(link)
+      if not TE.Shown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+      if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end
+      pcall(TE.AddItem, link)
+    end)
+  end
+end
+
 local function build()
   f = UI.MailPanel(L["Tooltip Editor"], TOP, NAME)
   f:SetMovable(true)
@@ -1082,9 +1214,9 @@ local function build()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); save(self) end)
   f:SetResizable(true)
   if f.SetResizeBounds then f:SetResizeBounds(MIN_W, MIN_H) elseif f.SetMinResize then f:SetMinResize(MIN_W, MIN_H) end
-  f.grip = UI.ResizeGrip(f, save)
+  f.grip = UI.ResizeGrip(f, function(self) save(self); TE.Refresh() end)
   f:Hide()
-  S.EscapeCloses(NAME)
+  S.EscapeClosesAlone(f, NAME)
 
   backBtn = fitBtn(S.Button(f, L["‹ Settings"], 80, nil, function() TE.Close(); UI.OpenSettings("tooltips") end), 80)
   backBtn:HookScript("OnEnter", function(self) rowTip(self, L["Back to Settings > Tooltips"]) end)
@@ -1197,27 +1329,7 @@ local function build()
   helpFs:SetWordWrap(true)
   helpFs:SetText(L["Click a line to cycle On, Shift, Alt, Off. Drag a line to move it inside its block. Shift-click an item in your bags, or drop it here, to preview it."])
   doneBtn = fitBtn(S.ActionButton(right, L["Done"], 70, nil, function() TE.Close() end), 70)
-  for _, fr in ipairs({ f, right, scroll, content, slot }) do fr:SetScript("OnReceiveDrag", function() TE.Drop() end) end
-  f:SetScript("OnUpdate", function() if drag then trackDrag() end end)
-
-  f:HookScript("OnSizeChanged", function() if f:IsShown() then TE.Refresh() end end)
-  f:HookScript("OnHide", function()
-    tip:Hide()
-    drag = nil
-    if insert then insert:Hide() end
-  end)
-  S.OnRelayout(function() if TE.Shown() then TE.Refresh() end end)
-  A.Data.Subscribe(function() if TE.Shown() then clearHas(); TE.Refresh() end end)
-  A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, id)
-    if waitingID and (id == nil or id == waitingID) and TE.Shown() then clearHas(); TE.Refresh() end
-  end)
-  if hooksecurefunc and HandleModifiedItemClick then
-    pcall(hooksecurefunc, "HandleModifiedItemClick", function(link)
-      if not TE.Shown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
-      if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end
-      pcall(TE.AddItem, link)
-    end)
-  end
+  wire()
 end
 
 -- Opens the editor on Gear, No key and the edit view; a second call raises it.

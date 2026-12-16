@@ -3414,6 +3414,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Around the block"] = "區塊周圍"
   L["Back to Settings > Tooltips"] = "返回 設定 > 滑鼠提示"
   L["Click a line to cycle On, Shift, Alt, Off. Drag a line to move it inside its block. Shift-click an item in your bags, or drop it here, to preview it."] = "點擊一行可在 開、Shift、Alt、關 之間切換。拖動一行可在其區塊內移動。Shift+點擊背包中的物品，或拖到這裡，即可預覽。"
+  L["A line moves only inside its block."] = "一行只能在它所在的區塊內移動。"
   L["Copper Vein"] = "銅礦脈"
   L["Custom"] = "自訂"
   L["Default"] = "預設"

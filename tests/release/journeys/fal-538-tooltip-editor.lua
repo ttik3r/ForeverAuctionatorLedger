@@ -20,7 +20,7 @@ end
 return {
   name = "fal-538-tooltip-editor",
   title = "A player edits the item tooltip in the Tooltip Editor: presets, the line buttons, the preview and its rows",
-  covers = { "fal-538-tooltip-editor" },
+  covers = { "fal-538-tooltip-editor", "fal-552-tooltip-editor" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)

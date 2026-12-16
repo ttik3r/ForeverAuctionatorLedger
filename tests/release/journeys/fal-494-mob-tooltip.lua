@@ -137,7 +137,7 @@ return {
     local TE = P.tipEditor()
     if not TE then return end
     P.tipSample("mob")
-    P.see("Mob and node tooltips", "the mob lines sit under a Mob and node tooltips heading")
+    P.see(("Mob and node tooltips"):upper(), "the mob lines sit under a Mob and node tooltips heading")
     P.expect(TE.Rows().mobWorth.modes and TE.Rows().mobMore.modes and TE.Rows().mobSkin.modes, "a row with its buttons for each mob line")
     P.tipLine("mobSkin", "shift")
     P.eq(A.Tooltip.Config().lines.mobSkin, "shift", "its Shift button moves Skinning to Shift")

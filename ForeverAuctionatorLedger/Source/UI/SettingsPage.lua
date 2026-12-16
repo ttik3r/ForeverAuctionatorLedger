@@ -1160,11 +1160,12 @@ local function buildSections(add, page)
       function(v) Mod.Set("tooltip", v and true or false) end, nil, true, true) -- the Modules page's search hit stands for it
     b:help(L["Off: no Ledger lines on any item tooltip. The same switch as on the Modules page."])
     -- the lines, their order, the presets and the switches around the block live in the Tooltip Editor (UI/TooltipEditor.lua):
-    -- their names are indexed on its button, so a search for one lands there
+    -- their names are indexed on its button (rec.via: the text a hit lands on), so a search for one lands there
     b:head(L["What shows"])
-    for _, line in ipairs(T.LINES) do b:index(line.label) end
+    local function via(rec) if rec then rec.via = L["Open Tooltip Editor"] end end
+    for _, line in ipairs(T.LINES) do via(b:index(line.label)) end
     for _, text in ipairs({ L["Presets"], L["Last sold and last bought under Auctionator's prices"], L["Show the \"Hold <key> for more\" hint"],
-      L["Game sell price line"], L["Sell verdict goes"], L["Disenchant priced at"], L["Mob and node tooltips"] }) do b:index(text) end
+      L["Game sell price line"], L["Sell verdict goes"], L["Disenchant priced at"], L["Mob and node tooltips"] }) do via(b:index(text)) end
     page.tipEditorBtn = b:action(L["Open Tooltip Editor"], function() UI.TooltipEditor.Open() end,
       { note = function() return L["Each line On, with Shift, with Alt or Off, its place in the tooltip, and presets, on a live preview."] end })
     b:needs("tooltip", function(o)
