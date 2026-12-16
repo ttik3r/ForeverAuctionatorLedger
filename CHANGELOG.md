@@ -3,6 +3,60 @@
 What changed in each release of Forever Auctionator Ledger, newest first. Entries
 for the coming release wait in `changes/` until it is made (changes/README.md).
 
+## 0.1.6.1 (2026-12-15)
+
+### Added
+
+- **Crafts > Can learn shows the item a recipe makes under it.** In Can learn
+  now and All recipes, each recipe that makes an item has a tabbed row under
+  it with that item: its icon, its name in quality colour, "x2" when one
+  craft makes more than one, and its market value per unit under Profit.
+  Hover it for the item's tooltip, Shift-click it to link it. Sorting and
+  filtering keep it with its recipe, and the chip counts are still recipes
+  only. Suggested by ttik3r.
+
+### Changed
+
+- **Tooltip Editor.** Settings > Tooltips opens with a gold Tooltip Editor card and
+  an Open Tooltip Editor button, the Settings sidebar has a Tooltip Editor entry
+  under Tooltips, and /fal tooltips opens it too.
+  The editor is a window of its own: every tooltip line with On, Shift, Alt
+  and Off buttons on the left, presets, a filter and Reset, and a live
+  tooltip on the right for a gear piece, a herb, a recipe, a crate, a mob, an
+  ore vein, a herb node or any item you shift-click or drop on it. Click a
+  line in the preview to cycle it, drag it to move it inside its block, and
+  switch between the edit view and exactly what a player sees with no key,
+  Shift or Alt: click the On, Shift or Alt chip, or just hold the key. Last sold and last bought, the hold-key hint, the game's sell
+  price line, where the sell verdict goes and the AH that prices
+  disenchanting moved into it.
+- **Mob and node tooltips price items at Auctionator's scan price.** Per
+  kill, Per gather, Skinning and each drop row now use the price from your
+  last Auctionator scan, the same one the item's tooltip shows, before the 5%
+  AH cut. They used the Market value after the cut, so a Tin Vein with one
+  ore a gather read 1s 90c while the ore's tooltip said 2s. An item with no
+  scan price falls back to its Market value, then its vendor price. The
+  Farming tab's gold per hour and its other pages still count after the cut.
+  (thanks @ttik3r)
+
+### Fixed
+
+- **Bags > Stash values soulbound gear at its vendor price.** A BoE item you
+  have equipped is soulbound and can no longer go on the AH, so its row, the
+  column totals, Stats > Capital and the recorded net worth now use the vendor
+  sell price, and the % column says vendor. An item with free and bound
+  copies gets one row of each. Bags update on the next bag change, the bank on
+  the next visit.
+- **Sell chance for items you have never sold now follows how fast the AH
+  clears them.** With no postings of yours, the tooltip, Bags, Sniper,
+  Capital and the verdict read the chance from Auctionator's scans as a unit
+  posted at or under the lowest price: a steady seller with a deep listing
+  now reads 90%, as its Speed line says, where it showed about 6%. An item
+  with a thin listing that rarely clears stays low, a speed read from few
+  scans counts less, and scans over 2 days old are not used. Until you have
+  sold 10 of an item, your own postings and the scans blend, so one unsold
+  posting no longer drops it to a few percent. Stats' rate and Capital's days
+  to sell follow the same chance.
+
 ## 0.1.6 (2026-12-15)
 
 ### Added
