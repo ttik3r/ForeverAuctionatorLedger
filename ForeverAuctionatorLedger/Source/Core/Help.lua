@@ -113,9 +113,10 @@ local function versionTitle(r)
   return L["Version "] .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or "")
 end
 
--- An entry's whole text: its subject, then the rest.
+-- The whole entry: its subject, then the rest (no space before a rest that goes on with punctuation: "**Mail**, too").
 function H.Full(item)
-  return item.subject .. (item.text ~= "" and (" " .. item.text) or "")
+  if item.text == "" then return item.subject end
+  return item.subject .. (item.text:find("^[,.;:!?)]") and "" or " ") .. item.text
 end
 
 -- The topics, the What's new one filled from A.WhatsNew (newest release first) on first use.
@@ -163,12 +164,26 @@ function H.SettingsShown(link)
 end
 
 -- ## What's new after an update ------------------------------------------------------
--- The releases in notes (newest first) after the version `seen`: down to it, or every one when it is not listed.
-function H.Since(seen, notes)
+-- Compare two dotted versions number by number, a missing part as 0 (0.1.6 < 0.1.6.1 < 0.1.10): -1, 0 or 1.
+local function compareVersions(a, b)
+  local pa, pb = {}, {}
+  for n in a:gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+  for n in b:gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+  for i = 1, math.max(#pa, #pb) do
+    local x, y = pa[i] or 0, pb[i] or 0
+    if x ~= y then return x < y and -1 or 1 end
+  end
+  return 0
+end
+
+-- The releases in notes (newest first) newer than the version `seen` and up to `current`: none after a downgrade, and
+-- a seen version the notes leave out (a contributors-only release) still bounds them.
+function H.Since(seen, notes, current)
   local out = {}
   for _, r in ipairs(notes) do
-    if r.version == seen then break end
-    out[#out + 1] = r
+    if compareVersions(r.version, seen) > 0 and (not current or compareVersions(r.version, current) <= 0) then
+      out[#out + 1] = r
+    end
   end
   return out
 end
@@ -206,7 +221,8 @@ end
 -- A different one with player notes in `notes` (default A.WhatsNew): the new version is written and the chat line
 -- returned, with the releases since the one seen (for the What's new window); while setup is still to do, nothing
 -- (the news waits for a later login). A different one without notes (a contributors-only release, which /fal new
--- would not list): written, silently. The same one, or no version from the client: nothing.
+-- would not list), or with no release since the one seen (a downgrade): written, silently. The same one, or no
+-- version from the client: nothing.
 -- Returns the line to print and the releases to show, or nil.
 function H.CheckNews(db, version, needsSetup, notes)
   if type(db) ~= "table" or type(version) ~= "string" or version == "" then return nil end
@@ -221,7 +237,9 @@ function H.CheckNews(db, version, needsSetup, notes)
   if type(seen) ~= "string" or not listed then db.whatsNewSeen = version; return nil end
   if needsSetup then return nil end
   db.whatsNewSeen = version
-  return L["Updated to %s. /fal new shows what changed."]:format(version), H.Since(seen, notes)
+  local since = H.Since(seen, notes, version)
+  if #since == 0 then return nil end
+  return L["Updated to %s. /fal new shows what changed."]:format(version), since
 end
 
 -- The player opened What's new: no news for this version.

@@ -125,8 +125,16 @@ return function(A, eq, fresh, NOW)
   eq(#H.Since("1.1.0", notes), 2, "the releases after the one seen")
   eq(#H.Since("0.9.0", notes), 3, "a version older than the notes: every release")
   eq(#H.Since("1.3.0", notes), 0, "the newest seen: none")
+  eq(#H.Since("1.2.5", notes, "1.3.0"), 1, "a seen version the notes leave out (contributors only) still bounds them")
+  eq(#H.Since("1.1.0", notes, "1.2.0"), 1, "nothing newer than the version running")
+  eq(#H.Since("1.3.0", notes, "1.2.0"), 0, "a downgrade: none")
+  local dotted = { { version = "0.1.10" }, { version = "0.1.6.1" }, { version = "0.1.6" } }
+  eq(#H.Since("0.1.6", dotted), 2, "versions compare number by number: 0.1.6.1 and 0.1.10 are newer than 0.1.6")
+  eq(#H.Since("0.1.6.1", dotted), 1, "0.1.10 is newer than 0.1.6.1")
+  eq(#H.Since("0.1.9", dotted), 1, "0.1.10 is newer than 0.1.9")
   eq(H.Full(notes[1].items[2]), "A1. More.", "the whole entry: subject, then the rest")
   eq(H.Full(notes[1].items[3]), "C1.", "an entry that is only a subject")
+  eq(H.Full({ subject = "Mail", text = ", too." }), "Mail, too.", "a rest that goes on with punctuation: no space before it")
   local rowText = function(rows)
     local t = {}
     for i, r in ipairs(rows) do t[i] = r.kind .. ":" .. (r.item and r.item.subject or r.text) end
@@ -141,12 +149,18 @@ return function(A, eq, fresh, NOW)
     "newest first; new, changed and removed entries one row each, under their heading; the fixes counted last")
   eq(rows[6].items[1].subject .. rows[6].items[2].subject, "F1.F2.", "the fixes row keeps its fixes for the hover")
   eq(#H.NewsRows({}), 0, "no releases: no rows")
+  db = { whatsNewSeen = "1.2.5" }
+  line, since = H.CheckNews(db, "1.3.0", false, notes)
+  eq(since and #since, 1, "seen a contributors-only release: only the releases after it")
+  db = { whatsNewSeen = "1.3.0" }
+  eq(H.CheckNews(db, "1.2.0", false, notes), nil, "a downgrade says nothing")
+  eq(db.whatsNewSeen, "1.2.0", "and is marked seen")
 
   -- ## the login check and A.Version, against the client's metadata API
   local print0, said = A.Print, {}
   A.Print = function(msg) said[#said + 1] = tostring(msg) end
   local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
-  A.WhatsNew = { { version = "2.1.0", items = { "A change." } } }
+  A.WhatsNew = { { version = "2.1.0", items = { { group = "added", subject = "A change.", text = "" } } } }
   fresh()
   AHLEDGER_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
