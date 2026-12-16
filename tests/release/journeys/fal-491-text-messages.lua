@@ -42,11 +42,11 @@ return {
     P.slash("/fal release-test-unknown-command")
     local lines = chatFrom(P, mark)
     local usage = {}
-    for _, l in ipairs(lines) do if l:find("^AHLedger: /fal") then usage[#usage + 1] = l end end
+    for _, l in ipairs(lines) do if l:find("^FAL: /fal") then usage[#usage + 1] = l end end
     P.expect(#usage >= 30, "the usage is a long list of lines", tostring(#usage))
     for _, l in ipairs(usage) do
       local _, n = l:gsub("/fal ", "")
-      P.expect(l:find("^AHLedger: /fal[: ]") ~= nil and n <= 3, "a usage line starts with its command", l)
+      P.expect(l:find("^FAL: /fal[: ]") ~= nil and n <= 3, "a usage line starts with its command", l)
       P.expect(not l:find("old name", 1, true) and not l:find(" | ", 1, true), "and has no old names or crammed alternatives", l)
     end
     for _, cmd in ipairs({ "/fal ledger, activity", "/fal goldmaking, plan", "/fal pro [on|off]", "/fal shopping", "/fal help:", "/fal bug" }) do
@@ -62,9 +62,9 @@ return {
     local ABOUT = A.Mode.ABOUT
     mark = #P.PG.chat
     P.slash("/fal pro off")
-    P.expect(count(chatFrom(P, mark), "AHLedger: Goblinomics off") == 1, "/fal pro off says Goblinomics off, once")
+    P.expect(count(chatFrom(P, mark), "FAL: Goblinomics off") == 1, "/fal pro off says Goblinomics off, once")
     P.slash("/fal pro on")
-    P.expect(count(chatFrom(P, mark), "AHLedger: Goblinomics on") == 1, "/fal pro on says Goblinomics on, once")
+    P.expect(count(chatFrom(P, mark), "FAL: Goblinomics on") == 1, "/fal pro on says Goblinomics on, once")
     P.open("settings")
     local page = P.view().pages.settings
     P.click(page.rows.general)
@@ -93,7 +93,7 @@ return {
       mark = #P.PG.chat
       P.shiftClick(row)
       local added = chatFrom(P, mark)
-      P.eq(count(added, "AHLedger: Added " .. name .. ' to "' .. A.VendorDeals.LIST_NAME .. '"'), 1,
+      P.eq(count(added, "FAL: Added " .. name .. ' to "' .. A.VendorDeals.LIST_NAME .. '"'), 1,
         "chat says Added <item> to \"<list>\", once (" .. table.concat(added, " / ") .. ")")
       P.eq(count(added, "Added"), 1, "and nothing else about it in chat")
       P.notSee("Added " .. name, "the window does not repeat it")
@@ -110,10 +110,10 @@ return {
       mark = #P.PG.chat
       P.click(ap.listBtn)
       local msg = chatFrom(P, mark)
-      P.eq(count(msg, 'AHLedger: Auctionator List "' .. A.VendorDeals.LIST_NAME .. '": '), 1, "the list button says what it did once, in chat (" .. table.concat(msg, " / ") .. ")")
+      P.eq(count(msg, 'FAL: Auctionator List "' .. A.VendorDeals.LIST_NAME .. '": '), 1, "the list button says what it did once, in chat (" .. table.concat(msg, " / ") .. ")")
       local mine = 0
       for _, l in ipairs(msg) do
-        if l:find('^AHLedger: ') and l:find('Auctionator List "' .. A.VendorDeals.LIST_NAME:gsub("%p", "%%%0") .. '": %d+ items') then mine = mine + 1 end
+        if l:find('^FAL: ') and l:find('Auctionator List "' .. A.VendorDeals.LIST_NAME:gsub("%p", "%%%0") .. '": %d+ items') then mine = mine + 1 end
       end
       P.eq(mine, 1, "and says it with its item count")
     end
@@ -131,7 +131,7 @@ return {
       local list = P.PG.data.shoppingLists[A.Favor.CRATE_LIST] or {}
       P.expect(#list >= 2 and tostring(list[1]):find("Waylaid Crate", 1, true), "the crate's list holds the crate first, then its fill (" .. #list .. " entries)")
       local ours = 0
-      for _, l in ipairs(chatFrom(P, mark)) do if l:find("^AHLedger: Added ") then ours = ours + 1 end end
+      for _, l in ipairs(chatFrom(P, mark)) do if l:find("^FAL: Added ") then ours = ours + 1 end end
       P.eq(ours, 1, "and says what it added once, in chat")
     end
     P.ah(false)

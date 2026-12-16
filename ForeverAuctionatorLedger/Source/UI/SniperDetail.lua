@@ -2,7 +2,7 @@
 -- shows why the row is there. The lines are the model of Ledger/SniperDetail.lua (lowest listing, normal value,
 -- after the cut, profit, price age, and the trust score with each check coloured by whether it passed); nothing here
 -- computes a price. The pane scrolls when the lines do not fit, so a small window or a large text size loses nothing.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

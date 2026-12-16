@@ -1,6 +1,6 @@
 -- Sale rate, sell-through and the "stop posting" flag. Pure Lua: runs offline in tests. The sell chance (exposure
 -- model) lives in SellChance.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local R = {}

@@ -2,7 +2,7 @@
 -- vendors, taxis, trainers).
 -- A table (time, character, type, source, amount) with type chips and a totals line; the page range and the
 -- character filter apply. Built by ActivityPage into its toolbar (`bar`), body (`f`) and footer line.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

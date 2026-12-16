@@ -1,7 +1,7 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
 -- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
--- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
+-- "main"). Every control writes straight to FAL_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
 --
 -- Rows are built once. Each row registers a place(x, y, w) function that anchors its frames and returns its height;
@@ -9,7 +9,7 @@
 -- body is a grid: a setting is a cell (label left, control right) and two cells share a line when the page is wide
 -- enough. SE.WHERE says which section (and tab) holds the control of every settings key; the controls tag themselves
 -- with Body:key(...) / Body:own(...) and page.keys records them.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -33,7 +33,7 @@ end
 
 if StaticPopupDialogs then
   -- Restore a backup copy; data = "prev" | "safety". The text is built by the caller (it names the copy).
-  StaticPopupDialogs["AHLEDGER_RESTORE_BACKUP"] = {
+  StaticPopupDialogs["FAL_RESTORE_BACKUP"] = {
     text = "%s",
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -49,7 +49,7 @@ if StaticPopupDialogs then
   }
 
   -- A smaller price history limit; data = { days, weeks }. The limits apply, and the old data goes, only on Accept.
-  StaticPopupDialogs["AHLEDGER_PRICE_RETENTION"] = {
+  StaticPopupDialogs["FAL_PRICE_RETENTION"] = {
     text = "%s",
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -64,7 +64,7 @@ if StaticPopupDialogs then
   }
 
   -- Archive older records now; data = months.
-  StaticPopupDialogs["AHLEDGER_ARCHIVE"] = {
+  StaticPopupDialogs["FAL_ARCHIVE"] = {
     text = L["Move records older than %s months into the archive? They stay in the totals, lists and charts; \"Restore archived records\" brings them back."],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -79,7 +79,7 @@ if StaticPopupDialogs then
   }
 
   -- Reset one page (the footer's Reset button); data = { key = section, label = its name }. Only on Accept.
-  StaticPopupDialogs["AHLEDGER_RESET_SECTION"] = {
+  StaticPopupDialogs["FAL_RESET_SECTION"] = {
     text = L["Reset the %s settings? Other pages keep theirs. Data & backups > Danger can restore them."],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -970,7 +970,7 @@ local function setRetention(days, weeks)
   if days == oldDays and weeks == oldWeeks then return end
   if days < oldDays or weeks < oldWeeks then
     local pv = P.Preview(A.DB.Get(), days, weeks)
-    popup("AHLEDGER_PRICE_RETENTION", string.format(
+    popup("FAL_PRICE_RETENTION", string.format(
       L["Keep %d days of daily prices and %d weeks of weekly prices? This rolls %d daily candles (%d items) into weekly history and deletes %d weekly entries. Price history is not in backups. This cannot be undone."],
       days, weeks, pv.rolled, pv.items, pv.dropped), { days = days, weeks = weeks })
     return
@@ -1048,8 +1048,8 @@ local function buildSections(add, page)
     tab("profiles", function(o)
       o:note(L["Each profile has its own settings.\nRecords, prices and My list are shared."])
       o:buttons({
-        { label = L["New blank profile..."], w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
-        { label = L["New copy of this profile..."], w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
+        { label = L["New blank profile..."], w = 160, onClick = function() StaticPopup_Show("FAL_NEW_PROFILE", nil, nil, "blank") end },
+        { label = L["New copy of this profile..."], w = 200, onClick = function() StaticPopup_Show("FAL_NEW_PROFILE", nil, nil, "copy") end },
         { label = L["Run setup again"], w = 130, onClick = function() UI.OpenSetup() end },
       })
       page.profileList = o:list({ rowH = 28, minH = 24, rows = 6,
@@ -1058,9 +1058,9 @@ local function buildSections(add, page)
           row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
           row.name:SetWidth(240)
           row.name:SetWordWrap(false)
-          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
+          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("FAL_DELETE_PROFILE", row.profile, nil, row.profile) end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
+          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("FAL_RENAME_PROFILE", row.profile, nil, row.profile) end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
           row.use = S.Button(row, L["Use"], 60, nil, function() UI.SwitchProfile(row.profile) end)
           row.use:SetPoint("RIGHT", row.ren, "LEFT", -4, 0)
@@ -1496,7 +1496,7 @@ local function buildSections(add, page)
 
     tab("tags", function(b)
       b:note(L["Tag items from Stats > By item (right-click a row).\nEach tag gets its own totals on Stats."])
-      b:action(L["New tag..."], function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
+      b:action(L["New tag..."], function() StaticPopup_Show("FAL_NEW_TAG") end, { w = 140 })
       local tags = b:list({ rowH = 28, minH = 24, rows = 6,
         make = function(row)
           row.name = S.Text(row, S.FONT, "LEFT")
@@ -1505,9 +1505,9 @@ local function buildSections(add, page)
           row.count = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
           row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
           row.count:SetWidth(80)
-          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", row.tag, nil, row.tag) end)
+          row.del = S.Button(row, L["Delete"], 70, nil, function() StaticPopup_Show("FAL_DELETE_TAG", row.tag, nil, row.tag) end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", row.tag, nil, row.tag) end)
+          row.ren = S.Button(row, L["Rename"], 70, nil, function() StaticPopup_Show("FAL_RENAME_TAG", row.tag, nil, row.tag) end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
         end,
         fill = function(row, tag)
@@ -1528,7 +1528,7 @@ local function buildSections(add, page)
     tab("groups", function(b)
       b:note(L["Groups sort your watched items on the Market page.\nDeleting a group moves its items to Ungrouped."])
       b:own("watchGroups")
-      b:action(L["New group..."], function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
+      b:action(L["New group..."], function() StaticPopup_Show("FAL_NEW_GROUP") end, { w = 140 })
       local groups = b:list({ rowH = 28, minH = 24, rows = 6,
         make = function(row)
           row.name = S.Text(row, S.FONT, "LEFT")
@@ -1538,11 +1538,11 @@ local function buildSections(add, page)
           row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
           row.count:SetWidth(80)
           row.del = S.Button(row, L["Delete"], 70, nil, function()
-            StaticPopup_Show("AHLEDGER_DELETE_GROUP", A.Watch.GroupName(row.group), nil, { id = row.group.id })
+            StaticPopup_Show("FAL_DELETE_GROUP", A.Watch.GroupName(row.group), nil, { id = row.group.id })
           end)
           row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
           row.ren = S.Button(row, L["Rename"], 70, nil, function()
-            StaticPopup_Show("AHLEDGER_RENAME_GROUP", row.group.name, nil, { id = row.group.id })
+            StaticPopup_Show("FAL_RENAME_GROUP", row.group.name, nil, { id = row.group.id })
           end)
           row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
         end,
@@ -1602,10 +1602,10 @@ local function buildSections(add, page)
     end
     page.keptList = markList("kept",
       L["Never suggested for sale.\nRight-click an item, or /fal kept <item>."],
-      "kept", A.Kept, L["Clear all kept items..."], "AHLEDGER_CLEAR_KEPT", L["No kept items."])
+      "kept", A.Kept, L["Clear all kept items..."], "FAL_CLEAR_KEPT", L["No kept items."])
     page.ignoredList = markList("ignored",
       L["Hidden from tool lists and advice.\nRight-click a row, or /fal ignore <item>."],
-      "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "AHLEDGER_CLEAR_IGNORED", L["No ignored items."])
+      "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "FAL_CLEAR_IGNORED", L["No ignored items."])
   end)
 
   -- Data & backups: the counts above five tabs -------------------------------------
@@ -1690,7 +1690,7 @@ local function buildSections(add, page)
     tab("backups", function(b)
       local copies
       local function backupInfo()
-        local bak = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+        local bak = type(FAL_BAK) == "table" and FAL_BAK or {}
         local stamp = A.Data.version .. ":" .. tostring(bak.prev and bak.prev.t) .. ":" .. tostring(bak.safety and bak.safety.t)
         return cached("backups", stamp, A.DB.BackupInfo)
       end
@@ -1705,7 +1705,7 @@ local function buildSections(add, page)
           if not e then return end
           local keep = which == "safety" and L["The records and settings now in the Ledger are not kept."]
             or L["The records and settings now in the Ledger go to the safety copy first."]
-          popup("AHLEDGER_RESTORE_BACKUP", string.format(L["Restore the %s (%s)? It replaces all records and settings. Price history and inventory are kept. %s"], name, copyDetails(e), keep), which)
+          popup("FAL_RESTORE_BACKUP", string.format(L["Restore the %s (%s)? It replaces all records and settings. Price history and inventory are kept. %s"], name, copyDetails(e), keep), which)
         end
       end
       page.restoreButtons = {}
@@ -1725,7 +1725,7 @@ local function buildSections(add, page)
       b:key("archiveMonths"):dropdown(L["Archive records older than"], arch, function() return A.Archive.Setting(st()) end,
         function(v)
           if v == 0 then st().archiveMonths = nil; return end
-          popup("AHLEDGER_ARCHIVE", tostring(v), v)
+          popup("FAL_ARCHIVE", tostring(v), v)
         end)
       b:note(L["Archived records still count in totals, lists and charts."])
       b:action(L["Restore archived records"], function() A.Archive.Restore(A.DB.Get()) end, { w = 200 })
@@ -1773,7 +1773,7 @@ local function buildSections(add, page)
       local sizes = b:note(L["Saved data size: press Measure."])
       b:action(L["Measure saved data size"], function()
         sizes:SetText(L["Estimated SavedVariables size (a sample of each part, not exact):"] .. "\n" ..
-          table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK)), "\n"))
+          table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), FAL_BAK)), "\n"))
       end, { w = 200 })
     end)
 
@@ -1790,7 +1790,7 @@ local function buildSections(add, page)
         return u and L["Puts back the settings of profile %s as they were %s ago. Records are not touched."]:format(u.profile, A.Util.Ago(time() - u.t)) or ""
       end })
       b:reg(function() local on = A.Settings.UndoInfo() ~= nil; undo:SetShown(on); undoNote:SetShown(on) end)
-      b:action(L["Erase all records..."], function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end,
+      b:action(L["Erase all records..."], function() StaticPopup_Show("FAL_ERASE_ALL") end,
         { w = 200, note = function() return L["A safety copy is kept (see the Backups tab)."] end })
     end)
   end)
@@ -1866,14 +1866,14 @@ local function buildSections(add, page)
     keyRow(L["Toggle window"], SE.ACTION)
     b:sub(L["Click the button, then press the key. Escape cancels."])
     b:head(L["Sniper"])
-    keyRow(L["Scan the next item"], "AHLEDGER_SNIPE_SCAN")
-    keyRow(L["Buy next (press again to confirm)"], "AHLEDGER_SNIPE_BUY")
-    keyRow(L["Mass buy next (press again to confirm)"], "AHLEDGER_MASS_BUY")
+    keyRow(L["Scan the next item"], "FAL_SNIPE_SCAN")
+    keyRow(L["Buy next (press again to confirm)"], "FAL_SNIPE_BUY")
+    keyRow(L["Mass buy next (press again to confirm)"], "FAL_MASS_BUY")
     b:head(L["Disenchant"])
-    keyRow(L["Disenchant next"], "CLICK AHLedgerDEButton:LeftButton")
+    keyRow(L["Disenchant next"], "CLICK FALDEButton:LeftButton")
     b:head(L["Services"])
-    for _, h in ipairs(UI.Helpers.LIST) do -- each helper's window (Bindings.xml: AHLEDGER_HELPER_<KEY>)
-      keyRow(L["Open or close %s"]:format(h.label), "AHLEDGER_HELPER_" .. h.key:upper())
+    for _, h in ipairs(UI.Helpers.LIST) do -- each helper's window (Bindings.xml: FAL_HELPER_<KEY>)
+      keyRow(L["Open or close %s"]:format(h.label), "FAL_HELPER_" .. h.key:upper())
     end
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
       note = function() return L["The game's own list shows these keys too, under AddOns."] end })
@@ -2333,7 +2333,7 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   page.resetBtn = S.FitWidth(S.Button(footer, "", 120, nil, function()
     local key = page.section
-    if key then popup("AHLEDGER_RESET_SECTION", sectionLabel(key), { key = key, label = sectionLabel(key) }) end
+    if key then popup("FAL_RESET_SECTION", sectionLabel(key), { key = key, label = sectionLabel(key) }) end
   end), 120)
   page.reloadBtn = S.FitWidth(S.Button(footer, L["Reload UI"], 90, nil, function() if ReloadUI then ReloadUI() end end), 90)
   page.doneBtn = S.FitWidth(S.ActionButton(footer, L["Done"], 80, nil, function()

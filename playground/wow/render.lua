@@ -19,7 +19,7 @@ local GLYPHS = {
 }
 local WIDE = { ["·"] = 250, ["–"] = 500, ["—"] = 1000, ["…"] = 1000, ["×"] = 606, ["▲"] = 990, ["▼"] = 990, ["●"] = 604,
   ["›"] = 331, ["’"] = 278, ["≥"] = 549, ["≤"] = 549, ["→"] = 1000 }
--- The client's own widths (playground/wow/glyphs_client.lua, from AHLedgerProbe's `/ahlprobe glyphs` through
+-- The client's own widths (playground/wow/glyphs_client.lua, from FALProbe's `/ahlprobe glyphs` through
 -- scripts/glyphs_from_probe.lua, FAL-192) replace the table above while the file exists: per measured font size, the
 -- nearest size is used, and a glyph it lacks falls back to the Palatino table x FRIZ. Not scaled by FRIZ.
 local client, clientSizes

@@ -120,12 +120,12 @@ return function(A, eq, fresh, NOW)
   local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
   A.WhatsNew = { { version = "2.1.0", items = { "A change." } } }
   fresh()
-  AHLEDGER_DB.settings.setupDone = true
+  FAL_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
   eq(A.Version(), nil, "no metadata API: no version")
   H.Notice()
   eq(#said, 0, "no version: no line")
-  eq(AHLEDGER_DB.whatsNewSeen, nil, "and nothing stored")
+  eq(FAL_DB.whatsNewSeen, nil, "and nothing stored")
   GetAddOnMetadata = function() error("boom") end
   eq(A.Version(), nil, "an API that fails: no version")
   C_AddOns = { GetAddOnMetadata = function(name, field) return name == A.name and field == "Version" and "2.0.0" or nil end }

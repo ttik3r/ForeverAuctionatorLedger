@@ -12,7 +12,7 @@
 ## Group: Auctionator
 ## Category: Auctions
 ## OptionalDeps: Journalator, Polestar, SkillUpForever, Baganator
-## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
+## SavedVariables: FAL_DB, FAL_META, FAL_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 ## X-License: MIT
 ## X-Website: https://github.com/ttik3r/ForeverAuctionatorLedger

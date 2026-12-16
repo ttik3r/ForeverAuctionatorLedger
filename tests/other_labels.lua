@@ -106,13 +106,13 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("PLAYER_LOGIN")
     A.Events.Dispatch("MERCHANT_SHOW")
     clock = 501; money = money - 90; A.Events.Dispatch("PLAYER_MONEY")
-    local last = AHLEDGER_DB.other[#AHLEDGER_DB.other]
+    local last = FAL_DB.other[#FAL_DB.other]
     eq(last and last.kind, "repair", "repair: the recorder files the unhooked small repair as a repair")
     eq(last and last.amount, -90, "repair: the recorder keeps the amount")
     clock = 502; money = money - 900; A.Events.Dispatch("PLAYER_MONEY")
-    last = AHLEDGER_DB.other[#AHLEDGER_DB.other]
+    last = FAL_DB.other[#FAL_DB.other]
     eq(last.kind, "vendor", "repair: a drop over what is left is Vendor"); eq(last.amount, -900, "repair: its amount is kept")
-    eq(#AHLEDGER_DB.other, 2, "repair: one record per drop")
+    eq(#FAL_DB.other, 2, "repair: one record per drop")
     A.Events.Dispatch("MERCHANT_CLOSED")
     GetTime, GetMoney, GetRepairAllCost = saved.GetTime, saved.GetMoney, saved.GetRepairAllCost
   end
@@ -162,12 +162,12 @@ return function(A, eq, fresh, NOW)
     C_Item = { GetItemGUID = function(loc) return bagGuids[loc.bag] and bagGuids[loc.bag][loc.slot] end }
     issecretvalue = function(v) return secret ~= nil and rawequal(v, secret) end
     local function lootLine(amount, what)
-      local n = #AHLEDGER_DB.other
+      local n = #FAL_DB.other
       A.Events.Dispatch("LOOT_OPENED")
       A.Events.Dispatch("CHAT_MSG_MONEY", "You loot " .. what)
       A.Events.Dispatch("LOOT_CLOSED")
-      local rec = AHLEDGER_DB.other[n + 1]
-      eq(#AHLEDGER_DB.other, n + 1, "loot source: one record for " .. what)
+      local rec = FAL_DB.other[n + 1]
+      eq(#FAL_DB.other, n + 1, "loot source: one record for " .. what)
       eq(rec and rec.amount, amount, "loot source: total kept for " .. what)
       return rec and rec.source
     end
@@ -224,10 +224,10 @@ return function(A, eq, fresh, NOW)
     clock = 1090; guids = { "Creature-0-1-2-3-4-5" }
     A.Events.Dispatch("LOOT_OPENED"); A.Events.Dispatch("LOOT_CLOSED")
     clock = 1095
-    local n = #AHLEDGER_DB.other
+    local n = #FAL_DB.other
     A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 7 Silver")
-    eq(AHLEDGER_DB.other[n + 1].source, "Loot", "loot source: a gold line after the window closed is not the old corpse")
-    eq(AHLEDGER_DB.other[n + 1].amount, 700, "loot source: its amount is kept")
+    eq(FAL_DB.other[n + 1].source, "Loot", "loot source: a gold line after the window closed is not the old corpse")
+    eq(FAL_DB.other[n + 1].amount, 700, "loot source: its amount is kept")
 
     for _, k in ipairs(names) do _G[k] = saved[k] end
   end
@@ -247,10 +247,10 @@ return function(A, eq, fresh, NOW)
     issecretvalue = function(v) return secret ~= nil and rawequal(v, secret) end
     local function turnIn(id, money)
       clock = clock + 100
-      local n = #AHLEDGER_DB.other
+      local n = #FAL_DB.other
       A.Events.Dispatch("QUEST_TURNED_IN", id, 100, money)
-      local rec = AHLEDGER_DB.other[n + 1]
-      eq(#AHLEDGER_DB.other, n + 1, "quest title: one record for quest " .. id)
+      local rec = FAL_DB.other[n + 1]
+      eq(#FAL_DB.other, n + 1, "quest title: one record for quest " .. id)
       eq(rec and rec.amount, money, "quest title: total kept for quest " .. id)
       eq(rec and rec.kind, "quest", "quest title: kind of quest " .. id)
       return rec and rec.source

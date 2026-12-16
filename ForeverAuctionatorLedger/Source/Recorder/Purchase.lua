@@ -10,7 +10,7 @@
 -- The stash also keeps the hit's link: the purchase event prices its market price (`mkt`) for that version of the item
 -- (random-suffix gear) and keeps the link for the purchase record. A purchase record's `link` is the invoice mail's
 -- item link, else that one; purchases without either have none.
-local A = AHLedger
+local A = FAL
 local P = {}
 A.Purchase = P
 

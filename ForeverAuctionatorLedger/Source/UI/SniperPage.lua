@@ -34,7 +34,7 @@
 --   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)
 --   over the tool; a craft's detail sets its own target (Keep).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -67,7 +67,7 @@ function UI.GoldMode(page)
 end
 
 -- A confirmation is tied to the quote the player sees. Only this dialog's Buy button approves it.
-local ASK_POPUP = "AHLEDGER_SNIPER_BUY"
+local ASK_POPUP = "FAL_SNIPER_BUY"
 local askShown -- the info the window shows now
 
 -- The warning a purchase of more than about 3 days of the item's sales carries (Sniper.BuyWarning): a note only, the
@@ -1266,7 +1266,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  -- One press = one Step (the scan starts on the first press). Called from AHLedger_SnipeScan: the Scan key binding
+  -- One press = one Step (the scan starts on the first press). Called from FAL_SnipeScan: the Scan key binding
   -- and the AH panel's Scan button.
   function page:ScanClick()
     if not Sn.Status().running then buying = nil end
@@ -2050,5 +2050,5 @@ local function keyPress(method, engine)
 end
 -- Ledger mode hides Goldmaking and the Sniper module off removes the tool, so its keys do nothing there. Bindings.xml
 -- cannot drop a binding, so the keys stay bound and are silent.
-function AHLedger_SnipeScan() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end end
-function AHLedger_SnipeBuy() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end end
+function FAL_SnipeScan() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end end
+function FAL_SnipeBuy() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end end

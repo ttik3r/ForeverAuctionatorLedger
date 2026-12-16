@@ -1,7 +1,7 @@
 -- What one mailbox visit collected, for the summary toast (UI/MailToast.lua). Hooks the take functions, reads the
 -- header of each taken mail (sender, subject, money, COD) and adds it to the visit's tally once. The toast shows
 -- IDLE seconds after the last take, or at MAIL_CLOSED when takes are still waiting. MAIL_SHOW starts a new visit.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local MS = {}
 A.MailSummary = MS

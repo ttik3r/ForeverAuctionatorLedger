@@ -33,7 +33,7 @@
 --                   call (they save the choice, except SetChar: the picked character lasts until logout or /reload)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

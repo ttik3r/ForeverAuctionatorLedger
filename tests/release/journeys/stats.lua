@@ -139,7 +139,7 @@ return {
       P.rightClick(linen())
       P.pick("New tag...")
       StaticPopup_Show = real
-      if P.expect(popup and popup.which == "AHLEDGER_NEW_TAG", "New tag opens the name popup") then
+      if P.expect(popup and popup.which == "FAL_NEW_TAG", "New tag opens the name popup") then
         local editBox = { GetText = function() return "Cloth sales" end }
         P.press("type Cloth sales and press Accept", function()
           StaticPopupDialogs[popup.which].OnAccept({ editBox = editBox, EditBox = editBox,
@@ -450,7 +450,7 @@ return {
       local text = tot.label:GetText()
       local long = text .. " " .. text .. " " .. text
       -- the cut is the point: the label gives way so the bar keeps its room, and the layout check reports it
-      P.allow("layout", "truncated AHLedgerWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
+      P.allow("layout", "truncated FALWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
       P.game("the Total label is three times as long", function() tot.label:SetText(long) end)
       P.textSize(A.Settings.TextSize(A.UI.Settings()).key) -- the labels are laid out again
       clear(fees, "a long label")

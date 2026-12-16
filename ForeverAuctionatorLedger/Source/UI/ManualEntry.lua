@@ -1,7 +1,7 @@
 -- Dialog for manual entries (Ledger/Manual.lua): UI.ShowEntryDialog() adds a sale, purchase or other
 -- entry; UI.ShowEntryDialog(recordId) edits the quantity and amount of a record. Entries are
 -- "<item or text>", quantity, amount in gold (12g 5s or 12.5; "other" may be negative).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -12,7 +12,7 @@ local dialog
 local KINDS = { { key = "sale", label = L["Sale"] }, { key = "purchase", label = L["Purchase"] }, { key = "other", label = L["Other"] } }
 
 local function build()
-  local d = S.Dialog("AHLedgerEntryFrame", 380, 236, L["Add entry"])
+  local d = S.Dialog("FALEntryFrame", 380, 236, L["Add entry"])
   d.kind = "sale"
 
   local function label(text, y)

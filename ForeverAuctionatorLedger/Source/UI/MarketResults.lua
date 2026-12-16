@@ -3,7 +3,7 @@
 -- filters, sort, selection) lives in MarketView; this file builds the rows and draws them.
 -- Rows are rebuilt only when something they depend on changed (res:Refresh compares a signature), never per
 -- frame; selecting an item only repaints the highlight. See docs/design.md, "Market view".
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -461,7 +461,7 @@ function UI.CreateMarketResults(parent, mv)
       row.net:SetText(data.net ~= nil and S.Signed(data.net) or S.Color("-", "dim"))
     end
   end
-  view:SetElementInitializer("AHLedgerRowTemplate", initRow)
+  view:SetElementInitializer("FALRowTemplate", initRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
   -- Where the strip, the header and the list sit: toolbarH comes from the page layout.

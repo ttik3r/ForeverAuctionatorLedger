@@ -1,5 +1,5 @@
 -- Modules: the features the user can switch off (Settings > Modules). Every module is on until
--- AHLEDGER_DB.settings.modules[key] = false. This file is the only reader and writer of that table; the rest of
+-- FAL_DB.settings.modules[key] = false. This file is the only reader and writer of that table; the rest of
 -- the addon asks A.Modules.On(key) at the point where it would start the module's work (a page tab, an event
 -- handler, a scan) and reacts to A.Modules.Subscribe for what must change at once (tabs, the Auction House panel,
 -- the minimap button). Core stays on whatever is switched: the Ledger and Activity pages, Plan and Settings, the
@@ -8,7 +8,7 @@
 -- A module can lean on another (`uses`). Its note says what it loses while that one is off, and the code does exactly
 -- that: the dependent's own surface is dropped (a tab, a row kind, a column's way), the shared work stops only when no
 -- module that needs it is left on.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local M = {}
 A.Modules = M

@@ -1,6 +1,6 @@
 -- Russian (ruRU) translation (FAL-223). Keys are the English text in the source; see Core/Locale.lua.
 -- tests/locales.lua lists missing and stale keys.
-AHLedger.AddLocale({ "ruRU" }, function(L)
+FAL.AddLocale({ "ruRU" }, function(L)
   -- Core/BugReport.lua
   L["A Lua error popped up"] = "Появилась ошибка Lua"
   L["A number, price or profit looks wrong"] = "Неверное число, цена или прибыль"
@@ -353,7 +353,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   -- Import/Journalator.lua
   L["Journalator import stopped: %s (records added so far are kept; run it again to continue)"] = "Импорт Journalator остановлен: %s (уже добавленные записи сохранены; запустите снова, чтобы продолжить)"
   L["Importing... %d%%"] = "Импорт... %d%%"
-  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."] = "Импорт Journalator завершён: добавлено продаж %d, покупок %d, лотов %d, неудач %d. Другая активность: задания %d, добыча %d, почта %d, обмены %d, торговцы %d, ремонт %d, полёты %d, учителя %d. Пропущено: уже импортировано %d, уже записано AHLedger %d, непригодных %d, неотслеживаемой активности %d."
+  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by FAL, %d unusable, %d other activity not tracked."] = "Импорт Journalator завершён: добавлено продаж %d, покупок %d, лотов %d, неудач %d. Другая активность: задания %d, добыча %d, почта %d, обмены %d, торговцы %d, ремонт %d, полёты %d, учителя %d. Пропущено: уже импортировано %d, уже записано FAL %d, непригодных %d, неотслеживаемой активности %d."
   L["Journalator is not loaded. Enable Journalator for this character and /reload; the saved data of a disabled addon is not available."] = "Journalator не загружен. Включите Journalator для этого персонажа и выполните /reload; сохранённые данные отключённого аддона недоступны."
   L["bad encoding"] = "неверная кодировка"
   L["bad compression"] = "неверное сжатие"

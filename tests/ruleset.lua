@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     C_GameRules = { IsGameRuleActive = function(id) return active[id] == true end }
   end
   local function noRules() Enum, C_GameRules = nil, nil end
-  local function reset() AHLEDGER_DB = nil; DB.Init(); U.ResetCharCache() end
+  local function reset() FAL_DB = nil; DB.Init(); U.ResetCharCache() end
 
   -- ## C_GameRules
   reset()
@@ -20,7 +20,7 @@ return function(A, eq, fresh, NOW)
   rules({ [1] = true, [2] = true }); eq(U.Ruleset(), "RPPvP", "PvP and RP together")
   rules({ [3] = true }); eq(U.Ruleset(), "Hardcore", "Hardcore")
   eq(U.House(), "Hardcore-Alliance", "house is ruleset-faction")
-  eq(AHLEDGER_DB.lastRuleset, "Hardcore", "last good ruleset cached")
+  eq(FAL_DB.lastRuleset, "Hardcore", "last good ruleset cached")
   -- Enum.GameRule lacking entries: those rules read as inactive, the rest still counts
   Enum = { GameRule = { PvPRuleset = 1 } }; active = { [1] = true }
   eq(U.Ruleset(), "PvP", "missing Enum entries are guarded")
@@ -40,7 +40,7 @@ return function(A, eq, fresh, NOW)
   end
   reset(); realm = "RP PvP"
   eq(U.Ruleset(), "Normal", "no substring matching: unknown realm gives Normal")
-  eq(AHLEDGER_DB.lastRuleset, nil, "unknown realm is not cached")
+  eq(FAL_DB.lastRuleset, nil, "unknown realm is not cached")
   realm = "xPvPx"; eq(U.Ruleset(), "Normal", "embedded PvP is not PvP")
   -- empty realm string uses the cache
   realm = "PvP"; eq(U.Ruleset(), "PvP", "PvP from the realm")
@@ -116,9 +116,9 @@ return function(A, eq, fresh, NOW)
   eq(db.gold["Aldric Stonehand-Normal"][1], 1, "gold key canonical")
 
   -- migrate on load
-  AHLEDGER_DB = { sales = { { char = "Ann-PvE", house = "PvE-Alliance" } } }
+  FAL_DB = { sales = { { char = "Ann-PvE", house = "PvE-Alliance" } } }
   DB.Init()
-  eq(AHLEDGER_DB.sales[1].house, "Normal-Alliance", "Init migrates houses")
+  eq(FAL_DB.sales[1].house, "Normal-Alliance", "Init migrates houses")
 
   GetRealmName, Enum, C_GameRules, UnitName = oRealm, oEnum, oRules, oName
   U.ResetCharCache()

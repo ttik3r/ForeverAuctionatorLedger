@@ -2,7 +2,7 @@
 -- disenchanted in the range for the picked character, from Destroy.History. Four tiles (Disenchanted, Materials got,
 -- Worth now, Average), then the items disenchanted and the materials they gave, side by side. Values are at the
 -- faction AH: Materials got at the prices when you got them, Worth now at today's.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

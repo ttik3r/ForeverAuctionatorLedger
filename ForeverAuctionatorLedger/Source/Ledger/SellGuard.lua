@@ -2,7 +2,7 @@
 -- after the AH cut and the deposit against the vendor price:
 --   price x qty - floor(price x qty x cut) - deposit < vendor x qty
 -- Pure: UI/SellGuard.lua reads the sell form (Blizzard's or Auctionator's) and asks Check.
-local A = AHLedger
+local A = FAL
 local SG = {}
 A.SellGuard = SG
 

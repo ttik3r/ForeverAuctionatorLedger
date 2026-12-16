@@ -1,7 +1,7 @@
 -- Services (FAL-284): the tips other players gave for a service tied to a trade (an enchant, a portal, a summon,
 -- Pick Lock, conjured food or water; Other.NewTradeTracker tags the trade), and an enchant price list the player can
 -- post to the Trade channel with one press. Pure except PostToTrade (one chat message, only from a button press).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local Sv = {}
 A.Services = Sv
@@ -42,7 +42,7 @@ local function enchants()
   return enchantRows
 end
 
--- The enchants the Enchanting window showed (Recorder/Recipes R.Scan): AHLEDGER_DB.enchants[spellID] = { n = name,
+-- The enchants the Enchanting window showed (Recorder/Recipes R.Scan): FAL_DB.enchants[spellID] = { n = name,
 -- r = { { itemID, count } }, kb = { [char] = true } }. Most enchants come from a trainer, and the static data only
 -- has those a recipe item teaches.
 local function cached(db)

@@ -9,7 +9,7 @@ local say = print
 dofile("playground/wow/load.lua")
 local PG = PG
 PG.boot({ seed = 1 })
-local A = AHLedger
+local A = FAL
 local S = A.UI.Skin
 local T = S.TIP
 local failures = 0

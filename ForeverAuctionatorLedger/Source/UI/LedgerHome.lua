@@ -9,7 +9,7 @@
 --     parts, a bar shows that bucket's sources.
 --   UI.LedgerRibbon(parent, ctx)  From your tools on one line (ToolsCard.Lines), each part opening its tool.
 -- Numbers come from Ledger/DeskData.lua.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C

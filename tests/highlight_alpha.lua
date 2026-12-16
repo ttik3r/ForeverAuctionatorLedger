@@ -10,7 +10,7 @@ local say = print
 dofile("playground/wow/load.lua")
 local PG = PG
 PG.boot({ seed = 1 })
-local A = AHLedger
+local A = FAL
 local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
 local function tick(n) for _ = 1, n * 4 do PG.tick(0.25) end end

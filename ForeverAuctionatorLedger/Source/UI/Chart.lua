@@ -19,7 +19,7 @@
 --   bars  = { title = text in a strip above the bars, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
 --             -- split: two signed parts stacked away from zero, a green / red by sign, b blue
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local C = {}

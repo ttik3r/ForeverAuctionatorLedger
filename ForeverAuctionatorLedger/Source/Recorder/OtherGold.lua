@@ -1,8 +1,8 @@
--- Records non-AH gold into AHLEDGER_DB.other: quests, looting, mail (not AH mail), trades, vendors, taxis, trainers, and
+-- Records non-AH gold into FAL_DB.other: quests, looting, mail (not AH mail), trades, vendors, taxis, trainers, and
 -- the money none of them explains (Unattributed).
 -- Pure logic lives in Ledger/Other.lua. Every Blizzard call is guarded; Blizzard functions are only
 -- hooked (hooksecurefunc), never replaced. See docs/research.md "to confirm in game" for the open events.
-local A = AHLedger
+local A = FAL
 local O = A.Other
 local R = {}
 A.OtherGold = R

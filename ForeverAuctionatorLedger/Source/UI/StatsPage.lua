@@ -3,7 +3,7 @@
 -- Characters; the extra ones (incl. Timing) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
 -- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
 -- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -1089,7 +1089,7 @@ function UI.CreateStatsPage(parent, ctx)
     UI.OpenMenu(UIParent, function(_, root)
       root:CreateTitle(d.itemName)
       root:CreateButton(A.L["Set cost per unit..."], function()
-        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, vk = d.vk, name = d.itemName }) end
+        if StaticPopup_Show then StaticPopup_Show("FAL_SET_COST", d.itemName, nil, { itemID = d.itemID, vk = d.vk, name = d.itemName }) end
       end)
       root:CreateDivider()
       root:CreateTitle(A.L["Tags"])
@@ -1102,7 +1102,7 @@ function UI.CreateStatsPage(parent, ctx)
         end)
       end
       root:CreateButton(A.L["New tag..."], function()
-        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
+        if StaticPopup_Show then StaticPopup_Show("FAL_NEW_TAG", nil, nil, item) end
       end)
       if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.itemName }) end
     end)

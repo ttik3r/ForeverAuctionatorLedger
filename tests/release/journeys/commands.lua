@@ -6,7 +6,7 @@ local function chatSince(P, mark, text)
 end
 
 local function bugReport(P)
-  local d = AHLedgerBugReport
+  local d = FALBugReport
   if not P.expect(d and d:IsShown(), "the bug report dialog opens") then return end
   local report = d.edit:GetText()
   P.expect(report:find("Forever Auctionator Ledger bug report", 1, true), "the copyable report identifies the add-on")
@@ -162,7 +162,7 @@ return {
       P.step("open the report from the Bags page")
       P.open("bags")
       P.slash("/fal bug")
-      local d = AHLedgerBugReport
+      local d = FALBugReport
       if not P.expect(d and d:IsShown(), "/fal bug opens the report dialog") then return end
       local function report() return d.edit:GetText() end
       P.expect(report():find("Area: bags", 1, true), "the area starts on the page that is open")
@@ -228,7 +228,7 @@ return {
     boot = { pro = false, size = "840x498" },
     run = function(P)
       local L = P.A.L
-      local b = AHLedgerMinimapButton
+      local b = FALMinimapButton
       P.step("the minimap tooltip and clicks")
       if P.window():IsShown() then P.slash("/fal") end
       local tip = P.hover(b) or ""
@@ -278,12 +278,12 @@ return {
       P.open("settings")
       P.click(P.view().pages.settings.rows.about)
       P.click(P.view().pages.settings.aboutBug)
-      escapes(AHLedgerBugReport, "the bug report")
+      escapes(FALBugReport, "the bug report")
 
       P.step("Add entry over Activity")
       P.open("activity")
       P.click(P.view().pages.activity.addButton)
-      escapes(AHLedgerEntryFrame, "the Add entry dialog")
+      escapes(FALEntryFrame, "the Add entry dialog")
 
       P.step("Import string over Settings > Data")
       P.open("settings")
@@ -297,7 +297,7 @@ return {
         if page.scroll:GetVerticalScroll() == before then break end
       end
       P.click(target)
-      escapes(AHLedgerDataImportFrame, "the import dialog")
+      escapes(FALDataImportFrame, "the import dialog")
 
       P.step("with no dialog open, Escape closes the window at once")
       P.open("activity")

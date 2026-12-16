@@ -1,9 +1,9 @@
 -- Standalone movable, resizable window hosting the ledger view.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 
-local FRAME_NAME = "AHLedgerWindow"
+local FRAME_NAME = "FALWindow"
 -- Smallest window that shows every page without overlaps at the stock text size (AHL-110 sweep, all skins).
 local MIN_W, MIN_H = 840, 498
 local window, failed
@@ -505,5 +505,5 @@ function UI.ApplyScale()
 end
 
 -- Key binding target (Bindings.xml).
-function AHLedger_ToggleWindow() UI.Toggle() end
+function FAL_ToggleWindow() UI.Toggle() end
 

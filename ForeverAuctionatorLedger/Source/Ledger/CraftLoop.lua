@@ -12,7 +12,7 @@
 --   Sessions a character's craft times grouped while the gap to the previous craft is under 10 minutes;
 --            a session lasts last - first + 1 minute. Profit per hour = realised profit / hours in sessions.
 --            An item's hours are each session's duration shared by that item's share of the session's crafts.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local Q = A.Query
 local CL = {}

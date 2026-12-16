@@ -31,7 +31,7 @@
 --   Show(card)             set by UI/AlertCard.lua
 --   Reset()                forget the alerted prices and bids (tests)
 -- card = { kind, name, itemID?, link?, count?, detail, icon? (a texture instead of the item's) }
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local AL = {}

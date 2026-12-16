@@ -72,7 +72,7 @@
 -- action still counts in the supply the others sell behind, and the gold it would have taken goes to the next one.
 -- What they hide is counted (hidden, kinds in Finish's result). A hidden action still stands for its item: a deal of
 -- the same item that loses to a hidden one is shown instead.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local DM = A.DealMath

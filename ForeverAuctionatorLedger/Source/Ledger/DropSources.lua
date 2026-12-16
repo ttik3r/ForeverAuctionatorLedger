@@ -3,7 +3,7 @@
 --
 -- The static data (Data/DropSources.lua, generated) lists the items worth selling at the auction house that a mob
 -- drops in original Classic, with their English names. Those drops are not checked in Forever.
-local A = AHLedger
+local A = FAL
 local DS = {}
 A.DropSources = DS
 

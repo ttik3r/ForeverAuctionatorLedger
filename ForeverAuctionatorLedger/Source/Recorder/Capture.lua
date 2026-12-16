@@ -1,7 +1,7 @@
 -- Extra capture (unverified on Forever, so every call is guarded): loot items, play sessions, crafts, AH visits and the
 -- own-auction snapshot. Pure logic lives in Ledger/Capture.lua. Nothing here may raise: A.Events pcalls handlers
 -- and every Blizzard function goes through safe().
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local R = {}
 A.CaptureRec = R

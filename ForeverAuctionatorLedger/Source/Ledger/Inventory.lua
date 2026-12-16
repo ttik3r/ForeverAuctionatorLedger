@@ -1,6 +1,6 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID, and version keys only for gear that has a version of its own.
---   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
+--   FAL_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
 --                             slots), mailGold = { [unixDay] = copper } waiting in the inbox when last read that day
 --                             (money of its mails, COD ignored; FAL-435; Wallet counts it in net worth),
 --                             t = { bags=, bank=, mail=, free= }, worth = parts of the last
@@ -10,10 +10,10 @@
 --                             without any is absent, and snapshots from before it have none),
 --                             bound = { bags = {[itemID] = n}, bank = } (FAL-551: units soulbound or account-bound,
 --                             at most the location's count; valued at the vendor price; absent like versions) }
---   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
+--   FAL_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local I = {}
 A.Inventory = I

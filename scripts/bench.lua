@@ -21,7 +21,7 @@ function GetInboxNumItems() return 0 end
 for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/DealMath", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Import/Journalator", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
-local A = AHLedger
+local A = FAL
 local Q, M, ST, SM, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Sniper
 local ARCH = tonumber(arg and arg[1]) or 0
 math.randomseed(42)
@@ -109,7 +109,7 @@ for i = 1, N_PLAIN - N_ITEMS do aucDB[tostring(5000 + i)] = entry(397, 3, 1000 +
 for i = 1, N_GR do aucDB["gr:" .. (20000 + i % N_GEAR_IDS) .. ":" .. math.floor(i / N_GEAR_IDS)] = entry(397, 3, 2000 + (i * 37) % 9000) end
 
 local function build()
-  AHLEDGER_DB = nil; A.DB.Init()
+  FAL_DB = nil; A.DB.Init()
   local db = A.DB.Get()
   local nid = 1
   local function id() local v = nid; nid = nid + 1; return v end

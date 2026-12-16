@@ -6,7 +6,7 @@
 -- reached; imports[key]: the Data step's switches, off until the Data step (or Use the usual) offers them, so a
 -- profile without the Data step imports nothing (AHL-181). The imports are the same calls Settings makes
 -- (A.JImport.Run, A.AuctionatorPosts.Run; the TSM tile opens UI.ShowTSMImport), so the import log and undo apply.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local Setup = {}
 A.Setup = Setup

@@ -549,14 +549,14 @@ local function modePass(ctx, cell, pro, opts)
 
   if not pro then
     A.UI.ShowEntryDialog()
-    local dialog = AHLedgerEntryFrame
+    local dialog = FALEntryFrame
     state("manual entry", { dialog })
     dialog:Hide()
   end
 
   -- The bug report, with the longest area and problem labels picked and a typed line
   A.UI.ShowBugReport(A.BugReport.Env())
-  local bug = AHLedgerBugReport
+  local bug = FALBugReport
   bug.pick.area, bug.pick.problem = "recording", "missing"
   bug.area.Update(); bug.problem.Update()
   bug.said:SetText("The sale from the mailbox is missing")

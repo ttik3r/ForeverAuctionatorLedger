@@ -34,7 +34,7 @@
 --   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 

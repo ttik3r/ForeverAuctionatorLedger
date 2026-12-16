@@ -5,12 +5,12 @@
 -- teaches (the recipe id), product and materials, and where original Classic sold or dropped it. Those Classic
 -- sources are not checked in Forever: they read "Classic data" until the recipe is seen at a vendor in game.
 -- Saved data:
---   AHLEDGER_DB.recipeSeen[recipe itemID][npcID] = { n = vendor name, z = zone, c = price in copper (nil when it
+--   FAL_DB.recipeSeen[recipe itemID][npcID] = { n = vendor name, z = zone, c = price in copper (nil when it
 --     costs something else), cur = other currency name, amt = its amount, t = last seen }: filled on MERCHANT_SHOW
 --     (Recorder/Recipes.lua); it overrides the static source. At most MAX_SEEN vendors per recipe, newest kept.
---   AHLEDGER_DB.knownRecipes[char][recipeID] = true: recipes the character has learned, from its profession
+--   FAL_DB.knownRecipes[char][recipeID] = true: recipes the character has learned, from its profession
 --     window scans (Recorder/Recipes.lua).
---   AHLEDGER_DB.reputation[char][factionID] = standing id (1 Hated .. 8 Exalted, the client's) with each faction a recipe
+--   FAL_DB.reputation[char][factionID] = standing id (1 Hated .. 8 Exalted, the client's) with each faction a recipe
 --     item needs (A.RecipeFactions): read at login and on UPDATE_FACTION (Recorder/Recipes.lua).
 -- Trainer recipes (FAL-444): the data also lists the profession spells no recipe item teaches (the trainer's), with
 -- their skill-up colours, product and materials. A trainer row's skill is SkillLineAbility's MinSkillLineRank where that is
@@ -22,7 +22,7 @@
 -- skill. RS.Climbs prices it with the level up planner (Ledger/LevelUp.lua) over the cached recipes and the trainer's;
 -- the cost is the planner's net (materials at your cost basis or market value, minus what the crafted items sell for
 -- after the cut at your own sell chance), counted in the payback.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local RS = {}
 A.RecipeSources = RS

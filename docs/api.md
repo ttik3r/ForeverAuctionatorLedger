@@ -1,6 +1,6 @@
-# AHLedger.API.v1
+# FAL.API.v1
 
-Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
+Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `FAL.API.v1` (check `FAL and FAL.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
@@ -32,7 +32,7 @@ Cost basis, first match wins: the user's manual override, the weighted average o
 ## Example
 
 ```lua
-local api = AHLedger and AHLedger.API and AHLedger.API.v1
+local api = FAL and FAL.API and FAL.API.v1
 if api then
   local unit, when = api.GetLastSold(itemID)
   local profit = api.GetProfitPerUnit(itemID, "30d")
@@ -41,8 +41,8 @@ end
 
 ## Data archive
 
-Records older than N months (Settings > Data & backups > Archive, or `/fal archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/fal archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AHLEDGER_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
+Records older than N months (Settings > Data & backups > Archive, or `/fal archive <months>`) move from the live lists into `FAL_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/fal archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`FAL_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
 
 ## Internal: Sniper engine
 
-`AHLedger.Sniper` (Source/Ledger/Sniper.lua) is not part of `AHLedger.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AHLEDGER_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.
+`FAL.Sniper` (Source/Ledger/Sniper.lua) is not part of `FAL.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `FAL_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.

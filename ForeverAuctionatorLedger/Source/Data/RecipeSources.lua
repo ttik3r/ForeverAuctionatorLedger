@@ -26,7 +26,7 @@
 -- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.
 -- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with
 -- the module off never holds it.
-local A = AHLedger
+local A = FAL
 A.RecipeFactions = { [59] = "Thorium Brotherhood", [270] = "Zandalar Tribe", [529] = "Argent Dawn", [576] = "Timbermaw Hold", [609] = "Cenarion Circle", [749] = "Hydraxian Waterlords", [2740] = "Kirin Tor", [2758] = "Nightclaw Druids", [2787] = "Earthen Ring" }
 A.RecipeDataBuild = function()
 return {

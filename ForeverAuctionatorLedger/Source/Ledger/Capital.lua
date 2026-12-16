@@ -22,7 +22,7 @@
 --             (1 - sell chance) for one 24 h post (Verdict: learned deposit, else the formula, at 24 h; SellChance
 --             within its 24 h horizon, its prior estimate when you never posted the item). Underwater: market < break-even; at risk = held x (cost + deposit loss - market net).
 --   Age       Results.Aging (open flip lots, dated crafts and loot), its 14/30/60 day buckets.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U, Q = A.Util, A.Query
 local CP = {}

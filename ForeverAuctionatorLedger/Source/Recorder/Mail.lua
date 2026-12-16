@@ -23,7 +23,7 @@
 -- also flagged estimated = true, or nothing when no market price is known. It is recorded once per
 -- character, subject, money and occurrence within SEND_SLACK of its send time. If the same mail later
 -- shows a readable invoice, Handle updates that row in place instead of adding a second one.
-local A = AHLedger
+local A = FAL
 local M = {}
 A.Mail = M
 

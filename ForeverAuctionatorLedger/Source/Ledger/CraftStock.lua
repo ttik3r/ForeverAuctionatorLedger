@@ -1,6 +1,6 @@
 -- Craft stocks (AHL-66): the craft side of Targets (Ledger/Targets.lua). A target with no set whose item has a
 -- cached recipe is refilled by crafting, only while the craft still profits by your own numbers. Pure Lua.
--- Craft fields of a Targets row (AHLEDGER_DB.targets.items[itemID]):
+-- Craft fields of a Targets row (FAL_DB.targets.items[itemID]):
 --   recipe  recipe key (spell id) to craft it with
 --   extra   crafts asked for with /fal craftlist on top of the target; crafts of the item recorded after extraT
 --           count against them, so they leave the list once made
@@ -12,7 +12,7 @@
 -- the player's own request and always go on.
 -- Reagents for those crafts, merged across items, minus the reagents held (bags, bank, mail; units listed
 -- on the AH are for sale and do not count), go on the Auctionator list "(FAL) Targets" (Targets.Refresh).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local CS = {}
 A.CraftStock = CS

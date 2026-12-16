@@ -218,7 +218,7 @@ return {
       P.mode(true)
       local pg = dataPage("export")
       action(pg, "Export string...")
-      local box = AHLedgerExportFrame
+      local box = FALExportFrame
       P.expect(box and box:IsShown(), "the export opens a copyable window")
       local text = box and box.edit:GetText() or ""
       P.expect(#text > 0, "the export box holds the save")
@@ -228,21 +228,21 @@ return {
       startVisit()
       pg = dataPage("danger")
       action(pg, "Reset settings...")
-      local d = AHLedgerResetDialog
+      local d = FALResetDialog
       if P.expect(d and d:IsShown(), "Reset settings asks first") then
         P.click(d.go)
         P.eq(P.pro(), true, "Reset settings keeps Goblinomics mode")
         P.ah(false)
         P.eq(P.pro(), true, "closing the AH after a reset does not flip back to Ledger")
       end
-      local toast = AHLedgerResetToast
+      local toast = FALResetToast
       if toast and toast:IsShown() then P.click(toast.ok) end
 
       P.step("import a save during a visit that automatically switched mode")
       startVisit()
       pg = dataPage("import")
       action(pg, "Import string...")
-      local dlg = AHLedgerDataImportFrame
+      local dlg = FALDataImportFrame
       if P.expect(dlg and dlg:IsShown(), "Import string opens the paste dialog") then
         P.press("paste into the import box", dlg.edit.SetText, dlg.edit, text)
         P.click(dlg.replace)

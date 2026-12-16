@@ -3,7 +3,7 @@
 -- window's right edge, else its left edge, else over the window's right side when the screen has room on
 -- neither. It wears the window's frame (AHL-199). Open in Market opens the
 -- Market page instead; Close, Escape, hiding the window and opening Market close it. See docs/design.md, "Item peek".
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

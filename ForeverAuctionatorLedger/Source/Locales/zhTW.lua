@@ -1,6 +1,6 @@
 -- Traditional Chinese (zhTW) translation (FAL-223). Keys are the English text in the source; see Core/Locale.lua.
 -- tests/locales.lua lists missing and stale keys.
-AHLedger.AddLocale({ "zhTW" }, function(L)
+FAL.AddLocale({ "zhTW" }, function(L)
   -- Core/BugReport.lua
   L["A Lua error popped up"] = "跳出了 Lua 錯誤"
   L["A number, price or profit looks wrong"] = "數字、價格或利潤不對"
@@ -353,7 +353,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   -- Import/Journalator.lua
   L["Journalator import stopped: %s (records added so far are kept; run it again to continue)"] = "Journalator 匯入已停止：%s（已加入的紀錄會保留；再次執行以繼續）"
   L["Importing... %d%%"] = "匯入中... %d%%"
-  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."] = "Journalator 匯入完成：新增 %d 筆售出、%d 筆購買、%d 筆上架、%d 筆失敗。新增其他動態：%d 筆任務、%d 筆拾取、%d 筆郵件、%d 筆交易、%d 筆商人、%d 筆修理、%d 筆飛行、%d 筆訓練師。略過 %d 筆已匯入、%d 筆已由 AHLedger 記錄、%d 筆無法使用、%d 筆未追蹤的其他動態。"
+  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by FAL, %d unusable, %d other activity not tracked."] = "Journalator 匯入完成：新增 %d 筆售出、%d 筆購買、%d 筆上架、%d 筆失敗。新增其他動態：%d 筆任務、%d 筆拾取、%d 筆郵件、%d 筆交易、%d 筆商人、%d 筆修理、%d 筆飛行、%d 筆訓練師。略過 %d 筆已匯入、%d 筆已由 FAL 記錄、%d 筆無法使用、%d 筆未追蹤的其他動態。"
   L["Journalator is not loaded. Enable Journalator for this character and /reload; the saved data of a disabled addon is not available."] = "未載入 Journalator。為此角色啟用 Journalator 並 /reload；停用插件的存檔資料無法讀取。"
   L["bad encoding"] = "編碼錯誤"
   L["bad compression"] = "壓縮錯誤"

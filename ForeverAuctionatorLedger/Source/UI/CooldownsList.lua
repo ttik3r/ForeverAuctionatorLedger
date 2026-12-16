@@ -2,7 +2,7 @@
 -- what one craft earns after the AH cut and what that is per day of the cooldown, and the cooldown recipes none of your
 -- characters has learned with the days their price takes to pay back (Ledger/Cooldowns.lua). Opened over the Crafts list by
 -- the bar's "Cooldowns" button. Read-only: a row opens the product in Market.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

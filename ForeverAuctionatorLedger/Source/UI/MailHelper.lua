@@ -14,7 +14,7 @@
 -- it. With no gold in the mail it is drawn greyed out and a press does nothing (FAL-351); it stays enabled, so its
 -- tooltip and drag work as ever. Drag it anywhere: the spot is saved (settings.mailGoldPos), the same Settings block
 -- puts it back.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local MH = A.MailHelper

@@ -7,7 +7,7 @@
 -- or wait for another key, dimmed; the player view is exactly what the player sees. A click on a preview row cycles its
 -- mode, a drag (or Alt+Up / Alt+Down over it) moves it inside its block, and hovering a row lights its row in the list
 -- and back. Every edit is saved at once.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -19,7 +19,7 @@ local IS = A.ItemStats
 local TE = {}
 UI.TooltipEditor = TE
 
-local NAME = "AHLedgerTooltipEditor"
+local NAME = "FALTooltipEditor"
 local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 1000, 620, 840, 498
 local TOP, PAD, GAP = 30, 8, 10
 local MARGIN = 70  -- left of the tooltip: each row's pill and grip
@@ -1373,7 +1373,7 @@ local function build()
   slot = CreateFrame("Frame", nil, content)
   slot:SetSize(10, 10)
   slot:SetPoint("TOPLEFT", content, "TOPLEFT", MARGIN, -4)
-  local ok, g = pcall(CreateFrame, "GameTooltip", "AHLedgerPreviewTooltip", content, "GameTooltipTemplate")
+  local ok, g = pcall(CreateFrame, "GameTooltip", "FALPreviewTooltip", content, "GameTooltipTemplate")
   if not (ok and g) then error("no tooltip frame: " .. tostring(g)) end
   tip = g
   T.SkipTooltip(tip)

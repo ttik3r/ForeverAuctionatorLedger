@@ -1,7 +1,7 @@
 -- "!pc <item>" in chat answers with the AH price from Auctionator's history (AHL-70).
 -- Off unless settings.priceCheck is on. Pure parts: Parse, Allow, Plain, Format, IsSelf.
 -- The hook (OnChat) reads the chat event args, rate-limits, looks the price up and sends the reply.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local PC = {}
 A.PriceCheck = PC

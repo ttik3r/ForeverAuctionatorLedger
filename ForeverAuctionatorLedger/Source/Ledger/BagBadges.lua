@@ -10,7 +10,7 @@
 -- Data.Changed), the AH opens or closes, an item the client had not loaded arrives, or a module or the setting
 -- changes. Until the new verdicts are in, the buttons keep the previous ones. No OnUpdate.
 -- BB.Badge and BB.ActionOf are pure (tested offline).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local BB = {}
 A.BagBadges = BB

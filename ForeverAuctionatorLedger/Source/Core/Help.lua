@@ -2,7 +2,7 @@
 -- A topic is { key, title, q = { { q, a, link } } }. A link opens a place: { settings = section[, tab = tab] }
 -- (a Goblinomics tab or a block of SE.BLOCK_ALIAS) or { page = page key } (A.DB.PAGE_KEYS).
 -- The What's new topic is filled from A.WhatsNew (Core/WhatsNew.lua, generated from CHANGELOG.md).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local H = {}
 A.Help = H

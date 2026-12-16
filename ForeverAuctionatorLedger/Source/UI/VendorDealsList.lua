@@ -8,7 +8,7 @@
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
 -- materials cost on the AH, with the materials to buy and the most to pay for each. Shift-click puts that
 -- recipe's materials on the Auctionator list "(FAL) Craft Vendor". settings.vendorView picks the section.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

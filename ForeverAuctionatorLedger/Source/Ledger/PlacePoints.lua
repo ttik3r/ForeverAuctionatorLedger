@@ -2,7 +2,7 @@
 -- subzone as the loot records name them), so a place row can hand Polestar's arrow a spot to walk to. Pure over the db;
 -- Recorder/Capture.lua reads the position and calls Record, UI/FarmingPage.lua asks Get.
 --
--- AHLEDGER_DB.placePoints[zone][subzone] = { t = last time a point was stored, { uiMapID, x, y }, ... }  (subzone "" = none;
+-- FAL_DB.placePoints[zone][subzone] = { t = last time a point was stored, { uiMapID, x, y }, ... }  (subzone "" = none;
 -- x and y are 0-1 map fractions rounded to PRECISION). The saved data stays small by three bounds: at most MAX_POINTS points
 -- a place (the oldest goes when a new one comes), a new point within MIN_GAP of one the place has is not stored, and at
 -- most MAX_PLACES places (the one stored longest ago goes). Local to this machine: not exported or imported.
@@ -12,7 +12,7 @@
 --       this close already)
 --   Get(db, zone, subzone) -> map, x, y | nil   the newest point of the place; subzone nil = of the newest place in the zone
 --   Count(db) -> places, points
-local A = AHLedger
+local A = FAL
 local P = {}
 A.PlacePoints = P
 

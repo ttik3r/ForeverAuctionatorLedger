@@ -3,10 +3,10 @@
 -- the box, with the lowest price under it), the order in one row (Quantity, Max each, Min each: optional), then the run
 -- of Ledger/MassBuy.lua: a progress bar, what was spent and the average each, the next step or how the run ended, and the
 -- listings in range as a Price / Available table that takes the height that is left. The panel's bottom bar follows the
--- run: Start; Pause, Stop and Buy next; Resume and Stop; New run. Buy next, its key (AHLEDGER_MASS_BUY) and the wheel
+-- run: Start; Pause, Stop and Buy next; Resume and Stop; New run. Buy next, its key (FAL_MASS_BUY) and the wheel
 -- over the pane (with the Sniper's wheel buying on) each do one step, and none of them while the run is paused. A confirm
 -- the Sniper's ask setting holds opens the Sniper's confirmation window (UI.SniperAsk); only its Buy button pays.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local L = A.L
 local U = A.Util
@@ -305,7 +305,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   buyBtn:SetScript("OnClick", function() pane:Press() end)
   buyBtn:SetMotionScriptsWhileDisabled(true)
   buyBtn:SetScript("OnEnter", function(self) -- only the key, when one is bound
-    local key = GetBindingKey and GetBindingKey("AHLEDGER_MASS_BUY")
+    local key = GetBindingKey and GetBindingKey("FAL_MASS_BUY")
     if not key then return end
     local tip = UI.Skin.Tip(self, "ANCHOR_TOP")
     if not tip then return end
@@ -524,7 +524,7 @@ end
 
 -- Key binding target (Bindings.xml): one Mass buy step. Silent outside Goblinomics or with the Sniper off; chat gets the
 -- outcome while the panel's Mass buy tab is not on screen.
-function AHLedger_MassBuy()
+function FAL_MassBuy()
   if not (A.Mode.Pro() and A.Modules.On("sniper")) then return end
   local pane = UI.AHPanelMassBuyPane and UI.AHPanelMassBuyPane()
   if pane and pane.frame:IsVisible() then pane:Press(); return end

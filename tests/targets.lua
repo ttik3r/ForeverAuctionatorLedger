@@ -3,7 +3,7 @@
 -- list "(FAL) Targets". Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local DB, T, X = A.DB, A.Targets, A.Export
-  local function load(tbl) AHLEDGER_DB = tbl; DB.Init(); return AHLEDGER_DB end
+  local function load(tbl) FAL_DB = tbl; DB.Init(); return FAL_DB end
   local function v4(settings, extra)
     local t = { version = 4, settings = settings or {}, sales = {}, purchases = {}, failures = {}, other = {}, postings = {}, nextId = 1 }
     for k, v in pairs(extra or {}) do t[k] = v end
@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Migration: a fresh save gets nothing, an old one everything it had, once
   fresh()
-  local db = AHLEDGER_DB
+  local db = FAL_DB
   eq(count(db.targets.items) + count(db.targets.sets), 0, "fresh save: no targets, no raid set")
   eq(db.settings.phaseMarkers, nil, "fresh save: no marker")
 
@@ -66,14 +66,14 @@ return function(A, eq, fresh, NOW)
   -- once: loading again changes nothing, a deleted raid set and marker stay deleted
   local before = count(db.targets.items)
   DB.Init()
-  eq(count(AHLEDGER_DB.targets.items), before, "second load: no rows added")
-  eq(#A.Phases.Markers(AHLEDGER_DB.settings), 1, "second load: one marker")
-  T.RemoveSet(AHLEDGER_DB, "raid")
-  A.Phases.Remove(AHLEDGER_DB.settings, A.Phases.Markers(AHLEDGER_DB.settings)[1].id)
+  eq(count(FAL_DB.targets.items), before, "second load: no rows added")
+  eq(#A.Phases.Markers(FAL_DB.settings), 1, "second load: one marker")
+  T.RemoveSet(FAL_DB, "raid")
+  A.Phases.Remove(FAL_DB.settings, A.Phases.Markers(FAL_DB.settings)[1].id)
   DB.Init()
-  eq(AHLEDGER_DB.targets.sets.raid, nil, "a deleted raid set is not brought back")
-  eq(AHLEDGER_DB.settings.phaseMarkers, nil, "a deleted marker is not brought back")
-  eq(AHLEDGER_DB.targets.items[13457].keep, 30, "craft rows survive deleting the raid set")
+  eq(FAL_DB.targets.sets.raid, nil, "a deleted raid set is not brought back")
+  eq(FAL_DB.settings.phaseMarkers, nil, "a deleted marker is not brought back")
+  eq(FAL_DB.targets.items[13457].keep, 30, "craft rows survive deleting the raid set")
 
   -- an older build loads the v5 save and writes version 4 back: no raid set, marker or count comes back over edits
   fresh()
@@ -100,28 +100,28 @@ return function(A, eq, fresh, NOW)
 
   -- ## Backup and export carry the store
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   db.sales[1] = { id = 1, t = NOW, qty = 1, gross = 100, itemID = 10, itemName = "X", char = "Ann-Realm", house = "Realm-Alliance" }
   T.SetKeep(db, 200, 8)
   DB.Safety("test")
-  eq(AHLEDGER_BAK.safety.data.targets.items[200].keep, 8, "a backup carries targets")
+  eq(FAL_BAK.safety.data.targets.items[200].keep, 8, "a backup carries targets")
   T.SetKeep(db, 200, nil)
   DB.Restore("safety")
-  eq(AHLEDGER_DB.targets.items[200] and AHLEDGER_DB.targets.items[200].keep, 8, "a restore brings them back")
+  eq(FAL_DB.targets.items[200] and FAL_DB.targets.items[200].keep, 8, "a restore brings them back")
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local sid = T.AddSet(db, "Raid night", "2027-02-01")
   T.SetKeep(db, 200, 8, { set = sid }); T.SetCap(db, 15)
   local str = X.Build(db, NOW)
   fresh()
   X.Import(str, "merge")
-  db = AHLEDGER_DB
+  db = FAL_DB
   eq(db.targets.items[200].keep, 8, "export round trip: row"); eq(db.targets.items[200].set, sid, "export round trip: set")
   eq(db.targets.sets[sid].name, "Raid night", "export round trip: set name"); eq(db.targets.cap, 15, "export round trip: cap")
 
   -- merge of a v4 export: migrated first (its own raid counts only), the local cap kept
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   X.Merge(db, { version = 4, settings = { raidTargets = { [13457] = 0, [999] = 7 }, sniperStockCap = 40 },
     craftStock = { [100] = { keep = 5, recipe = 500, t = 1 } } })
   it = db.targets.items
@@ -136,7 +136,7 @@ return function(A, eq, fresh, NOW)
   X.Merge(db, { version = 4, settings = { raidTargets = { [999] = 7 } } })
   eq(db.targets.items[999].keep, 3, "v4 merge again: your keep stays")
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   T.SetKeep(db, 13446, 5, { recipe = 2 }); T.SetKeep(db, 13446, 7)
   local realTime = time
   time = function(t) if t then return realTime(t) end return NOW + 100 end -- the merges come later than the edit
@@ -148,7 +148,7 @@ return function(A, eq, fresh, NOW)
 
   -- merge of v5 data: an id taken by another set gets a new one, the newer row wins, the local cap stays
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   sid = T.AddSet(db, "Raid night", "2027-02-01")
   T.SetKeep(db, 200, 8, { set = sid }); T.SetCap(db, 15)
   X.Merge(db, { version = 5, targets = { cap = 50,
@@ -163,7 +163,7 @@ return function(A, eq, fresh, NOW)
   eq(db.targets.cap, 15, "local cap kept")
   -- a clash renamed to an id another incoming set has: each set keeps its own rows, name and day
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local mine = T.AddSet(db, "Mine", "2027-01-01")
   eq(mine, "s1", "the local set is s1")
   X.Merge(db, { version = 5, targets = {
@@ -173,7 +173,7 @@ return function(A, eq, fresh, NOW)
   eq(a and a.name .. " " .. a.day, "A 2027-02-01", "A's rows stay with A"); eq(b and b.name .. " " .. b.day, "B 2027-03-01", "B's rows stay with B")
   eq(db.targets.items[401].set ~= db.targets.items[402].set, true, "two sets, not one"); eq(db.targets.sets.s1.name, "Mine", "the local s1 is untouched")
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   sid = T.AddSet(db, "Raid night", "2027-02-01")
   T.SetKeep(db, 200, 8, { set = sid })
   -- a clashing set whose rows all lose makes no empty copy
@@ -184,7 +184,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Sets: dated, ending after their day, editable
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   eq(select(2, T.AddSet(db, "  ", "2027-02-01")), "a name is needed", "set needs a name")
   eq(select(2, T.AddSet(db, "X", "soon")), "date must be YYYY-MM-DD", "set needs a day")
   local old = T.AddSet(db, "Raid", "2026-12-09")
@@ -277,7 +277,7 @@ return function(A, eq, fresh, NOW)
   T.state.lastSig, T.state.last, T.state.oldGone = nil, nil, nil
   -- ## An item that is a reagent and a row of its own is bought once: the crafts' units + its keep - what you hold
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local oldFair, oldName2 = A.Market.FairPrice, A.Market.NameOf
   local price = { [100] = 1000, [10] = 100 }
   A.Market.FairPrice = function(id) return price[id] end
@@ -386,7 +386,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## After a set's day its rows are no targets: a keep without a set makes a live one, clearing leaves the set's row
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local gone = T.AddSet(db, "Raid", "2026-12-09")
   for _, id in ipairs({ 13510, 13511, 13512, 13513 }) do T.SetKeep(db, id, 2, { set = gone }) end
   eq(T.Keep(db, 13510, NOW), nil, "an ended set's row is no target"); eq(T.SniperKeep(db, 13510, NOW), 20, "so the Sniper has the cap")

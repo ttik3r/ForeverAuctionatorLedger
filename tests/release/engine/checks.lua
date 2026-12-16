@@ -7,7 +7,7 @@
 --   off-window     a control of the main window drawn outside it
 --   overlap        two labelled controls drawn over each other
 --   layout         a tests/layout_scan.lua finding at a checkpoint (P.look)
---   saved-data     AHLEDGER_DB holds something the client cannot save (Serialize.health)
+--   saved-data     FAL_DB holds something the client cannot save (Serialize.health)
 --   missing-api    the add-on called a widget method the mock does not have (warn: a mock gap or a typo)
 local Ids = dofile("tests/release/engine/ids.lua")
 local Serialize = dofile("tests/release/engine/serialize.lua")
@@ -55,7 +55,7 @@ function Checks:chat(where)
     local l = line:lower()
     if not l:find("^>") and not l:find("%[playground%]") then
       -- a /fal help line ("/fal bug: informar de un error") describes a command; it reports nothing
-      if not l:find("^ahledger:%s+/fal[^:]*: ") then
+      if not l:find("^fal:%s+/fal[^:]*: ") then
         for _, w in ipairs(Checks.ERROR_WORDS) do
           if l:find(w, 1, true) then self.emit("addon-error", "fail", where, line); break end
         end
@@ -160,7 +160,7 @@ local Scan
 function Checks:layout(where, roots)
   Scan = Scan or dofile("tests/layout_scan.lua")
   -- the names a row may abbreviate (its tooltip has them), as real_smoke's sweep reads them: the items, and the
-  -- characters and other names of AHLEDGER_DB (a long character name in the Ledger's Net worth rows)
+  -- characters and other names of FAL_DB (a long character name in the Ledger's Net worth rows)
   self.names = self.names or Scan.names(self.PG)
   for _, f in ipairs(Scan.findings(self.PG, roots, self.names, false)) do
     self.emit("layout", "fail", where, f[1] .. " " .. f[2] .. (f[3] ~= "" and (" / " .. f[3]) or "") .. (f.label and ("  " .. f.label) or ""))
@@ -168,11 +168,11 @@ function Checks:layout(where, roots)
 end
 
 function Checks:savedData(where)
-  if type(AHLEDGER_DB) ~= "table" then
-    self.emit("saved-data", "fail", where, "AHLEDGER_DB is " .. type(AHLEDGER_DB))
+  if type(FAL_DB) ~= "table" then
+    self.emit("saved-data", "fail", where, "FAL_DB is " .. type(FAL_DB))
     return
   end
-  for _, p in ipairs(Serialize.health(AHLEDGER_DB)) do
+  for _, p in ipairs(Serialize.health(FAL_DB)) do
     self.emit("saved-data", "fail", where, p[1] .. ": " .. p[2])
   end
 end

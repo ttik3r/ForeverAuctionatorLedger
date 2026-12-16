@@ -1,6 +1,6 @@
 -- Spanish (esES, esMX) translation (FAL-223). Keys are the English text in the source; see Core/Locale.lua.
 -- tests/locales.lua lists missing and stale keys.
-AHLedger.AddLocale({ "esES", "esMX" }, function(L)
+FAL.AddLocale({ "esES", "esMX" }, function(L)
   -- Core/BugReport.lua
   L["A Lua error popped up"] = "Salió un error de Lua"
   L["A number, price or profit looks wrong"] = "Un número, precio o beneficio no cuadra"
@@ -353,7 +353,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   -- Import/Journalator.lua
   L["Journalator import stopped: %s (records added so far are kept; run it again to continue)"] = "Importación de Journalator detenida: %s (se conservan los registros añadidos hasta ahora; ejecútala otra vez para continuar)"
   L["Importing... %d%%"] = "Importando... %d%%"
-  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."] = "Importación de Journalator hecha: %d ventas, %d compras, %d publicaciones, %d fallidas añadidas. Otra actividad añadida: %d misiones, %d botín, %d correo, %d intercambios, %d vendedor, %d reparaciones, %d vuelos, %d instructores. Omitidos %d ya importados, %d ya registrados por AHLedger, %d inservibles, %d de otra actividad no seguida."
+  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by FAL, %d unusable, %d other activity not tracked."] = "Importación de Journalator hecha: %d ventas, %d compras, %d publicaciones, %d fallidas añadidas. Otra actividad añadida: %d misiones, %d botín, %d correo, %d intercambios, %d vendedor, %d reparaciones, %d vuelos, %d instructores. Omitidos %d ya importados, %d ya registrados por FAL, %d inservibles, %d de otra actividad no seguida."
   L["Journalator is not loaded. Enable Journalator for this character and /reload; the saved data of a disabled addon is not available."] = "Journalator no está cargado. Activa Journalator para este personaje y usa /reload; los datos guardados de un addon desactivado no están disponibles."
   L["bad encoding"] = "codificación errónea"
   L["bad compression"] = "compresión errónea"

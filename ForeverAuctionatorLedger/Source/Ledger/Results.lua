@@ -22,7 +22,7 @@
 --   Changes       the top RS.TOP_CHANGES by gold impact: a stop-posting row's gold lost per week (its 30 days
 --                 scaled to 7), or the market
 --                 value (else cost) of an item's aging stock.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U, Q = A.Util, A.Query
 local RS = {}

@@ -3,7 +3,7 @@
 -- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /fal setup and Settings > General > Profiles. While it shows, the
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

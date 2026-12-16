@@ -1,12 +1,12 @@
 -- Settings logic shared by the docked settings panel and the Blizzard Options page: UI scale and
 -- text size choices, section state, the two resets, key-binding strings and the confirm popups.
 -- Pure data and helpers; the UI lives in UI/SettingsPage.lua and UI/Options.lua.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local SE = {}
 A.Settings = SE
 
-SE.ACTION = "AHLEDGER_TOGGLE" -- the binding in Bindings.xml
+SE.ACTION = "FAL_TOGGLE" -- the binding in Bindings.xml
 
 -- Window and Auction House panel scale choices (1 = 100%).
 SE.SCALES = { 0.8, 0.9, 1.0, 1.1, 1.2 }
@@ -695,7 +695,7 @@ end
 -- ## Popups
 
 if StaticPopupDialogs then
-  StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
+  StaticPopupDialogs["FAL_ERASE_ALL"] = {
     text = L["Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -704,7 +704,7 @@ if StaticPopupDialogs then
   }
 
   -- Manual cost basis of one item; data = { itemID, name }. Empty text clears the override.
-  StaticPopupDialogs["AHLEDGER_SET_COST"] = {
+  StaticPopupDialogs["FAL_SET_COST"] = {
     text = L["Cost per unit of %s (for example 12g 5s, or 12.5 for gold). Leave empty to use your purchases."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -721,7 +721,7 @@ if StaticPopupDialogs then
   }
 
   -- New tag; data = { itemID, name } of an item to put in it (optional).
-  StaticPopupDialogs["AHLEDGER_NEW_TAG"] = {
+  StaticPopupDialogs["FAL_NEW_TAG"] = {
     text = L["Name of the new tag (for example Herbs or Flips):"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -737,7 +737,7 @@ if StaticPopupDialogs then
   }
 
   -- Rename a tag; data = the old name.
-  StaticPopupDialogs["AHLEDGER_RENAME_TAG"] = {
+  StaticPopupDialogs["FAL_RENAME_TAG"] = {
     text = L["New name for the tag %s:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -752,7 +752,7 @@ if StaticPopupDialogs then
   }
 
   -- Delete a tag (the items stay); data = the tag name.
-  StaticPopupDialogs["AHLEDGER_DELETE_TAG"] = {
+  StaticPopupDialogs["FAL_DELETE_TAG"] = {
     text = L["Delete the tag %s? The items and their records stay."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -764,14 +764,14 @@ if StaticPopupDialogs then
   }
 
   -- Clear all kept / ignored items (Settings > Characters & tags); the text names how many.
-  StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"] = {
+  StaticPopupDialogs["FAL_CLEAR_KEPT"] = {
     text = L["Stop keeping these items (%s)? The sell advice may suggest selling them again."],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
     OnAccept = function() A.Kept.Clear(A.DB.Get()) end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
-  StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"] = {
+  StaticPopupDialogs["FAL_CLEAR_IGNORED"] = {
     text = L["Stop ignoring these items (%s)? They show up in the lists again."],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -784,7 +784,7 @@ if StaticPopupDialogs then
     local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
     return box and box:GetText() or ""
   end
-  StaticPopupDialogs["AHLEDGER_NEW_PROFILE"] = {
+  StaticPopupDialogs["FAL_NEW_PROFILE"] = {
     text = L["Name of the new profile:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -798,7 +798,7 @@ if StaticPopupDialogs then
   }
 
   -- data = the old name.
-  StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"] = {
+  StaticPopupDialogs["FAL_RENAME_PROFILE"] = {
     text = L["New name for the profile %s:"],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -812,7 +812,7 @@ if StaticPopupDialogs then
   }
 
   -- data = the profile name.
-  StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"] = {
+  StaticPopupDialogs["FAL_DELETE_PROFILE"] = {
     text = L["Delete the profile %s? Its settings are lost. Records and prices stay."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",

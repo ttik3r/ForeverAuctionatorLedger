@@ -36,7 +36,7 @@ return function(C)
   P.look(state.id, roots())
 
   -- the point the sweep returns to
-  local snapshot = S.copy(AHLEDGER_DB)
+  local snapshot = S.copy(FAL_DB)
   local theme, win = Sk.theme, P.window()
   local w0, h0 = win:GetWidth(), win:GetHeight()
   local offset = Sk.textOffset or 0
@@ -52,7 +52,7 @@ return function(C)
       if f._shown and not shown[f] then f:Hide() end
     end
     for f in pairs(shown) do if not f._shown then f:Show() end end
-    S.restoreInto(AHLEDGER_DB, snapshot)
+    S.restoreInto(FAL_DB, snapshot)
     A.UI.state.char, A.UI.state.ah = nil, nil -- page filters live outside the saved data
     A.Mode.Notify() -- the saved mode came back without the switch telling the UI
     if A.Mode.Pro() ~= state.pro then A.Mode.Set(state.pro) end

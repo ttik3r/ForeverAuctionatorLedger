@@ -3,7 +3,7 @@
 -- shown while its module is on). A page shows the tips other
 -- players gave for that service in the range (Services.Summary), and its price list with what to charge
 -- (Services.PriceList), which Post to Trade sends as one message per press. Overview sums every service, one row each.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

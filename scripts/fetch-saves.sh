@@ -29,9 +29,9 @@ wow=${wow%/}
 FAL_PC_ACCOUNT=${env_account:-${FAL_PC_ACCOUNT:-}}
 dest=${env_dest:-${FAL_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
-# what the playground and scripts/real_smoke.lua read, then the probe's save (kept for AHLedgerProbe work)
+# what the playground and scripts/real_smoke.lua read, then the probe's save (kept for FALProbe work)
 required=(ForeverAuctionatorLedger.lua Auctionator.lua)
-optional=(Journalator.lua Journalator_Statistics.lua AHLedgerProbe.lua)
+optional=(Journalator.lua Journalator_Statistics.lua FALProbe.lua)
 
 # playground/data/real -> <dest>/latest. Never replaces a real folder or file, never links where git would track it.
 link_latest() {

@@ -25,7 +25,7 @@
 -- a Keep group after the sell ways, outside the totals. The bag list is built in batches across frames and rebuilt
 -- debounced. TooltipFlags, SkipReason, Plan, QuestUse, ToolSkills, ToolInUse, CanDisenchant and Group are pure (tested
 -- offline).
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local SA = {}
 A.SellAdvisor = SA

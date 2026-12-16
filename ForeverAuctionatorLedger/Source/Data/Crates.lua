@@ -8,7 +8,7 @@
 -- sealed (the sealed crate it turns into), bundles = { { itemID, qty, English name }, ... } }: fill it with any ONE
 -- bundle. A crate missing here learns its bundles from its own tooltip (UI/Tooltip.lua, Favor.ParseBundles).
 -- SEALED: [sealed crate id] = { tier, quality }; tier 5 (Elite) crates have no empty crate yet.
-local A = AHLedger
+local A = FAL
 A.CrateData = {
   TIERS = { "Apprentice", "Journeyman", "Expert", "Artisan", "Elite" },
   SEALED = {

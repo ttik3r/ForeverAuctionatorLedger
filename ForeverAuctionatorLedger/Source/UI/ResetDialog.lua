@@ -2,7 +2,7 @@
 -- what it keeps (A.Settings.ResetLines, the same tables the reset reads), then a toast over the window, shown once,
 -- that offers Restore for the settings the reset kept (A.Settings.ResetNow, UI.RestoreReset). The Danger block's own
 -- "Restore settings from before the reset" button is the lasting way back.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -41,7 +41,7 @@ end
 
 local function buildToast()
   local win = UI.GetWindow()
-  local t = CreateFrame("Frame", "AHLedgerResetToast", win)
+  local t = CreateFrame("Frame", "FALResetToast", win)
   t:SetFrameStrata("DIALOG")
   t:EnableMouse(true)
   t.panel = S.Panel(t, { bg = C.dialog, border = C.gold, tex = true })
@@ -89,7 +89,7 @@ end
 -- ## Dialog
 
 local function build()
-  local d = S.Dialog("AHLedgerResetDialog", W, 300, "")
+  local d = S.Dialog("FALResetDialog", W, 300, "")
   d.intro = wrapped(d, S.FONT, nil, W - 2 * PAD)
   d.intro:SetPoint("TOPLEFT", d, "TOPLEFT", PAD, -40)
   d.clearHead = S.Label(d, L["Cleared"])

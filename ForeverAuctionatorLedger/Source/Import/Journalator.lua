@@ -6,8 +6,8 @@
 -- Pipeline: decode one archive store per frame -> Map (pure: normalise, dedupe,
 -- pair postings with sales and failures) -> insert in batches per frame.
 -- Re-running imports nothing new: every record carries src = "journalator" and a
--- stable key, and the keys are kept in AHLEDGER_DB.importedKeys.
-local A = AHLedger
+-- stable key, and the keys are kept in FAL_DB.importedKeys.
+local A = FAL
 local L = A.L
 local J = {}
 A.JImport = J
@@ -617,7 +617,7 @@ end
 
 local function summary(st)
   local o = st.other or {}
-  return L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."]:format(
+  return L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by FAL, %d unusable, %d other activity not tracked."]:format(
     st.sales, st.purchases, st.postings, st.failures, o.quest or 0, o.loot or 0, o.mail or 0, o.trade or 0,
     o.vendor or 0, o.repair or 0, o.taxi or 0, o.trainer or 0,
     st.dup, st.native, st.invalid, st.otherSkipped or 0)

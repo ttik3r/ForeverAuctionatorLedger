@@ -1,10 +1,10 @@
 -- Profiles: named sets of settings, one active for the whole account. Records, prices and the snipe list are
--- shared. The active profile is AHLEDGER_DB.settings itself, so every settings reader is unchanged; the others
+-- shared. The active profile is FAL_DB.settings itself, so every settings reader is unchanged; the others
 -- wait in db.profiles[name], and db.profile names the active one (nil reads as Default). This file is the only
 -- writer of db.profile and db.profiles. A switch refills the settings table in place (code holds it between
 -- calls), keeping the Settings page's own memory (A.Settings.KEEP) and the settings that trim shared data
 -- (A.Settings.SHARED), then re-applies the UI as Reset does.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local P = {}
 A.Profiles = P

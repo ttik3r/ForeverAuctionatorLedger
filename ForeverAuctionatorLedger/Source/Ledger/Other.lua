@@ -1,14 +1,14 @@
 -- Other activity (not the auction house): quest gold, looted gold, mail money, trade gold, vendor
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
--- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
+-- Records: FAL_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
 -- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "respec" | "transfer" | "other"
 -- ("other": unexplained change after an addon restriction, or "Unattributed": a change no recorder explains, with
 -- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name; or a big
 -- spend with its own name: "Dual spec", "Mount: <item>").
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local O = {}

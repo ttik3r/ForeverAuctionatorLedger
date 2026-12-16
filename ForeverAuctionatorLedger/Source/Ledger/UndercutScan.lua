@@ -27,7 +27,7 @@
 --   SkipsLeave()           settings.cancelSkipsLeave (default off): CancelTarget passes over rows the advice says to leave up
 --   OnUpdate(fn)           fn(kind): "start", "progress", "throttle", "stopped", "cancel", "skip"; returns the remover
 --   Clear()                forget every scan and result
-local A = AHLedger
+local A = FAL
 local AS = A.AHSearch
 local US = {}
 A.UndercutScan = US

@@ -1,7 +1,7 @@
 -- Stats page numbers: money, listings, losses, records and patterns for a range and the
--- character / realm filters. Pure functions over AHLEDGER_DB (scoping and totals come from
+-- character / realm filters. Pure functions over FAL_DB (scoping and totals come from
 -- Query); only date() is used from the client, so they run offline in tests.
-local A = AHLedger
+local A = FAL
 local Q = A.Query
 local U = A.Util
 local ST = {}

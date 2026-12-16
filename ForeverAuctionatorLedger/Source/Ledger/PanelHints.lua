@@ -11,7 +11,7 @@
 --   Source: the own-auction snapshot db.owned[char] (sold entries skipped, time left aged by the
 --   snapshot's age), else the character's open postings (never checked: no variant to search).
 --   verdictFn(row) -> UndercutScan.Verdict's { status, under, ahead, t } or nil; default UndercutScan.Verdict.
-local A = AHLedger
+local A = FAL
 local Q = A.Query
 local PH = {}
 A.PanelHints = PH

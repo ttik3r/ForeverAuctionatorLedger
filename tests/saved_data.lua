@@ -1,7 +1,7 @@
 -- Tests for the saved-data safety in Core/DB.lua. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local DB = A.DB
-  local function load(tbl) AHLEDGER_DB = tbl; DB.Init() end
+  local function load(tbl) FAL_DB = tbl; DB.Init() end
   local function seed(n)
     local t = { version = DB.VERSION, sales = {}, settings = { skin = "blizzard" }, candles = { ["1"] = { [1] = { c = 5 } } } }
     for i = 1, n do t.sales[i] = { id = i, t = NOW, qty = 1, gross = 100, char = "Ann-Realm", house = "Realm-Alliance" } end
@@ -11,120 +11,120 @@ return function(A, eq, fresh, NOW)
   -- a normal load writes meta and a previous-session backup without candles
   fresh()
   load(seed(3))
-  eq(AHLEDGER_META.counts.total, 3, "meta counts after load")
-  eq(AHLEDGER_BAK.prev.counts.total, 3, "prev backup counts")
-  eq(AHLEDGER_BAK.prev.data.candles, nil, "backup leaves out candles")
-  eq(AHLEDGER_BAK.prev.data.settings.skin, "blizzard", "backup keeps settings")
+  eq(FAL_META.counts.total, 3, "meta counts after load")
+  eq(FAL_BAK.prev.counts.total, 3, "prev backup counts")
+  eq(FAL_BAK.prev.data.candles, nil, "backup leaves out candles")
+  eq(FAL_BAK.prev.data.settings.skin, "blizzard", "backup keeps settings")
   eq(DB.blank, nil, "sane load is not blank")
 
   -- new install: empty db and no meta is not a blank load
   fresh()
   eq(DB.blank, nil, "fresh install not blank"); eq(DB.notice, nil, "fresh install no warning")
-  eq(AHLEDGER_BAK, nil, "empty load makes no backup")
+  eq(FAL_BAK, nil, "empty load makes no backup")
 
   -- blank load with a backup restores it and warns
   fresh(); load(seed(4))
-  local meta, bak = AHLEDGER_META, AHLEDGER_BAK
-  AHLEDGER_DB = nil -- client loaded nothing
-  AHLEDGER_META, AHLEDGER_BAK = meta, bak
+  local meta, bak = FAL_META, FAL_BAK
+  FAL_DB = nil -- client loaded nothing
+  FAL_META, FAL_BAK = meta, bak
   DB.Init()
-  eq(#AHLEDGER_DB.sales, 4, "blank load restored from backup")
-  eq(AHLEDGER_DB.settings.skin, "blizzard", "settings restored")
+  eq(#FAL_DB.sales, 4, "blank load restored from backup")
+  eq(FAL_DB.settings.skin, "blizzard", "settings restored")
   eq(DB.notice ~= nil, true, "blank load warns")
-  eq(AHLEDGER_BAK.prev.counts.total, 4, "backup not overwritten by the empty table")
-  eq(AHLEDGER_META.counts.total, 4, "meta counts after restore")
+  eq(FAL_BAK.prev.counts.total, 4, "backup not overwritten by the empty table")
+  eq(FAL_META.counts.total, 4, "meta counts after restore")
 
   -- blank load with no backup: warn, keep meta, refuse to save over it
   fresh(); load(seed(5))
-  meta = AHLEDGER_META
-  AHLEDGER_DB, AHLEDGER_BAK, AHLEDGER_META = nil, nil, meta
+  meta = FAL_META
+  FAL_DB, FAL_BAK, FAL_META = nil, nil, meta
   DB.Init()
   eq(DB.blank, true, "blank without backup flagged"); eq(DB.notice ~= nil, true, "blank without backup warns")
   DB.SaveMeta()
-  eq(AHLEDGER_META.counts.total, 5, "logout keeps meta while still blank")
-  AHLEDGER_DB.sales[1] = { id = 1, t = NOW }
+  eq(FAL_META.counts.total, 5, "logout keeps meta while still blank")
+  FAL_DB.sales[1] = { id = 1, t = NOW }
   DB.SaveMeta()
-  eq(AHLEDGER_META.counts.total, 1, "meta updates once records exist again")
+  eq(FAL_META.counts.total, 1, "meta updates once records exist again")
   eq(DB.blank, nil, "blank flag cleared")
 
   -- an empty load never replaces a backup that holds records
   fresh(); load(seed(2))
-  AHLEDGER_META.counts.total = 0 -- meta says empty too: no restore, but the backup must stay
-  AHLEDGER_DB = nil; DB.Init()
-  eq(AHLEDGER_BAK.prev.counts.total, 2, "empty load keeps prev backup")
+  FAL_META.counts.total = 0 -- meta says empty too: no restore, but the backup must stay
+  FAL_DB = nil; DB.Init()
+  eq(FAL_BAK.prev.counts.total, 2, "empty load keeps prev backup")
 
   -- logout event saves meta
-  fresh(); load(seed(2)); AHLEDGER_DB.sales[3] = { id = 3, t = NOW }
+  fresh(); load(seed(2)); FAL_DB.sales[3] = { id = 3, t = NOW }
   A.Events.Dispatch("PLAYER_LOGOUT")
-  eq(AHLEDGER_META.counts.total, 3, "logout updates meta")
+  eq(FAL_META.counts.total, 3, "logout updates meta")
 
   -- safety copies before Reset and EraseRecords; meta then says empty so the next load is not blank
   fresh(); load(seed(3))
   DB.Reset()
-  eq(AHLEDGER_BAK.safety.counts.total, 3, "safety copy before reset")
-  eq(AHLEDGER_META.counts.total, 0, "meta empty after reset")
+  eq(FAL_BAK.safety.counts.total, 3, "safety copy before reset")
+  eq(FAL_META.counts.total, 0, "meta empty after reset")
   eq(DB.BackupInfo().safety ~= nil, true, "safety listed")
   DB.Init()
   eq(DB.blank, nil, "reset then load is not a blank load")
-  eq(AHLEDGER_BAK.safety.counts.total, 3, "safety copy survives next load")
+  eq(FAL_BAK.safety.counts.total, 3, "safety copy survives next load")
   fresh(); load(seed(2))
   DB.EraseRecords()
-  eq(AHLEDGER_BAK.safety.counts.total, 2, "safety copy before erase records")
-  eq(AHLEDGER_BAK.safety.reason, "before erasing records", "safety reason")
-  eq(AHLEDGER_DB.settings.skin, "blizzard", "erase keeps settings")
+  eq(FAL_BAK.safety.counts.total, 2, "safety copy before erase records")
+  eq(FAL_BAK.safety.reason, "before erasing records", "safety reason")
+  eq(FAL_DB.settings.skin, "blizzard", "erase keeps settings")
 
   -- restore from safety
   eq(DB.Restore("safety"), true, "restore returns true")
-  eq(#AHLEDGER_DB.sales, 2, "restore from safety")
+  eq(#FAL_DB.sales, 2, "restore from safety")
   fresh()
   eq(DB.Restore("prev"), false, "nothing to restore")
 
   -- restoring the previous backup keeps current candles and saves the current state as safety
   fresh(); load(seed(3))
-  AHLEDGER_DB.candles["9"] = { [1] = { c = 1 } }
-  AHLEDGER_DB.sales[4] = { id = 4, t = NOW }
+  FAL_DB.candles["9"] = { [1] = { c = 1 } }
+  FAL_DB.sales[4] = { id = 4, t = NOW }
   DB.Restore("prev")
-  eq(#AHLEDGER_DB.sales, 3, "prev restore replaces records")
-  eq(AHLEDGER_DB.candles["9"] ~= nil, true, "prev restore keeps candles")
-  eq(AHLEDGER_BAK.safety.counts.total, 4, "current data saved as safety before restore")
+  eq(#FAL_DB.sales, 3, "prev restore replaces records")
+  eq(FAL_DB.candles["9"] ~= nil, true, "prev restore keeps candles")
+  eq(FAL_BAK.safety.counts.total, 4, "current data saved as safety before restore")
 
   -- migration copy: an old-version save gets a safety copy; a current one does not
   fresh()
   local old = seed(2); old.version = 0
   load(old)
-  eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before migration", "safety before migration")
-  eq(AHLEDGER_DB.version, DB.VERSION, "migrated")
-  local migrationCopy = AHLEDGER_BAK.safety
+  eq(FAL_BAK.safety and FAL_BAK.safety.reason, "before migration", "safety before migration")
+  eq(FAL_DB.version, DB.VERSION, "migrated")
+  local migrationCopy = FAL_BAK.safety
   eq(migrationCopy.keepUntil, NOW + 7 * 86400, "the migration copy is kept for 7 days")
-  AHLEDGER_DB = nil
+  FAL_DB = nil
   DB.Init()
-  eq(AHLEDGER_BAK.safety, migrationCopy, "recovered blank load keeps the migration copy")
+  eq(FAL_BAK.safety, migrationCopy, "recovered blank load keeps the migration copy")
   DB.Init(); DB.Init()
-  eq(AHLEDGER_BAK.safety, migrationCopy, "clean logins keep the migration copy within 7 days")
-  AHLEDGER_DB.sales[#AHLEDGER_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
-  AHLEDGER_DB.settings.skin = "terminal"
+  eq(FAL_BAK.safety, migrationCopy, "clean logins keep the migration copy within 7 days")
+  FAL_DB.sales[#FAL_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
+  FAL_DB.settings.skin = "terminal"
   DB.Init(); DB.Init()
-  eq(AHLEDGER_BAK.safety, migrationCopy, "records and settings changing between logins do not drop it")
-  eq(#AHLEDGER_BAK.prev.data.sales, 3, "prev rotates normally beside it")
+  eq(FAL_BAK.safety, migrationCopy, "records and settings changing between logins do not drop it")
+  eq(#FAL_BAK.prev.data.sales, 3, "prev rotates normally beside it")
   eq(#migrationCopy.data.sales, 2, "the migration copy still holds the pre-upgrade records")
   eq(migrationCopy.data.settings.skin, "blizzard", "and the pre-upgrade settings")
   eq(DB.Restore("safety"), true, "the migration copy is restorable at the third login")
-  eq(#AHLEDGER_DB.sales, 2, "restore brings the pre-upgrade records back")
+  eq(#FAL_DB.sales, 2, "restore brings the pre-upgrade records back")
   local keepUntil, realTime = migrationCopy.keepUntil, time
   time = function() return keepUntil - 1 end -- the suite's clock is a captured value; move the client clock itself
   DB.Init()
-  eq(AHLEDGER_BAK.safety ~= nil and AHLEDGER_BAK.safety.reason, "before migration", "still there the last second")
+  eq(FAL_BAK.safety ~= nil and FAL_BAK.safety.reason, "before migration", "still there the last second")
   time = function() return keepUntil end
   DB.Init()
-  eq(AHLEDGER_BAK.safety, nil, "a login 7 days after the upgrade drops the migration copy")
+  eq(FAL_BAK.safety, nil, "a login 7 days after the upgrade drops the migration copy")
   time = realTime
   eq(DB.Restore("prev"), true, "a usable previous copy remains")
 
   -- a reset, import or restore inside the week replaces the migration copy: that copy is newer and user-requested
   fresh(); old = seed(2); old.version = 0; load(old)
   DB.Reset()
-  eq(AHLEDGER_BAK.safety.reason, "before reset", "a reset replaces the migration copy")
-  eq(AHLEDGER_BAK.safety.keepUntil, nil, "and it has no expiry")
+  eq(FAL_BAK.safety.reason, "before reset", "a reset replaces the migration copy")
+  eq(FAL_BAK.safety.keepUntil, nil, "and it has no expiry")
   fresh(); load(seed(2)); DB.Init()
 
   -- a "before migration" copy from a build before keepUntil (it has none) also goes 7 days after it was taken;
@@ -132,9 +132,9 @@ return function(A, eq, fresh, NOW)
   do
     local function legacyCopy(age, reason)
       fresh(); load(seed(2))
-      AHLEDGER_BAK.safety = { t = time() - age, reason = reason, counts = DB.Counts(AHLEDGER_DB), data = AHLEDGER_BAK.prev.data }
+      FAL_BAK.safety = { t = time() - age, reason = reason, counts = DB.Counts(FAL_DB), data = FAL_BAK.prev.data }
       DB.Init()
-      return AHLEDGER_BAK.safety
+      return FAL_BAK.safety
     end
     eq(legacyCopy(7 * 86400, "before migration"), nil, "a login drops a legacy migration copy 7 days old")
     eq(legacyCopy(7 * 86400 - 600, "before migration") ~= nil, true, "a younger legacy migration copy stays")
@@ -144,10 +144,10 @@ return function(A, eq, fresh, NOW)
   fresh(); load(seed(2)); DB.Init()
 
   -- A login only replaces the previous copy when a backed-up field changes, even at the same record count.
-  local previous = AHLEDGER_BAK.prev
+  local previous = FAL_BAK.prev
   DB.Init()
-  eq(AHLEDGER_BAK.prev, previous, "unchanged login does not rotate prev")
-  AHLEDGER_DB.sales[1].gross = 110
+  eq(FAL_BAK.prev, previous, "unchanged login does not rotate prev")
+  FAL_DB.sales[1].gross = 110
   DB.Init()
   eq(DB.BackupInfo().prev.data.sales[1].gross, 110, "login records in-place edits in prev")
   eq(previous.data.sales[1].gross, 100, "backups never alias live records")
@@ -184,7 +184,7 @@ return function(A, eq, fresh, NOW)
   old.applied = { repairKeys = true, ruleset = true, ah = true, seenMail = true, repairKind = true }
   old.other = { { id = 1, kind = "vendor", source = "Repair", amount = -5, t = NOW, char = "Ann-Realm" } }
   load(old)
-  eq(AHLEDGER_DB.other[1].kind, "repair", "an older save's marks are ignored: the steps run again")
+  eq(FAL_DB.other[1].kind, "repair", "an older save's marks are ignored: the steps run again")
 
   -- a good key learned after the first login lets the repairs fix keys written before it (Name-Unknown)
   do
@@ -196,15 +196,15 @@ return function(A, eq, fresh, NOW)
     A.Util.ResetCharCache()
     local bad = A.Util.Char()
     eq(bad, "Ann-Unknown", "client without a realm gives an Unknown key")
-    AHLEDGER_DB.sales[1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 5, char = bad, house = "Unknown-Alliance" }
+    FAL_DB.sales[1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 5, char = bad, house = "Unknown-Alliance" }
     DB.Init()
     GetRealmName = function() return "Realm" end
     A.Util.ResetCharCache()
     local good = A.Util.Char()
     eq(good, "Ann-Realm", "the realm arrives")
-    AHLEDGER_DB.sales[2] = { id = DB.NextId(), t = NOW, qty = 1, gross = 6, char = good, house = "Realm-Alliance" }
+    FAL_DB.sales[2] = { id = DB.NextId(), t = NOW, qty = 1, gross = 6, char = good, house = "Realm-Alliance" }
     DB.Init(); DB.Init()
-    eq(AHLEDGER_DB.sales[1].char, "Ann-Realm", "a key learned after the first login repairs the earlier Unknown key")
+    eq(FAL_DB.sales[1].char, "Ann-Realm", "a key learned after the first login repairs the earlier Unknown key")
     UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
     A.Util.ResetCharCache()
   end
@@ -213,14 +213,14 @@ return function(A, eq, fresh, NOW)
   do
     local X = A.Export
     fresh()
-    AHLEDGER_DB.other[1] = { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", kind = "vendor", source = "Repair", amount = -5 }
-    local str = X.Build(AHLEDGER_DB, NOW)
+    FAL_DB.other[1] = { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", kind = "vendor", source = "Repair", amount = -5 }
+    local str = X.Build(FAL_DB, NOW)
     fresh()
     DB.Init() -- marks every step
     local res = X.Import(str, "merge")
     eq(res and res.added and res.added.other, 1, "the merge adds the other row")
     DB.Init()
-    eq(AHLEDGER_DB.other[1].kind, "repair", "a merged old repair row is repaired at the next login")
+    eq(FAL_DB.other[1].kind, "repair", "a merged old repair row is repaired at the next login")
   end
 
   -- restoring a copy never lets live edits reach the backups, including a migration copy that shares prev's data
@@ -237,24 +237,24 @@ return function(A, eq, fresh, NOW)
     end
     fresh(); load(seed(3)); DB.Init()
     DB.Restore("prev")
-    AHLEDGER_DB.sales[1].gross, AHLEDGER_DB.settings.skin = 999, "terminal"
+    FAL_DB.sales[1].gross, FAL_DB.settings.skin = 999, "terminal"
     untouched("restore prev")
     old = seed(3); old.version = 1
     fresh(); load(old)
-    eq(AHLEDGER_BAK.safety.data, AHLEDGER_BAK.prev.data, "the migration copy shares prev's data")
+    eq(FAL_BAK.safety.data, FAL_BAK.prev.data, "the migration copy shares prev's data")
     DB.Restore("safety")
-    AHLEDGER_DB.sales[1].gross, AHLEDGER_DB.settings.skin = 999, "terminal"
+    FAL_DB.sales[1].gross, FAL_DB.settings.skin = 999, "terminal"
     untouched("restore safety")
   end
 
   -- a login that changed only the records carries settings over unchanged, yet never as the live table
   fresh(); load(seed(2)); DB.Init()
-  AHLEDGER_DB.sales[#AHLEDGER_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
+  FAL_DB.sales[#FAL_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
   DB.Init()
-  eq(#AHLEDGER_BAK.prev.data.sales, 3, "the records-only login is backed up")
-  eq(AHLEDGER_BAK.prev.data.settings == AHLEDGER_DB.settings, false, "the backup's settings are not the live table")
-  AHLEDGER_DB.settings.skin = "terminal"
-  eq(AHLEDGER_BAK.prev.data.settings.skin, "blizzard", "live settings edits never reach the backup")
+  eq(#FAL_BAK.prev.data.sales, 3, "the records-only login is backed up")
+  eq(FAL_BAK.prev.data.settings == FAL_DB.settings, false, "the backup's settings are not the live table")
+  FAL_DB.settings.skin = "terminal"
+  eq(FAL_BAK.prev.data.settings.skin, "blizzard", "live settings edits never reach the backup")
 
   local oldAuctionator = Auctionator
   local keys = {}
@@ -270,9 +270,9 @@ return function(A, eq, fresh, NOW)
   Auctionator = oldAuctionator
 
   fresh(); load(seed(2))
-  eq(AHLEDGER_BAK.safety, nil, "no migration copy for current version")
-  load(AHLEDGER_DB) -- idempotent reload
-  eq(#AHLEDGER_DB.sales, 2, "reload idempotent")
+  eq(FAL_BAK.safety, nil, "no migration copy for current version")
+  load(FAL_DB) -- idempotent reload
+  eq(#FAL_DB.sales, 2, "reload idempotent")
 
   -- slash command: needs confirm
   fresh(); load(seed(3))
@@ -283,11 +283,11 @@ return function(A, eq, fresh, NOW)
   eq(message:find("get a safety copy", 1, true) ~= nil, true, "reset prompt promises a safety copy when there are records")
   A.SlashHandler("reset confirm")
   eq(message:find("safety copy can restore", 1, true) ~= nil, true, "reset names the safety copy when one was made")
-  eq(next(AHLEDGER_DB.candles), nil, "reset clears candles")
+  eq(next(FAL_DB.candles), nil, "reset clears candles")
   A.SlashHandler("restore safety")
-  eq(#AHLEDGER_DB.sales, 0, "restore needs confirm")
+  eq(#FAL_DB.sales, 0, "restore needs confirm")
   A.SlashHandler("restore safety confirm")
-  eq(#AHLEDGER_DB.sales, 3, "restore safety confirm")
+  eq(#FAL_DB.sales, 3, "restore safety confirm")
   fresh()
   A.SlashHandler("reset")
   eq(message:find("no safety copy is made", 1, true) ~= nil and message:find("get a safety copy", 1, true) == nil, true,

@@ -7,7 +7,7 @@
 -- spot is relative to the corner of the screen nearest the stack (settings.alertPos = { point, x, y }): the cards
 -- line up with the side of that corner and stack away from its edge, so a wider or taller stack never leaves the screen.
 -- Without a saved spot they hang from the top, centred. A spot saved before the corner was kept is the top left one.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

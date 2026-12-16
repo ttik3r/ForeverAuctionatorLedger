@@ -1,7 +1,7 @@
 -- Own price recorder: after every Auctionator scan (RegisterForDBUpdate) sample the
 -- current price of tracked items and fold it into per-day candles
--- AHLEDGER_DB.candles[itemKey][day] = { o, h, l, c, n, a } (home faction data); samples taken while a
--- Blackwater AH is open go to AHLEDGER_DB.candlesBW with the same shape. A one-sample candle (n = 1) stores
+-- FAL_DB.candles[itemKey][day] = { o, h, l, c, n, a } (home faction data); samples taken while a
+-- Blackwater AH is open go to FAL_DB.candlesBW with the same shape. A one-sample candle (n = 1) stores
 -- only { c, n, a } (open, high and low all equal the close; saves half the file). Days use the Market
 -- numbering (Auctionator's day 0). Passes run in batches across frames; an update
 -- that fires during a pass schedules exactly one more pass.
@@ -9,9 +9,9 @@
 -- "full"; every other update is "partial" (a browse or one-item search). A day's candle is built from full
 -- samples; a day with only partial samples gets a candle marked src = "p", dropped for the full samples
 -- when a full scan arrives. Partial passes only sample keys whose price changed. a is the day max.
--- Candles older than candleDays roll up into weekly buckets AHLEDGER_DB.weeks / weeksBW
+-- Candles older than candleDays roll up into weekly buckets FAL_DB.weeks / weeksBW
 -- [itemKey][weekStartDay] = { o, h, l, c, n, a }, pruned past candleWeeks (156).
-local A = AHLedger
+local A = FAL
 local M = A.Market
 local H = A.History
 local U = A.Util

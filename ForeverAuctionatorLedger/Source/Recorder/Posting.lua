@@ -1,7 +1,7 @@
 -- Records postings from the C_AuctionHouse post calls.
 -- The hooks run after the call, but the item is still in the bag until the
 -- server answers, so the item location is read immediately.
-local A = AHLedger
+local A = FAL
 local P = {}
 A.Posting = P
 

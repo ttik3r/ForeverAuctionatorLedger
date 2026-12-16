@@ -31,7 +31,7 @@
 --   Busy()           a Mass buy search waits for its answer (Sniper.Step and UndercutScan.Press hold theirs)
 --   OnUpdate(fn)     fn(kind) on every change; returns the remover
 --   Clear()          forget the run
-local A = AHLedger
+local A = FAL
 local L = A.L
 local AS = A.AHSearch
 local MB = {}

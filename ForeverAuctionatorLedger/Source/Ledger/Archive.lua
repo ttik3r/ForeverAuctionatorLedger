@@ -1,10 +1,10 @@
--- Archive: old records move out of the live lists into AHLEDGER_DB.archive[month], so the
+-- Archive: old records move out of the live lists into FAL_DB.archive[month], so the
 -- lists the recorder works on (matching, mail dedupe) stay short. Archived records stay
 -- queryable: View(db, startT) returns db itself unless the query reaches into the archive,
 -- and then a table with the archived and live records merged (other fields read through).
 --   archive[YYYY-MM] = { sales = {}, purchases = {}, failures = {}, postings = { [id] = rec } }
 -- Postings that are still open or pending are never archived; lost ones (state "lost") are. Pure Lua, offline testable.
-local A = AHLedger
+local A = FAL
 local AR = {}
 A.Archive = AR
 

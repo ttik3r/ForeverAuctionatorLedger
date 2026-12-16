@@ -237,8 +237,8 @@ return function(A, eq, fresh, NOW)
     lists["Mine"] = { "Hand Picked" }
     A.UI.SendToShoppingList("Mine", { "100" })
     eq(table.concat(lists["Mine"], ","), "Hand Picked", "the player's own list is untouched before the confirm")
-    eq(asked and asked.which, "AHLEDGER_REPLACE_LIST", "the player is asked first"); eq(asked and asked.text, "Mine", "naming the list")
-    local dialog = StaticPopupDialogs and StaticPopupDialogs.AHLEDGER_REPLACE_LIST
+    eq(asked and asked.which, "FAL_REPLACE_LIST", "the player is asked first"); eq(asked and asked.text, "Mine", "naming the list")
+    local dialog = StaticPopupDialogs and StaticPopupDialogs.FAL_REPLACE_LIST
     if dialog then dialog.OnAccept(nil, asked.data) else A.UI.SendToShoppingList(asked.data.name, asked.data.keys, true) end
     eq(table.concat(lists["Mine"], ","), "Linen Cloth", "a yes replaces it with the group's items")
     asked = nil

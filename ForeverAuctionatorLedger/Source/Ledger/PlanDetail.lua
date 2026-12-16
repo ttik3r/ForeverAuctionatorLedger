@@ -2,7 +2,7 @@
 -- frames. Nothing here prices anything again: the numbers are the action's own (Plan.lua), so the panel agrees with the
 -- table. Only what an action does not carry is read for the selected row alone: the trust of a Recommended deal and the
 -- market checks of a craft (Trust at the resale AH). Each feed fills only the sections it has data for.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local P = A.Plan

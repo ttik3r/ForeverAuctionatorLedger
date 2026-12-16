@@ -4,7 +4,7 @@
 -- under-market sales gave up (mkt - unit) x qty; the share that would have sold at market anyway is
 -- min(1, sell-through at or above / under), so givenUp = gap x share and likely = sales x share. Shown only
 -- with PC.REGRET_MIN_POSTS resolved postings on each side.
-local A = AHLedger
+local A = FAL
 local PC = {}
 A.PriceCurve = PC
 

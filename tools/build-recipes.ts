@@ -273,7 +273,7 @@ async function build() {
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
   L.push(`-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with`);
   L.push(`-- the module off never holds it.`);
-  L.push(`local A = AHLedger`);
+  L.push(`local A = FAL`);
   L.push(`A.RecipeFactions = { ${[...factionsUsed].sort((a, b) => a - b).map(id => `[${id}] = ${q(factionName.get(String(id))!)}`).join(", ")} }`);
   L.push(`A.RecipeDataBuild = function()`);
   L.push(`return {`);
@@ -337,7 +337,7 @@ function writeNoDisenchant(item: Record<string, string>[], sparse: Record<string
     `-- Upstream: Wago DB2 CSVs of the WoW: Forever client, build ${WAGO_BUILD} (Item, ItemSparse): the items whose`,
     "-- ItemSparse Flags_0 has the no-disenchant bit, plus EXTRA_NO_DE. Game data (c) Blizzard Entertainment.",
     "-- [itemID] = true. Ledger/DEDeals.lua DD.Disenchantable reads it.",
-    "local A = AHLedger",
+    "local A = FAL",
     "A.NoDisenchant = {",
   ];
   for (let i = 0; i < sorted.length; i += 12) L.push(sorted.slice(i, i + 12).map(id => `[${id}]=true,`).join(""));

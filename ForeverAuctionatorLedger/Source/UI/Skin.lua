@@ -3,7 +3,7 @@
 -- sparklines, progress bars and item icons. Textures and font strings only, apart from the stock
 -- button template that backs S.Button for the Classic theme, so the look is the same in the window
 -- and the Auction House panel.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local U = A.Util
@@ -470,20 +470,20 @@ end
 -- CreateFontString; S.Fonts holds the objects for SetFontObject and buttons.
 local function fontName(name, fallback) return rawget(_G, name) and name or fallback end
 local FONT_SPECS = {
-  { key = "base", var = "FONT", name = "AHLedgerFont", base = "GameFontHighlight" },
-  { key = "small", var = "FONT_SMALL", name = "AHLedgerFontSmall", base = "GameFontHighlightSmall" },
+  { key = "base", var = "FONT", name = "FALFont", base = "GameFontHighlight" },
+  { key = "small", var = "FONT_SMALL", name = "FALFontSmall", base = "GameFontHighlightSmall" },
   -- a word in a column sized for a number (the Stash's "vendor" in the % column): the small font a size down
-  { key = "tiny", var = "FONT_TINY", name = "AHLedgerFontTiny", base = "GameFontHighlightSmall", scale = 0.85 },
-  { key = "label", var = "FONT_LABEL", name = "AHLedgerFontLabel", base = "GameFontNormalSmall" },
-  { key = "big", var = "FONT_BIG", name = "AHLedgerFontBig", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge") },
-  { key = "kpi", var = "FONT_KPI", name = "AHLedgerFontKpi", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge"), plus = 2 },
-  { key = "title", var = "FONT_TITLE", name = "AHLedgerFontTitle", base = "GameFontNormalLarge" },
-  { key = "normal", var = "FONT_NORMAL", name = "AHLedgerFontNormal", base = "GameFontNormal" },
-  { key = "disable", var = "FONT_DISABLE", name = "AHLedgerFontDisable", base = "GameFontDisable" },
-  { key = "disableSmall", var = "FONT_DISABLE_SMALL", name = "AHLedgerFontDisableSmall", base = "GameFontDisableSmall" },
+  { key = "tiny", var = "FONT_TINY", name = "FALFontTiny", base = "GameFontHighlightSmall", scale = 0.85 },
+  { key = "label", var = "FONT_LABEL", name = "FALFontLabel", base = "GameFontNormalSmall" },
+  { key = "big", var = "FONT_BIG", name = "FALFontBig", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge") },
+  { key = "kpi", var = "FONT_KPI", name = "FALFontKpi", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge"), plus = 2 },
+  { key = "title", var = "FONT_TITLE", name = "FALFontTitle", base = "GameFontNormalLarge" },
+  { key = "normal", var = "FONT_NORMAL", name = "FALFontNormal", base = "GameFontNormal" },
+  { key = "disable", var = "FONT_DISABLE", name = "FALFontDisable", base = "GameFontDisable" },
+  { key = "disableSmall", var = "FONT_DISABLE_SMALL", name = "FALFontDisableSmall", base = "GameFontDisableSmall" },
   -- the sale, won and undercut cards (UI/AlertCard.lua): the base and small fonts a quarter larger
-  { key = "toast", var = "FONT_TOAST", name = "AHLedgerFontToast", base = "GameFontHighlight", scale = 1.25 },
-  { key = "toastSmall", var = "FONT_TOAST_SMALL", name = "AHLedgerFontToastSmall", base = "GameFontHighlightSmall", scale = 1.25 },
+  { key = "toast", var = "FONT_TOAST", name = "FALFontToast", base = "GameFontHighlight", scale = 1.25 },
+  { key = "toastSmall", var = "FONT_TOAST_SMALL", name = "FALFontToastSmall", base = "GameFontHighlightSmall", scale = 1.25 },
 }
 -- A font spec's size: its base's, plus the text size offset, times its scale, plus its `plus`
 local function specSize(spec, size, offset) return (size + offset) * (spec.scale or 1) + (spec.plus or 0) end
@@ -1513,7 +1513,7 @@ end
 -- closes the dialog alone. The slot is renamed in place, which leaves the other entries where they are, and named
 -- again a frame after the last dialog hides: the same Esc is still walking the list when the dialog's OnHide runs.
 local escNames, escShown = {}, {}
-local function escOff(name) return "AHLedgerEscOff" .. name end -- names no frame
+local function escOff(name) return "FALEscOff" .. name end -- names no frame
 local function escSlots(on)
   for name in pairs(escNames) do
     local from, to = on and escOff(name) or name, on and name or escOff(name)

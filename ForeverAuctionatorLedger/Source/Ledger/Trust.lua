@@ -37,7 +37,7 @@
 --       is then the market's units sold a day. quiet = no text (statuses only). Farming's confidence reads them.
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
-local A = AHLedger
+local A = FAL
 local L = A.L
 local T = {}
 A.Trust = T

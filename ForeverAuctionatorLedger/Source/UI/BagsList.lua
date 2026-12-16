@@ -17,7 +17,7 @@
 --   bl:Entries()    the list as drawn: { g = group }, { sub = type } (type sub-header) and { it = item } entries, in order
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and
 -- redraws when a pass finishes.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

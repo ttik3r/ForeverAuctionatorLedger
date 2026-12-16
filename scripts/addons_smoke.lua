@@ -92,7 +92,7 @@ local where = realRun and "real data" or "generated data"
 check(PG.withAddon.Auctionator and PG.loaded.Auctionator, "Auctionator did not load")
 check(not (realRun and PG.realError), "real data not loaded")
 checkNoErrors("boot")
-local A = AHLedger
+local A = FAL
 local api = Auctionator and Auctionator.API and Auctionator.API.v1
 check(A and A.UI and api, "ledger or Auctionator API missing")
 if not (A and A.UI and api) then os.exit(1) end
