@@ -13,7 +13,7 @@ X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
   "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ignoredItems", "shopping", "ahVisits",
-  "destroys", "restrictedFixed", "twinsFixed", "version" }
+  "destroys", "restrictedFixed", "restrictedGoldFixed", "twinsFixed", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------

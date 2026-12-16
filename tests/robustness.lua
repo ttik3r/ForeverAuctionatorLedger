@@ -107,23 +107,24 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 50 Silver")
   money = money - 1200
   A.Events.Dispatch("PLAYER_MONEY")
-  eq(#A.DB.Get().other, 0, "nothing recorded while restricted")
+  eq(#A.DB.Get().other, 1, "the readable coin chat line is recorded as loot while restricted")
+  eq(A.DB.Get().other[1].kind, "loot", "restricted chat coin: kind"); eq(A.DB.Get().other[1].amount, 5000, "restricted chat coin: amount")
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
   eq(R.restricted, false, "restricted off")
   local list = A.DB.Get().other
-  eq(#list, 1, "one reconcile line"); eq(list[1] and list[1].kind, "other", "reconcile kind")
-  eq(list[1] and list[1].amount, 3800, "reconcile amount")
+  eq(#list, 2, "the loot and one reconcile line"); eq(list[2] and list[2].kind, "other", "reconcile kind")
+  eq(list[2] and list[2].amount, -1200, "reconcile amount: the change the loot does not hold")
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
-  eq(#A.DB.Get().other, 1, "leaving twice adds nothing")
+  eq(#A.DB.Get().other, 2, "leaving twice adds nothing")
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
-  eq(#A.DB.Get().other, 1, "no difference, no line")
+  eq(#A.DB.Get().other, 2, "no difference, no line")
   money = money + 100
   A.Events.Dispatch("PLAYER_MONEY") -- tracked normally again (no quest: no record)
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
   money = money + 7
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
-  eq(#A.DB.Get().other, 2, "second reconcile line"); eq(A.DB.Get().other[2].amount, 7, "second reconcile amount")
+  eq(#A.DB.Get().other, 3, "second reconcile line"); eq(A.DB.Get().other[3].amount, 7, "second reconcile amount")
 
   -- FAL-288: with timers, the reconcile waits past the loot window and leaves out what other recorders added.
   do
@@ -152,6 +153,7 @@ return function(A, eq, fresh, NOW)
     GetLootSlotLink = function() return nil end
 
     -- A coin from a loot slot during the restriction: recorded as loot once, not again as unexplained.
+    R.loot.chat, R.loot.slots = {}, {} -- the tracker outlives fresh(): the chat lines of the earlier checks
     fresh(); money = 1000000
     A.Events.Dispatch("PLAYER_LOGIN")
     A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
@@ -177,6 +179,120 @@ return function(A, eq, fresh, NOW)
     advance(3)
     local n, sum = unexplained()
     eq(n, 1, "unrecorded change: one line"); eq(sum, -300, "unrecorded change: its amount")
+
+    -- A readable coin chat line inside the restriction is the loot, booked once: the reconcile books only what is left.
+    local function lootSum()
+      local c, sum = 0, 0
+      for _, r in ipairs(A.DB.Get().other) do if r.kind == "loot" then c = c + 1; sum = sum + r.amount end end
+      return c, sum
+    end
+    local function restrictedFight(gains, chats)
+      R.loot.chat, R.loot.slots = {}, {}
+      fresh(); money = 1000000
+      A.Events.Dispatch("PLAYER_LOGIN")
+      A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+      for _, g in ipairs(gains) do money = money + g; A.Events.Dispatch("PLAYER_MONEY") end
+      for _, c in ipairs(chats or {}) do A.Events.Dispatch("CHAT_MSG_MONEY", c) end
+      A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    end
+    restrictedFight({ 100 }, { "You loot 1 Silver" })
+    advance(3)
+    local lc, ls = lootSum()
+    eq(lc, 1, "coin chat in the restriction: one loot record"); eq(ls, 100, "coin chat in the restriction: its amount")
+    eq((unexplained()), 0, "coin chat in the restriction: the reconcile books nothing on top")
+    -- a group share is the same
+    restrictedFight({ 300 }, { "Your share of the loot is 3 Silver." })
+    advance(3)
+    lc, ls = lootSum()
+    eq(lc, 1, "share in the restriction: one record"); eq(A.DB.Get().other[1].source, "group share", "share in the restriction: named")
+    eq((unexplained()), 0, "share in the restriction: nothing unexplained")
+    -- the coin and gold nothing explains: the loot and one line for the rest
+    restrictedFight({ 3000, 100 }, { "You loot 1 Silver" })
+    advance(3)
+    lc, ls = lootSum()
+    local n2, sum2 = unexplained()
+    eq(ls, 100, "coin chat and other gold: the loot"); eq(n2, 1, "coin chat and other gold: one line"); eq(sum2, 3000, "coin chat and other gold: the rest")
+    -- a secret chat line books nothing and is left to the reconcile
+    do
+      local realSecret = issecretvalue
+      local hidden = {}
+      issecretvalue = function(v) return v == hidden end
+      restrictedFight({ 100 }, {})
+      A.Events.Dispatch("CHAT_MSG_MONEY", hidden)
+      advance(3)
+      issecretvalue = realSecret
+      lc = lootSum()
+      n2, sum2 = unexplained()
+      eq(lc, 0, "secret coin chat in the restriction: no loot"); eq(sum2, 100, "secret coin chat: the reconcile books the coin")
+    end
+
+    -- The coin chat line after the reconcile, the balance unchanged since: the line gives the coin up (loot booked once).
+    restrictedFight({ 100 }, {})
+    advance(2.1) -- the reconcile ran: one restricted line of 100
+    eq(select(2, unexplained()), 100, "late chat: the reconcile booked the coin")
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    eq(select(2, unexplained()), 100, "late chat: the line gives the coin up only once the balance stayed")
+    advance(A.Other.UNATTRIBUTED_HOLD + 0.2)
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(lc, 1, "late chat: one loot record"); eq(ls, 100, "late chat: the loot amount")
+    eq(n2, 0, "late chat: the restricted line is gone"); eq(#A.DB.Get().other, 1, "late chat: nothing else left")
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver") -- a second coin the line no longer holds
+    lc, ls = lootSum()
+    eq(ls, 200, "late chat: a coin the line does not hold is booked as loot")
+    -- a line bigger than the coin keeps the rest
+    restrictedFight({ 3000, 100 }, {})
+    advance(2.1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    advance(A.Other.UNATTRIBUTED_HOLD + 0.2)
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(ls, 100, "late chat: the loot"); eq(n2, 1, "late chat: the line stays"); eq(sum2, 3000, "late chat: the line holds the rest")
+    -- two coins, two chat lines: the line shrinks by each
+    restrictedFight({ 100, 100 }, {})
+    advance(2.1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver"); A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    advance(A.Other.UNATTRIBUTED_HOLD + 0.2)
+    lc, ls = lootSum(); n2 = unexplained()
+    eq(ls, 200, "two late coins: both loot"); eq(n2, 0, "two late coins: the line is gone")
+    -- a new loot whose chat line comes before its PLAYER_MONEY (event order unverified): the line is kept
+    restrictedFight({ 100 }, {})
+    advance(2.1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    money = money + 100
+    A.Events.Dispatch("PLAYER_MONEY")
+    advance(A.Other.UNATTRIBUTED_HOLD + 0.2)
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(ls, 100, "chat before its gain: loot"); eq(sum2, 100, "chat before its gain: the line stays")
+    eq(#A.DB.Get().other, 2, "chat before its gain: no Unattributed line")
+    -- a coin bigger than the line is not in it
+    restrictedFight({ 100 }, {})
+    advance(2.1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 50 Silver")
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(ls, 5000, "late big coin: booked as loot"); eq(sum2, 100, "late big coin: the line stays")
+    -- the balance moved after the reconcile (a new coin): nothing is taken from the line
+    restrictedFight({ 100 }, {})
+    advance(2.1)
+    money = money + 100
+    A.Events.Dispatch("PLAYER_MONEY")
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(ls, 100, "new coin after the reconcile: loot"); eq(sum2, 100, "new coin after the reconcile: the line stays")
+    -- too late: the chat line comes after the window
+    restrictedFight({ 100 }, {})
+    advance(2.1)
+    advance(A.Other.LOOT_WINDOW + 0.1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(ls, 100, "chat after the window: loot"); eq(sum2, 100, "chat after the window: the line stays")
+    -- a new restriction drops the claim on the old line
+    restrictedFight({ 100 }, {})
+    advance(2.1)
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
+    A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 1 Silver")
+    lc, ls = lootSum(); n2, sum2 = unexplained()
+    eq(sum2, 100, "chat in a new restriction: the old line stays"); eq(ls, 100, "chat in a new restriction: its loot")
+    A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    advance(3)
 
     -- GetMoney reads 0 at a loading screen when the restriction ends: not booked; the real reading is.
     fresh()

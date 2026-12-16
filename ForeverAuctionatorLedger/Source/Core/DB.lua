@@ -1054,6 +1054,17 @@ local STEPS = {
   -- names it reads are not loaded yet at login. After relink: a record it links takes its posting's link. A manual cost
   -- set on suffix gear before its versions were apart goes to each version the pass finds (versionsCosts).
   { "versions", function(db) db.versionsPending, db.versionsCosts = true, true; A.Versions.Schedule() end },
+  -- Restricted gold: the loot twins of a reconcile line, then a whole-balance phantom line (Other.RepairRestricted). Once
+  -- per save (db.restrictedGoldFixed): a run after an import, merge or restore would shrink the lines the fixed recorder
+  -- writes on purpose (a reconcile line with loot chat lines booked just after it). Must run after the character key
+  -- merge (#540's charKeyMerge) once that step exists: the phantom check reads db.gold per key. The pair repair comes
+  -- first, as at the login, so a pair is gone before a phantom is measured. Takes the safety copy before an edit.
+  { "restrictedGold", function(db, copy)
+    if db.restrictedGoldFixed then return end
+    if not db.restrictedFixed then restrictedPairs(db, copy) end
+    A.Other.RepairRestricted(db, copy and DB.MigrationCopy or nil)
+    db.restrictedGoldFixed = true
+  end },
 }
 
 function DB.Remigrate(db)
@@ -1122,7 +1133,7 @@ end
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "shopping", "craftStock",
-  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "twinsFixed", "version" }
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "restrictedGoldFixed", "twinsFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
@@ -1422,6 +1433,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   -- new records come from the fixed recorder: the once-per-save cleanups must not run over them
   AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true
+  AHLEDGER_DB.restrictedGoldFixed = true
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
@@ -1432,6 +1444,7 @@ function DB.Reset() -- true when a safety copy was made (a save without records 
   local copied = DB.Safety("before reset")
   AHLEDGER_DB = defaults()
   AHLEDGER_DB.restrictedFixed, AHLEDGER_DB.twinsFixed = true, true -- nothing for the once-per-save cleanups to fix
+  AHLEDGER_DB.restrictedGoldFixed = true
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
