@@ -7,10 +7,12 @@ local FA, ENG, LW = 16112, 13310, 15724
 -- 15724 Leatherworking 255 (8170 x4, 15408 x4, 14341 -> 15077)
 local PRODUCT = { [6451] = 5000, [4407] = 6000, [15077] = 9000 }
 
+-- a recipe's row (not the item row under it), scrolled into view
 local function rowOf(P, list, pred)
+  list:ScrollTo(function(d) return not d.childOf and pred(d) end)
   for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
     local d = c.f.data
-    if d and pred(d) then return c.f, d end
+    if d and not d.childOf and pred(d) then return c.f, d end
   end
 end
 local function colOf(list, key)

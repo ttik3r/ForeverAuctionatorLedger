@@ -73,6 +73,8 @@ end
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
 -- A row with row.span = a column key (a divider line) draws that column's cell up to the row's end, over the cells
 -- right of it.
+-- A row with row.childOf = another row of the list sits under it: its item cell is tabbed once, and it takes its row's
+-- zebra shade (the pair reads as one), so the page keeps it right after that row.
 -- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
 -- most) what is left of the cell.
 local function fitBar(cell)
@@ -123,6 +125,13 @@ local function relayout(list, row)
     if cell.icon then
       local icon = (list.tall and S.RowH(list.baseH) or h) - 8 -- two lines tall, the icon stays the size of a one-line row's
       cell.icon:SetSize(icon, icon)
+      -- a row with row.childOf (the row it belongs to) is tabbed once: its icon starts one icon width in
+      local tab = row.data and row.data.childOf and icon or 0
+      if cell.tab ~= tab then
+        cell.tab = tab
+        cell.icon:ClearAllPoints()
+        cell.icon:SetPoint("LEFT", cell.frame, "LEFT", tab, 0)
+      end
       cell.fs:SetWordWrap(list.tall == true)
       cell.fs:SetMaxLines(list.tall and 2 or 0)
     end
@@ -1041,7 +1050,11 @@ function UI.CreateList(parent, columns, opts)
     view:SetElementExtent(self.rowH)
   end
   function list:SetRows(rows)
-    for i, r in ipairs(rows) do r._i = i end
+    local n = 0
+    for _, r in ipairs(rows) do
+      if not r.childOf then n = n + 1 end
+      r._i = n
+    end
     self.rows = rows
     if #rows == 0 then self:ShowEmptyText() end
     self.empty:SetShown(#rows == 0)

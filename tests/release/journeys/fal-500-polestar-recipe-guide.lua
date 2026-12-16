@@ -5,10 +5,12 @@
 local ALCH = 9305 -- the Alchemy recipe nobody knows (Crafts)
 local ENTRY = "Guide me to its source (Polestar)"
 
+-- a recipe's row (not the item row under it), scrolled into view
 local function rowOf(P, list, pred)
+  list:ScrollTo(function(d) return not d.childOf and pred(d) end)
   for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
     local d = c.f.data
-    if d and pred(d) then return c.f, d end
+    if d and not d.childOf and pred(d) then return c.f, d end
   end
 end
 
