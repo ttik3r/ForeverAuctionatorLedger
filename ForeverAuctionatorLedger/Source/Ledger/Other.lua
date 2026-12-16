@@ -47,14 +47,31 @@ local function bare(name)
   return n ~= "" and n:lower() or nil
 end
 
--- Set of your own characters' bare lowercase names, from db.gold / inv / worth keys and the ignored list.
+-- Set of your own characters' bare lowercase names, from db.gold / inv / worth keys and the ignored list. Forever names
+-- can have two parts, and a character can be keyed without its surname (the client answers "Aldric" / "Stonehand", the
+-- surname as the realm, and no record has the full name yet), so a key also stands for the other forms of its name:
+--   "Aldric-Stonehand" -> "aldric stonehand" (a realm part that is no ruleset, "" or Unknown is the surname);
+--   "Aldric-PvP", "Aldric-" -> " aldric" (the leading space): "Aldric" with any surname;
+--   "Aldric Stonehand-PvP" -> "aldric" = "first": the first name alone.
 function O.OwnSet(db)
   local set = {}
-  for _, t in ipairs({ "gold", "inv", "worth" }) do
-    for c in pairs((db and db[t]) or {}) do set[bare(c) or ""] = true end
+  local function add(c)
+    local n = bare(c)
+    if not n then return end
+    set[n] = true
+    local first = n:match("^(%S+) ")
+    if first then
+      if not set[first] then set[first] = "first" end
+      return
+    end
+    local realm = c:match("%-(.*)$") or ""
+    if realm == "" or realm == "Unknown" or U.RulesetName(realm) then set[" " .. n] = true
+    else set[n .. " " .. realm:lower()] = true end
   end
-  for c in pairs(((db and db.settings) or {}).ignoredChars or {}) do set[bare(c) or ""] = true end
-  set[""] = nil
+  for _, t in ipairs({ "gold", "inv", "worth" }) do
+    for c in pairs((db and db[t]) or {}) do add(c) end
+  end
+  for c in pairs(((db and db.settings) or {}).ignoredChars or {}) do add(c) end
   return set
 end
 
@@ -63,7 +80,9 @@ function O.IsOwn(name, set)
   local n = bare(name)
   if not n then return false end
   set = set or O.OwnSet(A.DB.Get())
-  return set[n] == true
+  if set[n] then return true end
+  local first = n:match("^(%S+) ")
+  return first ~= nil and set[" " .. first] == true
 end
 
 -- Name behind a mail or trade record's source: "Bob: subject", "COD to Bob: s", "To Bob: s", "Bob".
@@ -253,6 +272,47 @@ function O.MailSend(recipient, subject, money, cod, postage)
     out[#out + 1] = { kind = "mail", amount = -postage, source = "Postage to " .. who }
   end
   return out
+end
+
+-- Postage on Forever: 30 copper per mail, per attachment (12 at most).
+O.POSTAGE, O.MAIL_ATTACHMENTS = 30, 12
+
+-- The postage of a send from the client's price (GetSendMailPrice), the gold attached and the attachment count (nil:
+-- unknown). The price can count the gold in (it came back as the gold sent alone): a price that covers the gold and is
+-- not the standard postage for the attachments (with no count: above any mail's postage) has the gold taken out, and
+-- what is left outside one mail's postage (nothing, or more than 12 attachments cost) is the standard postage. A price
+-- of 0 (unreadable) stays 0.
+function O.SendPostage(price, money, items)
+  price = price or 0
+  if price <= 0 then return 0 end
+  local cap = O.POSTAGE * O.MAIL_ATTACHMENTS
+  local std = O.POSTAGE * math.max(1, math.min(items or 1, O.MAIL_ATTACHMENTS))
+  local counted = (items and price ~= std) or price > cap
+  if counted and (money or 0) > 0 and price >= money then price = price - money end
+  if price <= 0 or price > cap then price = std end
+  return price
+end
+
+-- One-time repair of a list of other records (live or one archive month): a "Postage to X" line above one mail's most
+-- postage, beside the gold sent to X by the same character in the same second or two, held the gold (the old recorder
+-- took the client's price as the postage); it becomes the postage alone, else the standard postage. Returns the count.
+function O.RepairSendPostage(list)
+  local fixed, cap = 0, O.POSTAGE * O.MAIL_ATTACHMENTS
+  for i, p in ipairs(list) do
+    local who = p.kind == "mail" and type(p.source) == "string" and (p.amount or 0) < -cap and p.source:match("^Postage to (.+)$")
+    if who then
+      for j = math.max(1, i - 3), math.min(#list, i + 3) do
+        local s = list[j]
+        if s ~= p and s.kind == "mail" and s.char == p.char and (s.amount or 0) < 0 and math.abs((s.t or 0) - (p.t or 0)) <= 2
+            and type(s.source) == "string" and (s.source == "To " .. who or s.source:sub(1, #who + 4) == "To " .. who .. ":") then
+          p.amount = -O.SendPostage(-p.amount, -s.amount) -- no attachment count: the gold out, else the standard postage
+          fixed = fixed + 1
+          break
+        end
+      end
+    end
+  end
+  return fixed
 end
 
 -- Remembers keys for `window` seconds: Seen(key, now) is true when the key was seen recently.
