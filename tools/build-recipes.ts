@@ -8,7 +8,7 @@
 //   - Wago DB2 CSVs of the WoW: Forever client (product wowf), build WAGO_BUILD: which recipe items exist in
 //     Forever, their profession and skill, the spell each teaches, its product and materials, the faction and
 //     standing a recipe item needs (ItemSparse, Faction), the skill-up colours of every recipe spell and the
-//     profession spells no recipe item teaches (SkillLineAbility): those the trainer teaches. The client has no
+//     profession spells no recipe item teaches (SkillLineAbility): those the trainer teaches and those learned with the profession. The client has no
 //     trainer table (the price a trainer asks is not in it); SkillLineAbility's MinSkillLineRank is the skill a
 //     recipe needs where it is a real value. Game data is Blizzard's; wago.tools serves the CSVs for public use.
 //   - nexus-devs/wow-classic-items (MIT, Copyright (c) 2019 Nakroma) data/json/data.json at NEXUS_SHA: vendor
@@ -93,7 +93,7 @@ type Row = {
 // A spell a profession trainer teaches: its skill-up colours are SkillLineAbility's yellow (TrivialSkillLineRankLow) and
 // grey (TrivialSkillLineRankHigh), its skill (orange) the MinSkillLineRank where that is a real value; the client's
 // tables have no trainer price.
-type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out: number; outQty: number; reagents: number[] };
+type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out: number; outQty: number; reagents: number[]; starter: boolean };
 // The skill-up thresholds of one recipe spell. Orange is the skill the recipe needs (MinSkillLineRank).
 type Levels = { yellow: number; grey: number; orange?: number };
 // SkillLineAbility's MinSkillLineRank is 1 for nearly every row (a placeholder); a real skill is above 1 and no higher
@@ -181,14 +181,16 @@ async function build() {
   }
   rows.sort((a, b) => a.id - b.id);
 
-  // Trainer spells: a profession spell no recipe item teaches (not the ones learned with the profession, AcquireMethod
-  // 1) that makes an item from materials and has skill-up colours.
+  // Trainer spells: a profession spell no recipe item teaches that makes an item from materials and has skill-up colours.
+  // The ones learned with the profession (AcquireMethod 1, starter = true) go to their own table: nobody buys them.
   const taught = new Set(learns.values());
   const inClient = new Set(sparse.map(s => Number(s.ID)));
   const trainers = new Map<number, Trainer>();
   for (const a of sla) {
     const prof = PROFS[a.SkillLine];
-    if (!prof || a.AcquireMethod !== "0" || taught.has(a.Spell) || trainers.has(Number(a.Spell))) continue;
+    if (!prof || (a.AcquireMethod !== "0" && a.AcquireMethod !== "1") || trainers.has(Number(a.Spell))) continue;
+    // a recipe item may also teach a spell learned with the profession (Herb Baked Egg): it stays a starter
+    if (taught.has(a.Spell) && a.AcquireMethod !== "1") continue;
     const yellow = Number(a.TrivialSkillLineRankLow), grey = Number(a.TrivialSkillLineRankHigh);
     const orange = realSkill(a.MinSkillLineRank, yellow);
     const made = creates.get(a.Spell), mats = reagents.get(a.Spell);
@@ -196,7 +198,7 @@ async function build() {
     // Classic's skill cap is 300: a craft that turns yellow above it is a quest or discovery craft, not a trainer's.
     if (yellow > 300) { skip("yellow above the skill cap of 300 (a quest or discovery craft)"); continue; }
     if (!made || !mats || !(grey > yellow)) { skip("profession spell with no product, materials or skill-up colours"); continue; }
-    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, orange, out: made[0], outQty: made[1], reagents: mats });
+    trainers.set(Number(a.Spell), { spell: Number(a.Spell), prof: PROF_LIST.indexOf(prof) + 1, yellow, grey, orange, out: made[0], outQty: made[1], reagents: mats, starter: a.AcquireMethod === "1" });
   }
 
   // The skill-up thresholds of every spell a recipe item teaches (a spell with no yellow below its grey has none: it
@@ -262,6 +264,8 @@ async function build() {
   L.push(`--   a real value, above 1 and not above yellow; absent for the placeholder 1, then Ledger/RecipeSources.lua estimates`);
   L.push(`--   it from the colours) }: profession spells no recipe item teaches. The client has no trainer table, so the price a`);
   L.push(`--   trainer asks is not here.`);
+  L.push(`-- starter[spell] = { the same fields }: the profession spells learned with the profession (AcquireMethod 1), so known`);
+  L.push(`--   to everyone who has it; the level up planner climbs from skill 1 on them and the trainer's.`);
   L.push(`-- levels[spell] = { yellow, grey, orange }: the same skill-up thresholds for every spell a recipe item teaches (orange as`);
   L.push(`--   in trainer). Green is not stored: it is the midpoint, floor((yellow + grey) / 2), and everything below yellow is orange.`);
   L.push(`-- A.RecipeFactions[faction id] = faction name (English), for the factions recipe items need: small, kept outside the`);
@@ -288,8 +292,13 @@ async function build() {
   }
   L.push(`  },`);
   L.push(`  trainer = {`);
-  for (const t of [...trainers.values()].sort((a, b) => a.spell - b.spell))
-    L.push(`[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`);
+  const trainerRow = (t: Trainer) =>
+    `[${t.spell}]={${t.prof},${t.yellow},${t.grey},${t.out},${t.outQty},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`;
+  const bySpell = [...trainers.values()].sort((a, b) => a.spell - b.spell);
+  for (const t of bySpell) if (!t.starter) L.push(trainerRow(t));
+  L.push(`  },`);
+  L.push(`  starter = {`);
+  for (const t of bySpell) if (t.starter) L.push(trainerRow(t));
   L.push(`  },`);
   L.push(`  levels = {`);
   for (const [spell, v] of [...levels].sort((a, b) => a[0] - b[0]))
@@ -308,7 +317,7 @@ async function build() {
   writeFileSync(out, body);
   const kinds: Record<string, number> = {};
   for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
-  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${trainers.size} trainer spells (${[...trainers.values()].filter(t => t.orange).length} with a skill), ${levels.size} spells with thresholds (${[...levels.values()].filter(v => v.orange).length} with a skill), ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
+  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${bySpell.filter(t => !t.starter).length} trainer spells (${bySpell.filter(t => !t.starter && t.orange).length} with a skill), ${bySpell.filter(t => t.starter).length} starter spells, ${levels.size} spells with thresholds (${[...levels.values()].filter(v => v.orange).length} with a skill), ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
   console.log(`left out: ${JSON.stringify(skipped)}`);
   writeNoDisenchant(item, sparse);
 }

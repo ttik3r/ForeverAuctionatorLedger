@@ -171,6 +171,39 @@ return function(A, eq, fresh, NOW)
   close()
   eq(US.Status().running, false, "closed: not running"); eq(US.Verdict(boots).status, "undercut", "closed: verdicts kept")
 
+  -- Leave it up (FAL-564): a skipped row is passed over until the next scan; with settings.cancelSkipsLeave on, so is every row
+  -- whose advice says to leave it up; off (the default), advice changes nothing
+  reset(); open()
+  local function twin(id) return { auctionID = id, itemID = 100, ilvl = 30, suffix = 7, unit = 60000, qty = 1, buyout = 60000 } end
+  local big, mid, small = twin(31), twin(32), twin(33)
+  big.unit, big.buyout = 90000, 90000
+  small.unit, small.buyout = 55000, 55000
+  local trio = { small, mid, big }
+  US.Press(trio); items["100:30:7"] = { item(100, 30, 7, 50000) }; answer(100, 30, 7)
+  owned = { liveOf(big), liveOf(mid), liveOf(small) }
+  eq(US.SkipsLeave(), false, "the setting is off by default")
+  big.advice, mid.advice = { action = "leave" }, { action = "repost" }
+  eq(US.CancelTarget(trio).auctionID, 31, "off: the advice changes nothing, the biggest undercut is next")
+  local seenKind
+  local offSkip = US.OnUpdate(function(kind) seenKind = kind end)
+  US.Skip(31, true); offSkip()
+  eq(seenKind, "skip", "skipping tells the panel")
+  eq(US.Skipped(31), true, "the row is marked left up")
+  eq(US.CancelTarget(trio).auctionID, 32, "a skipped row is passed over")
+  ok, why = US.CancelNext(trio); eq(ok, true, "cancel sent"); eq(calls[#calls], "cancel:32", "the next one, never the skipped one")
+  US.Skip(31, false)
+  eq(US.CancelTarget(trio).auctionID, 31, "put back: it is the target again")
+  A.DB.Get().settings.cancelSkipsLeave = true
+  eq(US.SkipsLeave(), true, "the setting reads on")
+  eq(US.CancelTarget(trio).auctionID, 33, "on: the row the advice says to leave up is passed over")
+  small.advice = { action = "leave" }
+  eq(US.CancelTarget(trio), nil, "on: nothing but rows better left up: no target")
+  A.DB.Get().settings.cancelSkipsLeave = nil
+  US.Skip(31, true)
+  US.Press(trio)
+  eq(US.Skipped(31), false, "a new scan clears the left-up marks")
+
+  reset()
   local seen
   local off = US.OnUpdate(function(kind) seen = kind end)
   open(); US.Press({ whale }); eq(seen, "progress", "a press fires progress"); off()

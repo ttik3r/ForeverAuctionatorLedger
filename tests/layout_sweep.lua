@@ -710,6 +710,27 @@ local function ahPass(ctx, cell)
       state("header at its widest")
       Q.Totals, Q.OpenListings = realTotals, realOpen
       A.UI.RefreshAHPanel()
+      -- the Undercut tab with a row of each kind at its widest (FAL-564): millions of deposit, the advice both ways, one left up
+      local PH, US = A.PanelHints, A.UndercutScan
+      local realUnder, realSkipped = PH.Undercuts, US.Skipped
+      PH.Undercuts = function()
+        local rows = {}
+        for i, advice in ipairs({ { action = "repost", gain = 5, cost = 3 }, { action = "leave", gain = 3, cost = 5 }, false, { action = "repost", gain = 5, cost = 3 } }) do
+          rows[i] = { itemID = 2589, qty = i == 4 and 200 or 1, left = 40 * 3600, unit = 99999999, status = "undercut", under = 99999999,
+            ahead = 9999, auctionID = i, depositLost = 99999999, depositSource = "estimated", cheapest = 5, advice = advice or nil, checked = time() }
+        end
+        return rows
+      end
+      US.Skipped = function(id) return id == 4 end
+      for _, tab in ipairs(f.tabs) do
+        if tab.key == "undercut" and tab:IsVisible() then
+          PG.clickFrame(tab)
+          A.UI.RefreshAHPanel()
+          state("undercut rows at their widest")
+        end
+      end
+      PH.Undercuts, US.Skipped = realUnder, realSkipped
+      A.UI.RefreshAHPanel()
       if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
         local mb = f.mass
         for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end

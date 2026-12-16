@@ -1266,6 +1266,12 @@ local function buildSections(add, page)
       a:gear(function(g)
         g:key("alertPos"):action(L["Reset the cards' position"], function() UI.AlertCard.ResetPosition() end, { w = 200 })
       end)
+      a:head(L["Undercut"])
+      a:needs("ahpanel", function(o)
+        o:key("cancelSkipsLeave"):check(L["Cancel undercut skips ones better left up"],
+          function() return A.UndercutScan.SkipsLeave() end, function(v) st().cancelSkipsLeave = v and true or nil; UI.RefreshAHPanel() end)
+        o:note(L["The Undercut tab weighs each cancel: the deposit it loses and the new one against what a repost earns.\nOff: Cancel undercut still takes the biggest undercut first."])
+      end)
       a:head(L["Drops"])
       a:key("alertDrop"):check(L["Card when you loot a valuable drop"],
         function() return AL.Enabled(st(), "drop") end, function(v) st().alertDrop = v and true or false end, nil, true)

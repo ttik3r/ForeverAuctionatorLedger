@@ -257,6 +257,7 @@ local function rowEnter(self)
   local shown = e.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
   if e.note then tip:Line(e.note, nil, true) end
+  for _, line in ipairs(e.adviceLines or {}) do tip:Line(line, nil, true) end
   local search = e.search and A.L["search the AH for %s"]:format(e.what or A.L["its materials"]) or A.L["search the AH"]
   if sellsOnClick(e) then
     tip:Hint("click", A.L["put it up for sale in Auctionator"])
@@ -269,6 +270,68 @@ local function rowEnter(self)
   end
   tip:Hint("ctrl", A.L["open it in the Ledger"])
   if e.itemID then tip:Hint("right", A.L["the item menu"]) end
+  tip:Show()
+end
+
+-- A row's two lines (item name and time; what it is and its amount) or, on the Undercut tab once a scan judged an
+-- auction, three: the third line is the deposit a cancel loses, the advice and the Leave it up button (FAL-564).
+local ICON_W = 36 -- left edge of the texts: the icon's 6 px, its 24 px and a gap of 6
+local function layoutRow(r, three)
+  if r.three == three then return end
+  r.three = three
+  r.name:ClearAllPoints()
+  r.kind:ClearAllPoints()
+  r.amount:ClearAllPoints()
+  r.detail:ClearAllPoints()
+  r.name:SetPoint("RIGHT", r.ago, "LEFT", -4, 0)
+  r.kind:SetPoint("RIGHT", r.amount, "LEFT", -4, 0) -- a long second line (a craft's materials) truncates before the amount
+  if three then
+    r.name:SetPoint("TOPLEFT", r, "TOPLEFT", ICON_W, -3)
+    r.kind:SetPoint("LEFT", r, "LEFT", ICON_W, 0)
+    r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.detail:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", ICON_W, 3)
+    r.detail:SetPoint("RIGHT", r.skip, "LEFT", -4, 0)
+  else
+    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, -1)
+    r.kind:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, 0)
+    r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
+  end
+end
+
+-- The tooltip lines of an undercut row: the deposit a cancel loses, then what to do and why (Advise in PanelHints).
+local function depositLine(r)
+  if not r.depositLost then return nil end
+  return (r.depositSource == "recorded" and A.L["A cancel loses the %s deposit."]
+    or A.L["A cancel loses about %s of deposit (estimated)."]):format(U.CoinsShort(r.depositLost))
+end
+
+local function adviceLine(r)
+  local a = r.advice
+  if not a then return A.L["No advice yet: not enough sales or price data for this item."] end
+  if a.action == "repost" then
+    return A.L["Cancel & repost at %s: expected %s more than leaving it up, over %s of deposits."]:format(
+      U.CoinsShort(a.newUnit), U.CoinsShort(math.floor(a.gain + 0.5)), U.CoinsShort(a.cost))
+  end
+  return A.L["Leave it up: reposting at %s is expected to earn %s more, not over %s of deposits."]:format(
+    U.CoinsShort(a.newUnit), U.CoinsShort(math.max(0, math.floor(a.gain + 0.5))), U.CoinsShort(a.cost))
+end
+
+-- Leave it up: the auction stays; Cancel undercut passes over it until the next scan (a second press puts it back).
+local SKIP_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
+local function skipClick(self)
+  local e = self:GetParent().e
+  if not (e and e.skipID) then return end
+  A.UndercutScan.Skip(e.skipID, not e.skipped)
+  UI.RefreshAHPanel()
+end
+
+local function skipEnter(self)
+  local e = self:GetParent().e
+  if not (e and e.skipID) then return end
+  local tip = S.Tip(self, "ANCHOR_LEFT")
+  if not tip then return end
+  tip:Title(e.skipped and A.L["Put it back"] or A.L["Leave it up"])
+  tip:Line(A.L["Cancel undercut passes over this auction until the next scan."], nil, true)
   tip:Show()
 end
 
@@ -398,16 +461,20 @@ local function build()
     r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -3)
     r.ago:SetWordWrap(false) -- as wide as its text on one line: "36m ago" never wraps onto the amount below
     r.name = fs(r, "GameFontHighlightSmall", "LEFT")
-    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, -1)
-    r.name:SetPoint("RIGHT", r.ago, "LEFT", -4, 0)
     r.name:SetWordWrap(false)
     r.kind = fs(r, "GameFontNormalSmall", "LEFT")
-    r.kind:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, 0)
     r.kind:SetWordWrap(false)
     r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
-    r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
     r.amount:SetWordWrap(false)
-    r.kind:SetPoint("RIGHT", r.amount, "LEFT", -4, 0) -- a long second line (a craft's materials) truncates before the amount
+    r.detail = fs(r, "GameFontDisableSmall", "LEFT")
+    r.detail:SetWordWrap(false)
+    r.detail:Hide()
+    r.skip = S.IconButton(r, SKIP_ICON, 14, skipClick, nil, { fixed = true })
+    r.skip:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
+    r.skip:HookScript("OnEnter", skipEnter)
+    r.skip:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    r.skip:Hide()
+    layoutRow(r, false)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", rowClick)
     r:SetScript("OnEnter", rowEnter)
@@ -464,16 +531,28 @@ local function build()
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     local r = A.UndercutScan.CancelTarget(f.undercutRows)
-    local text
+    local text, lines = nil, {}
     if r then
       local v = A.UndercutScan.Verdict(r)
-      text = A.L["Cancel %s, undercut by %s. Deposit lost."]:format(nameOf(r) or "?", U.CoinsShort(v and v.under or 0))
+      local by = U.CoinsShort(v and v.under or 0)
+      if r.depositLost then
+        text = A.L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(nameOf(r) or "?", by, U.CoinsShort(r.depositLost))
+        lines[1] = adviceLine(r)
+      else
+        text = A.L["Cancel %s, undercut by %s. Deposit lost."]:format(nameOf(r) or "?", by)
+      end
     else
-      local checked = false
-      for _, row in ipairs(f.undercutRows or {}) do if row.checked then checked = true break end end
-      text = checked and A.L["Nothing undercut"] or A.L["Scan first"]
+      local checked, left = false, false
+      for _, row in ipairs(f.undercutRows or {}) do
+        if row.checked then checked = true end
+        if row.status == "undercut" and (A.UndercutScan.Skipped(row.auctionID)
+          or (A.UndercutScan.SkipsLeave() and row.advice and row.advice.action == "leave")) then left = true end
+      end
+      text = left and A.L["Only auctions left up remain"] or checked and A.L["Nothing undercut"] or A.L["Scan first"]
     end
-    S.Tip(self, "ANCHOR_TOP"):Title(text):Show()
+    local tip = S.Tip(self, "ANCHOR_TOP"):Title(text)
+    for _, line in ipairs(lines) do tip:Line(line, nil, true) end
+    tip:Show()
   end)
   f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -593,6 +672,12 @@ local function render(f)
   -- plus 7 px for the coin icons on the amount line, which stand taller than the text
   local _, small = GameFontNormalSmall:GetFont()
   local h = math.max(S.RowH(ROW_H), 7 + 2 * math.ceil((small or 10) * 1.2))
+  -- the Undercut tab's judged auctions have a third line: the deposit a cancel loses and what to do
+  local three = false
+  if tab == "undercut" then
+    for _, e in ipairs(f.events) do if e.detailText then three = true break end end
+  end
+  if three then h = h + math.ceil((small or 10) * 1.2) end
   if h ~= f.rowH then
     f.rowH = h
     for i, r in ipairs(f.rows) do
@@ -609,6 +694,9 @@ local function render(f)
     local e = i <= n and f.events[i] or nil
     r.e = e
     r:SetShown(e ~= nil)
+    layoutRow(r, three)
+    r.detail:SetShown(three and e ~= nil and e.detailText ~= nil)
+    r.skip:SetShown(three and e ~= nil and e.skipID ~= nil)
     if e then
       local k = KIND[e.kind]
       local name = nameOf(e)
@@ -630,6 +718,14 @@ local function render(f)
           r.kind:SetText(t)
         end
       end
+      if r.detail:IsShown() then
+        r.detail:SetText(e.detailText)
+        for _, t in ipairs(e.detailFits or {}) do
+          if r.detail:GetUnboundedStringWidth() <= (r.detail:GetWidth() or 0) then break end
+          r.detail:SetText(t)
+        end
+      end
+      if r.skip:IsShown() then r.skip:SetOn(e.skipped) end
     end
   end
   f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping List"]
@@ -695,6 +791,20 @@ local function undercutEvents(f, db, now, char)
       local by = A.L["Undercut by %s"]:format(U.CoinsShort(r.under))
       e.kindText = RED .. by .. "|r" .. GREY .. " · " .. A.L["%d ahead"]:format(r.ahead) .. "|r"
       e.kindFits = { RED .. by .. "|r", RED .. "-" .. U.CoinsShort(r.under) .. "|r" }
+      -- third line: the deposit a cancel loses, then the advice (or "Left up" once the player skipped it)
+      e.skipID, e.skipped = r.auctionID, A.UndercutScan.Skipped(r.auctionID)
+      local tag
+      if e.skipped then tag = GREY .. A.L["Left up"] .. "|r"
+      elseif r.advice then
+        tag = r.advice.action == "repost" and (GREEN .. A.L["Cancel & repost"] .. "|r") or (GREY .. A.L["Leave it up"] .. "|r")
+      end
+      local dep = r.depositLost and A.L["Deposit lost %s"]:format(U.CoinsShort(r.depositLost)) or nil
+      e.detailText = dep and tag and (dep .. SEP .. tag) or dep or tag
+      if dep and tag then e.detailFits = { tag } end
+      e.adviceLines = {}
+      for _, line in ipairs({ depositLine(r) or false, adviceLine(r) }) do
+        if line then e.adviceLines[#e.adviceLines + 1] = line end
+      end
     elseif r.status == "lowest" then
       e.kindText = GREEN .. A.L["Lowest"] .. "|r" .. qty
     else
