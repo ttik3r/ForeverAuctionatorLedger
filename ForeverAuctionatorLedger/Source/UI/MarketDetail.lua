@@ -394,7 +394,7 @@ function UI.CreateMarketDetail(parent, mv)
       local word, col = M.VolatilityLabel(v.volatility)
       parts[#parts + 1] = S.Color(L["Volatility"], "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
     end
-    if v.volume then parts[#parts + 1] = S.Color(L["Volume"], "muted") .. " " .. L["%.0f/day"]:format(v.volume) end
+    if v.volume then parts[#parts + 1] = S.Color(L["Listed"], "muted") .. " " .. L["%.0f/day"]:format(v.volume) end
     if bw then
       parts[#parts + 1] = S.Color(L["AH cut"], "muted") .. " " .. string.format("%.0f%%", U.Cut("blackwater") * 100)
       parts[#parts + 1] = S.Color(L["After cut"], "muted") .. " " .. S.Color(U.CoinsShort(M.AfterCut(v.value, "blackwater")), "gold")

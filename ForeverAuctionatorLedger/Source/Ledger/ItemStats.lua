@@ -145,7 +145,7 @@ end
 
 -- history: oldest-first { t, low, available } (History.History). cfg: { trendThreshold, lowSupply }.
 -- Returns { enough, n, need } or, with enough history,
--- { enough, n, pct, dir ("up"|"down"|"stable"), prices, volumes, listedNow, avgListed, lowSupply }.
+-- { enough, n, pct, dir ("up"|"down"|"stable"), prices, volumes, listedNow, avgListed, lowSupply, lastT (newest point's time) }.
 function IS.Market(history, startT, cfg)
   local pts = {}
   for _, h in ipairs(history or {}) do
@@ -168,6 +168,7 @@ function IS.Market(history, startT, cfg)
   local thr = cfg.trendThreshold or 5
   R.dir = R.pct >= thr and "up" or (R.pct <= -thr and "down" or "stable")
   R.listedNow = pts[#pts].available
+  R.lastT = pts[#pts].t
   if cnt > 0 then
     R.avgListed = sum / cnt
     R.lowSupply = R.avgListed < (cfg.lowSupply or 5)
@@ -227,10 +228,14 @@ function IS.LastTrades(db, item, now)
 end
 
 -- Market start time for a period: the period's start, reaching back IS.MARKET_MIN_SPAN at least, so 1d
--- compares today's point with yesterday's. nil = all history.
-function IS.MarketStartT(period, now)
+-- compares today's point with yesterday's. nil = all history. lastT (optional): the newest price point's time;
+-- when it is over a day old (no scan today) the span counts back from it instead of from now, so 1d still
+-- compares the newest point with the one before it.
+function IS.MarketStartT(period, now, lastT)
   local startT = IS.StartT(period, now)
-  return startT and math.min(startT, now - IS.MARKET_MIN_SPAN)
+  if not startT then return nil end
+  local from = (lastT and lastT < now - 86400) and lastT + 43200 or now -- half a day on: the newest point plays today's part
+  return math.min(startT, from - IS.MARKET_MIN_SPAN)
 end
 
 -- Market side; nil when the item has no history at all (not in Auctionator's database).
@@ -240,7 +245,11 @@ function IS.MarketFor(dbKey, period, cfg, now)
   return IS.Cached(key, now, function()
     local hist = A.History and A.History.History(dbKey) or {}
     if #hist == 0 then return false end
-    return IS.Market(hist, IS.MarketStartT(period, now), cfg)
+    local lastT
+    for i = #hist, 1, -1 do
+      if hist[i].low then lastT = hist[i].t; break end
+    end
+    return IS.Market(hist, IS.MarketStartT(period, now, lastT), cfg)
   end) or nil
 end
 

@@ -73,7 +73,7 @@ end
 return {
   name = "fal-493-tooltip-cleanup",
   title = "A player reads the short default item tooltip, holds Shift for the rest, keeps a line she changed after the update, and turns the block off in Ledger's own lists",
-  covers = { "fal-493-tooltip-cleanup", "fal-537-tooltip-defaults" },
+  covers = { "fal-493-tooltip-cleanup", "fal-537-tooltip-defaults", "fal-559-trend-volume" },
   features = { "Selling" },
   boot = { pro = false },
   phases = {
@@ -94,7 +94,7 @@ return {
       hoverItem(P, SWORD)
       P.expect(find(P, "Ledger"), "the block has its Ledger header", P.tooltip())
       P.expect(plain(P, linesOf()[find(P, "Ledger")].right):find("DISENCHANT", 1, true), "the verdict is on the header", P.tooltip())
-      for _, label in ipairs({ "Sell chance", "Market value", "Disenchant (", "Strange Dust", "Volatility", "Volume", "Trend", "AH lowest", "AH net", "Owned" }) do
+      for _, label in ipairs({ "Sell chance", "Market value", "Disenchant (", "Strange Dust", "Volatility", "Listed", "Trend", "AH lowest", "AH net", "Owned" }) do
         P.expect(not find(P, label), "the default block hides " .. label .. " behind Shift", P.tooltip())
       end
       P.expect(find(P, "Hold Shift for more"), "the hint shows while rows are hidden", P.tooltip())
@@ -106,7 +106,7 @@ return {
         A.ItemStats.Invalidate()
       end)
       hoverItem(P, SWORD, { shift = true })
-      for _, label in ipairs({ "Disenchant (", "Strange Dust", "Volatility", "Volume", "Trend", "AH lowest", "AH net" }) do
+      for _, label in ipairs({ "Disenchant (", "Strange Dust", "Volatility", "Listed", "Trend", "AH lowest", "AH net" }) do
         P.expect(find(P, label), "Shift shows " .. label, P.tooltip())
       end
       local market, lowest = find(P, "Market value"), find(P, "AH lowest")
@@ -116,10 +116,26 @@ return {
       P.expect(net, "the AH net row shows")
       P.expect(not find(P, "Vendor"), "the vendor row is left to the game's Sell Price line", P.tooltip())
       P.expect(not find(P, "Hold Shift for more"), "no hint once nothing is hidden by Shift", P.tooltip())
-      for _, label in ipairs({ "Market value", "AH lowest", "Volatility", "Volume", "Sell chance" }) do
+      for _, label in ipairs({ "Market value", "AH lowest", "Volatility", "Listed", "Sell chance" }) do
         local _, ln = find(P, label)
         P.expect(ln and ln.text:find("^|cff9d9d9d") and ln.right and ln.right ~= "", label .. " is a grey label with its value on the right", ln and ln.text)
       end
+
+      P.step("no scan today: the Trend reads yesterday against the day before and says how old it is, and the units row is listings")
+      local realHistory = A.History.History
+      P.game("Auctionator has price points for two days ago and yesterday and none today", function()
+        local now = time()
+        A.History.History = function()
+          return { { day = 1, t = now - 3600 - 2 * 86400, low = 100, available = 8 }, { day = 2, t = now - 3600 - 86400, low = 100, available = 9 } }
+        end
+        A.ItemStats.Invalidate()
+      end)
+      hoverItem(P, SWORD, { shift = true })
+      local ti = find(P, "Trend")
+      P.expect(ti and plain(P, linesOf()[ti].right):find("Stable +0.0% (1d ago)", 1, true), "the Trend reads a trend with its age", P.tooltip())
+      P.expect(not P.tooltip():find("Not enough history", 1, true), "no 'Not enough history'", P.tooltip())
+      P.expect(not find(P, "Volume"), "no row calls the listed units a volume", P.tooltip())
+      P.game("the real price history is back", function() A.History.History = realHistory; A.ItemStats.Invalidate() end)
 
       P.game("back to the defaults", function()
         local d = A.Tooltip.Defaults().lines

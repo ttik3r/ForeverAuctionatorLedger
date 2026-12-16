@@ -70,7 +70,7 @@ return {
     P.expect(#lines > 6, "the Ledger block has its lines", P.tooltip())
 
     P.step("every fact is one line: a grey label on the left, its amount on the right")
-    local want = { "Market value", "Volatility", "Volume", "Trend 1d", "AH lowest", "Sell chance", "Owned", "AH net" }
+    local want = { "Market value", "Volatility", "Listed", "Trend 1d", "AH lowest", "Sell chance", "Owned", "AH net" }
     for _, label in ipairs(want) do
       local ln
       for _, l in ipairs(lines) do if plainLeft(P, l):find(label, 1, true) == 1 then ln = l break end end
