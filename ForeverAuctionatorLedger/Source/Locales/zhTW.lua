@@ -553,6 +553,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["%s: %d crafts, %d-%d (%s%s), cost %s"] = "%s：%d 次製造，%d-%d（%s%s），成本 %s"
   L["%s %d to %d: cost %s%s"] = "%s %d 到 %d：成本 %s%s"
   L["can't plan %s from %d: none of your recipes gives skill-ups there"] = "無法規劃%s（從 %d 起）：你的配方在那裡都無法提升技能"
+  L["; %d without skill-up colours: open the profession window to record them"] = "；%d 個配方沒有技能提升顏色：打開專業視窗以記錄"
   L["; capped at %d (train for more)"] = "；上限為 %d（需訓練才能更高）"
   L["level up: %s"] = "升級：%s"
   L["Level up %s"] = "升級 %s"
