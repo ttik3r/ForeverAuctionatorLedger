@@ -439,15 +439,20 @@ end
 
 -- Short name for lists: "Aldric" when every character is on one realm, else "Aldric-Realm". A key the client gave
 -- the surname as its realm ("Aldric-Stonehand", until the save knows the full name and DB.MergeCharKeys folds it into
--- "Aldric Stonehand-PvP") is "Aldric Stonehand" when another character is on a ruleset (Forever's realm): the part
--- after the dash is no realm there.
+-- "Aldric Stonehand-PvP") is "Aldric Stonehand" when another character is on a ruleset (Forever's realm) and no other is on that same
+-- realm: the part after the dash is no realm there.
 function I.ShortName(char, allChars)
   local name, realm = char:match("^(.-)%-(.+)$")
   if not name then return char end
   if not name:find(" ", 1, true) and realm ~= "Unknown" and not A.Util.RulesetName(realm) then
+    -- a realm another character is on is a real realm (Bob-Stonehand beside Ann-Stonehand), not a surname
+    local ruleset, shared
     for _, c in ipairs(allChars or {}) do
-      if A.Util.RulesetName(c:match("%-(.+)$")) then return name .. " " .. realm end
+      local r = c:match("%-(.+)$")
+      if c ~= char and r == realm then shared = true end
+      if A.Util.RulesetName(r) then ruleset = true end
     end
+    if ruleset and not shared then return name .. " " .. realm end
   end
   for _, c in ipairs(allChars or {}) do
     local r = c:match("%-(.+)$")

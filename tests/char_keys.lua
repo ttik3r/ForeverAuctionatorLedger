@@ -104,10 +104,18 @@ return function(A, eq, fresh, NOW)
   eq(DB.MergeCharKeys(db), 0, "two full names of one first name and class: no guess")
   -- ...but the one of the same class wins over one of another class
   db = { classes = { ["Corin-PvP"] = "MAGE", ["Corin Duskmane-PvP"] = "MAGE", ["Corin Vale-PvP"] = "ROGUE" },
-    gold = { ["Corin-PvP"] = { [D - 5] = 1 }, ["Corin Duskmane-PvP"] = { [D - 1] = 2 }, ["Corin Vale-PvP"] = { [D - 2] = 3 } } }
+    gold = { ["Corin-PvP"] = { [D - 3] = 1 }, ["Corin Duskmane-PvP"] = { [D - 2] = 2 }, ["Corin Vale-PvP"] = { [D - 2] = 3 } } }
   DB.MergeCharKeys(db)
   eq(db.gold["Corin-PvP"], nil, "the one full name of the same class takes the first-name key")
   eq(db.gold["Corin Vale-PvP"][D - 2], 3, "...the other character is untouched")
+  -- a changeover is days apart at most; a deleted character and a later one of the same name and class are weeks apart
+  local function gap(days)
+    return { classes = { ["Anna-PvP"] = "MAGE", ["Anna Smith-PvP"] = "MAGE" },
+      gold = { ["Anna-PvP"] = { [D - 60] = 1, [D - 20] = 5 }, ["Anna Smith-PvP"] = { [D - 20 + days] = 9 } } }
+  end
+  eq(DB.MergeCharKeys(gap(2)) > 0, true, "the full key's first day 2 days after the first-name key's last: merged")
+  eq(DB.MergeCharKeys(gap(3)), 0, "3 days after: not a changeover, stays apart")
+  eq(DB.MergeCharKeys(gap(40)), 0, "weeks after: a deleted character and a later one stay apart")
   -- a first name that is not another's prefix
   db = { classes = { ["Cor-PvP"] = "MAGE", ["Corin Duskmane-PvP"] = "MAGE" },
     gold = { ["Cor-PvP"] = { [D - 5] = 1 }, ["Corin Duskmane-PvP"] = { [D - 1] = 2 } } }
@@ -157,6 +165,58 @@ return function(A, eq, fresh, NOW)
     U.ResetCharCache()
   end
 
+  -- ## Mail already recorded under the first-name key is not recorded again under the full name
+  db = { classes = { ["Corin-PvP"] = "MAGE", ["Corin Duskmane-PvP"] = "MAGE" },
+    gold = { ["Corin-PvP"] = { [D - 2] = 1 }, ["Corin Duskmane-PvP"] = { [D - 1] = 2 } },
+    seenMail = { ["Corin-PvP|Auction successful: X"] = { 100, 300 }, ["Corin Duskmane-PvP|Auction successful: X"] = { 200 },
+      ["Corin-PvP|Auction expired: Y"] = { 50 }, ["Brynna Vale-PvP|Auction successful: X"] = { 7 } } }
+  DB.MergeCharKeys(db)
+  eq(table.concat(db.seenMail["Corin Duskmane-PvP|Auction successful: X"], ","), "100,200,300", "seenMail: two lists joined in time order")
+  eq(table.concat(db.seenMail["Corin Duskmane-PvP|Auction expired: Y"], ","), "50", "seenMail: a key only the first-name key had moves")
+  eq(db.seenMail["Corin-PvP|Auction expired: Y"], nil, "seenMail: the old key is gone")
+  eq(db.seenMail["Brynna Vale-PvP|Auction successful: X"][1], 7, "seenMail: another character's keys stay")
+  db = { sales = { { char = "Aldric Stonehand-PvP" } }, gold = { ["Aldric Stonehand-PvP"] = { [1] = 1 } },
+    seenMail = { ["Aldric-Stonehand|Auction expired: Z"] = { 5 }, ["Aldric-|Auction expired: W"] = { 6 } } }
+  DB.RepairKeys(db)
+  eq(db.seenMail["Aldric Stonehand-PvP|Auction expired: Z"][1], 5, "RepairKeys moves a surname-as-realm seenMail key")
+  eq(db.seenMail["Aldric Stonehand-PvP|Auction expired: W"][1], 6, "...and an empty-realm one")
+  eq(next(DB.RepairKeys(db)), nil, "...and a second run changes nothing")
+
+  -- ## A merge leaves what it replaced in the save
+  db = split()
+  DB.MergeCharKeys(db)
+  eq(#db.charKeyBackups, 1, "one merge: one backup")
+  eq(db.charKeyBackups[1].stores.gold["Corin-PvP"][D - 5], 100, "the backup has the first-name key's gold as it was")
+  eq(db.charKeyBackups[1].stores.gold["Corin Duskmane-PvP"][D - 3], 140, "...and the full key's")
+  eq(db.charKeyBackups[1].map["Corin-PvP"], "Corin Duskmane-PvP", "...and which key went where")
+
+  -- ## Live, the full key starts empty: the merge waits for its first gold and class, then runs
+  do
+    local oName, oRealm, oFull, oClass, oMoney = UnitName, GetRealmName, UnitFullName, UnitClass, GetMoney
+    local nm, rl = "Corin", "PvP"
+    UnitName = function() return nm end
+    GetRealmName = function() return rl end
+    UnitFullName = nil
+    UnitClass = function() return "Mage", "MAGE" end
+    GetMoney = function() return 777 end
+    fresh(); U.ResetCharCache()
+    eq(U.Char(), "Corin-PvP", "empty full key: the first name")
+    AHLEDGER_DB.classes = { ["Corin-PvP"] = "MAGE" }
+    AHLEDGER_DB.gold = { ["Corin-PvP"] = { [D - 1] = 5 } }
+    AHLEDGER_DB.sales = { { char = "Corin-PvP", house = "PvP-Alliance" } }
+    nm = "Corin Duskmane"
+    eq(U.Char(), "Corin Duskmane-PvP", "empty full key: the full name arrives")
+    eq(AHLEDGER_DB.gold["Corin-PvP"] ~= nil, true, "...no gold or class under it yet: nothing to merge")
+    A.Gold.Snapshot()
+    eq(AHLEDGER_DB.gold["Corin-PvP"] ~= nil, true, "...its gold alone does not merge")
+    A.Gold.RecordClass()
+    eq(AHLEDGER_DB.gold["Corin-PvP"], nil, "...its class, with the gold, merges at once")
+    eq(AHLEDGER_DB.gold["Corin Duskmane-PvP"][D - 1], 5, "...the old days came over")
+    eq(AHLEDGER_DB.sales[1].char, "Corin Duskmane-PvP", "...and the records")
+    UnitName, GetRealmName, UnitFullName, UnitClass, GetMoney = oName, oRealm, oFull, oClass, oMoney
+    U.ResetCharCache()
+  end
+
   -- ## The name the Net worth panel shows
   eq(A.Inventory.ShortName("Corin-Duskmane", { "Corin-Duskmane", "Brynna Vale-PvP" }), "Corin Duskmane",
     "a surname as the realm is listed with its surname beside a ruleset character")
@@ -164,4 +224,6 @@ return function(A, eq, fresh, NOW)
   eq(A.Inventory.ShortName("Corin-PvP", { "Corin-PvP", "Brynna Vale-PvP" }), "Corin", "a first name on a ruleset: as before")
   eq(A.Inventory.ShortName("Ann-Stormrage", { "Ann-Stormrage", "Bob-Stormrage" }), "Ann", "real realms only: as before")
   eq(A.Inventory.ShortName("Corin-Duskmane"), "Corin", "no list to tell from: as before")
+  eq(A.Inventory.ShortName("Bob-Stonehand", { "Bob-Stonehand", "Ann-Stonehand", "Brynna Vale-PvP" }), "Bob-Stonehand",
+    "a realm another character is on is a real realm: kept")
 end

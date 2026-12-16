@@ -102,11 +102,14 @@ local function persist()
     end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
-  -- a fuller key for a character the save knows by its first name: merge them now, not at the next login, or the
+  -- a fuller key for a character the save knows by its first name: merge them now when the data is there (Recorder/Gold merges when its first reading and class are), not at the next login, or the
   -- character is two rows in net worth until then
   if changed and A.DB and A.DB.ready and db == A.DB.Get() then
     A.DB.RepairKeys(db)
-    A.DB.MergeCharKeys(db)
+    A.DB.MergeCharKeys(db, true)
+    -- both rewrite record and store keys: every cache over them is stale
+    if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
+    if A.Wallet then A.Wallet.version = A.Wallet.version + 1 end
   end
 end
 

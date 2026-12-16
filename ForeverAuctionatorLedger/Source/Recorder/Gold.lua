@@ -8,13 +8,24 @@ local A = FAL
 local G = {}
 A.Gold = G
 
+-- The first gold reading and the first class under a key are what DB.MergeCharKeys needs to see a first-name key and the
+-- full name it just got as one character (the key itself is known before either is written): merge once both exist.
+function G.MergeKeys(db, char)
+  if type(db.gold) == "table" and db.gold[char] and type(db.classes) == "table" and db.classes[char] then
+    A.DB.MergeCharKeys(db, true)
+  end
+end
+
 -- allowZero: the reading comes from PLAYER_MONEY, so a 0 balance is real.
 function G.Snapshot(allowZero)
   if not (A.DB.ready and GetMoney) then return end
   local ok, copper = pcall(GetMoney)
   if not ok or type(copper) ~= "number" then return end
   if copper <= 0 and allowZero ~= true then return end
-  A.Wallet.Record(A.DB.Get(), A.Util.Char(), copper, time())
+  local db, char = A.DB.Get(), A.Util.Char()
+  local first = type(db.gold) ~= "table" or db.gold[char] == nil
+  A.Wallet.Record(db, char, copper, time())
+  if first then G.MergeKeys(db, char) end
 end
 
 -- The class file of the character playing ("MAGE"), once it reads.
@@ -26,7 +37,9 @@ function G.RecordClass()
   if char:find("^Unknown%-") then return end
   local db = A.DB.Get()
   if type(db.classes) ~= "table" then db.classes = {} end
+  local first = db.classes[char] == nil
   db.classes[char] = file
+  if first then G.MergeKeys(db, char) end
 end
 
 -- PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi; PLAYER_LOGIN carries no payload): a fresh login starts a new
