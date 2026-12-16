@@ -70,7 +70,8 @@ function SD.House(ah)
 end
 
 -- Item ids to keep: price recorder keys (traded items, watchlist; gear variants by id) and recipe outputs first, then the
--- items your characters hold (db.inv bags and bank, ignored characters left out), lowest item id first, while the set
+-- items your characters hold (db.inv bags and bank, ignored characters left out, an item bound everywhere left out too:
+-- it never reaches the AH), lowest item id first, while the set
 -- is under MAX_ITEMS: the held items never push out a traded, watched or crafted one, and the same ones are kept
 -- every scan.
 function SD.Tracked(db, now)
@@ -91,8 +92,10 @@ function SD.Tracked(db, now)
     for char, inv in pairs(type(db.inv) == "table" and db.inv or {}) do
       if type(inv) == "table" and not A.Query.IsIgnored(char) then
         for _, loc in ipairs({ "bags", "bank" }) do
+          local bound = A.Inventory.BoundAt(inv, loc) or {}
           for id, count in pairs(type(inv[loc]) == "table" and inv[loc] or {}) do
-            if type(id) == "number" and type(count) == "number" and count > 0 and not set[id] and not seen[id] then
+            -- a unit bound to the character or account never goes to the AH: only free units count
+            if type(id) == "number" and type(count) == "number" and count > (bound[id] or 0) and not set[id] and not seen[id] then
               seen[id] = true
               held[#held + 1] = id
             end

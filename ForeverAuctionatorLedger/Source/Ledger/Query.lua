@@ -725,11 +725,13 @@ end
 
 
 -- Sort rows in place by key. Missing values go last; ties break newest first. Each row's value (strings lowered)
--- is read once per sort, not once per comparison.
-function Q.Sort(rows, key, asc)
+-- is read once per sort, not once per comparison. valueOf(row), when given, is the row's value in place of r[key]
+-- (nil sorts last, like a missing field).
+function Q.Sort(rows, key, asc, valueOf)
   local val = {}
   for _, r in ipairs(rows) do
-    local v = r[key]
+    local v
+    if valueOf then v = valueOf(r) else v = r[key] end
     if type(v) == "string" then v = v:lower() end
     val[r] = v
   end

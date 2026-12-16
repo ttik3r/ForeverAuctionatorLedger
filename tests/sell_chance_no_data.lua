@@ -141,6 +141,20 @@ return function(A, eq, fresh, NOW)
   eq(only.rows[1].inBudget, true, "buy list: a no-data listing alone is still picked")
   near(only.expected, 0, "buy list: with nothing expected")
 
+  -- ## sorting the Sniper's Sells column: no-data rows have no chance, they sort last either way
+  do
+    local rows = { { id = 1, chance = 0.5 }, { id = 2, chance = 0.95, noData = true }, { id = 3, chance = 0.2 }, { id = 4, chance = 0.7 } }
+    local function sortValue(h) return not h.noData and h.chance or nil end
+    local function ids(asc)
+      Q.Sort(rows, "chance", asc, sortValue)
+      local t = {}
+      for _, r in ipairs(rows) do t[#t + 1] = r.id end
+      return table.concat(t, ",")
+    end
+    eq(ids(false), "4,1,3,2", "Sells descending: the no-data row last, not first by its prior")
+    eq(ids(true), "3,1,4,2", "Sells ascending: still last")
+  end
+
   -- ## ScanDiff.Tracked: the items your characters hold (bags and bank)
   reset()
   db.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "100", "200" } } }
@@ -153,6 +167,15 @@ return function(A, eq, fresh, NOW)
   eq(tr[100] and tr[200] and tr[900], true, "watched items and recipe outputs stay tracked")
   eq(tr[700] and tr[701] and tr[703], true, "held items are tracked, bags and bank, every character")
   eq(tr[702], nil, "mail is not held stock yet")
+  -- gear bound everywhere never reaches the AH: it takes no slot; a stack that is partly free still counts
+  db.inv["Aldric-Realm"].bags[710], db.inv["Aldric-Realm"].bank[711] = 1, 4
+  db.inv["Aldric-Realm"].bound = { bags = { [710] = 1 }, bank = { [711] = 1 } }
+  db.inv["Bryn-Realm"].bags[710], db.inv["Bryn-Realm"].bound = 2, { bags = { [710] = 2 } }
+  tr = SD.Tracked(db, NOW)
+  eq(tr[710], nil, "an item bound in every place is not tracked")
+  eq(tr[711], true, "an item with free units left is")
+  db.inv["Aldric-Realm"].bags[710], db.inv["Aldric-Realm"].bank[711], db.inv["Aldric-Realm"].bound = nil, nil, nil
+  db.inv["Bryn-Realm"].bags[710], db.inv["Bryn-Realm"].bound = nil, nil
   local origMax = SD.MAX_ITEMS
   SD.MAX_ITEMS = 4
   tr = SD.Tracked(db, NOW)

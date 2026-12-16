@@ -997,6 +997,7 @@ function UI.CreateSniperPage(parent, ctx)
       text = function(h) return h.ageSec and U.Ago(h.ageSec) or S.Color("-", "dim") end },
     { key = "estProfit", title = L["Profit total"], width = 84, drop = 5, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
     { key = "chance", title = L["Sells"], width = 96, drop = 6, align = "RIGHT",
+      sortValue = function(h) return not h.noData and h.chance or nil end, -- a no-data row has no chance to sort by
       text = function(h)
         if h.noData then return S.Color(A.SellChance.NO_DATA, "muted") end
         local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
@@ -1029,7 +1030,7 @@ function UI.CreateSniperPage(parent, ctx)
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), nil, true)
       if h.noData then
-        tip:Line(L["No sell chance yet: you never posted this item and the scans do not cover it.\nRanked after the listings with data; the rank uses the average chance of everything you posted (%s)."]:format(
+        tip:Line(L["No usable sell chance yet: nothing of yours posted lately and no scan of this item.\nRanked after the listings with data; the rank score uses the average chance of everything you posted (%s)."]:format(
           U.Coins(math.floor(h.score or 0), true)), nil, true)
       elseif h.chance then
         tip:Line(L["Sell chance in %dh: %.0f%% (%s: %s).\nRank = profit per unit x sell chance = %s"]:format(
@@ -1286,7 +1287,9 @@ function UI.CreateSniperPage(parent, ctx)
       h.margin = h.unitPrice > 0 and h.estProfitUnit / h.unitPrice or 0
       h.ageSec = h.seenAt and math.max(0, clock - h.seenAt) or nil
     end
-    Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
+    local sortValue
+    for _, c in ipairs(rcols) do if c.key == rlist.sortKey then sortValue = c.sortValue end end
+    Q.Sort(hits, rlist.sortKey, rlist.sortAsc, sortValue)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
     if sn:IsShown() then -- an engine event redraws this list in any view: the footer is the shown view's
