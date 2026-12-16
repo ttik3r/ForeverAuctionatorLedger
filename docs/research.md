@@ -26,7 +26,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Search: `MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`.
   - Shopping lists: `CreateShoppingList`, `GetShoppingListItems`, `AlterShoppingListItem`, `DeleteShoppingListItem`, `ConvertToSearchString`, `ConvertFromSearchString`, `ShoppingListAPITests`.
 
-### Probe results (AHLedgerProbe log)
+### Probe results (FALProbe log)
 - `PostCommodity(itemLocation, duration, quantity, unitPrice)`; duration codes 1, 2 seen.
 - `CalculateCommodityDeposit(itemID, duration, quantity)` matched the gold actually charged on all 7 posts (4c to 82c). Deposit is charged at post time and does not scale with listing price (Tin and Copper Ore at the same price: 12c vs 8c).
 - `AUCTION_HOUSE_AUCTION_CREATED(auctionID)` fires right after each post.
@@ -39,7 +39,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
 - Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
-### Probe results (2026-12-05, AHLedgerProbe log and the Ledger's own records)
+### Probe results (2026-12-05, FALProbe log and the Ledger's own records)
 - Duration codes: 1 gives `timeLeftSeconds` 7198 at the post (2 h), 2 gives 28798 (8 h). Code 3 not seen yet.
 - `GetOwnedAuctionInfo` rows: `auctionID, buyoutAmount, itemKey, itemLink, quantity, status, timeLeftSeconds`. `status` 0 is active, 1 sold (the row stays, counting down about 1 h). `timeLeftSeconds` is seconds. `OWNED_AUCTIONS_UPDATED` has no payload.
 - `UNIT_SPELLCAST_SENT` for the player: the target (2nd arg) is a secret value, so the source item of a cast comes from the bag diff. `C_TradeSkillUI.GetRecipeSchematic` gives the reagents and output quantities of known recipes; enchants have no reagents in it.
@@ -117,7 +117,7 @@ Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/The
 
 ## Mass mail openers (AHL-8): to confirm in game
 Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls through `_G` in one frame. Unverified on Forever:
-- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `AHLedger.Mail.hooked` lists the hooked functions.
+- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `FAL.Mail.hooked` lists the hooked functions.
 - `GetInboxInvoiceInfo` for mail never opened by hand: does it return data at take time? When it does not, the row is provisional (" (estimated)": gross = money in the header, purchases price 0) and `MAIL_SHOW` scanning should avoid it. Count how often provisional rows appear per opener.
 - An opener that caches `local TakeInboxMoney = TakeInboxMoney` at file scope and loads before us escapes the hooks; only the `MAIL_SHOW` and `MAIL_INBOX_UPDATE` scans catch its mail.
 - Mail expiry is 30 days on Forever (dedupe and `MarkLost` assume it) and the inbox caps (mails shown, 50?) and overflow behaviour.

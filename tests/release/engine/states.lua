@@ -95,8 +95,8 @@ function States.list(A, PG)
     end
     if not pro then
       add("dialog/manual-entry", pro, function() A.UI.ShowEntryDialog() end,
-        function() if AHLedgerEntryFrame then AHLedgerEntryFrame:Hide() end end,
-        function() return { AHLedgerEntryFrame } end)
+        function() if FALEntryFrame then FALEntryFrame:Hide() end end,
+        function() return { FALEntryFrame } end)
     end
     add("ah/panel", pro, function()
       PG.setMode("ah"); tick(PG, 2)

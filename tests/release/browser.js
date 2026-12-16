@@ -43,7 +43,7 @@ async page => {
 
   // ---- the Lua side: finds a control, says where a click on it lands, reads what the window shows -----------------------
   const HELPERS = `
-local A = AHLedger
+local A = FAL
 local function win() return A.UI.GetWindow() end
 local function view() local w = win(); return w and w.view end
 local function under(f, anc) while f do if f == anc then return true end; f = f._parent end; return false end

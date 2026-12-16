@@ -1,13 +1,13 @@
--- Gold over time from the daily wallet snapshots (AHLEDGER_DB.gold[char][unixDay] = copper held at
+-- Gold over time from the daily wallet snapshots (FAL_DB.gold[char][unixDay] = copper held at
 -- the end of that day, written by Recorder/Gold.lua). Pure Lua. Per character or the account total
 -- (ignored characters left out). A character first seen on day d counts with its first value
 -- before d, so a new alt does not show up as a jump in the account curve.
--- Net worth also counts the gold waiting in the mailbox (AHLEDGER_DB.inv[char].mailGold[unixDay] = copper, the last
+-- Net worth also counts the gold waiting in the mailbox (FAL_DB.inv[char].mailGold[unixDay] = copper, the last
 -- reading of that day, written by Recorder/Inventory.lua at each mailbox read, FAL-435): its own part next to cash and
 -- items. A day takes the last reading at or before it, and no reading older than MAIL_DAYS counts (mail expires; an alt
 -- never opened again must not hold gold forever), so taking the gold later leaves the days before as they were. Cash
 -- stays the money in the bags (the gold curve).
-local A = AHLedger
+local A = FAL
 local W = {}
 A.Wallet = W
 

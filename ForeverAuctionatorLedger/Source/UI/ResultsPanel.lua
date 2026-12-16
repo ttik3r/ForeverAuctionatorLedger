@@ -2,7 +2,7 @@
 -- the best earners (net per item and class, net per AH hour) and the drains (deposits lost, cancel fees,
 -- aging stock). Numbers come from Ledger/Results.lua for the page's range, character and filters.
 -- UI.BuildResults(page, ctx, section, H) is called by StatsPage (H = its small helpers).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

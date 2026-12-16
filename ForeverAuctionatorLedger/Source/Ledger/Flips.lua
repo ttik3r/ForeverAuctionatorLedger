@@ -10,7 +10,7 @@
 -- Sales with no earlier purchase are not flips (crafted or looted stock). Only purchases made at or
 -- before the sale count. One pass over the events sorted by time; the matching of all history is
 -- cached until the record counts or the settings change. Pure Lua, no frames.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local Q = A.Query
 local F = {}

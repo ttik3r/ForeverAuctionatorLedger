@@ -13,7 +13,7 @@
 --                          (a field is nil while the client has not loaded it)
 --   LastSearch()           the item of Auctionator's newest search that names one exactly: itemID, the text searched;
 --                          nil when it has none (no search yet, or only partial names)
-local A = AHLedger
+local A = FAL
 local IP = {}
 A.ItemPick = IP
 

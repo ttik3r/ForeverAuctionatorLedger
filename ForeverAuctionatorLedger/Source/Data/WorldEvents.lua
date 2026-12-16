@@ -20,7 +20,7 @@
 -- resistance it covers; need "confirmed" (a source names the requirement: fire for Onyxia) or "speculative" (players
 -- buy it, no source requires it); keep = the suggested count to hold. Malleable Essence of Nature (datamined) is in
 -- ItemSparse of the build above.
-local A = AHLedger
+local A = FAL
 local L = A.L
 A.WorldEventData = {
   LAUNCH = "2026-11-04",

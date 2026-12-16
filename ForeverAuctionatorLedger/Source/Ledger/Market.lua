@@ -2,7 +2,7 @@
 -- history merged with our trades), change %, chart scaling, cumulative net
 -- curve, default watchlist, search. Only the name cache at the bottom touches
 -- the game (C_Item); everything else runs offline in tests.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local Q = A.Query
 local U = A.Util

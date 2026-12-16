@@ -160,7 +160,7 @@ return function(A, eq, fresh, NOW)
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
     close(); fresh(); calls = {}; throttledNow = false; rows = {}; ages = {}
-    AHLEDGER_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
+    FAL_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
     SN.SetAgeProvider(function(id) return ages[id] end)
     open()
@@ -182,12 +182,12 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 300)
   ok = SN.Step(); eq(ok, false, "queue done")
   eq(SN.Status().stale, 1, "one stale item"); eq(SN.Status().skipped, 0, "stale is not 'no value'")
-  AHLEDGER_DB.settings.sniperMaxAgeDays = 0
+  FAL_DB.settings.sniperMaxAgeDays = 0
   eq(SN.MaxAgeDays(), 0, "0 turns the check off")
   SN.Start(SN.List()); SN.Step(); eq(calls[#calls], "search:100", "check off: the old price is searched")
-  AHLEDGER_DB.settings.sniperMaxAgeDays = 7
+  FAL_DB.settings.sniperMaxAgeDays = 7
   eq(SN.MaxAgeDays(), 7, "setting read")
-  AHLEDGER_DB.settings.sniperMaxAgeDays = nil; eq(SN.MaxAgeDays(), 3, "default 3 days")
+  FAL_DB.settings.sniperMaxAgeDays = nil; eq(SN.MaxAgeDays(), 3, "default 3 days")
   SN.SetAgeProvider(function() error("boom") end)
   SN.Start({ 100 }); ok = SN.Step(); eq(ok, true, "age provider error never skips")
   -- a new scan announces itself as "start" (not "progress", which the Plan tab skips), so stale buy rows reset
@@ -226,9 +226,9 @@ return function(A, eq, fresh, NOW)
   do
     local posted = A.Posting.Add({ itemID = 300, qty = 1, unit = 100, duration = 2, deposit = 2 })
     clock = clock + 1; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
-    eq(AHLEDGER_DB.postings[posted.id], posted, "error during a Sniper bid: the post stays")
+    eq(FAL_DB.postings[posted.id], posted, "error during a Sniper bid: the post stays")
     clock = clock + 6; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
-    eq(AHLEDGER_DB.postings[posted.id], nil, "error after the bid window: the post is dropped")
+    eq(FAL_DB.postings[posted.id], nil, "error after the bid window: the post is dropped")
     clock = clock - 7
   end
   -- the price rose between scan and re-check
@@ -385,13 +385,13 @@ return function(A, eq, fresh, NOW)
 
   -- budget: nothing within the budget -> no purchase
   reset()
-  AHLEDGER_DB.settings.sniperBudget = 100
+  FAL_DB.settings.sniperBudget = 100
   SN.Add(100)
   rows[100] = { { unitPrice = 500, quantity = 2, auctionID = 51 } }
   SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
   eq(SN.Budget(), 100, "budget setting"); ok, why = SN.BuyPress()
   eq(ok, false, "over budget: no purchase"); eq(why, "nothing within the budget", "budget reason"); eq(#calls, 0, "nothing sent")
-  AHLEDGER_DB.settings.sniperBudget = nil
+  FAL_DB.settings.sniperBudget = nil
   local gm = GetMoney; GetMoney = function() return 12345 end
   eq(SN.Budget(), 12345, "no setting: gold on hand"); GetMoney = nil; eq(SN.Budget(), nil, "no limit without GetMoney"); GetMoney = gm
 
@@ -429,15 +429,15 @@ return function(A, eq, fresh, NOW)
 
   -- ## Bindings and strings ------------------------------------------------------------------
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="AHLEDGER_SNIPE_SCAN" category="ADDONS">AHLedger_SnipeScan()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Snipe scan")
-  eq(x:find('<Binding name="AHLEDGER_SNIPE_BUY" category="ADDONS">AHLedger_SnipeBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Buy next")
-  local _, headers = x:gsub('header="AHLEDGER"', "")
-  eq(headers, 1, "the AHLEDGER binding header is declared once (the client errors on a repeat)")
+  eq(x:find('<Binding name="FAL_SNIPE_SCAN" category="ADDONS">FAL_SnipeScan()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Snipe scan")
+  eq(x:find('<Binding name="FAL_SNIPE_BUY" category="ADDONS">FAL_SnipeBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Buy next")
+  local _, headers = x:gsub('header="FAL"', "")
+  eq(headers, 1, "the FAL binding header is declared once (the client errors on a repeat)")
   local page = io.open("ForeverAuctionatorLedger/Source/UI/SniperPage.lua"):read("*a")
-  eq(page:find("\nfunction AHLedger_SnipeScan()", 1, true) ~= nil, true, "scan key global defined")
-  eq(page:find("\nfunction AHLedger_SnipeBuy()", 1, true) ~= nil, true, "buy key global defined")
+  eq(page:find("\nfunction FAL_SnipeScan()", 1, true) ~= nil, true, "scan key global defined")
+  eq(page:find("\nfunction FAL_SnipeBuy()", 1, true) ~= nil, true, "buy key global defined")
   local opt = io.open("ForeverAuctionatorLedger/Source/UI/Options.lua"):read("*a")
-  eq(opt:find("BINDING_NAME_AHLEDGER_SNIPE_SCAN", 1, true) ~= nil and opt:find("BINDING_NAME_AHLEDGER_SNIPE_BUY", 1, true) ~= nil, true, "binding names defined")
+  eq(opt:find("BINDING_NAME_FAL_SNIPE_SCAN", 1, true) ~= nil and opt:find("BINDING_NAME_FAL_SNIPE_BUY", 1, true) ~= nil, true, "binding names defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
   eq(toc:find("Source/Ledger/SellChance.lua", 1, true) ~= nil, true, "SellChance in the toc")
 end

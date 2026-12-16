@@ -8,7 +8,7 @@
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
 -- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for the duration.
 -- Equal nets: vendor, then AH, then DE.
-local A = AHLedger
+local A = FAL
 local V = {}
 A.Verdict = V
 

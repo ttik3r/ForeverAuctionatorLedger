@@ -10,7 +10,7 @@
 -- Equipped gear is never in the bags, so it is never picked. Order: most worth disenchanting first, then bag and slot.
 -- Pick and Quality are pure (tested offline); Build reads the bags, the sets and the sell advisor's last pass.
 --   settings.deEpics, deSoulUnusable (default off), deSkipSold (default on), deAfterMail (default off)
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local DH = {}
 A.DEHelper = DH

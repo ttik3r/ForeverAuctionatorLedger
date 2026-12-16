@@ -36,7 +36,7 @@ local function popupPress(P, name, click)
 end
 
 local function copyExport(P)
-  local d = AHLedgerExportFrame
+  local d = FALExportFrame
   if not P.expect(d and d:IsShown(), "the export opens a copyable window") then return "" end
   P.see(P.A.L["Export string (Ctrl+C to copy)"])
   local text = d.edit:GetText()
@@ -193,12 +193,12 @@ return {
       local text = copyExport(P)
       P.step("erase asks first; a safety copy can bring the records back")
       page = dataPage(P, "danger")
-      local accept = popupPress(P, "AHLEDGER_ERASE_ALL", function() clickAction(P, page, "Erase all records...") end)
+      local accept = popupPress(P, "FAL_ERASE_ALL", function() clickAction(P, page, "Erase all records...") end)
       P.eq(records(P), initial, "opening Erase all records changes nothing")
       if accept then accept() end
       P.eq(records(P), 0, "the confirmation erases the records")
       page = dataPage(P, "backups")
-      accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
       P.eq(records(P), 0, "opening Restore safety copy changes nothing")
       if accept then accept() end
       P.eq(records(P), initial, "the safety copy restores the erased records")
@@ -206,7 +206,7 @@ return {
       P.step("a valid export merges without adding duplicates")
       page = dataPage(P, "import")
       clickAction(P, page, "Import string...")
-      local d = AHLedgerDataImportFrame
+      local d = FALDataImportFrame
       P.expect(d and d:IsShown(), "Import string opens the paste dialog")
       P.type(d.edit, "not-a-ledger-export")
       P.expect(not d.merge:IsEnabled() and not d.replace:IsEnabled(), "bad text cannot be imported")
@@ -229,13 +229,13 @@ return {
       P.eq(records(P), initial, "the second press replaces the Ledger with the export")
       P.escape()
       page = dataPage(P, "backups")
-      accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
       if accept then accept() end
       P.eq(records(P), initial + 1, "the safety copy restores the extra sale")
       local previous = A.DB.BackupInfo().prev
       if P.expect(previous ~= nil, "the generated save has a previous-session copy") then
         page = dataPage(P, "backups")
-        accept = popupPress(P, "AHLEDGER_RESTORE_BACKUP", function() P.click(page.restoreButtons.prev) end)
+        accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.prev) end)
         if accept then accept() end
         P.eq(records(P), previous.counts.total, "the previous-session copy replaces the current records")
       end
@@ -265,7 +265,7 @@ return {
       P.step("reset settings is inert until confirmed")
       page = dataPage(P, "danger")
       clickAction(P, page, "Reset settings...")
-      local d = AHLedgerResetDialog
+      local d = FALResetDialog
       P.expect(d and d:IsShown(), "reset opens a confirmation dialog")
       P.eq(settings().skin, "terminal", "opening the dialog keeps the chosen skin")
       P.see(L["Cleared"]:upper())
@@ -279,7 +279,7 @@ return {
       P.eq(A.UI.Skin.theme.name, A.DB.DEFAULT_SKIN, "confirm restores the default skin")
       P.eq(records(P), initial, "reset settings does not erase records")
       P.expect(settings().setupDone, "Reset settings does not run setup again")
-      local toast = AHLedgerResetToast
+      local toast = FALResetToast
       P.expect(toast and toast:IsShown(), "the window offers a quick way back")
       P.click(toast.ok)
       page = dataPage(P, "danger")
@@ -340,7 +340,7 @@ return {
       P.slash("/fal reset confirm")
       P.eq(records(P), 0, "a fresh ledger is ready to import")
       P.slash("/fal import string")
-      local d = AHLedgerDataImportFrame
+      local d = FALDataImportFrame
       P.expect(d and d:IsShown(), "/fal import string opens the import window")
       paste(P, d, text)
       P.click(d.merge)

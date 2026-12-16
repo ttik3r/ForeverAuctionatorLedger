@@ -1,4 +1,4 @@
--- AHLedgerProbe: one-off probes. Events go to AHLEDGER_PROBE.log, topic dumps to AHLEDGER_PROBE.dumps; chat echo only with /ahlprobe chat on.
+-- FALProbe: one-off probes. Events go to FAL_PROBE.log, topic dumps to FAL_PROBE.dumps; chat echo only with /ahlprobe chat on.
 local ADDON, ns = ...
 local f = CreateFrame("Frame")
 
@@ -6,9 +6,9 @@ local LOG_CAP = 2000 -- newest entries kept in SavedVariables
 local trimmed = false
 
 local function db()
-  local loaded = AHLEDGER_PROBE ~= nil
-  AHLEDGER_PROBE = AHLEDGER_PROBE or {}
-  local p = AHLEDGER_PROBE
+  local loaded = FAL_PROBE ~= nil
+  FAL_PROBE = FAL_PROBE or {}
+  local p = FAL_PROBE
   p.log = p.log or {}
   if p.chat == nil then p.chat = false end
   if loaded and not trimmed then
@@ -65,7 +65,7 @@ local function short(v)
 end
 
 -- Topic dumps (/ahlprobe <topic>) are kept apart from the event ring, so a busy hour of events can't push them out:
--- AHLEDGER_PROBE.dumps[topic] = { t, lines = { { t, kind, data }, ... } }, the latest run of each topic, at most
+-- FAL_PROBE.dumps[topic] = { t, lines = { { t, kind, data }, ... } }, the latest run of each topic, at most
 -- DUMP_CAP lines (newest kept).
 local DUMP_CAP = 400
 local kindTopic = {
@@ -498,7 +498,7 @@ local function tradeskillProbe()
 end
 
 -- ## Scan tap (AHL-73): what Auctionator's scans leave readable to another addon. Listen only: this never
--- calls ReplicateItems or SendBrowseQuery. Runs go to AHLEDGER_PROBE.scan (newest SCAN_CAP), apart from the
+-- calls ReplicateItems or SendBrowseQuery. Runs go to FAL_PROBE.scan (newest SCAN_CAP), apart from the
 -- capped log so profession casts cannot push them out. Counts, field names and timings only, no listings.
 local SCAN_CAP = 30
 local REPL_BATCH = 500 -- replicate rows read per frame
@@ -907,7 +907,7 @@ local function spellOf(e, ...)
 end
 
 -- ## Day-to-day probes (FAL-2, 2026-12-09). Listen only, apart from the Disenchant button the player clicks himself
--- (FAL-291). Everything goes to AHLEDGER_PROBE.day (newest DAY_CAP entries, one stream so the order of signals can be
+-- (FAL-291). Everything goes to FAL_PROBE.day (newest DAY_CAP entries, one stream so the order of signals can be
 -- read off), not the capped main log, with GetTime() (gt) and time() (t) on each entry. Every category is also
 -- capped per session, so a chatty one cannot push the others out. No names are saved: a trade partner is only
 -- "present" or "absent", GUIDs are cut to their type unless they are creature or object GUIDs, and system lines are
@@ -1298,7 +1298,7 @@ local deSkipUp = false -- the press that was blanked on its down click is also b
 local function isDE(spellID, name) return spellID == DE_SPELL_ID or name == "Disenchant" end
 
 local function isKept(itemID)
-  local k = AHLEDGER_DB and AHLEDGER_DB.kept
+  local k = FAL_DB and FAL_DB.kept
   return type(k) == "table" and k[itemID] ~= nil
 end
 
@@ -1384,7 +1384,7 @@ local function deResult(rec)
 end
 
 local function deCreate()
-  local b = CreateFrame("Button", "AHLedgerProbeDEButton", UIParent, "SecureActionButtonTemplate")
+  local b = CreateFrame("Button", "FALProbeDEButton", UIParent, "SecureActionButtonTemplate")
   b:SetSize(340, 44)
   b:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
   b:SetFrameStrata("DIALOG")
@@ -1691,7 +1691,7 @@ end)
 -- Glyph widths for the headless layout check (FAL-192, playground/wow/render.lua). Measures every printable ASCII
 -- glyph and the symbols the addon draws with FontString:GetStringWidth, in the font file the addon's fonts use, at the
 -- sizes they come in (the bases, and the base size +-2 for the Settings > Look text sizes). Each glyph is measured as
--- 20 repeats between two "[", so spaces count and the width rounding is spread thin. Saved to AHLEDGER_PROBE.glyphs:
+-- 20 repeats between two "[", so spaces count and the width rounding is spread thin. Saved to FAL_PROBE.glyphs:
 -- { font, build, sizes = {..}, em = { [size] = { [byte or "symbol"] = width in 1/1000 em } } }. Convert with
 -- scripts/glyphs_from_probe.lua.
 local GLYPH_SYMBOLS = { "\194\183", "\226\128\147", "\226\128\148", "\226\128\166", "\195\151", "\226\150\178",

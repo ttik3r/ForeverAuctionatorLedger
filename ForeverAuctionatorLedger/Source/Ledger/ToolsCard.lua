@@ -13,7 +13,7 @@
 --   crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
 --   verdict(itemID) -> Verdict.Compute result for a relist (default SellAdvisor.Evaluate), nameOf(key) -> market name }.
 -- A source is only called when its module is on. The slow part is cached per data version (A.Data.Memo).
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local TC = {}
 A.ToolsCard = TC

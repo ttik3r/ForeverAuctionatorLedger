@@ -155,7 +155,7 @@ return {
     P.wait(8)
     local said = {}
     for i = mark + 1, #P.PG.chat do said[#said + 1] = P.Ids.plain(P.PG.chat[i]) end
-    local line = "AHLedger: Take gold: gold cap reached, the rest stays in your mail."
+    local line = "FAL: Take gold: gold cap reached, the rest stays in your mail."
     local n = 0
     for _, l in ipairs(said) do if l == line then n = n + 1 end end
     P.eq(n, 1, "chat says '" .. line .. "' once (" .. table.concat(said, " / ") .. ")")

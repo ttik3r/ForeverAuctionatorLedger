@@ -29,7 +29,7 @@
 --   Get(db, now, opts) -> the same, cached; opts.classOf = fn(itemID) -> classID, subClassID, opts.heldOf = fn(itemID) -> units held (tests)
 --   Record(itemID, now, opts) -> group + { scope = "item"|"subclass"|"class", label } or nil
 --   Calibration(db, now, opts) -> { deals = group, levels = { [level] = group + { top } }, order }
-local A = AHLedger
+local A = FAL
 local O = {}
 A.Outcomes = O
 

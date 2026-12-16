@@ -5,7 +5,7 @@
 --     the gold per reputation point.
 -- A click on a row peeks at the item (UI.PeekItem); Shift-click puts that crate's cheapest bundle (or that writ's items) on the Auctionator list "(FAL) Crates"
 -- ("(FAL) Writs"); the page's To Auctionator List button puts the fills of every crate (writ) you hold.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

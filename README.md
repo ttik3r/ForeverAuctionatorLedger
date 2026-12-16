@@ -131,7 +131,7 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the game folder, written at logout or
 `/reload`. Copy that file to back up everything.
 
-- `AHLEDGER_DB` holds the ledger, `AHLEDGER_META` the record counts of the last save, and `AHLEDGER_BAK` up to two
+- `FAL_DB` holds the ledger, `FAL_META` the record counts of the last save, and `FAL_BAK` up to two
   backups.
 - If the game loads an empty ledger while the last save had records, the addon restores the previous-session
   backup and warns in chat.
@@ -168,7 +168,7 @@ Bug reports, ideas and code are welcome. Clone and branch from `next`, the defau
 there; `main` holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Writing an addon that reads the Ledger: the public API is [AHLedger.API.v1](docs/api.md). For your coding
+Writing an addon that reads the Ledger: the public API is [FAL.API.v1](docs/api.md). For your coding
 agent, install the `fal-api` skill. In Claude Code:
 `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger#main --sparse .claude-plugin skills`, then
 `claude plugin install fal-api@fal`. Other agents: [CONTRIBUTING.md](CONTRIBUTING.md#installing-fal-api).

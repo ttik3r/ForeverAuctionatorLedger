@@ -1,6 +1,6 @@
 -- Mail expiry warning (AHL-69). Every inbox read stores, for the current character, the mails that
 -- hold items or gold with their absolute expiry time:
---   AHLEDGER_DB.mailExpiry[char] = { t, mails = { { s = subject, f = sender, n = attachments, m = copper, x = expiry,
+--   FAL_DB.mailExpiry[char] = { t, mails = { { s = subject, f = sender, n = attachments, m = copper, x = expiry,
 --                                                   k = AH mail kind, i = item name } } }
 --   s and f are cut to 40 bytes for display; k and i (Mail.ParseSubject of the full subject, AH mail only)
 --   keep the whole item name so the Ledger tools card's To do line can match an expired auction to its relist.
@@ -9,7 +9,7 @@
 -- expired mail is skipped. The Expiring mail alerts module (A.Modules, "mailexpiry") gates everything here: off, no
 -- snapshot is read, no login line prints, and the stored snapshots are dropped (they would be stale when it comes back).
 -- Read only: nothing here opens, takes or returns mail.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local ME = {}
 A.MailExpiry = ME

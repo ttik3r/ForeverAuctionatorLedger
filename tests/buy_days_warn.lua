@@ -129,7 +129,7 @@ return function(A, eq, fresh, NOW)
 
   -- the confirmation window carries it when the quote asks for one
   reset()
-  AHLEDGER_DB.settings.sniperAsk = "always"
+  FAL_DB.settings.sniperAsk = "always"
   rows[100] = { { unitPrice = 600, quantity = 100, auctionID = 11 } }
   perDay[100] = 10
   hit = scan(100, true)

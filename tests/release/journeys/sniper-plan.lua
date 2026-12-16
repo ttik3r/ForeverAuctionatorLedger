@@ -288,7 +288,7 @@ return {
         for _ = 1, 20 do P.wheel(page.scroll, -2); if P.has(btn) then break end end
       end
       P.click(btn)
-      local box = AHLedgerExportFrame
+      local box = FALExportFrame
       if not P.expect(box and box:IsShown(), "Export CSV opens a copyable window") then return end
       local csv = parseCSV(box.edit:GetText())
       P.escape()
@@ -333,7 +333,7 @@ return {
       P.step("a new keep stays in the ended set")
       local popups = catchPopups(P)
       P.click(row)
-      P.eq(popups.last and popups.last.which, "AHLEDGER_TARGET_KEEP", "a click on the row asks for its keep")
+      P.eq(popups.last and popups.last.which, "FAL_TARGET_KEEP", "a click on the row asks for its keep")
       popups.accept("5", "keep 5")
       local e = T.Items(db)[ITEM]
       P.expect(e and e.keep == 5, "the keep is 5")

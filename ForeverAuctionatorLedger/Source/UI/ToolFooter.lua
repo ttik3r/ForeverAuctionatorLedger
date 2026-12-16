@@ -4,7 +4,7 @@
 -- this refresh (UI.ToolFooterStats walks them once); a part that does not apply is left out, and when the line is
 -- too narrow the lowest-priority parts go first (profitable, risky hidden, the scan age, total profit) instead of
 -- the text being cut. It follows the skin and the text size (the height and the fit are laid out again for both).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

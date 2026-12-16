@@ -1,6 +1,6 @@
 -- Stats expansion: UI-free computations behind the extra Stats views (overview grid, time to
 -- sell, best times, price vs market, fees, categories, per character, items by profit per day).
--- Pure Lua over AHLEDGER_DB. Every function takes the arguments Stats.Compute / Query take:
+-- Pure Lua over FAL_DB. Every function takes the arguments Stats.Compute / Query take:
 --   db, range (key or { start, stop }), char (nil = all), now, extra ({ search, house, tagMatch })
 -- and scopes records with Query.Filter, so range, character, house, search and tag filters
 -- behave exactly like the existing Stats page. Only date() and item info are used from the
@@ -52,7 +52,7 @@
 --   { key, label, color, inn, out, net, count }
 -- SM.Overview(db, range, char, now, extra, st, bt) -> one flat table of headline numbers (see the
 --   fields below); st = an existing Stats.Compute result to reuse (optional).
-local A = AHLedger
+local A = FAL
 local Q = A.Query
 local ST = A.Stats
 local SM = {}

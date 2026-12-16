@@ -7,7 +7,7 @@
 -- A verdict exists only when every price is known and the crafted way is ahead by at least 1 copper a
 -- unit. Recipes with other reagents are skipped: their share of the product's value is a guess, and the
 -- materials' own prices belong to the Crafts list.
-local A = AHLedger
+local A = FAL
 local C = A.Crafting
 local CV = {}
 A.Convert = CV

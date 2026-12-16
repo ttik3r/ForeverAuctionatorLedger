@@ -386,8 +386,8 @@ return function(A, eq, fresh, NOW)
 
   -- the key: Bindings.xml calls the pane's global, the key binding screen has its name
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="AHLEDGER_MASS_BUY" category="ADDONS">AHLedger_MassBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Mass buy next")
+  eq(x:find('<Binding name="FAL_MASS_BUY" category="ADDONS">FAL_MassBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Mass buy next")
   local pane = io.open("ForeverAuctionatorLedger/Source/UI/MassBuyPane.lua"):read("*a")
-  eq(pane:find("\nfunction AHLedger_MassBuy()", 1, true) ~= nil, true, "the Mass buy key's global is defined")
-  eq(io.open("ForeverAuctionatorLedger/Source/UI/Options.lua"):read("*a"):find("BINDING_NAME_AHLEDGER_MASS_BUY", 1, true) ~= nil, true, "the Mass buy key has a name")
+  eq(pane:find("\nfunction FAL_MassBuy()", 1, true) ~= nil, true, "the Mass buy key's global is defined")
+  eq(io.open("ForeverAuctionatorLedger/Source/UI/Options.lua"):read("*a"):find("BINDING_NAME_FAL_MASS_BUY", 1, true) ~= nil, true, "the Mass buy key has a name")
 end

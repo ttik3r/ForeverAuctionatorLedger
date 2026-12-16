@@ -22,7 +22,7 @@ return function(A, eq, fresh)
     f:close()
     text[file] = src
     local aliases = { settings = true, ["settings()"] = true, ["st()"] = true, ["UI.Settings()"] = true,
-      ["A.DB.Get().settings"] = true, ["db.settings"] = true, ["AHLEDGER_DB.settings"] = true }
+      ["A.DB.Get().settings"] = true, ["db.settings"] = true, ["FAL_DB.settings"] = true }
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
       local name = line:match("^%s*local%s+([%w_]+)%s*=%s*[%w_%.%(%)]-%.settings%s*$")
         or line:match("^%s*local%s+([%w_]+)%s*=%s*[%w_%.]*[sS]ettings%(%)%s*$")

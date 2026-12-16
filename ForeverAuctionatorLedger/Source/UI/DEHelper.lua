@@ -2,7 +2,7 @@
 -- (Ledger/DEHelper.lua: what the Bags page lists under Disenchant, less what the player keeps, ignores, wears in a set,
 -- cannot use ...). Opens from the Bags page's "Disenchant (N)" button and its Disenchant column header, the Disenchant
 -- group of the Auction House panel's Bags tab, the minimap button's right-click menu, and after the mailbox closes
--- (settings.deAfterMail). The button also answers the key binding AHLEDGER_DE_NEXT (Bindings.xml).
+-- (settings.deAfterMail). The button also answers the key binding FAL_DE_NEXT (Bindings.xml).
 -- The button is a SecureActionButtonTemplate that casts the Disenchant spell on a bag slot (type "spell", spell,
 -- target-bag, target-slot): never a macro, so a failed cast (global cooldown, moving, already casting) cannot equip
 -- the item. Nothing here casts, clicks, binds a key or picks a slot on its own: every disenchant is the player's own
@@ -16,7 +16,7 @@
 --   inside a click. Attributes set in PreClick apply to the click already under way, so a click on a slot that no longer
 --   holds the item on the label is blanked (type nil): the label moves to the new pick, PostClick arms it, and only the
 --   next press acts on it (a press is a down and an up click: the up of a blanked press is blanked too).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -273,7 +273,7 @@ end
 -- Bound to a key: the button works with the window closed, so it keeps its pick fresh.
 local function wanted()
   if win and win:IsShown() then return true end
-  return GetBindingKey and GetBindingKey("CLICK AHLedgerDEButton:LeftButton") ~= nil
+  return GetBindingKey and GetBindingKey("CLICK FALDEButton:LeftButton") ~= nil
 end
 
 -- ## Refresh: read the bags, pick, arm. Out of combat only.
@@ -413,7 +413,7 @@ local function build()
   cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- the secure button: a named frame so the key binding can click it (Bindings.xml); the skin's primary-action look
-  local b = S.SecureActionButton(inset, "AHLedgerDEButton", L["Disenchant next"], W_MIN - 2 * PAD)
+  local b = S.SecureActionButton(inset, "FALDEButton", L["Disenchant next"], W_MIN - 2 * PAD)
   b:RegisterForClicks("AnyDown", "AnyUp")
   b:SetScript("PreClick", preClick)
   b:SetScript("PostClick", postClick)

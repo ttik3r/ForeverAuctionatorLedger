@@ -1,5 +1,5 @@
 -- Shopping list window (FAL-321, FAL-373): a small movable window with the items on the Ledger's shopping list (Ledger/Shopping.lua,
--- saved in AHLEDGER_DB.shopping; nothing is written to Auctionator's lists). Opens from the minimap button's right-click menu,
+-- saved in FAL_DB.shopping; nothing is written to Auctionator's lists). Opens from the minimap button's right-click menu,
 -- the Shopping list button at the right end of the nav row (both modes) and /fal shopping; adding an item from the item menu
 -- never opens it. Each row: the item, a quantity box (1 to 9999, saved with the entry), the unit price (Auctionator's AH price,
 -- History.HomePriceOf), the total (unit x quantity) and an x. A price Auctionator does not have shows a dash. Click on the row
@@ -7,7 +7,7 @@
 -- shared item menu, x = take it off. The footer shows the list total (the known row totals), Clear (after a confirmation) and
 -- Search on AH: Auctionator's temporary search with every entry and its quantity (History.SearchAdvanced), only while the AH
 -- is open and only on the player's press. The mouse wheel scrolls a list longer than the window. Nothing here buys or posts.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -24,7 +24,7 @@ local painting
 local relayout -- set below: the widths follow the text size and what the rows show
 local offset = 0 -- the first row shown, when the list is longer than ROWS
 
-StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"] = {
+StaticPopupDialogs["FAL_CLEAR_SHOPPING"] = {
   text = L["Take every item off the Ledger Shopping List?"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
@@ -219,7 +219,7 @@ local function build()
   f.empty:SetPoint("RIGHT", inset, "RIGHT", -14, 0)
   f.empty:SetText(L["Nothing on the Ledger Shopping List"])
   f.clear = S.Button(inset, L["Clear"], 90, nil, function()
-    if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end
+    if StaticPopup_Show then StaticPopup_Show("FAL_CLEAR_SHOPPING") end
   end)
   f.clear:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
   f.search = S.FitWidth(S.Button(inset, L["Search on AH"], 110, nil, UI.SearchShoppingList), 110)

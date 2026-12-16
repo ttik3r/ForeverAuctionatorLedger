@@ -190,7 +190,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Trainer rows: the learn skill and the fee ------------------------------------------------------------------
   fresh()
-  local db = AHLEDGER_DB
+  local db = FAL_DB
   local spell = 2153 -- a trainer recipe whose data skill is the placeholder estimate
   local st = RS.StaticTrainer(spell)
   eq(st and st.skillEst, true, "the static row has an estimated skill")
@@ -420,7 +420,7 @@ return function(A, eq, fresh, NOW)
 
   -- the merge: our keys, read-only
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local row = RS.Static(2598)
   local rprof, rskill, rspell = row.prof, row.skill, row.spell
   db.profSkill = { ["A-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } }, ["B-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } } }
@@ -695,7 +695,7 @@ return function(A, eq, fresh, NOW)
 
   -- the bag advice: units held back up to what a route needs, outside the totals
   fresh()
-  db = AHLEDGER_DB
+  db = FAL_DB
   local SA, TG = A.SellAdvisor, A.Targets
   local ah = { best = "ah", net = 100 }
   local function track(r) fake.routes = r; quietly(fire) end

@@ -71,7 +71,7 @@ end
 local carried = bagCounts()
 C_Item.GetItemCount = function(id, includeBank)
   local n = carried[id] or 0
-  local inv = includeBank and AHLEDGER_DB and AHLEDGER_DB.inv and AHLEDGER_DB.inv[MAIN[1]]
+  local inv = includeBank and FAL_DB and FAL_DB.inv and FAL_DB.inv[MAIN[1]]
   return n + (inv and inv.bank[id] or 0)
 end
 
@@ -701,7 +701,7 @@ end
 -- The set "Raid night", five days out, is one made after the v5 move (a save that already has targets skips the
 -- migration's raid prep), so it is added once the migration has run.
 function D.afterLogin()
-  local db = AHLEDGER_DB
+  local db = FAL_DB
   if not db then return end
   db.sessionStart = PG.BASE - 3.5 * HOUR
   local tg, t = db.targets, PG.BASE - DAY
@@ -709,5 +709,5 @@ function D.afterLogin()
   for id, keep in pairs({ [13510] = 4, [13511] = 2, [13454] = 10, [13457] = 20, [13463] = 30 }) do
     tg.items[id] = { keep = keep, set = "s1", t = t }
   end
-  AHLedger.Data.Changed()
+  FAL.Data.Changed()
 end

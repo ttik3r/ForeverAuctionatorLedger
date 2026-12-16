@@ -12,7 +12,7 @@
 -- shows the instance's helpSpec (a Tip:Help spec) and action ({ label, click, tip = function(tip) end }, optional) is a
 -- button left of it; the instance calls onPage when they change with its page. The windows have neither. The tab shows
 -- while the Services module is on (A.Modules: its page).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -151,7 +151,7 @@ end
 
 -- ## The floating windows -----------------------------------------------------------------------------------------
 -- One per helper (UI.MailPanel style), movable and resizable, Escape closes it (a named frame,
--- AHLedgerHelper_<key>). The title is the helper's name, the dim line under it the range and character it shows.
+-- FALHelper_<key>). The title is the helper's name, the dim line under it the range and character it shows.
 -- Its place and size are kept in settings.helperWin[key].
 
 local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 620, 420, 480, 320
@@ -218,7 +218,7 @@ function UI.ResizeGrip(f, onDone)
 end
 
 local function build(def)
-  local name = "AHLedgerHelper_" .. def.key
+  local name = "FALHelper_" .. def.key
   local f = UI.MailPanel(def.label, TOP, name)
   f.key = def.key
   f:SetMovable(true)
@@ -284,7 +284,7 @@ end
 function UI.HelperWindow(key) return wins[key] end
 
 -- Key bindings (Bindings.xml): toggle a helper's window.
-function AHLedger_ToggleHelper(key) UI.ToggleHelperWindow(key) end
+function FAL_ToggleHelper(key) UI.ToggleHelperWindow(key) end
 
 -- A shown window refreshes as the Ledger window does: at once for a range or character pick (UI.ChangedNow), else at
 -- most every UI.DATA_REFRESH seconds.

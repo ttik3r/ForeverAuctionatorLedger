@@ -1,6 +1,6 @@
 -- Skinned data table: dark panel, flat uppercase headers with sort arrows, rows with an
 -- optional item icon, type badge, sparkline or bar per cell (ScrollBox + DataProvider).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -749,7 +749,7 @@ local function newRow(k)
 end
 
 local function buildMenu()
-  pop = CreateFrame("Frame", "AHLedgerColumnMenu", UIParent)
+  pop = CreateFrame("Frame", "FALColumnMenu", UIParent)
   pop:SetFrameStrata("FULLSCREEN_DIALOG")
   pop:SetFrameLevel(10)
   pop:SetClampedToScreen(true)
@@ -962,7 +962,7 @@ function UI.CreateList(parent, columns, opts)
   scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local view = CreateScrollBoxListLinearView()
   view:SetElementExtent(list.rowH)
-  view:SetElementInitializer("AHLedgerRowTemplate", function(row, data) initRow(list, row, data) end)
+  view:SetElementInitializer("FALRowTemplate", function(row, data) initRow(list, row, data) end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   list.scrollBox = scrollBox
 

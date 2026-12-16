@@ -4,7 +4,7 @@
 -- All recipes (any profession, also those no character has, and the trainer's recipes: those whose skill is an estimate
 -- stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
 -- recipe item (UI.PeekItem); its right-click menu adds Guide me to its source while Polestar can guide (FAL-500).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

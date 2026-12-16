@@ -70,9 +70,9 @@ end
 local function generate(max)
   local chunk, err = loadstring(run("whatsnew", max))
   eq(err, nil, "the generated table is valid Lua 5.1")
-  local env = { AHLedger = {} }
+  local env = { FAL = {} }
   if chunk then setfenv(chunk, env)(); end
-  return env.AHLedger.WhatsNew or {}
+  return env.FAL.WhatsNew or {}
 end
 
 local notes = generate()

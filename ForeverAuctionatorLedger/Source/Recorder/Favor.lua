@@ -7,7 +7,7 @@
 --     (QUEST_ACCEPTED, then QUEST_LOG_UPDATE until the objectives load; every writ quest at login or when the module
 --     is switched on).
 -- Crate bundles from tooltips are read in UI/Tooltip.lua. Pure logic in Ledger/Favor.lua. Nothing here may raise.
-local A = AHLedger
+local A = FAL
 local F = A.Favor
 local R = {}
 A.FavorRec = R

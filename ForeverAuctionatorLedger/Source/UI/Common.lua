@@ -1,5 +1,5 @@
 -- Shared UI helpers: filter state, the global range, context menus, the export and import dialogs (skin dialogs).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = {}
 A.UI = UI
@@ -371,7 +371,7 @@ function UI.SendToShoppingList(listName, keys, confirmed)
   local db = A.DB.Get()
   if not confirmed and not S.WasSent(db, listName) and A.History.ShoppingListExists(listName) ~= false then
     -- the player's own list (or one that cannot be checked): replace it only on their yes
-    if StaticPopup_Show then StaticPopup_Show("AHLEDGER_REPLACE_LIST", listName, nil, { name = listName, keys = keys }) end
+    if StaticPopup_Show then StaticPopup_Show("FAL_REPLACE_LIST", listName, nil, { name = listName, keys = keys }) end
     return
   end
   local ok, why = S.SendList(db, listName, specs)
@@ -383,7 +383,7 @@ end
 
 if StaticPopupDialogs then
   -- Replace a shopping list the player made in Auctionator with a watch group's items; data = { name, keys }.
-  StaticPopupDialogs["AHLEDGER_REPLACE_LIST"] = {
+  StaticPopupDialogs["FAL_REPLACE_LIST"] = {
     text = L["Replace your Auctionator List %s?"],
     button1 = ACCEPT or L["Accept"],
     button2 = CANCEL or L["Cancel"],
@@ -488,7 +488,7 @@ end
 local exportFrame
 function UI.ShowExport(text, caption)
   if not exportFrame then
-    local d = UI.Skin.Dialog("AHLedgerExportFrame", 520, 320)
+    local d = UI.Skin.Dialog("FALExportFrame", 520, 320)
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", d, "TOPLEFT", 14, -34)
     sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -34, 14)
@@ -515,7 +515,7 @@ local importFrame
 function UI.ShowTSMImport()
   if not importFrame then
     local S = UI.Skin
-    local d = S.Dialog("AHLedgerImportFrame", 560, 400, L["Import TSM Accounting CSV"])
+    local d = S.Dialog("FALImportFrame", 560, 400, L["Import TSM Accounting CSV"])
     local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
@@ -592,7 +592,7 @@ local dataFrame
 function UI.ShowDataImport()
   if not dataFrame then
     local S = UI.Skin
-    local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, L["Import export string"])
+    local d = S.Dialog("FALDataImportFrame", 520, 340, L["Import export string"])
     local function button(text, w) return S.Button(d, text, w, nil) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)

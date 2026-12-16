@@ -15,7 +15,7 @@ local function exportDates(P, page)
     if settings.scroll:GetVerticalScroll() == before then break end
   end
   P.click(target)
-  local d = AHLedgerExportFrame
+  local d = FALExportFrame
   P.expect(d and d:IsShown(), "Export CSV opens the copyable window")
   local dates, head = {}, nil
   for line in ((d and d.edit:GetText()) or ""):gmatch("[^\n]+") do

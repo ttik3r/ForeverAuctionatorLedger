@@ -77,7 +77,7 @@ if not generated then
   say(string.format("  %d price entries, %d named items, %d shopping lists", i.prices, i.namedItems, i.shoppingLists))
 end
 
-local A = AHLedger
+local A = FAL
 local function drain(where)
   for _, e in ipairs(PG.errors) do
     if not e.reported then

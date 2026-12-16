@@ -2,7 +2,7 @@
 -- file that names the Polestar global. Polestar.API.version must be 1; each call runs under pcall with type checks, and
 -- a bad, missing or secret answer counts as none: without Polestar, or with a Polestar this code was not written for,
 -- nothing here changes what the addon does. Runtime calls only; no Polestar code or data is copied.
-local A = AHLedger
+local A = FAL
 local P = {}
 A.Polestar = P
 

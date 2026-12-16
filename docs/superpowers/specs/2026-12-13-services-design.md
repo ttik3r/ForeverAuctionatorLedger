@@ -18,7 +18,7 @@ Pick Lock, portals and summons are tagged as today. A trade with no gold records
 
 ### Which enchants exist
 
-`Services.IsEnchant(spellID)` is true for an Enchanting row with no product in the static data (`Data/RecipeSources.lua`, the enchants a recipe item teaches), or one in `AHLEDGER_DB.enchants`. The static data has no trainer enchants, so the recipe scan (`Recorder/Recipes.lua`, `R.Scan`) of the Enchanting window (`GetBaseProfessionInfo().professionID` 333) keeps every learned recipe with no product and some basic materials (optional and finishing reagents left out, as `Crafting.FromSchematic` does): `db.enchants[spellID] = { n = name, r = { {itemID, count} }, kb = { [char] = true } }` (`Services.Remember`). A data import keeps it (`DB.ApplyData`), erasing records keeps it (`DB.EraseRecords`), and the key repair and the realm rename move its `kb` keys (`renameKb`), like the recipe cache.
+`Services.IsEnchant(spellID)` is true for an Enchanting row with no product in the static data (`Data/RecipeSources.lua`, the enchants a recipe item teaches), or one in `FAL_DB.enchants`. The static data has no trainer enchants, so the recipe scan (`Recorder/Recipes.lua`, `R.Scan`) of the Enchanting window (`GetBaseProfessionInfo().professionID` 333) keeps every learned recipe with no product and some basic materials (optional and finishing reagents left out, as `Crafting.FromSchematic` does): `db.enchants[spellID] = { n = name, r = { {itemID, count} }, kb = { [char] = true } }` (`Services.Remember`). A data import keeps it (`DB.ApplyData`), erasing records keeps it (`DB.EraseRecords`), and the key repair and the realm rename move its `kb` keys (`renameKb`), like the recipe cache.
 
 ## `Ledger/Services.lua` (`A.Services`, short `Sv`)
 

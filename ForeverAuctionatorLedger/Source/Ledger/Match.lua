@@ -1,5 +1,5 @@
 -- Records sales and failures and ties them to postings.
-local A = AHLedger
+local A = FAL
 local M = {}
 A.Match = M
 

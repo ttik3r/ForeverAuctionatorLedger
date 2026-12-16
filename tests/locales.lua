@@ -60,7 +60,7 @@ local nkeys = 0
 for _ in pairs(keys) do nkeys = nkeys + 1 end
 check(nkeys > 0, "the source has L[...] keys")
 
--- Locale files, in toc order; each calls AHLedger.AddLocale once.
+-- Locale files, in toc order; each calls FAL.AddLocale once.
 local listed = {}
 for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
   local f = line:match("^(Source/Locales/[^/]+%.lua)%s*$")
@@ -73,10 +73,10 @@ for f in io.popen("cd ForeverAuctionatorLedger && ls Source/Locales/*.lua"):line
 end
 check(#listed >= 4, "the toc lists the locale files")
 
-local savedA = AHLedger
+local savedA = FAL
 for _, f in ipairs(listed) do
   local calls, tr, dup = 0, {}, {}
-  AHLedger = { AddLocale = function(codesFor, fill)
+  FAL = { AddLocale = function(codesFor, fill)
     calls = calls + 1
     check(type(codesFor) == "table" and #codesFor > 0, f .. " names its client locales")
     fill(setmetatable({}, { __newindex = function(_, k, v)
@@ -105,7 +105,7 @@ for _, f in ipairs(listed) do
   check(#missing == 0, f .. " translates every key; missing " .. #missing .. ":\n  " .. table.concat(missing, "\n  "))
   check(#stale == 0, f .. " has no key the source no longer uses; stale " .. #stale .. ":\n  " .. table.concat(stale, "\n  "))
 end
-AHLedger = savedA
+FAL = savedA
 
 print(string.format("%d checks, %d failed (%d keys)", total, failed, nkeys))
 os.exit(failed == 0 and 0 or 1)

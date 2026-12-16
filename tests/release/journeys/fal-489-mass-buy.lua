@@ -116,9 +116,9 @@ return {
     P.wait(10)
     P.eq(P.calls("ConfirmCommoditiesPurchase", start + 1), 0, "time alone does not confirm")
     -- the key under Key bindings runs the pane's global: it is a player press like a click, and one step like it
-    P.press("press the Mass buy key binding", AHLedger_MassBuy)
+    P.press("press the Mass buy key binding", FAL_MassBuy)
     P.eq(P.calls("ConfirmCommoditiesPurchase", start + 1), 1, "the key press confirms the quote, once")
-    P.press("press the Mass buy key binding again after the run ended", AHLedger_MassBuy)
+    P.press("press the Mass buy key binding again after the run ended", FAL_MassBuy)
     P.eq(P.calls("ConfirmCommoditiesPurchase", start + 1), 1, "a second key press confirms nothing more")
     P.wait(1)
     P.eq(plain(P, m.prog:GetText()), "20 / 20 bought", "the progress bar is full")
@@ -140,7 +140,7 @@ return {
     P.expect(MB.Status().paused and m.resumeBtn:IsVisible() and m.stopBtn:IsVisible() and not m.buyBtn:IsVisible() and not m.pauseBtn:IsVisible(), "Pause leaves Resume and Stop on the bar")
     P.eq(plain(P, m.state:GetText()), "Paused", "the pane says it is paused")
     local quotes0, seen = P.calls("StartCommoditiesPurchase", start + 1), searches
-    P.press("press the Mass buy key binding while paused", AHLedger_MassBuy)
+    P.press("press the Mass buy key binding while paused", FAL_MassBuy)
     P.wheel(m.frame, 1)
     P.wait(5)
     P.eq(P.calls("StartCommoditiesPurchase", start + 1), quotes0, "the key and the wheel ask for no quote while paused")
@@ -220,7 +220,7 @@ return {
       P.click(m.newBtn)
       P.eq(MB.Status().ended, "stopped", "New run ends a run that found no more listings")
       local before = P.calls(nil, start + 1)
-      P.press("press the Mass buy key binding after New run", AHLedger_MassBuy)
+      P.press("press the Mass buy key binding after New run", FAL_MassBuy)
       P.eq(P.calls(nil, start + 1), before, "the key does nothing for the run New run ended")
     end
     P.expect(not MB.Status().active, "the run is over")

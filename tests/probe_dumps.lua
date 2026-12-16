@@ -1,5 +1,5 @@
--- AHLedgerProbe (FAL-282): topic dumps are kept apart from the event ring, and profession casts stay out of the
--- log until /ahlprobe casts on. Loads AHLedgerProbe.lua with stubs. Run from the repo root.
+-- FALProbe (FAL-282): topic dumps are kept apart from the event ring, and profession casts stay out of the
+-- log until /ahlprobe casts on. Loads FALProbe.lua with stubs. Run from the repo root.
 local failed, total = 0, 0
 local function check(ok, msg) total = total + 1; if not ok then failed = failed + 1; print("FAIL " .. msg) end end
 
@@ -19,11 +19,11 @@ local env = setmetatable({
   C_Spell = {}, GetSpellInfo = function() return "Spell" end,
 }, { __index = function() return nil end })
 env._G = env
-env.AHLEDGER_PROBE = {}
+env.FAL_PROBE = {}
 
-local chunk = assert(loadfile("AHLedgerProbe/AHLedgerProbe.lua"))
+local chunk = assert(loadfile("FALProbe/FALProbe.lua"))
 setfenv(chunk, env)
-chunk("AHLedgerProbe", {})
+chunk("FALProbe", {})
 
 local main -- the event frame's OnEvent
 for _, h in ipairs(handlers) do
@@ -31,13 +31,13 @@ for _, h in ipairs(handlers) do
 end
 check(main ~= nil, "the probe registers an OnEvent handler")
 
-local p = env.AHLEDGER_PROBE
+local p = env.FAL_PROBE
 local slash = env.SlashCmdList.AHLPROBE
 check(slash ~= nil, "the probe registers /ahlprobe")
 
 -- a topic dump, then 3000 later events
 slash("zone")
-check(p.dumps and p.dumps.zone and #p.dumps.zone.lines > 0, "/ahlprobe zone saves a dump in AHLEDGER_PROBE.dumps.zone")
+check(p.dumps and p.dumps.zone and #p.dumps.zone.lines > 0, "/ahlprobe zone saves a dump in FAL_PROBE.dumps.zone")
 for i = 1, 3000 do main(nil, "TIME_PLAYED_MSG", i, i) end
 check(#p.log == 2000, "the event ring stays at its cap (" .. #p.log .. ")")
 check(p.dumps.zone and #p.dumps.zone.lines > 0, "the zone dump survives 3000 later events")

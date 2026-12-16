@@ -17,7 +17,7 @@
 --   itemString,stackSize,quantity,price,otherPlayer,player,time,source
 -- What TSM's sale price contains (before or after the AH cut) is unknown: gross = price x quantity
 -- and cut = 0. The records carry src = "tsm".
-local A = AHLedger
+local A = FAL
 local L = A.L
 local J = A.JImport
 local T = {}

@@ -1,7 +1,7 @@
 -- Stats > Phases: your markers and the before/after price compare around the chosen marker for the watched
 -- items. Numbers come from Ledger/Phases.lua. Raid prep is a dated target set (Ledger/Targets.lua).
 -- UI.BuildPhases(page, ctx, section, H) is called by StatsPage (H = its small helpers).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -18,7 +18,7 @@ if StaticPopupDialogs then
   local function done(ok, why)
     if ok then A.Data.Changed() else A.Print(why) end
   end
-  StaticPopupDialogs.AHLEDGER_ADD_MARKER = {
+  StaticPopupDialogs.FAL_ADD_MARKER = {
     text = L["Enter the date and name, for example: 2026-12-05 Raid release"],
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
     OnAccept = function(self)
@@ -27,7 +27,7 @@ if StaticPopupDialogs then
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
-  StaticPopupDialogs.AHLEDGER_REMOVE_MARKER = {
+  StaticPopupDialogs.FAL_REMOVE_MARKER = {
     text = L["Remove the phase marker %s?"],
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
     OnAccept = function(_, id) done(A.Phases.Remove(A.DB.Get().settings, id)) end,
@@ -49,13 +49,13 @@ function UI.BuildPhases(page, ctx, section, H)
   local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, marker in ipairs(P.Markers(settings())) do
-        root:CreateButton(marker.label, function() StaticPopup_Show("AHLEDGER_REMOVE_MARKER", marker.label, nil, marker.id) end)
+        root:CreateButton(marker.label, function() StaticPopup_Show("FAL_REMOVE_MARKER", marker.label, nil, marker.id) end)
       end
     end)
   end), 130)
   removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
   local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, nil, function()
-    StaticPopup_Show("AHLEDGER_ADD_MARKER")
+    StaticPopup_Show("FAL_ADD_MARKER")
   end), 110)
   addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
   local markerFS = H.textBlock(ph, S.FONT, nil, 8)

@@ -616,7 +616,7 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("OWNED_AUCTIONS_UPDATED") -- missing API: no error
 
   -- ## Saved data: new lists are filled in, repaired and kept
-  AHLEDGER_DB = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, settings = {} }
+  FAL_DB = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, settings = {} }
   A.DB.Init()
   db = A.DB.Get()
   eq(type(db.loot) == "table" and type(db.sessions) == "table" and type(db.crafts) == "table" and type(db.owned) == "table", true, "old data gets the new lists")

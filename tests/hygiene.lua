@@ -6,7 +6,7 @@ return function(A, eq, fresh, NOW)
     local p = { id = id, t = NOW - ageSecs, state = "open", char = "Hero-Realm", house = "Realm-Alliance",
       itemName = "Linen Cloth", itemID = 2589, qty = 20, remaining = 20, unit = 100, deposit = 40, duration = duration }
     for k, v in pairs(extra or {}) do p[k] = v end
-    AHLEDGER_DB.postings[id] = p
+    FAL_DB.postings[id] = p
     return p
   end
 
@@ -50,7 +50,7 @@ return function(A, eq, fresh, NOW)
   fresh(); db = A.DB.Get()
   post(1, 8 * HOUR + 31 * DAY, 2)
   A.Mail.Scan()
-  eq(AHLEDGER_DB.postings[1].state, "lost", "scan marks lost")
+  eq(FAL_DB.postings[1].state, "lost", "scan marks lost")
 
   -- Sale notices live 31 days.
   fresh(); db = A.DB.Get()

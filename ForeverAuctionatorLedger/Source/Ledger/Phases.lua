@@ -1,7 +1,7 @@
 -- Phases: your dated markers and a before/after price compare around a marker. Pure Lua; the UI lives in
 -- Stats > Phases and the Market chart. Raid prep is a dated target set now (Ledger/Targets.lua).
 --   settings.phaseMarkers = { { id = "u1", t = <local midnight>, label = "...", short = "..." }, ... }
-local A = AHLedger
+local A = FAL
 local L = A.L
 local P = {}
 A.Phases = P

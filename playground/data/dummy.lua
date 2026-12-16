@@ -1,5 +1,5 @@
 -- Synthetic data only: ~45 classic-style items, 90 days of random-walk price history,
--- a mock Auctionator and a generated AHLEDGER_DB. Deterministic per seed.
+-- a mock Auctionator and a generated FAL_DB. Deterministic per seed.
 local PG = PG
 local D = {}
 PG.data = D
@@ -509,7 +509,7 @@ function D.emptyMarket()
   PG.touch()
 end
 
--- ## generated AHLEDGER_DB
+-- ## generated FAL_DB
 local CHARS = { "Aldric-Normal", "Brynna-Normal" }
 local BUYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen", "Doran", "Sylvie", "Halric", "Nym" }
 D.byId, D.linkOf, D.BUYERS, D.CHARS, D.X_ITEMS, D.X_GEAR = byId, linkOf, BUYERS, CHARS, X_ITEMS, X_GEAR
@@ -688,5 +688,5 @@ end
 function D.generate(seed)
   D.seed = seed
   D.buildAuctionator(seed)
-  AHLEDGER_DB = D.buildLedger(seed)
+  FAL_DB = D.buildLedger(seed)
 end

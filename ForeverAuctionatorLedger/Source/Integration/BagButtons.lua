@@ -6,7 +6,7 @@
 -- Nothing is hooked or registered until the badges are first on. A badge is one font string per button, made the
 -- first time that button has one, at settings.bagBadgeCorner; it is redrawn when the game redraws the button and on
 -- BagBadges.Notify, and hidden when the badges go off. Reads only; no OnUpdate.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local BI = {}
 A.BagButtons = BI

@@ -3,7 +3,7 @@
 -- now (All targets) or one dated set, ended or not, and holds the set actions (new, edit, delete, watch). A row
 -- click sets its keep (0 removes it; a sniper cap row opens empty, for a target of its own); Add puts an item into
 -- the picked set.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -39,7 +39,7 @@ local function popup(key, def)
   StaticPopupDialogs[key] = def
 end
 
-popup("AHLEDGER_TARGET_NEW_SET", {
+popup("FAL_TARGET_NEW_SET", {
   text = L["Name and day of the new target set, for example Raid 2026-12-16. It ends by itself after that day."],
   hasEditBox = true,
   OnAccept = function(self, data)
@@ -50,7 +50,7 @@ popup("AHLEDGER_TARGET_NEW_SET", {
   end,
 })
 
-popup("AHLEDGER_TARGET_EDIT_SET", {
+popup("FAL_TARGET_EDIT_SET", {
   text = L["New name and day of %s (name YYYY-MM-DD):"],
   hasEditBox = true,
   OnShow = function(self, data)
@@ -64,7 +64,7 @@ popup("AHLEDGER_TARGET_EDIT_SET", {
   end,
 })
 
-popup("AHLEDGER_TARGET_DELETE_SET", {
+popup("FAL_TARGET_DELETE_SET", {
   text = L["Delete the target set %s and its items' targets?"],
   OnAccept = function(_, data)
     local n = T.RemoveSet(A.DB.Get(), data and data.set)
@@ -73,7 +73,7 @@ popup("AHLEDGER_TARGET_DELETE_SET", {
   end,
 })
 
-popup("AHLEDGER_TARGET_ADD", {
+popup("FAL_TARGET_ADD", {
   text = L["Item and its target (a link, id or name, then a number)%s:"],
   hasEditBox = true,
   OnAccept = function(self, data)
@@ -86,7 +86,7 @@ popup("AHLEDGER_TARGET_ADD", {
   end,
 })
 
-popup("AHLEDGER_TARGET_KEEP", {
+popup("FAL_TARGET_KEEP", {
   text = L["Target for %s%s:"],
   hasEditBox = true,
   OnShow = function(self, data) if data then fill(self, tostring(data.keep or "")) end end,
@@ -120,7 +120,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
 
   local add = S.FitWidth(S.Button(f, L["Add..."], 70, "compact", function()
     local set = p.set and T.Store(A.DB.Get()).sets[p.set]
-    StaticPopup_Show("AHLEDGER_TARGET_ADD", set and (" " .. L["in %s"]:format(T.SetLabel(set))) or "", nil, { panel = p, set = p.set })
+    StaticPopup_Show("FAL_TARGET_ADD", set and (" " .. L["in %s"]:format(T.SetLabel(set))) or "", nil, { panel = p, set = p.set })
   end), 70)
   add:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -8)
   p.add = add
@@ -135,12 +135,12 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
           function() p.set = s.id; p:Refresh() end)
       end
       root:CreateDivider()
-      root:CreateButton(L["New set..."], function() StaticPopup_Show("AHLEDGER_TARGET_NEW_SET", nil, nil, { panel = p }) end)
+      root:CreateButton(L["New set..."], function() StaticPopup_Show("FAL_TARGET_NEW_SET", nil, nil, { panel = p }) end)
       local set = p.set and T.Store(db).sets[p.set]
       if set then
         local data = { panel = p, set = p.set }
-        root:CreateButton(L["Edit set..."], function() StaticPopup_Show("AHLEDGER_TARGET_EDIT_SET", T.SetLabel(set), nil, data) end)
-        root:CreateButton(L["Delete set..."], function() StaticPopup_Show("AHLEDGER_TARGET_DELETE_SET", T.SetLabel(set), nil, data) end)
+        root:CreateButton(L["Edit set..."], function() StaticPopup_Show("FAL_TARGET_EDIT_SET", T.SetLabel(set), nil, data) end)
+        root:CreateButton(L["Delete set..."], function() StaticPopup_Show("FAL_TARGET_DELETE_SET", T.SetLabel(set), nil, data) end)
         root:CreateButton(L["Watch its items"], function()
           local n = T.WatchSet(db, db.settings, data.set, time())
           A.Data.Changed()
@@ -169,7 +169,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
     onClick = function(r)
       -- a sniper cap row has no target yet: an empty box, not one filled with the cap
       local cap = r.kind == "cap"
-      StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, cap and (" " .. L["(its own target; 0 leaves it on the default target)"]) or (" " .. L["(0 removes the target)"]),
+      StaticPopup_Show("FAL_TARGET_KEEP", r.itemName, cap and (" " .. L["(its own target; 0 leaves it on the default target)"]) or (" " .. L["(0 removes the target)"]),
         { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil, set = r.kind == "set" and r.set or nil })
     end,
     onTooltip = function(r, tip)

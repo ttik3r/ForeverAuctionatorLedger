@@ -4,7 +4,7 @@
 -- player's old lists move to the new names once (N.Migrate), entry by entry, so nothing the player put on one is lost.
 -- These are Auctionator's lists. The Ledger's own list, the Ledger Shopping list window, is a different thing
 -- (Ledger/Shopping.lua).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local N = {}
 A.ListNames = N
@@ -58,7 +58,7 @@ end
 
 N.told = false -- the player was told about a list that would not move this session
 
--- Moves each old list to its new name (History.RenameShoppingList), once per save: AHLEDGER_DB.listsRenamed is set when
+-- Moves each old list to its new name (History.RenameShoppingList), once per save: FAL_DB.listsRenamed is set when
 -- every list is done. A list the Auction House being open or an Auctionator that cannot delete lists holds back stays
 -- as it is and is tried again when the AH closes or at the next login; the player is told once a session when one fails.
 function N.Migrate()

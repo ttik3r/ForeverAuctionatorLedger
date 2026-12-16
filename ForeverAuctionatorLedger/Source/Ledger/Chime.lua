@@ -16,7 +16,7 @@
 --   OnWalk()        the SniperPicks.Subscribe handler: a walk finished.
 --   OnScanComplete() Auctionator finished a scan (History.RegisterForScanComplete).
 --   Reset()         forget the seen set and the passes (tests).
-local A = AHLedger
+local A = FAL
 local C = {}
 A.Chime = C
 

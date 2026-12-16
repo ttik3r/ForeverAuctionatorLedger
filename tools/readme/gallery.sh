@@ -69,7 +69,7 @@ gal_setup() {   # after every boot: the click helpers, and the minimap out of th
   lua "$(cat <<'LUA'
 -- The playground mock has C_Item.GetItemInfo but no global GetItemInfo, so disenchant values stay empty without this.
 GetItemInfo = GetItemInfo or C_Item.GetItemInfo
-AHLedger.ItemStats.Invalidate(); AHLedger.SellAdvisor.Request()
+FAL.ItemStats.Invalidate(); FAL.SellAdvisor.Request()
 if Minimap then Minimap:Hide() end
 function GAL_pt(f) PG.tick(0); local x, y = f:GetCenter(); return string.format("%d %d", math.floor(x + .5), math.floor(PG.SH - y + .5)) end
 local function plain(s) return ((tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub(" x%d+$", ""))) end
@@ -119,7 +119,7 @@ cropf() {   # cropf <out> <frame>: that frame at 2x
   sleep .5; raw
   ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "format=rgb24,crop=$(awk -v l="$2" -v t="$3" -v w="$4" -v h="$5" 'BEGIN{printf "%d:%d:%d:%d", w*2, h*2, l*2, t*2}')" "$CAP/$1.png"
 }
-LOGO="183 128"; V="AHLedger.UI.GetWindow().view"
+LOGO="183 128"; V="FAL.UI.GetWindow().view"
 
 # tooltip <slug> <item id> [slash]: the item's tooltip as the add-on builds it (shown at the playground's top right), cropped at 2x
 tip() {
@@ -131,7 +131,7 @@ for _, f in ipairs(GameTooltip._hooks and GameTooltip._hooks.OnTooltipCleared or
 GameTooltip:SetOwner(UIParent, "ANCHOR_NONE")
 GameTooltip:SetItemByID(id)
 table.remove(GameTooltip._lines, 2)   -- drop the playground mock Item ID line (the game has none)
-AHLedger.Tooltip.Process(GameTooltip, { id = id })
+FAL.Tooltip.Process(GameTooltip, { id = id })
 GameTooltip:Show()
 return table.concat({ GameTooltip:GetLeft(), 800 - GameTooltip:GetTop(), GameTooltip:GetWidth(), GameTooltip:GetHeight() }, " ")
 LUA
@@ -147,9 +147,9 @@ capture() {
   if want ledger; then win ledger; fi
   if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data
     for k in stone blizzard classicdark terminal ellesmere; do
-      lua "AHLEDGER_DB.settings.skin = '$k'; AHLedger.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
+      lua "FAL_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
     done
-    lua "AHLEDGER_DB.settings.skin = 'stone'; AHLedger.UI.ApplyAll(); return 1" >/dev/null; sleep 1
+    lua "FAL_DB.settings.skin = 'stone'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1
   fi
   if want farming; then at "$V.tabs.farming"; at "$V.pages.farming.viewButtons.mobs"; tap "Silk Cloth"; win farming; fi   # who drops it
   if want stash; then at "$V.tabs.bags"; tap Stash; win stash; fi
@@ -159,13 +159,13 @@ capture() {
   if want crafts; then at "$V.tradeTabs.crafts"; win crafts; fi
   if want results; then at "$V.tradeTabs.stats"; tap Results; win results; fi
   if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Goblinomics > Sniper)
-    lua "AHLedger.UI.Settings().sniperDefaultPct = 0.9; AHLedger.Data.Changed(); return 1" >/dev/null
+    lua "FAL.UI.Settings().sniperDefaultPct = 0.9; FAL.Data.Changed(); return 1" >/dev/null
     at "$V.tradeTabs.snipe"
     typein "$V.pages.goldmaking.minProfitBox" 1s; typein "$V.pages.goldmaking.maxPriceBox" 50g
     raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:985:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
   fi
-  if want disenchant; then at "$V.tradeTabs.bags"; lua "AHLedger.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
-    de="AHLedgerDEButton:GetParent():GetParent()"
+  if want disenchant; then at "$V.tradeTabs.bags"; lua "FAL.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
+    de="FALDEButton:GetParent():GetParent()"
     cropf disenchant "$de"
     # The intro and the column headers keep two lines' height for the locales that wrap them (UI/DEHelper.lua), which
     # leaves an empty band in English: cut it out between the end of the intro and the top of the header text.
@@ -173,10 +173,10 @@ capture() {
     ffmpeg -loglevel error -y -i "$CAP/disenchant.png" -filter_complex \
       "[0]split[a][b];[a]crop=iw:$cut0:0:0[t];[b]crop=iw:ih-$cut1:0:$cut1[u];[t][u]vstack,format=rgb24" -map_metadata -1 "$CAP/de.png"
     mv "$CAP/de.png" "$CAP/disenchant.png"
-    lua "AHLedger.UI.CloseDisenchant(); return 1" >/dev/null; fi
+    lua "FAL.UI.CloseDisenchant(); return 1" >/dev/null; fi
   if want tooltips; then
     $P eval "pg.slash('/fal kept Black Lotus')" >/dev/null; sleep 1
-    lua "AHLedger.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
+    lua "FAL.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
     tip ah 14048; tip vendor 2838; tip keep 13468
   fi
   if want languages; then   # the Ledger page on a Russian client in Ledger mode, and on a Chinese one in Goblinomics
@@ -192,9 +192,9 @@ capture() {
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
       # right-click > Add to shopping list on panel rows, then the ribbon right of the X
       for it in "Black Lotus" "Arcane Crystal" Icecap "Truesilver Bar" "Mithril Ore"; do tap "$it" 1 2; tap "Add to shopping list"; done
-      at "AHLedger.UI.AHPanelFrame().shopTab"
+      at "FAL.UI.AHPanelFrame().shopTab"
       # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
-      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AHLedger.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
+      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(FAL.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
     else
       echo "SKIP shopping: Auctionator is not installed (set FAL_WOW_ADDONS, see playground/README.md)" >&2
     fi

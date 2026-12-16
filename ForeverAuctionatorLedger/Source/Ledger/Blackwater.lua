@@ -3,7 +3,7 @@
 -- Prices come from the daily candles: db.candles (home faction AH) and db.candlesBW (Blackwater AH),
 -- both candles[itemKey][day] = { o, h, l, c, n } (a one-sample candle stores only c, n, a; only c is read here). One pass over the Blackwater items, each looked up
 -- on the home side by key and read over a window of N days (O(items x days), no record scans).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local Q = A.Query

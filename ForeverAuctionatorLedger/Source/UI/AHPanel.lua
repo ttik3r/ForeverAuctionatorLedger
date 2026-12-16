@@ -25,7 +25,7 @@
 -- searches), shift-click puts it on the tab's shopping list, ctrl-click opens it in the window (Market). The Bags tab's
 -- click puts the item up for sale (UI/BagsList.lua). The panel is for buying, selling and shopping lists; the window is
 -- always the secondary action.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -560,7 +560,7 @@ local function build()
   f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
   f.scanBtn:SetText(A.L["Scan"])
   f.scanBtn:SetScript("OnClick", function(self)
-    if AHLedger_SnipeScan then AHLedger_SnipeScan() end
+    if FAL_SnipeScan then FAL_SnipeScan() end
     self:SetText(scanLabel()) -- Waiting... at once: the search's answer refreshes the panel later
   end)
   -- Shopping list: Search on AH (Auctionator's search with every entry) and Clear (after its confirmation).
@@ -568,7 +568,7 @@ local function build()
   f.shopClear:SetSize(70, BTN_H)
   f.shopClear:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   f.shopClear:SetText(A.L["Clear"])
-  f.shopClear:SetScript("OnClick", function() if StaticPopup_Show then StaticPopup_Show("AHLEDGER_CLEAR_SHOPPING") end end)
+  f.shopClear:SetScript("OnClick", function() if StaticPopup_Show then StaticPopup_Show("FAL_CLEAR_SHOPPING") end end)
   f.shopSearch = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.shopSearch:SetHeight(BTN_H)
   f.shopSearch:SetPoint("LEFT", bar, "LEFT", 0, 0)

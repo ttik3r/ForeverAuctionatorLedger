@@ -63,7 +63,7 @@ return {
 
     P.step("a group the player makes sits under My groups")
     P.click(mv.buttons.new)
-    pop.accept("AHLEDGER_NEW_GROUP", "My herbs")
+    pop.accept("FAL_NEW_GROUP", "My herbs")
     names = groupRows(P, mv)
     P.eq(table.concat(names, "|"), "All watched|Ungrouped|#My groups|My herbs", "the player's group is under the My groups heading")
     P.see("MY GROUPS", "the heading is drawn in capitals, like the pane's other labels")

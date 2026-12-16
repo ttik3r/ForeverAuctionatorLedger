@@ -1,6 +1,6 @@
 -- Simplified Chinese (zhCN) translation (FAL-223). Keys are the English text in the source; see Core/Locale.lua.
 -- tests/locales.lua lists missing and stale keys.
-AHLedger.AddLocale({ "zhCN" }, function(L)
+FAL.AddLocale({ "zhCN" }, function(L)
   -- Core/BugReport.lua
   L["A Lua error popped up"] = "弹出了 Lua 错误"
   L["A number, price or profit looks wrong"] = "数字、价格或利润不对"
@@ -353,7 +353,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   -- Import/Journalator.lua
   L["Journalator import stopped: %s (records added so far are kept; run it again to continue)"] = "Journalator 导入已停止：%s（已添加的记录会保留；再次运行以继续）"
   L["Importing... %d%%"] = "正在导入... %d%%"
-  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."] = "Journalator 导入完成：添加 %d 条售出、%d 条购买、%d 条上架、%d 条失败。添加的其他动态：%d 条任务、%d 条拾取、%d 条邮件、%d 条交易、%d 条商人、%d 条修理、%d 条飞行、%d 条训练师。跳过 %d 条已导入、%d 条已被 AHLedger 记录、%d 条不可用、%d 条未跟踪的其他动态。"
+  L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by FAL, %d unusable, %d other activity not tracked."] = "Journalator 导入完成：添加 %d 条售出、%d 条购买、%d 条上架、%d 条失败。添加的其他动态：%d 条任务、%d 条拾取、%d 条邮件、%d 条交易、%d 条商人、%d 条修理、%d 条飞行、%d 条训练师。跳过 %d 条已导入、%d 条已被 FAL 记录、%d 条不可用、%d 条未跟踪的其他动态。"
   L["Journalator is not loaded. Enable Journalator for this character and /reload; the saved data of a disabled addon is not available."] = "Journalator 未加载。为此角色启用 Journalator 并 /reload；已禁用插件的存档数据不可用。"
   L["bad encoding"] = "编码错误"
   L["bad compression"] = "压缩错误"

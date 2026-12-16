@@ -3,16 +3,16 @@
 -- imported keys, candles for 2,000 items x 365 days; the candles are not backed up) or on a SavedVariables
 -- file. Run from the repo root:
 --   lua5.1 scripts/bench_backup.lua                 synthetic heavy save
---   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets AHLEDGER_DB, META, BAK)
+--   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets FAL_DB, META, BAK; an older one AHLEDGER_*, FAL-571)
 -- Each line is one DB.Init: its time and the bytes allocated (garbage collector stopped).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
 function time() return NOW end
 date = os.date
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/DB" }) do
+for _, f in ipairs({ "Core/Init", "Core/Rename", "Core/Util", "Core/DB" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
-local A = AHLedger
+local A = FAL
 
 math.randomseed(42)
 local rnd = math.random
@@ -21,7 +21,7 @@ local house = "Realm-Alliance"
 local DAYS = 365
 
 local function build()
-  AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil
+  FAL_DB, FAL_META, FAL_BAK = nil, nil, nil
   A.DB.Init()
   local db = A.DB.Get()
   local function rec(extra)
@@ -47,7 +47,7 @@ local function build()
 end
 
 local file = arg[1]
-if file then dofile(file) else build() end
+if file then dofile(file); A.Rename.Saves() else build() end -- a save from before the rename moves to FAL_* first
 local function measure(label, mutate)
   if mutate then mutate() end
   collectgarbage(); collectgarbage("stop")

@@ -2,7 +2,7 @@
 -- Recommended deal or a Flips row. Pure, no frames. Nothing here computes a price: the numbers are the row's own, so the
 -- pane agrees with the table; only a Recommended deal, which carries no trust yet, gets one read here (Trust.Assess at
 -- the open AH, for the selected row alone).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 

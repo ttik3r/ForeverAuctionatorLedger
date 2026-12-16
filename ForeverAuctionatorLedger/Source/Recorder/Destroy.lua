@@ -3,7 +3,7 @@
 -- is linked to the LOOT_OPENED that follows within Destroy.LINK_WINDOW seconds, whose slots come from an
 -- Item GUID. The source item comes from the cast target's name, else from the bag diff.
 -- Pure logic and aggregation live in Ledger/Destroy.lua. Nothing here may raise.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local D = A.Destroy
 local R = {}

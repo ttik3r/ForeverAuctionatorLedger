@@ -1,8 +1,8 @@
--- Public API for other addons: AHLedger.API.v1. Documented in docs/api.md and skills/fal-api/SKILL.md (keep both).
+-- Public API for other addons: FAL.API.v1. Documented in docs/api.md and skills/fal-api/SKILL.md (keep both).
 -- Every call is safe to make at any time (before the database is ready it returns nil), never
 -- raises, and returns plain values or tables the caller must treat as read-only (GetPostHint's is the
 -- cached hint the tooltip reads). Money is copper.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local IS, Q = A.ItemStats, A.Query
 

@@ -1,7 +1,7 @@
 -- The collection summary: frameless shadowed text, like the game's loot and money messages. Closed it is one line
 -- ("Mail +5s 64c  1 sold"); a click opens the rows under it, still without a frame. Classic colours whatever Ledger
 -- skin is active. Text size follows Ledger.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local U = A.Util

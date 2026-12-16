@@ -7,7 +7,7 @@
 -- Forever may not offer Inscription or Jewelcrafting at all): every entry carries verify = true.
 -- perUnit is the expected units of the output per single herb or ore (a mill or prospect uses 5),
 -- an estimate, not a drop table. Replace with checked numbers before trusting the line.
-local A = AHLedger
+local A = FAL
 local D = {}
 A.Destroy = D
 

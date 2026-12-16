@@ -13,7 +13,7 @@ local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
 
 PG.boot({ seed = 1, skin = "terminal" })
-local A = AHLedger
+local A = FAL
 A.UI.DATA_REFRESH = 0
 A.Mode.Set(false)
 

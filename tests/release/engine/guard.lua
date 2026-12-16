@@ -28,7 +28,7 @@ Guard.CODE = { "loadstring", "load", "RunScript", "RunMacroText", "dostring" }
 -- base name -> fn() true when a call outside a press continues one the player started
 Guard.CONTINUES = {
   TakeInboxMoney = function()
-    local MH = AHLedger and AHLedger.MailHelper
+    local MH = FAL and FAL.MailHelper
     return Guard.goldPress and MH and MH.GoldRunning and MH.GoldRunning() or false
   end,
 }
@@ -106,7 +106,7 @@ end
 
 -- Runs fn as a player's press (input reaches the client during it).
 function Guard.press(fn, ...)
-  local mh = AHLedger and AHLedger.MailHelper
+  local mh = FAL and FAL.MailHelper
   if not Guard.goldHook and mh and mh.GoldStart then
     local start = mh.GoldStart
     mh.GoldStart = function(...)

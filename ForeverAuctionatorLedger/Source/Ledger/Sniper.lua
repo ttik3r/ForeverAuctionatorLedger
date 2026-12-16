@@ -60,7 +60,7 @@
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
 --        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
-local A = AHLedger
+local A = FAL
 local L = A.L
 local S = {}
 A.Sniper = S
@@ -176,7 +176,7 @@ local function guard()
   return true
 end
 
--- ## Snipe list (AHLEDGER_DB.sniper)
+-- ## Snipe list (FAL_DB.sniper)
 
 local function store()
   local db = A.DB and A.DB.ready and A.DB.Get()

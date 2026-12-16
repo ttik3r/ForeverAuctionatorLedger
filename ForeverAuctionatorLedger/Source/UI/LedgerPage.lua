@@ -12,7 +12,7 @@
 -- The chart panel has a Profit | Gold | Net worth switch: Gold draws the gold held per day, Net worth gold plus items (A.Chart.WalletSpec).
 -- The title bar gold opens the page on Gold, a Net worth row on Net worth. Numbers come from Ledger/DeskData.lua; nothing is computed here.
 -- See docs/design.md, "UI v2: Trading desk" and docs/plan-modes.md.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -244,7 +244,7 @@ function UI.CreateLedgerPage(parent, ctx)
     end
     r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
   end
-  recentView:SetElementInitializer("AHLedgerRowTemplate", fillRow)
+  recentView:SetElementInitializer("FALRowTemplate", fillRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, recentView)
   local recentEmpty = S.Text(recent, S.FONT_DISABLE, "CENTER")
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)

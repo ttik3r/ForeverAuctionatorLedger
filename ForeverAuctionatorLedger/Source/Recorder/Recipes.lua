@@ -1,4 +1,4 @@
--- Caches recipe schematics (output, reagents) into AHLEDGER_DB.recipes when a profession window is
+-- Caches recipe schematics (output, reagents) into FAL_DB.recipes when a profession window is
 -- opened: the profession APIs only return data once that window has loaded. Every call is guarded
 -- because the C_TradeSkillUI names and shapes on Forever are unverified. Nothing is scanned from
 -- the AH. See Ledger/Crafting.lua. The same pass records skill-up data (colour at the current skill,
@@ -6,7 +6,7 @@
 -- planner, see Ledger/LevelUp.lua; the classic GetTradeSkillInfo API adds colours when it exists.
 -- Recipe sources (AHL-220, Ledger/RecipeSources.lua): the scan also records which recipes each character has
 -- learned, and a merchant's recipe items are recorded when its window opens.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local R = {}
 A.Recipes = R

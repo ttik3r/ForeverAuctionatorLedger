@@ -4,7 +4,7 @@
 -- profiler time (at most BATCH rows) per frame
 -- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
 -- the outputs of known recipes, then the items your characters hold), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
--- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
+-- scans in FAL_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
 -- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
 -- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
 -- from a scan gets { t, 0 } once (sold out or ran out), but only when the scan is whole (SD.WholeScan: its row count
@@ -29,7 +29,7 @@
 -- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
 -- per SellChance.Build), and with no postings of yours reads the chance from it and the units listed in the newest
 -- scan (SellChance.ScanChance).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local H = A.History
 local U = A.Util
@@ -134,7 +134,7 @@ function SD.OwnUnits(db, sinceT)
 end
 
 -- Whether a scan of n rows is whole, against the row counts of this house's last whole scans of the same family
--- (AHLEDGER_DB.scanRows[house][family]). Only a whole scan (or the first) joins them, so short scans in a row can't
+-- (FAL_DB.scanRows[house][family]). Only a whole scan (or the first) joins them, so short scans in a row can't
 -- drag the median down. No history: not whole.
 function SD.WholeScan(db, house, family, n)
   db.scanRows = type(db.scanRows) == "table" and db.scanRows or {}

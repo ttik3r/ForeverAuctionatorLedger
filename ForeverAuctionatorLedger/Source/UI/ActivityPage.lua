@@ -4,7 +4,7 @@
 -- Ctrl-click toggles a row, Shift-click (after a Ctrl-click) selects a range; the footer then shows the
 -- selection's in / out / net (Esc or Clear drops it). Right-click: edit a row's quantity / amount, delete
 -- a manual entry. "Add entry" opens the manual entry dialog (UI/ManualEntry.lua).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

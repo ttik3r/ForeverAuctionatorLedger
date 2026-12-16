@@ -1,15 +1,19 @@
 ---
 name: fal-api
-description: Use when writing, changing or debugging another WoW Forever addon or WeakAura that reads Forever Auctionator Ledger data (sale rate, last sold or bought price, cost basis, profit per unit, post price hint, market value, AH totals) through AHLedger.API.v1.
+description: Use when writing, changing or debugging another WoW Forever addon or WeakAura that reads Forever Auctionator Ledger data (sale rate, last sold or bought price, cost basis, profit per unit, post price hint, market value, AH totals) through FAL.API.v1.
 compatibility: WoW Forever (Interface 16001, Lua 5.1) with Forever Auctionator Ledger installed (it needs Auctionator). No clone of the Ledger is needed.
 ---
 
 # Reading Forever Auctionator Ledger from another addon
 
-The Ledger's public API is the global table `AHLedger.API.v1`, and nothing else. The rest of `AHLedger`,
-the saved variables (`AHLEDGER_DB`, `AHLEDGER_META`, `AHLEDGER_BAK`) and the slash commands are internal
+The Ledger's public API is the global table `FAL.API.v1`, and nothing else. The rest of `FAL`,
+the saved variables (`FAL_DB`, `FAL_META`, `FAL_BAK`) and the slash commands are internal
 and change without notice. The API only reads: no call changes the Ledger's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/ForeverAuctionatorLedger/blob/main/docs/api.md).
+
+The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.7 renamed it `FAL` and keeps `AHLedger` as another
+name for the same table through 0.1.7 only, so code written for `AHLedger.API.v1` still works there (FAL-571).
+Write `FAL`, and look it up as `FAL or AHLedger` so a player still on an older Ledger is served too (FAL-571).
 
 ## Setup
 
@@ -23,7 +27,8 @@ Look the API up when you use it, not once at file load: the Ledger may be missin
 
 ```lua
 local function LedgerAPI()
-  local api = AHLedger and AHLedger.API and AHLedger.API.v1
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
 ```
@@ -69,7 +74,8 @@ docs/api.md has what each field means.
 
 ```lua
 local function LedgerAPI()
-  local api = AHLedger and AHLedger.API and AHLedger.API.v1
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
 
@@ -109,20 +115,21 @@ knows that the block does not show, not a second copy of it.
 
 ## Testing
 
-- In game: `/dump AHLedger.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
-- Offline: stub the global three ways: no `AHLedger` at all, every call returning `nil`, and calls
-  returning values. The `nil` stub: `AHLedger = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
-- `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `AHLedger.API.v2` next
+- In game: `/dump FAL.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
+- Offline: stub the global three ways: no `FAL` (and no `AHLedger`, FAL-571) at all, every call returning `nil`, and calls
+  returning values. The `nil` stub: `FAL = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
+- `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `FAL.API.v2` next
   to it.
 
 ## Common mistakes
 
 | Mistake | Instead |
 |---|---|
-| A global named after the folder (`ForeverAuctionatorLedger`, `FAL`) | `AHLedger.API.v1` |
+| A global named after the folder (`ForeverAuctionatorLedger`) | `FAL.API.v1` |
+| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.8 on, `FAL` is missing before 0.1.7 (FAL-571) |
 | Days as a number (`30`) or a start time as the period | `"30d"`; anything else means all time |
 | `avgSellPrice`, `profit`, `lastSold` as field names | the names in the table above |
-| Reading `AHLEDGER_DB` or other `AHLedger` tables | only `AHLedger.API.v1`; the rest changes without notice |
+| Reading `FAL_DB` or other `FAL` tables | only `FAL.API.v1`; the rest changes without notice |
 | Using a return without a `nil` check | every call returns `nil` when it does not know |
 | `GetMarketValue("Linen Cloth")` | pass the itemID or a link |
 | Calling from `OnUpdate` or for every bag slot every frame | call on demand, keep your own results |

@@ -46,7 +46,7 @@
 -- Where the scans give the chance, lambda and lambdaLow are the rate it implies (-ln(1 - chance) / T per unit-day),
 -- so Stats' Rate and Capital's days to sell read the same number. A one-sale prior read through the lower bound gave
 -- about a tenth of the prior (6% for a steady seller with 1401 listed).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local SC = {}
 A.SellChance = SC

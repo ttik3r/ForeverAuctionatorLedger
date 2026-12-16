@@ -6,7 +6,7 @@
 -- reagent has no price, a notice instead of a profit. Nothing here computes a price: the numbers are the
 -- Breakdown's, so they equal the Crafts list row of the same recipe. Above the table, Keep - [n] + sets the
 -- product's target (Ledger/Targets.lua) and the line under it says what you have and where the shortfall goes.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

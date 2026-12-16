@@ -1,7 +1,7 @@
 -- Targets (AHL-177): one "keep N of this item" store for craft stocks, dated target sets (raid prep) and the
 -- Sniper's stock cap. Pure Lua apart from Refresh, which pushes the one Auctionator list "(FAL) Targets" through the
 -- adapter (Integration/AuctionatorHistory.lua).
---   AHLEDGER_DB.targets = {
+--   FAL_DB.targets = {
 --     cap   = n,  -- default keep of every item the Sniper buys that has no row of its own (nil = T.DEFAULT_CAP, 0 = off)
 --     items = { [itemID] = { keep = N, set = setID, recipe = key, extra = crafts, extraT = t, t = t } },
 --     sets  = { [setID] = { name = "Raid", day = "YYYY-MM-DD" } },
@@ -21,7 +21,7 @@
 --               row of any source overrides it for its item.
 -- Everything pushed, merged by item, makes the Auctionator list "(FAL) Targets".
 -- Ignoring an item does not change a target you set or remove a material another target needs.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local T = {}
 A.Targets = T

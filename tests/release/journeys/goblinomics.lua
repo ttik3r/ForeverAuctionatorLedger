@@ -1264,7 +1264,7 @@ return {
         noPayment(start, "Confirm at a higher price opens the Buy dialog without paying")
       end
       local dialog = popups.last
-      if P.expect(dialog and dialog.which == "AHLEDGER_SNIPER_BUY", "the new price has its own Buy dialog") then
+      if P.expect(dialog and dialog.which == "FAL_SNIPER_BUY", "the new price has its own Buy dialog") then
         P.expect(dialog.text:find("The scan showed", 1, true), "the dialog discloses the price from the scan")
         P.expect(dialog.text:find(A.Util.Coins(unit * quote.qty, true), 1, true), "the dialog shows the new total")
         P.wait(1)
