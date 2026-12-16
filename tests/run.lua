@@ -1626,6 +1626,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(m1.enough, true, "1d market has two daily points"); eq(m1.n, 2, "1d market leaves out the day before yesterday")
     eq(math.abs(m1.pct - 10) < 1e-9, true, "1d trend is today against yesterday")
   end
+  -- no scan today: the 2-day window counts back from the newest point, and the tooltip shows its age
+  do
+    local DAY = 86400
+    local stale = {}
+    for i, p in ipairs({ 80, 100, 100 }) do stale[i] = { t = NOW - 3600 - (4 - i) * DAY, low = p } end -- 3, 2 and 1 days old
+    local lastT = stale[3].t
+    eq(IS.Market(stale, IS.MarketStartT("1d", NOW), cfg).enough, false, "from now, a day without a scan leaves one point")
+    local ms = IS.Market(stale, IS.MarketStartT("1d", NOW, lastT), cfg)
+    eq(ms.enough, true, "1d without a scan today reads the newest two points"); eq(ms.n, 2, "1d without a scan: two points")
+    eq(ms.dir, "stable", "1d without a scan: trend of yesterday against the day before"); eq(ms.lastT, lastT, "market result keeps the newest point's time")
+    eq(IS.MarketStartT("1d", NOW, NOW - 3600), IS.MarketStartT("1d", NOW), "a point today leaves the window alone")
+    eq(IS.Market({ stale[3] }, IS.MarketStartT("1d", NOW, lastT), cfg).enough, false, "one point in all stays not enough history")
+  end
   eq(IS.MarketStartT("7d", NOW), IS.StartT("7d", NOW), "7d market window unchanged")
   eq(IS.MarketStartT("all", NOW), nil, "all-time market window unbounded")
   eq(#IS.Downsample({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 5), 5, "downsample")
@@ -2314,6 +2327,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(line:find("Trend 1d", 1, true) ~= nil, true, "the trend reads the last day, whatever the period")
+  do
+    local DAY = 86400
+    local stale = {}
+    for i, p in ipairs({ 80, 100, 100 }) do stale[i] = { t = NOW - 3600 - (4 - i) * DAY, low = p } end
+    local Tk = IS.Market(stale, IS.MarketStartT("1d", NOW, stale[3].t), cfg)
+    local thinS = setmetatable({ trend = Tk }, { __index = Sx })
+    local aged
+    for _, l in ipairs(T.BuildLines(thinS, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then aged = l.text .. " " .. l.right end end
+    eq(aged and aged:find("Stable +0.0%", 1, true) ~= nil and aged:find("(1d ago)", 1, true) ~= nil, true, "trend without a scan today shows its age")
+    Tk.lastT = NOW - 3600
+    for _, l in ipairs(T.BuildLines(thinS, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then aged = l.text .. " " .. l.right end end
+    eq(aged:find("ago", 1, true), nil, "a trend from today shows no age")
+  end
   eq(T.Config({}).period, "7d", "config default period")
   local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
@@ -2455,7 +2481,7 @@ do -- movers, settings migration
     eq(M.VolatilityLabel(40), "volatile", "volatility volatile"); eq(M.VolatilityLabel(nil), nil, "no volatility label")
     local function flat(r) return r.text .. " " .. r.right end
     local tx = table.concat({ flat(A.Tooltip.MarketText(v)), flat(A.Tooltip.VolatilityText(v)), flat(A.Tooltip.VolumeText(v)) }, "\n")
-    eq(tx:find("Market value", 1, true) ~= nil and tx:find("Volatility", 1, true) ~= nil and tx:find("Volume", 1, true) ~= nil, true, "market tooltip line")
+    eq(tx:find("Market value", 1, true) ~= nil and tx:find("Volatility", 1, true) ~= nil and tx:find("Listed", 1, true) ~= nil and tx:find("Volume", 1, true) == nil, true, "market tooltip line: the daily number is listings, not volume")
     eq(flat(A.Tooltip.MarketText(thin)):find("current price", 1, true) ~= nil, true, "market tooltip names the fallback")
     eq(A.Tooltip.VolatilityText(thin), nil, "thin history: no volatility row")
     eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")

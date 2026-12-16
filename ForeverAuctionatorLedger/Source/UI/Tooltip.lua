@@ -50,14 +50,14 @@ T.LINES = {
     help = L["The cheapest listing now, how many units are up, and how old the scan is."], def = "off" },
   { key = "marketVolatility", group = "market", label = L["Market volatility"],
     help = L["How far the price swings over the period. A high figure means a risky price."], def = "shift" },
-  { key = "marketVolume", group = "market", label = L["Market volume per day"],
-    help = L["How many units sell a day on average."], def = "shift" },
+  { key = "marketVolume", group = "market", label = L["Units listed per day"],
+    help = L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."], def = "shift" },
   { key = "otherAH", group = "market", label = L["Other AH: Blackwater or faction, with the market value there"],
     help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "off" },
   { key = "trendVol", group = "market", label = L["Trend and low supply"],
     help = L["Whether the price rose or fell over the last day, and a warning when few units are listed."], def = "shift" },
   { key = "sparks", group = "market", label = L["Price and volume sparklines"],
-    help = L["Two small bar charts: the price and the volume over the period."], def = "off" },
+    help = L["Two small bar charts: the price and the units listed over the period."], def = "off" },
   -- your trades
   { key = "sellThrough", group = "trades", label = L["Your postings: units sold of those posted"],
     help = L["How many units of your postings sold, out of those that sold, expired or were cancelled."], def = "off" },
@@ -231,7 +231,7 @@ end
 T.CHIP_LABEL = {
   verdict = L["Sell verdict"], runnerUp = L["Runner-up"], disenchant = L["Disenchant"], convert = L["Convert first"],
   rate = L["Sell chance"], rateSpeed = L["Sell speed"], rateStop = L["Stop warning"], market = L["Market value"],
-  marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Volume"], otherAH = L["Other AH"],
+  marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Listed"], otherAH = L["Other AH"],
   trendVol = L["Trend"], sparks = L["Sparklines"],
   sellThrough = L["Postings sold"], sold = L["Sales"], failed = L["Expired"], bought = L["Purchases"],
   paid = L["Paid and profit"], flips = L["Flips"], postHint = L["Post price"],
@@ -397,7 +397,7 @@ local function isPro() return A.Mode and A.Mode.Pro() end
 
 -- Trend of the last day (value right; its own 1d read, S.trend, whatever the period), and "Low supply" with the average
 -- units listed over the period when that is under the threshold.
-function builders.trendVol(S, Mk, cfg)
+function builders.trendVol(S, Mk, cfg, now)
   local Tk = S.trend
   if not Tk then return nil end
   local label = lbl(L["Trend %s"]:format(IS.PeriodLabel("1d")))
@@ -406,7 +406,9 @@ function builders.trendVol(S, Mk, cfg)
   end
   local col = Tk.dir == "up" and C_UP or (Tk.dir == "down" and C_DOWN or C_GREY)
   local words = { up = L["Up"], down = L["Down"], stable = L["Stable"] }
-  local rows = { { text = label, right = col .. words[Tk.dir] .. string.format(" %+.1f%%", Tk.pct) .. C_END } }
+  -- no scan today: the trend is of the newest points, so say how old they are
+  local age = Tk.lastT and now and now - Tk.lastT >= 86400 and lbl(" (" .. L["%s ago"]:format(ago(now, Tk.lastT)) .. ")") or ""
+  local rows = { { text = label, right = col .. words[Tk.dir] .. string.format(" %+.1f%%", Tk.pct) .. C_END .. age } }
   if Mk and Mk.lowSupply then rows[2] = { text = C_LOW .. L["Low supply"] .. C_END, right = lbl(L["avg %s"]:format(num(Mk.avgListed))) } end
   return rows
 end
@@ -453,7 +455,7 @@ end
 
 function T.VolumeText(v)
   if not (v and v.value and v.volume) then return nil end
-  return row(L["Volume"], L["%s/day"]:format(num(v.volume)))
+  return row(L["Listed"], L["%s/day"]:format(num(v.volume)))
 end
 
 function builders.market(S) return T.MarketText(S.value) end
@@ -493,7 +495,7 @@ function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
   local rows = { row(L["Price"], T.Sparkline(Mk.prices, { color = TREND_RGB[Mk.dir] })) }
   if #Mk.volumes >= 2 then
-    rows[2] = row(L["Volume"], T.Sparkline(Mk.volumes, { color = Mk.lowSupply and LOW_RGB or VOL_RGB }))
+    rows[2] = row(L["Listed"], T.Sparkline(Mk.volumes, { color = Mk.lowSupply and LOW_RGB or VOL_RGB }))
   end
   return rows
 end
