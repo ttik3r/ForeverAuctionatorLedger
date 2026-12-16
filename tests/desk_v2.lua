@@ -321,6 +321,97 @@ return function(A, eq, fresh, NOW)
   eq(R.held, 12000, "the wallet gain includes this morning")
   eq(R.unexplained, 0, "none of the recorded gold is unexplained")
 
+  -- ## Gold on hand against the records, character by character (FAL-class 3, 4, 11)
+  -- Each character is compared with its wallet over the same span: from the day after its first snapshot when it was
+  -- first seen inside the window, and a sale counts when its money was taken from the mail, not when it was booked.
+  do
+    local WD = A.Wallet
+    fresh(); db = A.DB.Get()
+    local d0 = WD.DayOf(Q.RangeStart("7d", now))
+    local since = d0 * DAY
+    local function rec(char, t, amount, kind)
+      db.other[#db.other + 1] = { id = A.DB.NextId(), t = t, char = char, kind = kind or "quest", amount = amount, source = "Q" }
+    end
+    local function sold(char, t, gross, extra)
+      local r = { id = A.DB.NextId(), t = t, itemName = "P", qty = 1, gross = gross, cut = 0, depositBack = 0, char = char, house = "R-A" }
+      for k, v in pairs(extra or {}) do r[k] = v end
+      db.sales[#db.sales + 1] = r
+      return r
+    end
+    -- Hero: an old character, 5000 gold-copper from quests, fully explained
+    WD.Record(db, "Hero", 10000, since - 50)
+    WD.Record(db, "Hero", 15000, now)
+    rec("Hero", since + 3 * 3600, 5000)
+    A.Data.Changed()
+    local R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.held, 5000, "one old character: its wallet change"); eq(R.unexplained, 0, "one old character: all explained")
+    eq(R.inMail, nil, "nothing waits in the mail")
+
+    -- a character first seen today: its first snapshot, plus the records of its first day, add nothing
+    WD.Record(db, "Newbie", 46000, now)
+    rec("Newbie", now - 3600, 47000)
+    sold("Newbie", now - 1800, 900)
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.held, 5000, "a character first seen today adds no gold on hand")
+    eq(R.unexplained, 0, "a character first seen today adds nothing to not explained")
+
+    -- first seen in the middle of the range: counted from the day after its first snapshot, on both sides
+    local mid = since + 3 * DAY
+    WD.Record(db, "Midway", 20000, mid + 600)
+    WD.Record(db, "Midway", 20500, now)
+    rec("Midway", mid + 300, 8000)      -- its first day: the snapshot already holds it
+    rec("Midway", mid + DAY + 60, 500)  -- after: counted
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.held, 5000 + 500, "a character first seen mid-range: its change from its first snapshot")
+    eq(R.unexplained, 0, "a character first seen mid-range: records from the day after its first snapshot")
+    eq(R.since, since, "the footer's window is still the range's first UTC day")
+    -- the character alone
+    eq(DD.Sources(db, "7d", "Newbie", now, HERE).held, nil, "a character with no snapshot before the window alone: no line")
+
+    -- a record of a character with no snapshot at all has no wallet to compare with
+    rec("Ghost", since + 3600, 900)
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.unexplained, 0, "records of a character without any snapshot are left out of the comparison")
+
+    -- a record of an old character still counts, and a real gap still shows
+    rec("Hero", since + 5 * 3600, -300)
+    A.Data.Changed()
+    eq(DD.Sources(db, "7d", nil, now, HERE).unexplained, 300, "an unrecorded gain of an old character stays not explained")
+    db.other[#db.other] = nil
+    A.Data.Changed()
+
+    -- sale money counts when it was taken
+    local late = sold("Hero", since - 3600, 4000, { takenT = since + 7200 }) -- booked the evening before, taken in the window
+    WD.Record(db, "Hero", 19000, now)
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.held, 9000 + 500, "a taken sale: wallet change")
+    eq(R.unexplained, 0, "a sale booked before the window and taken in it is explained by the wallet")
+    -- the same sale without a take time (an old record) is booked at its sale time: today's behaviour
+    late.takenT = nil
+    A.Data.Changed()
+    eq(DD.Sources(db, "7d", nil, now, HERE).unexplained, 4000, "a sale with no take time counts at its sale time")
+    db.sales[#db.sales] = nil
+    WD.Record(db, "Hero", 15000, now)
+    -- a sale in the window whose money is still in the mail is not unexplained
+    sold("Hero", now - 7200, 2500, { inMail = now - 7200 })
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.unexplained, 0, "sale money still in the mail is not counted against the wallet")
+    eq(R.inMail, 2500, "and is reported as in the mail")
+    db.sales[#db.sales].inMail, db.sales[#db.sales].takenT = nil, now - 60
+    A.Data.Changed()
+    R = DD.Sources(db, "7d", nil, now, HERE)
+    eq(R.inMail, nil, "taken: nothing in the mail"); eq(R.unexplained, -2500, "taken, but the wallet never got it: the gap shows")
+
+    -- today: the window starts at the UTC day the local day starts in, and says so
+    local todayDay = WD.DayOf(Q.RangeStart("today", now))
+    eq(DD.Sources(db, "today", nil, now, HERE).since, todayDay * DAY, "today's window starts at that UTC day")
+  end
+
   -- ## Wealth: Δ = the character's recorded net + its held stock change
   fresh(); db = A.DB.Get()
   sale(ts + 3600, 4000, 0, 0)

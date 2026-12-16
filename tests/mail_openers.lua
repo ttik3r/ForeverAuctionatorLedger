@@ -246,6 +246,129 @@ return function(A, eq, fresh, NOW)
   end
   inbox = {}
 
+  -- ## When a sale's money was taken (takenT): a sale booked from a mail that still holds its money waits (inMail);
+  -- the first complete scan that no longer finds the mail holding money marks it taken, at that time.
+  do
+    local at = NOW
+    local rawT2 = time
+    function time() return at end
+    local function sales() return A.DB.Get().sales end
+    local function paid(name, bid, delay)
+      local m = sale(name, bid)
+      if delay then m.money = 0; m.invoice[8] = delay end
+      return m
+    end
+
+    at = NOW; fresh(); install()
+    inbox = { sale("Wait", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    eq(#sales(), 1, "takenT: the sale is booked")
+    eq(sales()[1].inMail, NOW, "takenT: money still in the mail: waiting, by its send time")
+    eq(sales()[1].takenT, nil, "takenT: not taken yet")
+    at = NOW + 60; A.Mail.Scan(); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].inMail, NOW, "takenT: still in the inbox with its money: still waiting")
+    at = NOW + 600
+    TakeInboxMoney(1)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, NOW + 600, "takenT: the scan that finds the mail gone marks the time")
+    eq(sales()[1].inMail, nil, "takenT: and nothing waits any more")
+    local snapshot = sales()[1].takenT
+    at = NOW + 900; A.Mail.Scan(); A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, snapshot, "takenT: a later scan changes nothing")
+
+    -- money already taken when the mail is first seen (an empty header): no marker, the sale keeps its old behaviour
+    at = NOW; fresh(); install()
+    inbox = { paid("Empty", 100) }
+    inbox[1].money = 0
+    A.Events.Dispatch("MAIL_SHOW")
+    eq(sales()[1].inMail, nil, "takenT: a mail with no money left has nothing waiting")
+    eq(sales()[1].takenT, nil, "takenT: and no take time is invented")
+
+    -- the invoice says the money comes later (moneyDelay): it is still to come
+    at = NOW; fresh(); install()
+    inbox = { paid("Delayed", 100, 3600) }
+    A.Events.Dispatch("MAIL_SHOW")
+    eq(sales()[1].inMail, NOW, "takenT: money delayed by the AH is waiting too")
+
+    -- two identical mails, one taken: one take time
+    at = NOW; fresh(); install()
+    inbox = { sale("Twin", 100), sale("Twin", 100) }
+    inbox[2].daysLeft = 30 - 300 / 86400
+    A.Events.Dispatch("MAIL_SHOW")
+    eq(#sales(), 2, "takenT: two identical sales")
+    at = NOW + 400
+    inbox = { inbox[2] }
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    local taken, waiting = 0, 0
+    for _, r in ipairs(sales()) do
+      if r.takenT then taken = taken + 1 end
+      if r.inMail then waiting = waiting + 1 end
+    end
+    eq(taken, 1, "takenT: one of two identical mails left: one marked taken"); eq(waiting, 1, "takenT: the other still waits")
+
+    -- an inbox that cannot be trusted marks nothing: a mail whose invoice has not loaded, or more mail than the list shows
+    at = NOW; fresh(); install()
+    inbox = { sale("Safe", 100), won("Unread", false) }
+    A.Events.Dispatch("MAIL_SHOW")
+    inbox = { won("Unread", false) }
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, nil, "takenT: a scan with an unread mail marks nothing"); eq(sales()[1].inMail, NOW, "takenT: still waiting")
+    local rawNum = GetInboxNumItems
+    at = NOW; fresh(); install()
+    inbox = { sale("Many", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    function GetInboxNumItems() return #inbox, #inbox + 40 end
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, nil, "takenT: a list with more mail than it shows marks nothing")
+    GetInboxNumItems = rawNum
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, NOW, "takenT: a complete list marks it")
+
+    -- after a reload nothing is in memory: the stored marker alone is enough
+    at = NOW; fresh(); install()
+    inbox = { sale("Reload", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    A.Mail.Reset()
+    at = NOW + 3000
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, NOW + 3000, "takenT: found again after a reload")
+
+    -- another character's mail is not this character's: its sale keeps waiting
+    at = NOW; fresh(); install()
+    inbox = { sale("Other", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    sales()[1].char = "Elsewhere-Realm"
+    A.Mail.Reset()
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, nil, "takenT: only the logged-in character's sales are marked")
+
+    -- money that was never taken: a mail past its 30 days is gone without a take
+    at = NOW; fresh(); install()
+    inbox = { sale("Expired", 100) }
+    A.Events.Dispatch("MAIL_SHOW")
+    at = NOW + 30 * 86400 + 60
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1].takenT, nil, "takenT: an expired mail has no take time"); eq(sales()[1].inMail, nil, "takenT: and no longer waits")
+
+    -- a sale recorded from a mail an opener took before its invoice loaded: taken when it was recorded
+    at = NOW; fresh(); install()
+    inbox = { sale("Opener", 200, false) }
+    A.Mail.Scan()
+    at = NOW + 30
+    TakeInboxMoney(1)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(sales()[1] and sales()[1].takenT, NOW + 30, "takenT: a provisional row is taken when its mail left")
+    eq(sales()[1] and sales()[1].inMail, nil, "takenT: and is not waiting")
+    time = rawT2
+    inbox = {}
+  end
+
   rawset(_G, "TakeInboxMoney", nil); rawset(_G, "AutoLootMailItem", nil)
   hooksecurefunc, GetTime = rawHook, nil
   GetInboxHeaderInfo, GetInboxInvoiceInfo = rawHeader, rawInvoice
