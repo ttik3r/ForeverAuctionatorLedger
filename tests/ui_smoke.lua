@@ -16513,6 +16513,88 @@ do -- a wrapped tooltip line takes all its lines' height: the line under it star
   check(GameTooltip:GetBottom() <= math.min(long:GetBottom(), under:GetBottom()), "wrapped tooltip: a line hangs below the tooltip")
   GameTooltip:Hide()
 end
+do -- FAL-563: bag badges. Settings > Chat & alerts > Bags turns them on; each item in the game's open bag then shows the
+  -- code of the way the Bags page sells it, a game redraw keeps it, the corner picked under the cog moves it, and
+  -- turning them off takes them away
+  local sp, SA, sset = view.pages.settings, A.SellAdvisor, A.DB.Get().settings
+  -- the game's window of bag 0: ContainerFrame1, buttons ContainerFrame1Item<i> numbered from the bag's last slot
+  local n = C_Container.GetContainerNumSlots(0)
+  local bagFrame = CreateFrame("Frame", "ContainerFrame1", UIParent)
+  bagFrame:SetID(0); bagFrame.size = n
+  bagFrame:SetSize(160, math.ceil(n / 4) * 40); bagFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -10, 10)
+  local buttons = {}
+  for i = 1, n do
+    local b = CreateFrame("Button", "ContainerFrame1Item" .. i, bagFrame)
+    b:SetID(n - i + 1)
+    b:SetSize(37, 37); b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", ((i - 1) % 4) * 40, -math.floor((i - 1) / 4) * 40)
+    buttons[n - i + 1] = b
+  end
+  ContainerFrame_Update = function() end
+  bagFrame:Show()
+  -- the Bags page's way for each item: the way group that lists it, else Keep (an item in two way groups is skipped)
+  SA.Scan()
+  for _ = 1, 80 do if not SA.state.running then break end; PG.tick(0.05) end
+  local ways = {}
+  for _, g in ipairs(SA.state.result and SA.state.result.groups or {}) do
+    for _, it in ipairs(g.items) do ways[it.itemID] = ways[it.itemID] or {}; ways[it.itemID][g.action] = true end
+  end
+  local want = {}
+  for id, set in pairs(ways) do
+    local way, count = nil, 0
+    for a in pairs(set) do if a ~= SA.KEEP then way, count = a, count + 1 end end
+    if count == 1 then want[id] = way elseif count == 0 then want[id] = SA.KEEP end
+  end
+  local CODE = { ah = "AH", vendor = "V", de = "DE", keep = "K" }
+  local function badge(slot) local fs = buttons[slot].falBadge; return fs and fs:IsShown() and fs:GetText() or nil end
+  local function switch()
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f.box and f.tick and visible(f) and textOf(f.fs) == "Sell badges on bag items (/fal badges on | off)" then return f end
+    end
+  end
+  A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+  check(not sset.bagBadges and badge(1) == nil, "bag badges: off by default, no badge")
+  local sw = switch()
+  check(sw, "bag badges: no switch on Chat & alerts")
+  if sw then click(reveal(sp, sw), "bag badges switch"); tickSeconds(1) end
+  check(sset.bagBadges == true, "bag badges: the switch turns them on")
+  local matched = 0
+  for slot = 1, n do
+    local info = C_Container.GetContainerItemInfo(0, slot)
+    if not info then
+      check(badge(slot) == nil, "bag badges: an empty slot has none")
+    elseif want[info.itemID] then
+      matched = matched + 1
+      check(badge(slot) == CODE[want[info.itemID]], ("bag badges: slot %d (item %d) shows %s, the Bags page says %s"):format(
+        slot, info.itemID, tostring(badge(slot)), want[info.itemID]))
+    end
+  end
+  check(matched > 0, "bag badges: no item of bag 0 is on the Bags page")
+  local first
+  for slot = 1, n do if badge(slot) then first = first or slot end end
+  if first then
+    local fs = buttons[first].falBadge
+    check(fs:GetPoint(1) == "TOPLEFT", "bag badges: top left by default")
+    fs:Hide()
+    ContainerFrame_Update(bagFrame)
+    check(badge(first) ~= nil, "bag badges: the game's redraw of the bag draws the badge again")
+    sset.settingsExpand = true
+    A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+    local dd = sp.keys.bagBadgeCorner and sp.keys.bagBadgeCorner.control
+    check(visible(dd), "bag badges: the corner sits under the switch's cog")
+    if visible(dd) then pickFromDropdown(reveal(sp, dd), "Bottom left") end
+    sset.settingsExpand = nil
+    check(sset.bagBadgeCorner == "BOTTOMLEFT" and fs:GetPoint(1) == "BOTTOMLEFT", "bag badges: the picked corner moves them")
+  end
+  A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+  sw = switch()
+  if sw then click(reveal(sp, sw), "bag badges switch off"); tickSeconds(0.3) end
+  local left = 0
+  for slot = 1, n do if badge(slot) then left = left + 1 end end
+  check(not sset.bagBadges and left == 0, "bag badges: off takes every badge away")
+  bagFrame:Hide(); sset.bagBadgeCorner = nil
+  checkNoErrors("bag badges")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
