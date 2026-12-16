@@ -43,6 +43,9 @@
 --       of their m kills, perKill = the item's value / m
 --   Pricer(db, now) -> price(itemID, vk)   today's after-cut value of a unit: the AH value (Market.HeldValue), else the
 --       vendor price, else 0; cached per item for the pricer's life
+--   TooltipPricer(db, now) -> price(itemID, vk)   what the mob and node tooltips price a unit at, no AH cut: Auctionator's price
+--       from the last scan (Market.CurrentPrice, the item's own version for a vk), else the Market value (Market.ValueOf),
+--       else the vendor price, else 0; cached per item for the pricer's life
 --   OwnItemDrops(db, itemID, now) -> ItemDrops of the mobs of all your loot, from the last build (empty before the
 --       first); a stale build asks for a new one (see ownMobs)
 --   OwnMob(db, name, now) -> the mob of that name in the last build of the mobs of all your loot, or nil
@@ -486,8 +489,8 @@ function F.ItemDrops(mobs, itemID)
   return out
 end
 
--- Today's after-cut value of a unit: the AH value (Market.HeldValue), else the vendor price (the Farming page, the Ledger
--- home and the mob tooltip price loot the same way).
+-- Today's after-cut value of a unit: the AH value (Market.HeldValue), else the vendor price (the Farming page and the Ledger
+-- home price loot this way; the mob and node tooltips use TooltipPricer, before the cut).
 function F.Pricer(db, now)
   local M, H = A.Market, A.History
   local cache = {}
@@ -502,10 +505,30 @@ function F.Pricer(db, now)
   end
 end
 
+-- What the mob and node tooltips price a unit at, before the AH cut, so a line matches the price on the item's own
+-- tooltip: Auctionator's price from the last scan, else the Market value, else the vendor price.
+function F.TooltipPricer(db, now)
+  local M, H = A.Market, A.History
+  local cache = {}
+  return function(itemID, vk)
+    local key = vk and M.PriceKey(itemID, vk) or tostring(itemID)
+    local v = cache[key]
+    if v == nil then
+      v = M.CurrentPrice(key)
+      if not (v and v > 0) then v = M.ValueOf(key, now, db).value end
+      if not (v and v > 0) then v = H and H.VendorPrice and H.VendorPrice(itemID) end
+      v = v or 0
+      cache[key] = v
+    end
+    return v
+  end
+end
+
 -- The item tooltip's "Dropped by", the mob tooltip and the node tooltip: the mobs and the herb and ore nodes of all
--- your loot, priced by Pricer. Built from the whole loot history, which is too slow for a hover: a hover reads the last
--- build, and a stale one (another db, OWN_MAX_AGE seconds old so the values follow the prices, or the loot changed and
--- it is OWN_TTL seconds old) asks for a new build on the next frame, or after combat when the player is in combat.
+-- your loot, priced by TooltipPricer (the Farming pages build their own, after the cut, with Pricer). Built from the
+-- whole loot history, which is too slow for a hover: a hover reads the last build, and a stale one (another db,
+-- OWN_MAX_AGE seconds old so the values follow the prices, or the loot changed and it is OWN_TTL seconds old) asks for
+-- a new build on the next frame, or after combat when the player is in combat.
 F.OWN_TTL = 30
 F.OWN_MAX_AGE = 300
 local own, queued, combatDB
@@ -519,7 +542,7 @@ local function buildOwn(db, now)
   for _, r in ipairs(A.Archive.OtherList(db)) do
     if r.kind == "loot" then coins[#coins + 1] = r end
   end
-  local loot, price = A.Archive.LootList(db), F.Pricer(db, now)
+  local loot, price = A.Archive.LootList(db), F.TooltipPricer(db, now)
   local mobs, byName = F.Mobs(loot, coins, { price = price }), {}
   for _, m in ipairs(mobs) do byName[m.name] = m end
   local nodes, byNode = F.Nodes(loot, { price = price }), {}
