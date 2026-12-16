@@ -8,7 +8,7 @@
 -- A module can lean on another (`uses`). Its note says what it loses while that one is off, and the code does exactly
 -- that: the dependent's own surface is dropped (a tab, a row kind, a column's way), the shared work stops only when no
 -- module that needs it is left on.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local M = {}
 A.Modules = M

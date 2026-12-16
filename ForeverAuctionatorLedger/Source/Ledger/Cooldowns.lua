@@ -4,7 +4,7 @@
 -- id is the recipe id (or the recipe name when the client gives no id). Shows in `/fal cd`, as one ready line at login
 -- (the Profession cooldown alerts module) and, priced, in the Crafts tool's Cooldowns list (CD.Rows: profit per
 -- cooldown and per day, and for a recipe nobody knows yet the days its price takes to pay back). Pure functions, no frames.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local CD = {}
 A.Cooldowns = CD
@@ -92,6 +92,9 @@ CD.SHARED = {}
 for _, spell in ipairs({ 11479, 11480, 17187, 17559, 17560, 17561, 17562, 17563, 17564, 17565, 17566, 25146 }) do
   CD.SHARED[spell] = "transmute"
 end
+-- Cooldown crafts that share their cooldown with none (FAL-562): Mooncloth. With CD.SHARED, the crafts CD.IsCraft knows
+-- without asking the client.
+CD.ALONE = { [18560] = true }
 local GROUP_LABEL = { transmute = function() return L["Transmutes"] end }
 
 -- The cooldowns as the player counts them: { char, key, label, members, readyAt, ready, idle } per character, one for
@@ -183,6 +186,13 @@ local function baseLen(spell)
     CD.baseLen[spell] = v
   end
   return v
+end
+
+-- Whether a recipe spell is a cooldown craft (FAL-562): it shares a cooldown (CD.SHARED), stands alone (CD.ALONE) or the
+-- client gives the spell a base cooldown. The level up planner never plans one and buys its product as a reagent.
+function CD.IsCraft(spell)
+  if type(spell) ~= "number" then return false end
+  return CD.SHARED[spell] ~= nil or CD.ALONE[spell] == true or baseLen(spell) > 0
 end
 
 -- Rows of the Cooldowns list: one per cooldown recipe a character knows, then the cooldown recipes (in the recipe data of

@@ -121,7 +121,7 @@ return {
 
     P.step("Clear empties the list")
     P.click(rib)
-    local accept = popupPress(P, "AHLEDGER_CLEAR_SHOPPING", function() P.click(panel.shopClear) end)
+    local accept = popupPress(P, "FAL_CLEAR_SHOPPING", function() P.click(panel.shopClear) end)
     P.eq(A.Shopping.Count(P.db()), #added, "Clear asks first and takes nothing off")
     accept()
     P.eq(A.Shopping.Count(P.db()), 0, "the confirmed Clear empties the shopping list")

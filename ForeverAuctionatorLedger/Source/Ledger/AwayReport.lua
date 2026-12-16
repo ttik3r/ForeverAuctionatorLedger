@@ -6,7 +6,7 @@
 --     open postings): "5 auctions ended while you were away (sold or expired). Open your mailbox to see."
 --     Without a mail it never says sold. Both give one line.
 -- The logout time is db.away[char]. The Away report module (A.Modules, "awayreport") gates all of it. Read only.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local AR = {}
 A.AwayReport = AR

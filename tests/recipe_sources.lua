@@ -377,13 +377,22 @@ return function(A, eq, fresh, NOW)
   eq(RS.Static(2153), nil, "a trainer spell is not a recipe item")
   local taughtByItem = {}
   for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
-  local badTrainer
+  local badTrainer, nEnchants = nil, 0
   for spell, raw in pairs(D.trainer) do
-    if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and raw[4] > 0 and raw[5] >= 1 and #raw[6] >= 2) then
+    -- an enchant (FAL-572) makes no item: no product and no units, Enchanting only
+    local enchant = raw[4] == nil and raw[5] == nil and D.profs[raw[1]] == "Enchanting"
+    if enchant then nEnchants = nEnchants + 1 end
+    if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and (enchant or raw[4] > 0 and raw[5] >= 1) and #raw[6] >= 2) then
       badTrainer = badTrainer or spell
     end
   end
-  eq(badTrainer, nil, "every trainer row has a profession, yellow under grey, a product and materials, and no recipe item teaches it")
+  eq(badTrainer, nil, "every trainer row has a profession, yellow under grey, a product (an enchant none) and materials, and no recipe item teaches it")
+  eq(nEnchants > 40, true, "the trainer's enchants are in the data: " .. nEnchants)
+  local chest = RS.StaticTrainer(7420) -- Enchant Chest - Minor Health
+  eq(chest and chest.prof == "Enchanting" and chest.out == nil and chest.reagents[1][1] == 10940 and chest.th.yellow == 70, true,
+    "a trainer enchant: Enchanting, no product, its dust, its colours")
+  local ench = RS.TrainerRecipes("Enchanting")[7420]
+  eq(ench and ench.o == nil and ench.r[1][1] == 10940, true, "the planner reads it with no product")
   eq(RS.SourceLabel(pants), "Trainer", "the Source word")
   eq((RS.WhereText(pants)), "Taught by a profession trainer", "the where line")
   eq(select(2, RS.WhereText(pants)), false, "it is not Classic data")
@@ -429,7 +438,8 @@ return function(A, eq, fresh, NOW)
   eq(tr and tr.profit, nil, "no profit while a material has no price")
   local nTrainerRows = 0
   for _, r in ipairs(rows) do if r.trainer then nTrainerRows = nTrainerRows + 1 end end
-  eq(nTrainerRows, nTrainer, "every trainer recipe none of the characters knows is listed")
+  eq(nTrainerRows, nTrainer - nEnchants, "every trainer recipe none of the characters knows is listed, but the enchants")
+  eq(byId[-7420], nil, "a trainer enchant makes no item: no Can learn row")
   -- prices make a profit
   local lwPrices = { [2303] = 5000 }
   for _, e in ipairs(pants.reagents) do lwPrices[e[1]] = 100 end
@@ -712,6 +722,25 @@ return function(A, eq, fresh, NOW)
       eq(plan.estimate, true, p .. ": a climb on trainer recipes is an estimate")
     end
 
+    -- the recipes learned with a profession (FAL-566): in every climb of it, with no lo and no fee
+    local nStarter, nRows = 0, 0
+    for _ in pairs(D.starter) do nStarter = nStarter + 1 end
+    for _ in pairs(RS.StarterRecipes()) do nRows = nRows + 1 end
+    eq(nStarter > 0 and nRows == nStarter, true, "every starter spell of the data is a planner recipe")
+    local bolt = RS.ClimbRecipes(db, "Tailoring")[2963] -- Bolt of Linen Cloth, learned with Tailoring
+    eq(bolt and bolt.st == true and bolt.p == "Tailoring" and bolt.o == 2996, true, "a Tailoring climb has Bolt of Linen Cloth")
+    eq(bolt and bolt.lo == nil and bolt.fee == nil, true, "known from skill 1, no fee")
+    eq(RS.ClimbRecipes(db, "Alchemy")[2963], nil, "only in its own profession")
+    local boltTh = RS.StaticLevels(2963)
+    eq(boltTh and boltTh.yellow == 25 and boltTh.grey == 50, true, "a starter spell has its thresholds for a cached copy")
+    eq(RS.TrainerRecipes("Tailoring")[2963], nil, "it is no trainer recipe (not in Can learn)")
+    for _, p in ipairs(D.profs) do
+      local starters = 0
+      for _ in pairs(RS.StarterRecipes(p)) do starters = starters + 1 end
+      eq(starters > 0, true, p .. " has recipes learned with it")
+    end
+    eq(RS.StarterRecipes("Cooking")[8604] ~= nil, true, "Herb Baked Egg: learned with Cooking though a recipe item teaches it too")
+
     -- memo: with src.memo a repeat climb costs no planner run until the data, the recipes, the prices or the hour move
     db.recipes = {}
     local memoSrc = { costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, now = NOW, memo = true }
@@ -734,11 +763,17 @@ return function(A, eq, fresh, NOW)
     eq((climbRuns(memoSrc)), 0, "and kept again")
     db.recipes[999020] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Tailoring", th = { yellow = 20, grey = 50 } }
     eq((climbRuns(memoSrc)), first, "a new cached recipe: planned again")
+    -- the enchants the planner reads too (LevelUp.Recipes, FAL-572): one kept, or colours recorded on one, plans again
+    db.enchants = { [999021] = { n = "Enchant Test", p = "Enchanting", r = { { 10940, 1 } } } }
+    eq((climbRuns(memoSrc)), first, "a newly kept enchant: planned again")
+    eq((climbRuns(memoSrc)), 0, "and kept again")
+    db.enchants[999021].d = { orange = { 1, 1 } }
+    eq((climbRuns(memoSrc)), first, "colours recorded on a kept enchant: planned again")
     memoSrc.now = NOW + 3600
     eq((climbRuns(memoSrc)), first, "the next hour: planned again")
     local plain2 = climbRuns(src)
     eq(plain2, first, "without src.memo every call plans")
-    db.recipes = {}
+    db.recipes, db.enchants = {}, nil
     fresh()
   end
 

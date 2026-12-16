@@ -3,7 +3,7 @@
 -- Upstream: Wago DB2 CSVs of the WoW: Forever client, build 1.60.1.71309 (Item, ItemSparse): the items whose
 -- ItemSparse Flags_0 has the no-disenchant bit, plus EXTRA_NO_DE. Game data (c) Blizzard Entertainment.
 -- [itemID] = true. Ledger/DEDeals.lua DD.Disenchantable reads it.
-local A = AHLedger
+local A = FAL
 A.NoDisenchant = {
 [4614]=true,[11287]=true,[11288]=true,[11289]=true,[11290]=true,[12185]=true,[12584]=true,[15200]=true,[16315]=true,[16335]=true,[16336]=true,[16337]=true,
 [16341]=true,[16342]=true,[16345]=true,[16367]=true,[16369]=true,[16370]=true,[16391]=true,[16392]=true,[16393]=true,[16394]=true,[16395]=true,[16396]=true,

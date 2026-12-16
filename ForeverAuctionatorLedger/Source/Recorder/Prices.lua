@@ -11,7 +11,7 @@
 -- when a full scan arrives. Partial passes only sample keys whose price changed. a is the day max.
 -- Candles older than candleDays roll up into weekly buckets AHLEDGER_DB.weeks / weeksBW
 -- [itemKey][weekStartDay] = { o, h, l, c, n, a }, pruned past candleWeeks (156).
-local A = AHLedger
+local A = FAL
 local M = A.Market
 local H = A.History
 local U = A.Util

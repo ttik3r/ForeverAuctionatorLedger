@@ -29,7 +29,7 @@
 -- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
 -- per SellChance.Build), and with no postings of yours reads the chance from it and the units listed in the newest
 -- scan (SellChance.ScanChance).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local H = A.History
 local U = A.Util

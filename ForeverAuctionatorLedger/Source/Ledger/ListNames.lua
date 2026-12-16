@@ -4,7 +4,7 @@
 -- player's old lists move to the new names once (N.Migrate), entry by entry, so nothing the player put on one is lost.
 -- These are Auctionator's lists. The Ledger's own list, the Ledger Shopping list window, is a different thing
 -- (Ledger/Shopping.lua).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local N = {}
 A.ListNames = N

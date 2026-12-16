@@ -1,7 +1,7 @@
 -- The /fal bug dialog, drawn with the addon's Skin. The player picks where the bug is and what kind it is and may say
 -- what happened; the report below updates as they do, and two read-only boxes hold it ready to copy: one line for
 -- Discord and a GitHub link with the issue form filled in. Nothing is sent.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -17,7 +17,7 @@ end
 
 local function build()
   local BR = A.BugReport
-  local d = S.Dialog("AHLedgerBugReport", W, H, L["Report a bug"])
+  local d = S.Dialog("FALBugReport", W, H, L["Report a bug"])
   d.pick = { area = "general", problem = "other" }
 
   -- 1-3. Where, what and their words: one row each, the controls in a column past the widest label.

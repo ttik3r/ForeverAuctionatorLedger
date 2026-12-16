@@ -12,9 +12,9 @@ return {
     P.click(page.rows.keys)
     P.look("key bindings")
     local rows = {
-      { "AHLEDGER_SNIPE_SCAN", "F7", "Scan the next item" },
-      { "AHLEDGER_SNIPE_BUY", "F8", "Buy next" },
-      { "CLICK AHLedgerDEButton:LeftButton", "F9", "Disenchant next" },
+      { "FAL_SNIPE_SCAN", "F7", "Scan the next item" },
+      { "FAL_SNIPE_BUY", "F8", "Buy next" },
+      { "CLICK FALDEButton:LeftButton", "F9", "Disenchant next" },
     }
     for _, d in ipairs(rows) do
       local action, key, name = d[1], d[2], d[3]

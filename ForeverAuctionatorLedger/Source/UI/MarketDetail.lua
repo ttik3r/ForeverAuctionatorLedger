@@ -1,7 +1,7 @@
 -- Market page, right pane: the selected item (or the AH profit curve, your gold, net worth): header with price and
 -- change, indicator toggles, price chart with volume bars and the stats footer. Reads the page state
 -- (selection, item list) from MarketView; nothing here changes it except the Pin button. See docs/design.md.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

@@ -28,7 +28,7 @@ do
   end
 end
 
-local A = AHLedger
+local A = FAL
 local fails, count = 0, 0
 local function eq(got, want, label)
   count = count + 1
@@ -895,6 +895,27 @@ do
   -- an entry with no source is unusable, not fatal
   fresh()
   eq(J.Map({ { id = "x", logs = { Questing = { { rewardMoney = 5, time = NOW }, "junk" } } } }).stats.invalid, 2, "jo invalid")
+  -- a sendCost that holds the gold: the postage alone; the import key keeps the raw sendCost, so an older import of
+  -- the same entry (amount = sendCost) matches, and the load repair of that line does not let it in again
+  local function gfix()
+    return { { id = "Logs-1", logs = { BasicMailSent = {
+      { recipient = "Brynna Vale", subject = "gold", money = 7000, cod = 0, sendCost = 7000, time = NOW - 400, source = src() },
+      { recipient = "Corin Duskmane", subject = "", money = 0, cod = 0, sendCost = 390, time = NOW - 300, source = src() } } } } }
+  end
+  fresh()
+  J.Import(gfix())
+  local post, items
+  for _, r in ipairs(AHLEDGER_DB.other) do
+    if r.source == "Postage to Brynna Vale" then post = r elseif r.source == "Postage to Corin Duskmane" then items = r end
+  end
+  eq(post and post.amount, -30, "jo postage holding the gold: the postage alone")
+  eq(items and items.amount, -390, "jo postage with no gold sent: kept")
+  local n = #AHLEDGER_DB.other
+  post.amount = -7000 -- what an import before the fix saved
+  if AHLEDGER_DB.applied then AHLEDGER_DB.applied.sendPostage2 = nil end
+  A.DB.Init()
+  eq(post.amount, -30, "jo old import line repaired on load")
+  J.Import(gfix()); eq(#AHLEDGER_DB.other, n, "jo re-import after the repair adds nothing")
 end
 
 -- Availability messages without Journalator
@@ -984,7 +1005,7 @@ end
 
 -- ## Public API v1
 do
-  local V1 = AHLedger.API.v1
+  local V1 = FAL.API.v1
   A.DB.ready = false
   eq(V1.GetItemStats(100), nil, "api not ready returns nil")
   fresh()
@@ -2929,7 +2950,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.KeyString("LSHIFT", true, false, false), nil, "bare modifier waits"); eq(SE.KeyString("RCTRL", false, true, false), nil, "bare right ctrl waits")
   eq(SE.KeyString("", false, false, false), nil, "empty key"); eq(SE.KeyString(nil, false, false, false), nil, "nil key")
   eq(SE.KeyString("ALT", false, false, true), nil, "bare alt waits")
-  eq(SE.ACTION, "AHLEDGER_TOGGLE", "binding action name")
+  eq(SE.ACTION, "FAL_TOGGLE", "binding action name")
 end
 
 do -- Sniper engine
@@ -3222,6 +3243,7 @@ dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
 dofile("tests/skillup.lua")(A, eq, fresh, NOW)
 dofile("tests/kept.lua")(A, eq, fresh, NOW)
+dofile("tests/bag_badges.lua")(A, eq, fresh, NOW)
 dofile("tests/ignored_items.lua")(A, eq, fresh, NOW)
 dofile("tests/shopping.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_guard.lua")(A, eq, fresh, NOW)
@@ -3317,25 +3339,26 @@ dofile("tests/services.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
+dofile("tests/rename.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
-  eq(x:find('<Binding name="CLICK AHLedgerDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
+  eq(x:find('<Binding name="FAL_TOGGLE" header="FAL" category="ADDONS">FAL_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
+  eq(x:find('<Binding name="CLICK FALDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
     "bindings.xml has Disenchant next click the helper's secure button (no Lua body: a body cannot press it)")
   local win = io.open("ForeverAuctionatorLedger/Source/UI/Window.lua"):read("*a")
-  eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
+  eq(win:find("\nfunction FAL_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
   local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
   eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
   -- FAL-490: one binding per helper window, named after its key, toggling it through a global Helpers.lua defines
   local helpers = io.open("ForeverAuctionatorLedger/Source/UI/Helpers.lua"):read("*a")
-  eq(helpers:find("\nfunction AHLedger_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
+  eq(helpers:find("\nfunction FAL_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
   local n = 0
-  for name, key in x:gmatch('<Binding name="AHLEDGER_HELPER_(%u+)" category="ADDONS">AHLedger_ToggleHelper%("(%l+)"%)</Binding>') do
+  for name, key in x:gmatch('<Binding name="FAL_HELPER_(%u+)" category="ADDONS">FAL_ToggleHelper%("(%l+)"%)</Binding>') do
     n = n + 1
     eq(name, key:upper(), "helper binding " .. name .. " toggles its own helper")
   end
-  eq(n >= 1 and x:find('AHLedger_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
+  eq(n >= 1 and x:find('FAL_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
@@ -3684,12 +3707,14 @@ do -- gold flow by source (AHL-41)
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
-  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_FALEDGER1 = true,
-    AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
-    AHLedger_MassBuy = true,
-    BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
-    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true, BINDING_NAME_AHLEDGER_MASS_BUY = true,
-    BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = true, BINDING_NAME_AHLEDGER_HELPER_SERVICES = true }
+  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, FAL = true, SLASH_FALEDGER1 = true,
+    FAL_ToggleWindow = true, FAL_ToggleHelper = true, FAL_SnipeScan = true, FAL_SnipeBuy = true,
+    FAL_MassBuy = true,
+    BINDING_HEADER_FAL = true, BINDING_NAME_FAL_TOGGLE = true,
+    BINDING_NAME_FAL_SNIPE_SCAN = true, BINDING_NAME_FAL_SNIPE_BUY = true, BINDING_NAME_FAL_MASS_BUY = true,
+    BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true,
+    AHLedger = true, AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, -- FAL-571
+    AHLedger_SnipeBuy = true, AHLedger_MassBuy = true } -- FAL-571: the old globals, aliases through 0.1.6.2 (Core/Rename.lua)
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))

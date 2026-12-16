@@ -55,7 +55,7 @@ function Checks:chat(where)
     local l = line:lower()
     if not l:find("^>") and not l:find("%[playground%]") then
       -- a /fal help line ("/fal bug: informar de un error") describes a command; it reports nothing
-      if not l:find("^ahledger:%s+/fal[^:]*: ") then
+      if not l:find("^fal:%s+/fal[^:]*: ") then
         for _, w in ipairs(Checks.ERROR_WORDS) do
           if l:find(w, 1, true) then self.emit("addon-error", "fail", where, line); break end
         end

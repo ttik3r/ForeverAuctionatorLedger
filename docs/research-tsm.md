@@ -57,7 +57,7 @@ Gaps we can fill: realised per-item profit with cut, deposit and expiry losses; 
 
 ## 4. API feasibility (modern client)
 
-Warcraft Wiki API pages are thin and under maintenance; items marked (verify) rest on common addon behaviour and need an in-game probe with AHLedgerProbe.
+Warcraft Wiki API pages are thin and under maintenance; items marked (verify) rest on common addon behaviour and need an in-game probe with FALProbe.
 
 | Need | API | Window needed | Cache strategy |
 |---|---|---|---|

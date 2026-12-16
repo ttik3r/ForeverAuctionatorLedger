@@ -13,7 +13,7 @@
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local I = {}
 A.Inventory = I

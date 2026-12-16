@@ -12,7 +12,7 @@
 -- the player's own request and always go on.
 -- Reagents for those crafts, merged across items, minus the reagents held (bags, bank, mail; units listed
 -- on the AH are for sale and do not count), go on the Auctionator list "(FAL) Targets" (Targets.Refresh).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local CS = {}
 A.CraftStock = CS

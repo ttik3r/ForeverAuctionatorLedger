@@ -165,7 +165,7 @@ async function build() {
 --   present for reference loot. mobs[n] = "name|minLevel|maxLevel|zone" (zone indexes zones[], 0 none, level 0 unknown).
 -- The table is built by A.DropDataBuild on first use (Ledger/DropSources.lua, DS.Data), so a session that never asks
 -- for a drop source never holds it.
-local A = AHLedger
+local A = FAL
 A.DropDataBuild = function()
 return {
   build = ${q(PFQUEST_SHA.slice(0, 7) + "/" + NEXUS_SHA.slice(0, 7))},

@@ -549,14 +549,14 @@ local function modePass(ctx, cell, pro, opts)
 
   if not pro then
     A.UI.ShowEntryDialog()
-    local dialog = AHLedgerEntryFrame
+    local dialog = FALEntryFrame
     state("manual entry", { dialog })
     dialog:Hide()
   end
 
   -- The bug report, with the longest area and problem labels picked and a typed line
   A.UI.ShowBugReport(A.BugReport.Env())
-  local bug = AHLedgerBugReport
+  local bug = FALBugReport
   bug.pick.area, bug.pick.problem = "recording", "missing"
   bug.area.Update(); bug.problem.Update()
   bug.said:SetText("The sale from the mailbox is missing")
@@ -564,6 +564,12 @@ local function modePass(ctx, cell, pro, opts)
   ctx.tick(1)
   state("bug report", { bug })
   bug:Hide()
+
+  -- The What's new window, with every release it keeps (the longest list an update can show)
+  A.UI.ShowWhatsNew(A.WhatsNew)
+  ctx.tick(1)
+  state("what's new", { FALWhatsNew })
+  FALWhatsNew:Hide()
 
   -- Settings: every section (the cog), then back
   A.UI.ToggleSettings(view)
@@ -709,6 +715,27 @@ local function ahPass(ctx, cell)
       A.UI.RefreshAHPanel()
       state("header at its widest")
       Q.Totals, Q.OpenListings = realTotals, realOpen
+      A.UI.RefreshAHPanel()
+      -- the Undercut tab with a row of each kind at its widest (FAL-564): millions of deposit, the advice both ways, one left up
+      local PH, US = A.PanelHints, A.UndercutScan
+      local realUnder, realSkipped = PH.Undercuts, US.Skipped
+      PH.Undercuts = function()
+        local rows = {}
+        for i, advice in ipairs({ { action = "repost", gain = 5, cost = 3 }, { action = "leave", gain = 3, cost = 5 }, false, { action = "repost", gain = 5, cost = 3 } }) do
+          rows[i] = { itemID = 2589, qty = i == 4 and 200 or 1, left = 40 * 3600, unit = 99999999, status = "undercut", under = 99999999,
+            ahead = 9999, auctionID = i, depositLost = 99999999, depositSource = "estimated", cheapest = 5, advice = advice or nil, checked = time() }
+        end
+        return rows
+      end
+      US.Skipped = function(id) return id == 4 end
+      for _, tab in ipairs(f.tabs) do
+        if tab.key == "undercut" and tab:IsVisible() then
+          PG.clickFrame(tab)
+          A.UI.RefreshAHPanel()
+          state("undercut rows at their widest")
+        end
+      end
+      PH.Undercuts, US.Skipped = realUnder, realSkipped
       A.UI.RefreshAHPanel()
       if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
         local mb = f.mass

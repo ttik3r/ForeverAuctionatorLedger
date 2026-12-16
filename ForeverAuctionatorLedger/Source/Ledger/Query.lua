@@ -1,6 +1,6 @@
 -- Pure query functions over AHLEDGER_DB tables: filters, totals, sorted rows.
 -- No frames, no globals except date() so they can be tested offline.
-local A = AHLedger
+local A = FAL
 local U = A.Util
 local Q = {}
 A.Query = Q

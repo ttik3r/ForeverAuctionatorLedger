@@ -16,7 +16,7 @@
 -- Profit = DE value - the item's AH price at the same AH; margin = profit / AH price. A row needs a profit of 1c and
 -- the minimum deal profit, and a listing seen within DD.LISTING_DAYS. DD.Value (the tooltip's DE value at today's
 -- prices) stays as it was.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local DD = {}

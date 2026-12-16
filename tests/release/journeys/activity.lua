@@ -200,7 +200,7 @@ J[#J + 1] = {
     P.expect(not menuHas(P, "Delete manual entry"), "recorded sales cannot be deleted from the item menu")
     local quantity = rows[1].d.qty
     P.pick("Edit quantity / amount...")
-    local dialog = AHLedgerEntryFrame
+    local dialog = FALEntryFrame
     if not P.expect(dialog and dialog:IsVisible(), "the recorded item menu opens the edit form") then return end
     P.type(dialog.qty.edit, tostring(quantity + 1))
     P.click(dialog.ok)

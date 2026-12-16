@@ -709,5 +709,5 @@ function D.afterLogin()
   for id, keep in pairs({ [13510] = 4, [13511] = 2, [13454] = 10, [13457] = 20, [13463] = 30 }) do
     tg.items[id] = { keep = keep, set = "s1", t = t }
   end
-  AHLedger.Data.Changed()
+  FAL.Data.Changed()
 end

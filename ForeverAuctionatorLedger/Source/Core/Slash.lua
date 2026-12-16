@@ -1,4 +1,4 @@
-local A = AHLedger
+local A = FAL
 local L = A.L
 
 local function collect()
@@ -73,7 +73,7 @@ local USAGE = {
   L["/fal kept [<item>|clear]: items never suggested for sale"],
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
   L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"],
-  L["/fal levelup [<target skill>] [list]: leveling plan"],
+  L["/fal levelup [<profession>] [<target skill>] [list|replan]: leveling plan"],
   L["/fal craft [scan|probe]: cached recipes"],
   L["/fal cost <item> <gold|clear>: set an item's cost"],
   L["/fal add sale|purchase|other <item or text> <qty> <gold>: add a record"],
@@ -91,6 +91,7 @@ local USAGE = {
   L["/fal prices: price history status"],
   L["/fal cd: profession cooldowns"],
   L["/fal pc [on|off]: !pc price checks in chat"],
+  L["/fal badges [on|off]: sell badges on bag items"],
   L["/fal debug [on|off]: debug messages in chat"],
   L["/fal log: the debug log"],
   L["/fal minimap: show or hide the minimap button"],
@@ -115,7 +116,7 @@ local function printNews()
   local r = A.WhatsNew and A.WhatsNew[1]
   if not r then return A.Print(L["no release notes yet"]) end
   A.Print(L["What's new in %s:"]:format(tostring(r.version)))
-  for _, item in ipairs(r.items or {}) do A.Print("- " .. item) end
+  for _, item in ipairs(r.items or {}) do A.Print("- " .. A.Help.Full(item)) end
 end
 
 local function handler(msg)
@@ -166,6 +167,16 @@ local function handler(msg)
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
     elseif arg ~= "" then return A.Print(L["/fal pc on | off (empty shows the state)"]) end
     A.Print(A.PriceCheck.Enabled(s) and L["!pc price checks in chat are on."] or L["!pc price checks in chat are off."])
+  elseif cmd == "badges" then
+    local s, BB = A.DB.Get().settings, A.BagBadges
+    local want
+    if arg == "on" then want = true elseif arg == "off" then want = false
+    elseif arg == "" then want = not BB.Enabled(s)
+    else return A.Print(L["/fal badges on | off (empty toggles)"]) end
+    s.bagBadges = want or nil
+    BB.Apply()
+    A.Print(want and L["Sell badges on bag items are on."] or L["Sell badges on bag items are off."])
+    if want and not A.Modules.On("bags") then A.Modules.Tell("bags") end
   elseif cmd == "cd" then
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())
@@ -372,7 +383,7 @@ local function handler(msg)
     if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp()) then usage() end
   elseif cmd == "new" then
     A.Help.MarkSeen()
-    if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp(A.Help.NEW)) then printNews() end
+    if not (A.UI and A.UI.ShowWhatsNew and A.UI.ShowWhatsNew()) then printNews() end
   else usage() end
 end
 

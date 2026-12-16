@@ -3,7 +3,7 @@
 -- archive and forgets their dedupe keys. Records imported before this log existed have no imp and
 -- stay. Pure Lua.
 --   AHLEDGER_DB.imports = { { id, source, t, n }, ... }   oldest first, at most KEEP entries
-local A = AHLedger
+local A = FAL
 local L = {}
 A.ImportLog = L
 
@@ -125,7 +125,7 @@ function L.UndoAndReport(db)
 end
 
 -- The Undo buttons call this: ask first, naming the source and what would go. onDone() runs after an undo.
-L.POPUP = "AHLEDGER_UNDO_IMPORT"
+L.POPUP = "FAL_UNDO_IMPORT"
 function L.RequestUndo(onDone)
   local db = A.DB.Get()
   local c = L.Preview(db)

@@ -6,7 +6,7 @@
 -- reads it again, so gold taken from the mail leaves it as it joins the cash, and values the holdings again soon after. The value of the items after the AH cut
 -- (Market.HeldValue: the 14-day median less the cut, as Stats > Capital) goes to AHLEDGER_DB.worth once per
 -- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
-local A = AHLedger
+local A = FAL
 local R = {}
 A.InventoryRecorder = R
 

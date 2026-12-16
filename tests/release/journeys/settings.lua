@@ -263,9 +263,9 @@ return {
       P.expect(P.view().tabs.bags:IsVisible(), "the Bags tab returns")
       local minimap = page.moduleRows.minimap
       H.clickCtl(P, page, minimap.check)
-      P.expect(not AHLedgerMinimapButton:IsShown(), "the minimap button hides when its module is off")
+      P.expect(not FALMinimapButton:IsShown(), "the minimap button hides when its module is off")
       H.clickCtl(P, page, minimap.check)
-      P.expect(AHLedgerMinimapButton:IsShown(), "and returns")
+      P.expect(FALMinimapButton:IsShown(), "and returns")
       P.look("settings modules")
 
       P.step("the time range from General shows on the Ledger page")
@@ -648,17 +648,17 @@ return {
 
       P.step("copy the active profile and rename the copy")
       general()
-      accept("AHLEDGER_NEW_PROFILE", "name and accept the copied profile", function() button("New copy of this profile...") end, "Release Copy")
+      accept("FAL_NEW_PROFILE", "name and accept the copied profile", function() button("New copy of this profile...") end, "Release Copy")
       P.eq(profiles.Active(), "Release Copy", "the new copy becomes active")
       P.eq(A.UI.Skin.theme.name, "terminal", "the copy starts with the original profile's skin")
       general()
-      accept("AHLEDGER_RENAME_PROFILE", "accept the new name", function()
+      accept("FAL_RENAME_PROFILE", "accept the new name", function()
         H.clickCtl(P, page, row("Release Copy").ren)
       end, "Release Renamed")
       P.eq(profiles.Active(), "Release Renamed", "Rename keeps the renamed profile active")
 
       P.step("a blank profile uses defaults and opens setup")
-      accept("AHLEDGER_NEW_PROFILE", "name and accept the blank profile", function() button("New blank profile...") end, "Release Blank")
+      accept("FAL_NEW_PROFILE", "name and accept the blank profile", function() button("New blank profile...") end, "Release Blank")
       P.eq(profiles.Active(), "Release Blank", "the new blank profile becomes active")
       P.eq(A.UI.Skin.theme.name, A.DB.DEFAULT_SKIN, "a blank profile does not copy the old skin")
       P.eq(P.view().page, "setup", "a blank profile opens setup")
@@ -670,7 +670,7 @@ return {
       P.eq(profiles.Active(), "Release Renamed", "Use switches to the renamed profile")
       P.eq(A.UI.Skin.theme.name, "terminal", "Use applies that profile's skin immediately")
       general()
-      accept("AHLEDGER_DELETE_PROFILE", "confirm deleting the inactive profile", function()
+      accept("FAL_DELETE_PROFILE", "confirm deleting the inactive profile", function()
         H.clickCtl(P, page, row("Release Blank").del)
       end)
       P.notSee("Release Blank", "the deleted profile leaves the list")
@@ -1139,14 +1139,14 @@ return {
 
       P.step("Reset asks first and Cancel changes nothing")
       local undo = A.DB.Get().resetUndo
-      local asked = H.popup(P, "AHLEDGER_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
+      local asked = H.popup(P, "FAL_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
       P.expect(asked and asked.data and asked.data.key == "chat", "Reset on Chat & alerts asks about that page")
       P.eq(st().debug, true, "Cancel keeps Debug messages on")
       P.eq(A.DB.Get().resetUndo, undo, "Cancel keeps no undo copy")
       P.eq(A.Modules.On("bags"), false, "Cancel keeps the Bags module off")
 
       P.step("Accept resets this page and keeps the other")
-      H.popup(P, "AHLEDGER_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
+      H.popup(P, "FAL_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
       P.expect(not st().debug, "Accept puts Debug messages back to off")
       P.eq(A.Modules.On("bags"), false, "the Modules page keeps its Bags setting")
       H.section(P, page, "modules")

@@ -11,7 +11,7 @@
 --   Update()       re-reads the setting and the shown windows: starts or stops the check, restores when off.
 --   Enabled(s) / Pct(s)   the settings with defaults (s = db.settings): off; PCT_DEFAULT.
 --   Faded()        true while the windows are faded.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local W = {}
 UI.WindowFade = W

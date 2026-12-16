@@ -2,7 +2,7 @@
 -- the money none of them explains (Unattributed).
 -- Pure logic lives in Ledger/Other.lua. Every Blizzard call is guarded; Blizzard functions are only
 -- hooked (hooksecurefunc), never replaced. See docs/research.md "to confirm in game" for the open events.
-local A = AHLedger
+local A = FAL
 local O = A.Other
 local R = {}
 A.OtherGold = R
@@ -333,7 +333,15 @@ local function onSendMail(recipient, subject)
   if not A.DB.ready then return end
   local money = safe(GetSendMailMoney) or 0
   local cod = safe(GetSendMailCOD) or 0
-  local postage = safe(GetSendMailPrice) or 0
+  local items -- nil: the client has no HasSendMailItem, so the count is unknown
+  if type(HasSendMailItem) == "function" then
+    items = 0
+    for i = 1, O.MAIL_ATTACHMENTS do
+      if safe(HasSendMailItem, i) then items = items + 1 end
+    end
+  end
+  -- the client's price can count the gold attached in: Other.SendPostage keeps the postage alone
+  local postage = O.SendPostage(safe(GetSendMailPrice) or 0, money, items)
   local recs = O.MailSend(recipient, subject, money, cod, postage)
   if #recs == 0 then return end
   local key = table.concat({ recipient or "", subject or "", money, cod, postage }, "|")

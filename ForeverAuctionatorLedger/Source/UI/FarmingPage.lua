@@ -15,7 +15,7 @@
 -- (Ledger/PlacePoints.lua, FAL-506).
 -- The numbers come from Ledger/Farming.lua over the loot in the window's range and character filter, valued at today's
 -- prices after the AH cut (the vendor price when the item has none). The view is remembered in settings.farmingView.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

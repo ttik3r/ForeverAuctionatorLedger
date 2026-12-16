@@ -121,7 +121,7 @@ local function namesFromData(PG)
   end
   walk(AHLEDGER_DB)
   -- cached recipes name their product (Crafting.Rows shows rec.n when no item info has it)
-  local A = rawget(_G, "AHLedger")
+  local A = rawget(_G, "FAL")
   if A and A.Crafting and A.Crafting.AllRecipes and AHLEDGER_DB then
     for _, rec in pairs(A.Crafting.AllRecipes(AHLEDGER_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
   end

@@ -34,7 +34,7 @@ tarball=""
 trap 'rm -rf "$lock"; [ -z "$tarball" ] || rm -f "$tarball"' EXIT
 trap 'exit 1' INT TERM HUP
 tarball=$(mktemp "${TMPDIR:-/tmp}/fal-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
-tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger AHLedgerProbe
+tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger FALProbe
 scp -q "$tarball" "$host:ahl-deploy.tar"
 
 # the AddOns folder as a PowerShell single-quoted string: backslashes, ' doubled
@@ -46,10 +46,12 @@ $tmp = Join-Path $env:TEMP "ahl-deploy"
 if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
 New-Item -ItemType Directory $tmp | Out-Null
 tar -xf $tar -C $tmp
-foreach ($d in "ForeverAuctionatorLedger", "AHLedgerProbe") {
+foreach ($d in "ForeverAuctionatorLedger", "FALProbe") {
   robocopy (Join-Path $tmp $d) (Join-Path $addons $d) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $d ($LASTEXITCODE)" }
 }
+# The probe folder from before the rename (FAL-571) goes: with FALProbe next to it both would load.
+$old = Join-Path $addons "AHLedgerProbe"; if (Test-Path $old) { Remove-Item -Recurse -Force $old } # FAL-571
 Remove-Item -Recurse -Force $tmp
 Remove-Item -Force $tar
 PS

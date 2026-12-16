@@ -2,7 +2,7 @@
 -- item of its own, so sales, purchases, failures and postings keep the version they trade: rec.vk, Auctionator's key
 -- for it ("gr:<id>:<suffix>"). A record without vk trades the item itself. DB.Stamp stamps new records; the pass
 -- below fills old ones and those whose version could not be told yet.
-local A = AHLedger
+local A = FAL
 local V = {}
 A.Versions = V
 

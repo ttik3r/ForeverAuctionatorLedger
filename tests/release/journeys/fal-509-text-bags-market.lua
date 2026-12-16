@@ -204,7 +204,7 @@ return {
     P.step("Market: a search that finds nothing in a group and in All watched")
     P.click(mv.buttons.groups)
     P.click(mv.buttons.new)
-    pop.accept("AHLEDGER_NEW_GROUP", "Empty")
+    pop.accept("FAL_NEW_GROUP", "Empty")
     P.eq(headerOf(mv), "Nothing in this group yet", "an empty group says so")
     P.click(mv.searchBox.edit)
     P.type(mv.searchBox.edit, "zzqx")
@@ -219,9 +219,9 @@ return {
     P.click(mv.filtersButton)
     P.pick("Required level...")
     local last = pop.shown[#pop.shown]
-    P.expect(last and last.which == "AHLEDGER_MARKET_RANGE" and last.text1:find("10-40", 1, true), "Required level asks for a range", last and last.text1)
+    P.expect(last and last.which == "FAL_MARKET_RANGE" and last.text1:find("10-40", 1, true), "Required level asks for a range", last and last.text1)
     local before = #P.PG.chat
-    pop.accept("AHLEDGER_MARKET_RANGE", "banana")
+    pop.accept("FAL_MARKET_RANGE", "banana")
     local said = P.PG.chat[#P.PG.chat]
     P.expect(#P.PG.chat > before and P.Ids.plain(said or ""):find("Range: 10-40, 10+, -40", 1, true), "a bad range is answered in one short line", said)
     pop.restore()

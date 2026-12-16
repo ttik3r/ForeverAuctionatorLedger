@@ -2,7 +2,7 @@
 -- the English itself when the locale has no translation for it. Keys are the English text, always one double-quoted
 -- literal in the brackets, so tests/locales.lua finds every one. Each Source/Locales/<code>.lua calls A.AddLocale
 -- once; only the file serving the client's locale fills the table.
-local A = AHLedger
+local A = FAL
 
 local function clientLocale()
   if type(GetLocale) ~= "function" then return "enUS" end

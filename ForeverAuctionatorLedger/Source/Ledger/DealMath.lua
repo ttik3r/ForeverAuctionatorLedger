@@ -43,7 +43,7 @@
 --       chance (m.own, at the same horizon) blended in: p x (1 + w x (own / p1 - 1)), at most 1, where p1 is the
 --       market's chance for one unit and w = n / (n + OWN_K) for your n closed postings, sold or not. Few postings
 --       of yours: about the market's chance; many: yours, a record of not selling included
-local A = AHLedger
+local A = FAL
 local DM = {}
 A.DealMath = DM
 

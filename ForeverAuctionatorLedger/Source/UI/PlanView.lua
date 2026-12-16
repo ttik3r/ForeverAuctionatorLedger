@@ -28,7 +28,7 @@
 -- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
 -- (in that order) before the Item column gives way. A cooldown action's name ("Mooncloth on Elowen") does not fit one
 -- line there: while one is in the table its rows are two lines tall and the Item column wraps a long name.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C

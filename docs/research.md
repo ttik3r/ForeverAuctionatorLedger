@@ -26,7 +26,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Search: `MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`.
   - Shopping lists: `CreateShoppingList`, `GetShoppingListItems`, `AlterShoppingListItem`, `DeleteShoppingListItem`, `ConvertToSearchString`, `ConvertFromSearchString`, `ShoppingListAPITests`.
 
-### Probe results (AHLedgerProbe log)
+### Probe results (FALProbe log)
 - `PostCommodity(itemLocation, duration, quantity, unitPrice)`; duration codes 1, 2 seen.
 - `CalculateCommodityDeposit(itemID, duration, quantity)` matched the gold actually charged on all 7 posts (4c to 82c). Deposit is charged at post time and does not scale with listing price (Tin and Copper Ore at the same price: 12c vs 8c).
 - `AUCTION_HOUSE_AUCTION_CREATED(auctionID)` fires right after each post.
@@ -39,7 +39,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
 - Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
-### Probe results (2026-12-05, AHLedgerProbe log and the Ledger's own records)
+### Probe results (2026-12-05, FALProbe log and the Ledger's own records)
 - Duration codes: 1 gives `timeLeftSeconds` 7198 at the post (2 h), 2 gives 28798 (8 h). Code 3 not seen yet.
 - `GetOwnedAuctionInfo` rows: `auctionID, buyoutAmount, itemKey, itemLink, quantity, status, timeLeftSeconds`. `status` 0 is active, 1 sold (the row stays, counting down about 1 h). `timeLeftSeconds` is seconds. `OWNED_AUCTIONS_UPDATED` has no payload.
 - `UNIT_SPELLCAST_SENT` for the player: the target (2nd arg) is a secret value, so the source item of a cast comes from the bag diff. `C_TradeSkillUI.GetRecipeSchematic` gives the reagents and output quantities of known recipes; enchants have no reagents in it.
@@ -117,7 +117,7 @@ Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/The
 
 ## Mass mail openers (AHL-8): to confirm in game
 Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls through `_G` in one frame. Unverified on Forever:
-- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `AHLedger.Mail.hooked` lists the hooked functions.
+- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `FAL.Mail.hooked` lists the hooked functions.
 - `GetInboxInvoiceInfo` for mail never opened by hand: does it return data at take time? When it does not, the row is provisional (" (estimated)": gross = money in the header, purchases price 0) and `MAIL_SHOW` scanning should avoid it. Count how often provisional rows appear per opener.
 - An opener that caches `local TakeInboxMoney = TakeInboxMoney` at file scope and loads before us escapes the hooks; only the `MAIL_SHOW` and `MAIL_INBOX_UPDATE` scans catch its mail.
 - Mail expiry is 30 days on Forever (dedupe and `MarkLost` assume it) and the inbox caps (mails shown, 50?) and overflow behaviour.
@@ -128,7 +128,7 @@ Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls th
 - `QUEST_TURNED_IN(questID, xp, money)` present and its `money` is the copper reward. Fallback: `QUEST_COMPLETE` + `GetRewardMoney()` + `GetTitle()`, then a PLAYER_MONEY gain of exactly that amount within 10 s. Check the title (`C_QuestLog.GetTitleForQuestID`) and that only one record appears per turn-in.
 - `CHAT_MSG_MONEY` text matches `YOU_LOOT_MONEY` / `LOOT_MONEY_SPLIT` with `GOLD_AMOUNT` / `SILVER_AMOUNT` / `COPPER_AMOUNT` words (enUS: "You loot 2 Silver, 15 Copper", "Your share of the loot is ..."). Fallback: money slots of `LOOT_OPENED` (`GetLootSlotType` Money, `GetLootSlotInfo` name text) recorded on `LOOT_SLOT_CLEARED` only when no chat line of the same amount follows within 1.5 s. The source is named from the money slot's source GUID (a creature by the unit with that GUID, a node or container by the world tooltip title, an item by its GUID in the bags), only while the loot window is open and 1.5 s after; otherwise it is "Loot".
 - Mail: `TakeInboxMoney`, `TakeInboxItem` (COD) and `AutoLootMailItem` are hooked after the call (the mail is still listed until MAIL_INBOX_UPDATE); `GetInboxHeaderInfo` returns sender, subject, money, CODAmount. AH mail is skipped by `Mail.ParseSubject` or an invoice. Check a COD pay-up is recorded once and that failing to pay (not enough gold) does not leave a record (it can: the take is not confirmed).
-- `SendMail` is hooked after the call: `GetSendMailMoney()`, `GetSendMailCOD()`, `GetSendMailPrice()` must still hold the values then. A COD mail records only postage. `MAIL_FAILED` retracts the records of the send; confirm the event fires on Forever.
+- `SendMail` is hooked after the call: `GetSendMailMoney()`, `GetSendMailCOD()`, `GetSendMailPrice()` must still hold the values then. `GetSendMailPrice()` came back as the gold attached on a gold mail to an alt (seen in game), so the postage goes through `Other.SendPostage` with the attachment count (`HasSendMailItem`); check in game what it returns with and without gold, and with attachments. A COD mail records only postage. `MAIL_FAILED` retracts the records of the send; confirm the event fires on Forever.
 - Trades: `TRADE_SHOW` partner from `TradeFrameRecipientNameText`; offers cached from `TRADE_MONEY_CHANGED`, `TRADE_ACCEPT_UPDATE`, `TRADE_UPDATE` (`GetPlayerTradeMoney`, `GetTargetTradeMoney`; the target's gold may only show on `TRADE_ACCEPT_UPDATE`/`TRADE_UPDATE`). `UI_INFO_MESSAGE` with `ERR_TRADE_COMPLETE` confirms; its order relative to `TRADE_CLOSED` is unknown, both orders are handled. A cancelled trade records nothing.
 
 ## Vendors, taxis, trainers (AHL-39): to confirm in game

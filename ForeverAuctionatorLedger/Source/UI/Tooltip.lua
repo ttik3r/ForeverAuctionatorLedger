@@ -8,7 +8,7 @@
 -- "node"), from your gathers of it.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local IS = A.ItemStats

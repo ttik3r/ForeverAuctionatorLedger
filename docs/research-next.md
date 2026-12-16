@@ -25,7 +25,7 @@ Midnight's secret values and chat lockdown hit combat and instances, not AH, mai
 | Time played | TIME_PLAYED_MSG | works |
 | Guild bank money | GetGuildBankMoney (only after the bank frame opens) | works |
 
-Probe in game via AHLedgerProbe (AHL-2): every row above plus zone APIs, ERR_AUCTION_* system lines, buyer-mail item link, duration ↔ timeLeft mapping. Sources: [12.0.7 API changes](https://warcraft.wiki.gg/wiki/Patch_12.0.7/API_changes), [Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values), [GetInboxInvoiceInfo](https://warcraft.wiki.gg/wiki/API_GetInboxInvoiceInfo).
+Probe in game via FALProbe (AHL-2): every row above plus zone APIs, ERR_AUCTION_* system lines, buyer-mail item link, duration ↔ timeLeft mapping. Sources: [12.0.7 API changes](https://warcraft.wiki.gg/wiki/Patch_12.0.7/API_changes), [Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values), [GetInboxInvoiceInfo](https://warcraft.wiki.gg/wiki/API_GetInboxInvoiceInfo).
 
 ## Competitors
 

@@ -9,7 +9,7 @@
 -- page (UI/BagsColumns.lua) that both navs open, so its state is the same in either.
 -- The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
 -- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

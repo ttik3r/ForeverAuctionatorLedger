@@ -21,7 +21,7 @@
 --               row of any source overrides it for its item.
 -- Everything pushed, merged by item, makes the Auctionator list "(FAL) Targets".
 -- Ignoring an item does not change a target you set or remove a material another target needs.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local T = {}
 A.Targets = T

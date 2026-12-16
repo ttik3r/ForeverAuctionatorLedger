@@ -1,7 +1,7 @@
 -- "A buyer has been found for your auction of X." arrives before the mail;
 -- keep its time so sales get the real sale time. On Forever the chat line is a secret value, so the AH's own sold
 -- notification (Recorder/Alerts.lua) stores the notice through S.Note too.
-local A = AHLedger
+local A = FAL
 local S = {}
 A.System = S
 

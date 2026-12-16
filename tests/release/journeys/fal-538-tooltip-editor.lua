@@ -16,7 +16,7 @@ end
 local function previewText(TE)
   local out, tip = {}, TE.Tooltip()
   for i = 1, tip:NumLines() do
-    local fs = _G["AHLedgerPreviewTooltipTextLeft" .. i]
+    local fs = _G["FALPreviewTooltipTextLeft" .. i]
     out[#out + 1] = fs and fs:GetText() or ""
   end
   return table.concat(out, "\n")

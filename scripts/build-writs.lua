@@ -176,7 +176,7 @@ local lines = {
   "-- [writ item id] = { quest (the quest it starts), item (the item to deliver), name (its English name, the",
   "-- shopping-list fallback), prof, band (1-3, the writ's pass through the professions; reputation per band is",
   "-- estimated, see Ledger/Favor.lua WRIT_REP) }. How many to deliver is read from the quest log (Recorder/Favor.lua).",
-  "local A = AHLedger",
+  "local A = FAL",
   "A.WritData = {",
   string.format("  BUILD = %q,", BUILD),
   "  LIST = {",

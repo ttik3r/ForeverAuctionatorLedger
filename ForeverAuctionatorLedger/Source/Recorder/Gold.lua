@@ -4,7 +4,7 @@
 -- written (it would replace the day's real balance and drop the character's net worth).
 -- Login and entering the world also keep the character's class in AHLEDGER_DB.classes[char] (FAL-362: the Mail
 -- helper shows alts in their class colours).
-local A = AHLedger
+local A = FAL
 local G = {}
 A.Gold = G
 

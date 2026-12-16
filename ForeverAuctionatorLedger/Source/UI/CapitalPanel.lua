@@ -5,7 +5,7 @@
 -- Totals count items with both a value and a cost only (Ledger/Capital.lua, for the page's character and
 -- filters: held stock, not the range).
 -- UI.BuildCapital(page, ctx, section, H) is called by StatsPage (H = its small helpers).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

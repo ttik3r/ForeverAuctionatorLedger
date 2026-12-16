@@ -60,7 +60,7 @@ local function tick(n) for _ = 1, n * 4 do PG.tick(0.25) end end
 -- ## A login in combat: the add-on loads, logs in and enters the world with the lockdown on
 PG.inCombat = true
 PG.boot({ seed = 1 })
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 noBlocked("login in combat")
 check(UI.DisenchantButton() == nil, "the Disenchant button was built in combat")

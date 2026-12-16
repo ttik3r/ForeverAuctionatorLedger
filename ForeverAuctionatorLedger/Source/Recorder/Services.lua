@@ -2,7 +2,7 @@
 -- in AHLEDGER_DB.serviceSpells[char] = { [spellID] = true }, and a rogue's Lockpicking skill in
 -- AHLEDGER_DB.lockpicking[char]. Read when the data is ready and, coalesced, after the spells or skills change (a
 -- skill-up fires SKILL_LINES_CHANGED); the Services pages show only what a character can offer.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local SR = {}
 A.ServiceRecorder = SR

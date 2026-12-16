@@ -6,7 +6,7 @@
 --   sale     -> db.sales     { itemName, qty, gross = amount received, cut = 0, depositBack = 0 }
 --   purchase -> db.purchases { itemName, qty, price = amount paid, unit }
 --   other    -> db.other     { kind = "other", source = text, amount (+in / -out), itemCount = qty }
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local M = {}

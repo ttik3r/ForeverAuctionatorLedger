@@ -2,7 +2,7 @@
 -- Tags filter and total the ledger; they never post or cancel anything. Pure Lua.
 --   AHLEDGER_DB.tags = { [tagName] = { [itemKey] = true } }
 -- itemKey is the itemID as a string, or "n:<item name>" for records that only know the name.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local T = {}
 A.Tags = T

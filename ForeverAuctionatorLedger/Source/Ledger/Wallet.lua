@@ -7,7 +7,7 @@
 -- items. A day takes the last reading at or before it, and no reading older than MAIL_DAYS counts (mail expires; an alt
 -- never opened again must not hold gold forever), so taking the gold later leaves the days before as they were. Cash
 -- stays the money in the bags (the gold curve).
-local A = AHLedger
+local A = FAL
 local W = {}
 A.Wallet = W
 

@@ -52,7 +52,7 @@
 --   { key, label, color, inn, out, net, count }
 -- SM.Overview(db, range, char, now, extra, st, bt) -> one flat table of headline numbers (see the
 --   fields below); st = an existing Stats.Compute result to reuse (optional).
-local A = AHLedger
+local A = FAL
 local Q = A.Query
 local ST = A.Stats
 local SM = {}

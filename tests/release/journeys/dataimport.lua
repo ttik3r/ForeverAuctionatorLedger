@@ -49,7 +49,7 @@ end
 -- Opens Import string... and pastes `text` into it; the dialog.
 local function openImport(P, text)
   clickAction(P, dataPage(P, "import"), "Import string...")
-  local d = AHLedgerDataImportFrame
+  local d = FALDataImportFrame
   if not P.expect(d and d:IsShown(), "Import string opens the paste dialog") then return end
   paste(P, d, text)
   P.expect(d.merge:IsEnabled() and d.replace:IsEnabled(), "the string is valid: Merge and Replace are available")
@@ -178,7 +178,7 @@ return {
       end)
       local before = #P.db().sales
       clickAction(P, dataPage(P, "import"), "Import TSM CSV...")
-      local t = AHLedgerImportFrame
+      local t = FALImportFrame
       if P.expect(t and t:IsShown(), "Import TSM CSV... opens its dialog") then
         paste(P, t, string.format("i:%d,1,3,2500,Buyer,Hereone,%d,Auction", TSM_ITEM, time() - 600))
         P.see("1 already recorded", "the preview counts the row as the sale the Ledger already recorded")

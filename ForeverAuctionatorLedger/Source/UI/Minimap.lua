@@ -1,6 +1,6 @@
 -- Tiny draggable minimap button (no libraries), the addon's only minimap icon (no Addon
 -- Compartment entry). The angle lives in AHLEDGER_DB.settings.minimap; whether it shows is the Minimap button module.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -30,7 +30,7 @@ local function onDragUpdate()
 end
 
 local function create()
-  local b = CreateFrame("Button", "AHLedgerMinimapButton", Minimap)
+  local b = CreateFrame("Button", "FALMinimapButton", Minimap)
   b:SetSize(31, 31)
   b:SetFrameStrata("MEDIUM")
   b:SetFrameLevel(8)

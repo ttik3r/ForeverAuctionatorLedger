@@ -22,7 +22,7 @@
 --                            it starts here, is memoised on Auctionator's data stamp and never walks in the caller.
 --   ForItem(itemID, slots)   { itemID, slots, price, perSlot, best } for a bag, nil for any other item.
 --   Subscribe(fn)            fn() after every finished pass.
-local A = AHLedger
+local A = FAL
 local B = {}
 A.BagSlots = B
 

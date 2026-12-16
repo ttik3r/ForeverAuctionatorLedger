@@ -1,6 +1,6 @@
 -- The addon's Blizzard Options page (Game Menu > Options > AddOns): a small launcher. The real
 -- settings live on the Settings page (UI/SettingsPage.lua).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local SE = A.Settings
@@ -10,14 +10,14 @@ A.Options = O
 local NAME = "Forever Auctionator Ledger"
 
 -- Strings the key binding screen reads (Bindings.xml).
-BINDING_HEADER_AHLEDGER = NAME
-BINDING_NAME_AHLEDGER_TOGGLE = L["Open or close the Ledger window"]
-BINDING_NAME_AHLEDGER_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
-BINDING_NAME_AHLEDGER_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
-BINDING_NAME_AHLEDGER_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
-_G["BINDING_NAME_CLICK AHLedgerDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
-BINDING_NAME_AHLEDGER_HELPER_DISENCHANTING = L["Services: open or close the Disenchanting window"]
-BINDING_NAME_AHLEDGER_HELPER_SERVICES = L["Services: open or close the Services window"]
+BINDING_HEADER_FAL = NAME
+BINDING_NAME_FAL_TOGGLE = L["Open or close the Ledger window"]
+BINDING_NAME_FAL_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
+BINDING_NAME_FAL_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
+BINDING_NAME_FAL_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
+_G["BINDING_NAME_CLICK FALDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
+BINDING_NAME_FAL_HELPER_DISENCHANTING = L["Services: open or close the Disenchanting window"]
+BINDING_NAME_FAL_HELPER_SERVICES = L["Services: open or close the Services window"]
 
 local function bindingText(key)
   local ok, txt = pcall(GetBindingText, key)

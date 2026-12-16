@@ -4,7 +4,7 @@
 --   3. "crafted": average reagent cost of our recorded crafts of the item (Crafts.CostOf: the cost recorded on
 --      each craft when it was made; older crafts without one at today's market)
 -- Pure Lua: runs offline in tests.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U, M = A.Util, A.Market
 local Cost = {}

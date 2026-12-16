@@ -12,7 +12,7 @@
 -- edit.suggest: frame, rows (the visible ones), hits, selected (row Up/Down moved to, or nil), IsOpen(), Refresh(),
 -- Close(), Pick(i), Move(step). enterPicked is true while the Enter being handled picked a row, so a box whose Enter
 -- also does something (the Sniper's Add) can leave that to the pick.
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local L = A.L
 local U = A.Util

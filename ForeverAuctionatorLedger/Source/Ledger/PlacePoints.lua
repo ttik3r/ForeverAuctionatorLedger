@@ -12,7 +12,7 @@
 --       this close already)
 --   Get(db, zone, subzone) -> map, x, y | nil   the newest point of the place; subzone nil = of the newest place in the zone
 --   Count(db) -> places, points
-local A = AHLedger
+local A = FAL
 local P = {}
 A.PlacePoints = P
 

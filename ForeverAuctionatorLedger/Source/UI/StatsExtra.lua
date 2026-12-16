@@ -6,7 +6,7 @@
 -- Colours go through S.SetColor / S.BindText with token tables, so the sections re-skin live.
 -- UI.BuildStatsExtra(page, ctx, section, H) is called by StatsPage with its section factory and
 -- the shared small helpers (H).
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C

@@ -89,7 +89,7 @@ return {
       if sp.scroll:GetVerticalScroll() == before then break end
     end
     P.click(target)
-    local box = AHLedgerExportFrame
+    local box = FALExportFrame
     local lines = {}
     for line in ((box and box.edit:GetText()) or ""):gmatch("[^\n]+") do lines[#lines + 1] = line end
     P.eq(lines[1], "Date,Gold,Items,Mail,Net worth", "the export has a Mail column")

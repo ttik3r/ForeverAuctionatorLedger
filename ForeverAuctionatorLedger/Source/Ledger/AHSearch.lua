@@ -1,7 +1,7 @@
 -- The C_AuctionHouse calls the live AH searches share (Ledger/Sniper.lua, Ledger/UndercutScan.lua): each call guarded
 -- (missing on the client: false, "missing"; an error: false, err), the throttle rule, the price sort, the AH open state.
 -- Every search still needs the player's press; nothing here sends one by itself.
-local A = AHLedger
+local A = FAL
 local AS = {}
 A.AHSearch = AS
 

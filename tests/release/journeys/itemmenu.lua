@@ -132,7 +132,7 @@ local function addToShopping(P, rec, row, itemID, name, what)
 end
 
 local function minimapMenu(P, entry)
-  local b = AHLedgerMinimapButton
+  local b = FALMinimapButton
   if P.window():IsShown() then P.slash("/fal") end -- the Ledger window lies over the minimap button
   P.rightClick(b)
   P.pick(P.A.L[entry])

@@ -233,7 +233,7 @@ Terminal's flags, layout and compact tables in neutral greys: border #333333, te
 
 ## Typography
 
-Fonts are Blizzard font objects owned by the addon (names `AHLedgerFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
+Fonts are Blizzard font objects owned by the addon (names `FALFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
 
 **Roles:** base (`GameFontHighlight`; raised and flat button text), small (`GameFontHighlightSmall`; KPI captions, range chips), label (`GameFontNormalSmall`; small headings, column heads, badges), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values, 2 pt larger through the `kpi` font), title (`GameFontNormalLarge`), normal (`GameFontNormal`; native button text, flat title bar and panel text), disable and disableSmall (list empty text).
 

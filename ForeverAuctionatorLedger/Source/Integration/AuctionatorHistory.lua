@@ -4,7 +4,7 @@
 -- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
 -- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
 -- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local H = {}
 A.History = H

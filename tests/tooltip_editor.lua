@@ -240,14 +240,14 @@ return function(A, eq, fresh, NOW)
   -- ## The fixed sample items (UI/TooltipEditor.lua TE.FIXED: BoE green 3202, vendor recipe 2697, Peacebloom 2447, the
   -- Apprentice Herbs crate 248682) are in the shipped Classic data
   do -- read in a bare table: A.RecipeData and A.DropData stay unbuilt for the tests that check it
-    local real = AHLedger
-    AHLedger = {}
+    local real = FAL
+    FAL = {}
     dofile("ForeverAuctionatorLedger/Source/Data/RecipeSources.lua")
-    local recipes = AHLedger.RecipeDataBuild().recipes
-    AHLedger = {}
+    local recipes = FAL.RecipeDataBuild().recipes
+    FAL = {}
     dofile("ForeverAuctionatorLedger/Source/Data/DropSources.lua")
-    local drops = AHLedger.DropDataBuild()
-    AHLedger = real
+    local drops = FAL.DropDataBuild()
+    FAL = real
     eq(recipes[2697] and recipes[2697][3], "v", "the fixed recipe is a vendor recipe in the shipped data")
     local found = false
     for _, id in ipairs(drops.ids) do if id == 3202 then found = true end end

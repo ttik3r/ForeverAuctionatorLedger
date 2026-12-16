@@ -33,7 +33,7 @@
 --                   call (they save the choice, except SetChar: the picked character lasts until logout or /reload)
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -664,7 +664,7 @@ function UI.CreateBagsColumns(parent)
           end
         end
       else
-        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
+        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or "") .. UI.WaitTag(it))
         r.amount:SetText(U.CoinsShort(it.total))
         if not col.noPct then
           local w = sellWin(it, win)

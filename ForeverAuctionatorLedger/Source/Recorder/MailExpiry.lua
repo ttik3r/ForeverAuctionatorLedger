@@ -9,7 +9,7 @@
 -- expired mail is skipped. The Expiring mail alerts module (A.Modules, "mailexpiry") gates everything here: off, no
 -- snapshot is read, no login line prints, and the stored snapshots are dropped (they would be stale when it comes back).
 -- Read only: nothing here opens, takes or returns mail.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local ME = {}
 A.MailExpiry = ME

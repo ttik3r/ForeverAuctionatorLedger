@@ -10,7 +10,7 @@
 -- Candidates and prices come as in Ledger/DEDeals.lua: Auctionator's keys (History.Keys; nothing is
 -- scanned), plus our records and the Sniper's hits. The vendor price is the 11th return of GetItemInfo;
 -- 0 means no vendor buys the item, so it is no deal.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local VD = {}

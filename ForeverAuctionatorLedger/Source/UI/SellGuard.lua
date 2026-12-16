@@ -8,7 +8,7 @@
 -- Price or Quantity box (it posts on its own), are not stopped.
 -- The forms are re-read 5 times a second while the AH is open (our own frame's OnUpdate), and at once after the
 -- Blizzard sell frames' UpdatePostButtonState and on their quantity box's text changes.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

@@ -5,7 +5,7 @@
 -- repairs, ...). Transfers between your own characters are left out unless settings.includeTransfers is on. The realm
 -- in extra (UI.Extra: the current ruleset) scopes everything; item, tag and AH filters narrow the AH records only,
 -- as in Stats > Money.
-local A = AHLedger
+local A = FAL
 local Q, U = A.Query, A.Util
 local D = {}
 A.DeskData = D

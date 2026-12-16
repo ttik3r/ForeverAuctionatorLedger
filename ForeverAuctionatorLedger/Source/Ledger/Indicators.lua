@@ -1,7 +1,7 @@
 -- Chart indicators over a price series (array of numbers, oldest first). Pure Lua.
 -- Every function returns an array the same length as the input; entries that need more
 -- history than is available are nil (SMA and Bollinger: first n-1 entries).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local I = {}
 A.Indicators = I

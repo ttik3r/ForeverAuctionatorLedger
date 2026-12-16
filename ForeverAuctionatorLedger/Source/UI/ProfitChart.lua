@@ -8,7 +8,7 @@
 --     (nil: the line), text } }, tooltip(i, GameTooltip), format(copper) -> tick text. Unchanged data does not redraw.
 --   chart:Highlight(set)  set = { [key] = true }: those parts stay lit, the rest dim; nil lights every part
 --   chart.onHover(i)      called with the bucket under the mouse, nil when it leaves
-local A = AHLedger
+local A = FAL
 local UI = A.UI
 local S = UI.Skin
 local C = S.C

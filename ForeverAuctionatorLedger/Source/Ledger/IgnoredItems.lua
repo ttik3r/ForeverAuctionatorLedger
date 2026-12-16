@@ -2,7 +2,7 @@
 -- Stored like Kept: account-wide, outside settings, in backups and exports, kept by Erase records.
 --   AHLEDGER_DB.ignoredItems = { [itemID] = t }  -- t = when it was marked
 -- (Query.IsIgnored, a character's mark in settings.ignoredChars, is a different list.)
-local A = AHLedger
+local A = FAL
 local L = A.L
 local I = {}
 A.IgnoredItems = I

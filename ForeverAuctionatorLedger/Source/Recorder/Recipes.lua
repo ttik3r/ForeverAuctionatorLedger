@@ -6,7 +6,7 @@
 -- planner, see Ledger/LevelUp.lua; the classic GetTradeSkillInfo API adds colours when it exists.
 -- Recipe sources (AHL-220, Ledger/RecipeSources.lua): the scan also records which recipes each character has
 -- learned, and a merchant's recipe items are recorded when its window opens.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local R = {}
 A.Recipes = R
@@ -103,7 +103,8 @@ function R.Cooldown(recipeID)
 end
 
 -- Classic tradeskill API: colour of every listed recipe at the current skill, stored on recipes already in
--- the cache (matched by the spell id in the recipe link, else by name). Returns how many were recorded.
+-- the cache or the enchants (db.enchants, Ledger/Services.lua; matched by the spell id in the recipe link, else by name).
+-- Returns how many were recorded.
 function R.CaptureClassic()
   if not A.DB.ready or type(GetNumTradeSkills) ~= "function" or type(GetTradeSkillInfo) ~= "function" then return 0 end
   local okN, n = pcall(GetNumTradeSkills)
@@ -114,9 +115,13 @@ function R.CaptureClassic()
   local skill, maxSkill, prof = R.Skill()
   local char = A.Util.Char()
   if skill and prof then A.LevelUp.RecordSkill(db, char, prof, skill, maxSkill) end
-  local byName = {}
+  local byName, enchants = {}, type(db.enchants) == "table" and db.enchants or {}
   for id, rec in pairs(db.recipes) do
     if type(rec) == "table" and type(rec.n) == "string" and (not prof or not rec.p or rec.p == prof) then byName[rec.n] = id end
+  end
+  local enchantByName = {}
+  for id, e in pairs(enchants) do
+    if type(e) == "table" and type(e.n) == "string" and (not prof or not e.p or e.p == prof) then enchantByName[e.n] = id end
   end
   local seen = 0
   for i = 1, n do
@@ -127,7 +132,8 @@ function R.CaptureClassic()
         local okL, link = pcall(GetTradeSkillRecipeLink, i)
         if okL and type(link) == "string" then id = tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)")) end
       end
-      local rec = (id and db.recipes[id]) or (byName[name] and db.recipes[byName[name]])
+      local rec = (id and (db.recipes[id] or enchants[id])) or (byName[name] and db.recipes[byName[name]])
+        or (enchantByName[name] and enchants[enchantByName[name]])
       local cd, left = false, 0
       if type(GetTradeSkillCooldown) == "function" then
         local okC, secs = pcall(GetTradeSkillCooldown, i)
@@ -171,10 +177,12 @@ function R.Scan()
   local i = 1
   local function one(id)
     local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
-    -- an enchant has no product, so the recipe cache skips it: the Services price list keeps its materials
+    -- an enchant has no product, so the recipe cache skips it: the enchants (Services price list) keep its materials,
+    -- and its skill-up colours for the level up planner
     if info and not rec and enchanting then
       local okS, schematic = pcall(TS.GetRecipeSchematic, id, false)
-      if okS then A.Services.Remember(db, id, schematic, info.name, char, basicType()) end
+      local e = okS and A.Services.Remember(db, id, schematic, info.name, char, basicType(), prof) or nil
+      if e then A.LevelUp.Capture(e, info, skill) end
     end
     if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
     -- info is the recipe info of a recipe not marked unlearned (R.Read drops those); a failed GetRecipeInfo gives no

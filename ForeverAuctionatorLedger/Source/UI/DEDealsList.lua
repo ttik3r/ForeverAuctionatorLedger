@@ -3,7 +3,7 @@
 -- and the DE value at both AHs. A click on a row peeks at the item (the market helper drawer, UI.PeekItem); Shift-click
 -- puts the item on the Auctionator list "(FAL) Disenchant" (FAL-480), with the AH open or closed. The info line counts the would-be deals there is not enough data for; the page's
 -- footer (UI/ToolFooter.lua) counts the rows shown (footerStats, set by each Refresh).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

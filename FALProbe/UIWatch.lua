@@ -5,7 +5,7 @@
 -- breadcrumbs that led there (page, mode, view, group and skin changes, list shows, hides and sizes, AH, combat, scale,
 -- Lua errors, addon messages), and prints one chat line. /ahlprobe ui logs the same snapshot as "ui".
 local _, ns = ...
-local A = AHLedger
+local A = FAL
 if not (A and A.UI) then return end -- the ledger is not loaded
 
 -- ## Breadcrumbs: the newest CRUMBS UI happenings, in memory; a snapshot copies them. A crumb like the last one (same
@@ -111,7 +111,7 @@ local function listState(l, names)
 end
 
 local function snapshot(reason)
-  local w = _G.AHLedgerWindow
+  local w = _G.FALWindow
   local S = A.UI.Skin
   local okRange, range = pcall(A.UI.Range)
   local d = {
@@ -224,7 +224,7 @@ ev:SetScript("OnEvent", function(_, e) crumb(e, "", e == "GET_ITEM_INFO_RECEIVED
 -- ## Watchdog
 local bad, reported = 0, false
 local function check()
-  local w = _G.AHLedgerWindow
+  local w = _G.FALWindow
   if not w then return end
   hookWindow(w)
   local view = w.view
@@ -245,7 +245,7 @@ C_Timer.NewTicker(1, function()
 end)
 
 ns.topics.ui = function()
-  local w = _G.AHLedgerWindow
+  local w = _G.FALWindow
   local p = w and w.view and w.view.pages and w.view.pages.activity
   local why = p and w.view.page == "activity" and problem(p) or nil
   ns.log("ui", snapshot(why or "manual"), true)

@@ -4,7 +4,7 @@
 -- Pure Lua: runs offline in tests. Records are matched to an item the way
 -- Market.lua does (id and version when both sides have an id, else name): a random-suffix version is an item of its
 -- own (item.vk), and the plain item's numbers leave every version out.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local M = A.Market
 local IS = {}

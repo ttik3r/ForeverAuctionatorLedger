@@ -60,7 +60,7 @@
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
 --        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
-local A = AHLedger
+local A = FAL
 local L = A.L
 local S = {}
 A.Sniper = S

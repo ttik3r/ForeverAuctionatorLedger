@@ -42,7 +42,7 @@
 --                   to Compute as opts.maxPrice; what Scan searches (ScanIDs) and Plan stay without it.
 -- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
 -- times at a profit (Flips.ItemROI): items you have resold well before rank higher.
-local A = AHLedger
+local A = FAL
 local P = {}
 A.SniperPicks = P
 

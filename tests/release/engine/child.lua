@@ -117,7 +117,7 @@ function C.boot(spec)
   PG.boot({ seed = tonumber(spec.seed) or 1, real = real, mode = spec.mode == "ah" and "ah" or "standalone", skin = spec.skin })
   record("STAT", "boot_ms", string.format("%.0f", (os.clock() - t0) * 1000))
   if real and PG.realError then C.emit("engine", "fail", unitId .. " > boot", "real saves did not load: " .. tostring(PG.realError)) end
-  local A = AHLedger
+  local A = FAL
   C.A = A
   local P = Driver.new({ PG = PG, A = A, Guard = Guard, emit = C.emit, trace = C.trace, unit = unitId, allow = C.allow })
   C.P = P

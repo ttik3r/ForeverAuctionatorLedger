@@ -9,7 +9,7 @@
 --     1, "usually 1"). Craft cost: the cheapest cached recipe making the item (Crafting.Breakdown over the Crafts
 --     price chain), per unit. Reputation per writ is WRIT_REP by the writ's band (from guides, estimated).
 -- Prices come only from Auctionator (History.HomePrice); nothing here scans or buys.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local F = {}
 A.Favor = F

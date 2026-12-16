@@ -18,7 +18,7 @@
 --     SU.RouteHold(itemID) -> need, profession, target: the most units of an item one tracked route needs, or nil.
 --     SU.OnRoutes(fn, wanted): fn() once a callback changed what the routes hold (the bag advice regroups); callbacks come with
 --     every bag change, so while wanted() is false (wanted is optional) they read nothing.
-local A = AHLedger
+local A = FAL
 local SU = {}
 A.SkillUp = SU
 

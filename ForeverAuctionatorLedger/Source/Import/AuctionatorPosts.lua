@@ -9,7 +9,7 @@
 -- "item:1234"): the leading item id is used. Anything else (pets, unreadable keys) is unusable.
 -- Pure mapping (offline tests) + applying through the Journalator importer's batch writer, so
 -- the import shares dedupe keys and the undo log.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local J = A.JImport
 local P = {}

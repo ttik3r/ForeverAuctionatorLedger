@@ -8,7 +8,7 @@
 -- spend with its own name: "Dual spec", "Mount: <item>").
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local U = A.Util
 local O = {}
@@ -47,14 +47,39 @@ local function bare(name)
   return n ~= "" and n:lower() or nil
 end
 
--- Set of your own characters' bare lowercase names, from db.gold / inv / worth keys and the ignored list.
+-- Set of your own characters' bare lowercase names, from db.gold / inv / worth keys and the ignored list. Forever names
+-- can have two parts, and a character can be keyed without its surname (the client answers "Aldric" / "Stonehand", the
+-- surname as the realm, and no record has the full name yet), so a key also stands for the other forms of its name:
+--   "Aldric-Stonehand" -> "aldric stonehand" (a realm part that is no ruleset, "" or Unknown is the surname);
+--   "Aldric-PvP", "Aldric-" -> " aldric" (the leading space): "Aldric" with any surname, but only while no key carries
+--   a full name starting with Aldric: once the full name is known, a stranger "Aldric Other" stays a stranger;
+--   "Aldric Stonehand-PvP" -> "aldric" = "first": the first name alone.
 function O.OwnSet(db)
-  local set = {}
-  for _, t in ipairs({ "gold", "inv", "worth" }) do
-    for c in pairs((db and db[t]) or {}) do set[bare(c) or ""] = true end
+  local set, full, any = {}, {}, {}
+  local function add(c)
+    local n = bare(c)
+    if not n then return end
+    set[n] = true
+    local first = n:match("^(%S+) ")
+    if first then
+      full[first] = true
+      if not set[first] then set[first] = "first" end
+      return
+    end
+    local realm = c:match("%-(.*)$") or ""
+    if realm == "" or realm == "Unknown" or U.RulesetName(realm) then any[n] = true
+    else
+      full[n] = true
+      set[n .. " " .. realm:lower()] = true
+    end
   end
-  for c in pairs(((db and db.settings) or {}).ignoredChars or {}) do set[bare(c) or ""] = true end
-  set[""] = nil
+  for _, t in ipairs({ "gold", "inv", "worth" }) do
+    for c in pairs((db and db[t]) or {}) do add(c) end
+  end
+  for c in pairs(((db and db.settings) or {}).ignoredChars or {}) do add(c) end
+  for n in pairs(any) do
+    if not full[n] then set[" " .. n] = true end
+  end
   return set
 end
 
@@ -63,7 +88,9 @@ function O.IsOwn(name, set)
   local n = bare(name)
   if not n then return false end
   set = set or O.OwnSet(A.DB.Get())
-  return set[n] == true
+  if set[n] then return true end
+  local first = n:match("^(%S+) ")
+  return first ~= nil and set[" " .. first] == true
 end
 
 -- Name behind a mail or trade record's source: "Bob: subject", "COD to Bob: s", "To Bob: s", "Bob".
@@ -253,6 +280,92 @@ function O.MailSend(recipient, subject, money, cod, postage)
     out[#out + 1] = { kind = "mail", amount = -postage, source = "Postage to " .. who }
   end
   return out
+end
+
+-- Postage on Forever: 30 copper per mail, per attachment (12 at most).
+O.POSTAGE, O.MAIL_ATTACHMENTS = 30, 12
+
+-- The postage of a send from the client's price (GetSendMailPrice), the gold attached and the attachment count (nil:
+-- unknown). The price can count the gold in (it came back as the gold sent alone): a price that covers the gold and is
+-- not the standard postage for the attachments (with no count: above any mail's postage) has the gold taken out, and
+-- with gold attached, what is left outside one mail's postage (nothing, or more than 12 attachments cost) is the
+-- standard postage. With no gold the price is kept (a Journalator sendCost). A price of 0 (unreadable) stays 0.
+function O.SendPostage(price, money, items)
+  price, money = price or 0, money or 0
+  if price <= 0 then return 0 end
+  if money <= 0 then return price end
+  local cap = O.POSTAGE * O.MAIL_ATTACHMENTS
+  local std = O.POSTAGE * math.max(1, math.min(items or 1, O.MAIL_ATTACHMENTS))
+  local counted = (items and price ~= std) or price > cap
+  if counted and price >= money then price = price - money end
+  if price <= 0 or price > cap then price = std end
+  return price
+end
+
+-- A send's postage line and its gold line carry the same second (one recorder call, or one Journalator entry).
+O.SEND_PAIR = 2
+
+-- The postage a saved postage line of P copper should hold, beside a gold line of S copper sent to the same recipient
+-- (nil: leave it). Above one mail's postage (12 x 30c) it held the gold: Other.SendPostage. Within it:
+--   P == S: the old recorder's mark (the price came back as the gold alone), so the standard postage. A real postage
+--     equal to the gold needs exactly 30c per attachment sent with that many attachments; the pairing is strict (same
+--     character and recipient, within SEND_PAIR seconds), and the cost of a wrong guess is at most 11 x 30c, against
+--     the gold sent counted twice for every small transfer;
+--   P > S, P - S a multiple of 30c and P itself not one: the gold plus the postage, so P - S (no postage is a P that
+--     is not a multiple of 30c). A P that is a multiple of 30c could be the postage of more attachments: left.
+local function repairedPostage(P, S)
+  local cap = O.POSTAGE * O.MAIL_ATTACHMENTS
+  if P > cap then return O.SendPostage(P, S) end
+  if P == S then return O.POSTAGE end
+  if P > S and (P - S) % O.POSTAGE == 0 and P % O.POSTAGE ~= 0 then return P - S end
+  return nil
+end
+
+-- One-time repair of the other records (`lists`: the live list and each archive month's, taken together so a send at a
+-- month's edge still pairs): a "Postage to X" line beside a "To X" or "To X: subject" gold line of the same character
+-- within SEND_PAIR seconds, anywhere in the lists, that held the gold (the old recorder, and Journalator imports, took
+-- a price that counts the gold in as the postage) gets the postage alone (repairedPostage). Each postage line takes the
+-- nearest gold line not taken yet, one that needs the repair first on a tie. A postage line with no gold line beside
+-- it (items only, COD) is left. Idempotent: a repaired line is the postage, which repairedPostage keeps. Returns the
+-- count changed.
+function O.RepairSendPostage(lists)
+  local sends, posts = {}, {}
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      if type(r) == "table" and r.kind == "mail" and type(r.source) == "string" and type(r.amount) == "number" and r.amount < 0 then
+        local who = r.source:match("^Postage to (.+)$")
+        if who then
+          posts[#posts + 1] = { r = r, k = tostring(r.char) .. "|" .. who }
+        else
+          who = r.source:match("^To ([^:]+)")
+          if who then
+            local k = tostring(r.char) .. "|" .. who
+            sends[k] = sends[k] or {}
+            table.insert(sends[k], r)
+          end
+        end
+      end
+    end
+  end
+  local used, fixed = {}, 0
+  for _, b in ipairs(posts) do
+    local p, best, bestNew, bestD = b.r, nil, nil, nil
+    for _, s in ipairs(sends[b.k] or {}) do
+      local d = math.abs((s.t or 0) - (p.t or 0))
+      if not used[s] and d <= O.SEND_PAIR then
+        local new = repairedPostage(-p.amount, -s.amount)
+        if not best or d < bestD or (d == bestD and new and not bestNew) then best, bestNew, bestD = s, new, d end
+      end
+    end
+    if best then
+      used[best] = true
+      if bestNew and -bestNew ~= p.amount then
+        p.amount = -bestNew
+        fixed = fixed + 1
+      end
+    end
+  end
+  return fixed
 end
 
 -- Remembers keys for `window` seconds: Seen(key, now) is true when the key was seen recently.

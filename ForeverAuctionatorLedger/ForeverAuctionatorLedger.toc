@@ -11,14 +11,15 @@
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
-## OptionalDeps: Journalator, Polestar, SkillUpForever
-## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
+## OptionalDeps: Journalator, Polestar, SkillUpForever, Baganator
+## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK, FAL_DB, FAL_META, FAL_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 ## X-License: MIT
 ## X-Website: https://github.com/ttik3r/ForeverAuctionatorLedger
 ## X-Curse-Project-ID: 1862614
 
 Source/Core/Init.lua
+Source/Core/Rename.lua
 Source/Core/Locale.lua
 Source/Locales/esES.lua
 Source/Locales/ruRU.lua
@@ -64,6 +65,7 @@ Source/Integration/AuctionatorHistory.lua
 Source/Integration/Ellesmere.lua
 Source/Integration/Polestar.lua
 Source/Integration/SkillUp.lua
+Source/Integration/BagButtons.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
@@ -74,6 +76,7 @@ Source/Ledger/Shopping.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
 Source/Ledger/DEHelper.lua
+Source/Ledger/BagBadges.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
@@ -197,5 +200,6 @@ Source/UI/AlertCard.lua
 Source/UI/SettingsPage.lua
 Source/UI/SetupPage.lua
 Source/UI/HelpPage.lua
+Source/UI/WhatsNew.lua
 Source/UI/Options.lua
 Source/Core/Slash.lua

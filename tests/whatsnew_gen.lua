@@ -42,6 +42,7 @@ Intro text.
 ### Removed
 
 - **Second release.**
+- An entry with no bold subject.
 
 ## 0.1.0 (2026-12-01)
 
@@ -69,21 +70,28 @@ end
 local function generate(max)
   local chunk, err = loadstring(run("whatsnew", max))
   eq(err, nil, "the generated table is valid Lua 5.1")
-  local env = { AHLedger = {} }
+  local env = { FAL = {} }
   if chunk then setfenv(chunk, env)(); end
-  return env.AHLedger.WhatsNew or {}
+  return env.FAL.WhatsNew or {}
 end
 
 local notes = generate()
 eq(#notes, 3, "the contributors-only release is left out")
 eq(notes[1].version, "0.4.0", "newest first")
 eq(notes[1].date, "2027-02-01", "the date")
-eq(notes[1].items[1], 'Prices say "fresh". C:\\AddOns paths show; 100% of the docs and code.',
-  "quotes, a backslash and % survive; link targets, backticks and bold go")
-eq(notes[1].items[2], "A wrapped item that goes on to the next line.", "a wrapped item in another group is one line")
+local one, two = notes[1].items[1], notes[1].items[2]
+eq(one.subject, 'Prices say "fresh".', "the bold start is the subject, its quotes kept")
+eq(one.text, 'C:\\AddOns paths show; 100% of the docs and code.',
+  "a backslash and % survive in the rest; link targets and backticks go")
+eq(one.group, "added", "an entry knows its group")
+eq(two.subject, "A wrapped item", "a subject whose sentence goes on")
+eq(two.text, "that goes on to the next line.", "a wrapped item in another group is one line")
+eq(two.group, "fixed", "a Fixed entry is a fix")
 eq(#notes[1].items, 2, "contributor entries are not player entries")
 eq(notes[2].version, "0.2.0", "the next release with player entries follows")
-eq(notes[2].items[1], "Second release.", "a Removed entry is a player entry")
+eq(notes[2].items[1].subject .. "|" .. notes[2].items[1].group, "Second release.|removed", "a Removed entry is a player entry")
+eq(notes[2].items[2].subject .. "|" .. notes[2].items[2].text, "An entry with no bold subject.|",
+  "an entry without bold is all subject")
 eq(#notes[3].items, 1, "a release's intro paragraph is not an entry")
 
 notes = generate(2)

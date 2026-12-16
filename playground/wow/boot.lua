@@ -221,7 +221,7 @@ end
 
 function PG.setMode(mode)
   PG.mode = mode
-  local A = AHLedger
+  local A = FAL
   if mode == "ah" then
     if A and A.UI and A.UI.GetWindow then local w = A.UI.GetWindow(); if w then w:Hide() end end
     local f = PG.ensureAH()

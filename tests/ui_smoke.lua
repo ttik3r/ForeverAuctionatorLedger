@@ -18,7 +18,7 @@ local function check(cond, msg) if not cond then fail(msg) end end
 local euiSkin = {}
 EllesmereUI = { RegisterSkin = function(name, fn) euiSkin.name, euiSkin.fn = name, fn end }
 PG.boot({ seed = 1 })
-local A = AHLedger
+local A = FAL
 A.UI.DATA_REFRESH = 0 -- the window refreshes at the next frame after a data change, not at most every 0.5 s
 check(A and A.UI and A.UI.GetWindow, "addon namespace/UI not loaded")
 local bootPro = A.Mode.Pro()
@@ -2027,14 +2027,14 @@ do
     local shown, realShow = {}, StaticPopup_Show
     StaticPopup_Show = function(which, text, _, data) shown[#shown + 1] = { which = which, text = text, data = data } end
     click(visibleButton("Add marker..."), "add a phase marker")
-    check(shown[#shown] and shown[#shown].which == "AHLEDGER_ADD_MARKER", "Add marker... should open the marker popup")
+    check(shown[#shown] and shown[#shown].which == "FAL_ADD_MARKER", "Add marker... should open the marker popup")
     local box = { editBox = { GetText = function() return "2026-12-20 Test marker" end } }
-    StaticPopupDialogs.AHLEDGER_ADD_MARKER.OnAccept(box)
+    StaticPopupDialogs.FAL_ADD_MARKER.OnAccept(box)
     local found
     for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
     check(found, "the marker popup should add the marker")
     check(visibleButton("Remove marker...") and visibleButton("Remove marker..."):IsEnabled(), "Remove marker... is off with a marker to remove")
-    StaticPopupDialogs.AHLEDGER_REMOVE_MARKER.OnAccept(nil, found.id)
+    StaticPopupDialogs.FAL_REMOVE_MARKER.OnAccept(nil, found.id)
     found = nil
     for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
     check(not found, "the remove popup should drop the marker")
@@ -2821,7 +2821,7 @@ do -- Activity columns: right-click a header hides one (saved; hiding the sorted
   local feed = ap.feed
   local function head(key) for i, b in ipairs(feed.headers) do if b.col.key == key then return b, i end end end
   local function saved() local c = A.UI.Settings().columns; return c and c["activity.feed"] end
-  local function pop() return _G.AHLedgerColumnMenu end
+  local function pop() return _G.FALColumnMenu end
   local function columnMenu(key)
     PG.clickFrame((head(key)), 2); PG.tick(0)
     check(pop() and pop():IsShown(), "right-click on the " .. key .. " header opened no column menu")
@@ -3744,7 +3744,7 @@ do
   tickSeconds(0.3); checkNoErrors("activity selection")
   local before = #A.DB.Get().sales
   A.UI.ShowEntryDialog()
-  local dlg = AHLedgerEntryFrame
+  local dlg = FALEntryFrame
   check(dlg and dlg:IsShown(), "entry dialog did not open")
   if dlg then
     dlg.name:SetText("Smoke Item"); dlg.qty:SetText("2"); dlg.gold:SetText("3g")
@@ -3900,7 +3900,7 @@ if irow then
   PG.clickFrame(irow, 2)
   check(view.page == "stats", "right-click on an items row must not leave the page")
   local d = irow.data
-  local dlg = StaticPopupDialogs["AHLEDGER_SET_COST"]
+  local dlg = StaticPopupDialogs["FAL_SET_COST"]
   check(dlg and dlg.hasEditBox and dlg.OnAccept, "cost popup missing")
   if dlg then
     dlg.OnAccept({ editBox = { GetText = function() return "7g 50s" end } }, { itemID = d.itemID, name = d.itemName })
@@ -3960,16 +3960,16 @@ if irow then
     -- popups: new tag with an item, rename, delete
     local function box(text) return { editBox = { GetText = function() return text end } } end
     local item = { itemID = d.itemID, itemName = d.itemName }
-    StaticPopupDialogs["AHLEDGER_NEW_TAG"].OnAccept(box("Popup tag"), item)
+    StaticPopupDialogs["FAL_NEW_TAG"].OnAccept(box("Popup tag"), item)
     check(A.Tags.Find(db, "Popup tag") and A.Tags.Has(db, "Popup tag", item), "new tag popup did not create and tag")
-    StaticPopupDialogs["AHLEDGER_RENAME_TAG"].OnAccept(box("Renamed tag"), "Popup tag")
+    StaticPopupDialogs["FAL_RENAME_TAG"].OnAccept(box("Renamed tag"), "Popup tag")
     check(A.Tags.Find(db, "Renamed tag") and not A.Tags.Find(db, "Popup tag"), "rename popup did not rename")
     click(view.gear, "cog (tags)"); tickSeconds(0.2)
     click(view.pages.settings.rows.people, "settings Characters & tags"); tickSeconds(0.3); checkNoErrors("settings tags")
     click(view.pages.settings.tabBars.people.buttons.tags, "Characters & tags > Tags tab"); tickSeconds(0.2)
     check(visibleTexts():find("Renamed tag", 1, true), "settings Tags section does not list the tag")
     click(view.gear, "cog back"); goItems()
-    StaticPopupDialogs["AHLEDGER_DELETE_TAG"].OnAccept(nil, "Renamed tag")
+    StaticPopupDialogs["FAL_DELETE_TAG"].OnAccept(nil, "Renamed tag")
     check(not A.Tags.Find(db, "Renamed tag"), "delete popup did not delete")
     tickSeconds(0.3); checkNoErrors("tag popups")
     A.Tags.Delete(db, "Smoke tag"); A.Data.Changed(); tickSeconds(0.2)
@@ -4459,8 +4459,8 @@ do
   click(visibleButton("Show low-trust"), "Show low-trust"); tickSeconds(0.1) -- the dummy prices are a random walk: keep every hit
   check(A.Trust.ShowRisky(A.DB.Get().settings) and visibleButton("Hide low-trust"), "Show low-trust did not switch the setting")
   check(not visibleButton("Scan"), "the window's Sniper page has no Scan button with the AH open either")
-  -- the Scan key and the AH panel's Scan button both press AHLedger_SnipeScan
-  local function press() AHLedger_SnipeScan(); tickSeconds(0.2) end
+  -- the Scan key and the AH panel's Scan button both press FAL_SnipeScan
+  local function press() FAL_SnipeScan(); tickSeconds(0.2) end
   press()
   check(#sent == 1 and sent[1] == 2589, "first press should search the first item")
   check(Sn.Status().awaiting, "a search should be out after the first press")
@@ -4625,7 +4625,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   check(Sn.Queue()[1] == nil, "the stock cap should keep an item held over the cap off the buy list")
   A.Targets.SetCap(A.DB.Get(), 0)
   local startedBefore = calls.start
-  AHLedger_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
+  FAL_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
   check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
   PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
   check(Sn.Pending() and Sn.Pending().armed, "price within the threshold should arm the confirm")
@@ -4656,7 +4656,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   PG.fire(dp.rlist.scrollBox, "OnMouseWheel", 1); tickSeconds(0.2); checkNoErrors("wheel confirm")
   check(calls.confirm == 2, "a wheel tick after the pause should confirm")
   check(Sn.Pending() and Sn.Pending().status == "sent" and not visibleButton("Cancel"), "a sent purchase has no Cancel")
-  AHLedger_SnipeBuy(); tickSeconds(0.2)
+  FAL_SnipeBuy(); tickSeconds(0.2)
   check(Sn.Pending() and Sn.Pending().status == "sent", "Buy next must never cancel a sent purchase")
   PG.fireEvent("COMMODITY_PURCHASE_FAILED"); tickSeconds(0.2); checkNoErrors("wheel purchase failed") -- keeps the listing
   check(Sn.Pending() == nil, "a failed purchase clears the pending one")
@@ -4671,9 +4671,9 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   local popup, realShow = nil, StaticPopup_Show
   StaticPopup_Show = function() return nil end
   A.DB.Get().settings.sniperAsk = "always"
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   check(Sn.Pending() == nil, "unavailable confirmation did not cancel the purchase")
   check(calls.confirm == 2, "unavailable confirmation should never pay")
   check(dp:HelpText():find("confirmation window is not available", 1, true), "unavailable confirmation did not say why")
@@ -4688,34 +4688,34 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   local first = Sn.Queue()[1]
   local realSalesPerDay = A.DealMath.SalesPerDay
   A.DealMath.SalesPerDay = function() return 0.01 end -- far over 3 days of sales for any quantity
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   if first then PG.fireEvent("COMMODITY_PRICE_UPDATED", first.unitPrice, first.unitPrice * first.units) end
-  AHLedger_SnipeBuy()
-  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "Buy next did not open the confirmation")
+  FAL_SnipeBuy()
+  check(popup and popup.which == "FAL_SNIPER_BUY", "Buy next did not open the confirmation")
   check(popup and popup.text:find("days of sales", 1, true), "the confirmation window of a quote of many days of sales carries no warning")
   check(calls.confirm == 2, "Buy next paid without a confirmation click")
   A.DealMath.SalesPerDay = realSalesPerDay
   if popup then StaticPopupDialogs[popup.which].OnCancel(nil, popup.data) end
   A.DB.Get().settings.sniperAsk = nil
   popup = nil
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   local nextBuy = Sn.Pending()
   check(first and nextBuy and nextBuy.itemID ~= first.itemID, "Buy next did not advance after declining the confirmation")
   Sn.CancelPurchase()
   twoListings()
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   local raised = Sn.Pending()
   if raised then PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 5000 * raised.qty) end
-  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "price offer did not open automatically")
+  check(popup and popup.which == "FAL_SNIPER_BUY", "price offer did not open automatically")
   if popup then StaticPopupDialogs[popup.which].OnCancel(nil, popup.data) end
   popup = nil
-  AHLedger_SnipeBuy()
+  FAL_SnipeBuy()
   nextBuy = Sn.Pending()
   check(raised and nextBuy and nextBuy.itemID ~= raised.itemID, "Buy next did not advance after declining the new price")
   -- A quote above the deal price is offered at the new price; only accepting it pays.
   if nextBuy then PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 5000 * nextBuy.qty) end
   tickSeconds(0.2)
-  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "new price offer missing")
+  check(popup and popup.which == "FAL_SNIPER_BUY", "new price offer missing")
   check(calls.confirm == 2, "new price was paid without a confirmation click")
   if popup then StaticPopupDialogs[popup.which].OnAccept(nil, popup.data) end
   check(calls.confirm == 3, "accepting the offered price did not confirm it")
@@ -4723,7 +4723,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   StaticPopup_Show = realShow
   -- AH closed again: a press says so
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
-  AHLedger_SnipeScan(); tickSeconds(0.1)
+  FAL_SnipeScan(); tickSeconds(0.1)
   check(dp:HelpText():find("AH is closed", 1, true), "a Scan press with the AH closed should say it is closed")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
@@ -5019,38 +5019,38 @@ do
       if s then StaticPopupDialogs[which].OnAccept({ editBox = { GetText = function() return text end } }, s.data); tickSeconds(0.2) end
     end
     click(tp.add, "Targets Add...")
-    accept("AHLEDGER_TARGET_ADD", "4500 7")
+    accept("FAL_TARGET_ADD", "4500 7")
     local e = T.Items(db)[4500]
     check(e and e.keep == 7 and e.set == live.id, "Add should put the item into the picked set")
     click(rowWhere(function(d) return d.itemID == 4500 end), "Targets row")
-    accept("AHLEDGER_TARGET_KEEP", "0")
+    accept("FAL_TARGET_KEEP", "0")
     check(T.Items(db)[4500] == nil, "a keep of 0 should remove the target")
     -- a row of an ended set keeps its set: a new keep stays in it and 0 removes it (FAL-382)
     click(menuEntry(openMenu(tp.picker, "Targets picker (ended)"), ended.label .. " (ended)"), "pick the ended set"); tickSeconds(0.2)
     T.SetKeep(db, 4501, 3, { set = ended.id }); tp:Refresh()
     click(rowWhere(function(d) return d.itemID == 4501 end), "ended set row")
-    accept("AHLEDGER_TARGET_KEEP", "5")
+    accept("FAL_TARGET_KEEP", "5")
     e = T.Items(db)[4501]
     check(e and e.keep == 5 and e.set == ended.id, "a new keep on an ended set's row should keep it in that set, got set " .. tostring(e and e.set))
     click(rowWhere(function(d) return d.itemID == 4501 end), "ended set row again")
-    accept("AHLEDGER_TARGET_KEEP", "0")
+    accept("FAL_TARGET_KEEP", "0")
     check(T.Items(db)[4501] == nil, "a keep of 0 on an ended set's row should remove the target")
     click(menuEntry(openMenu(tp.picker, "Targets picker (new)"), "New set..."), "New set...")
-    accept("AHLEDGER_TARGET_NEW_SET", "Patch night 2027-03-01")
+    accept("FAL_TARGET_NEW_SET", "Patch night 2027-03-01")
     local newID = tp.set
     check(newID and T.Store(db).sets[newID] and T.Store(db).sets[newID].name == "Patch night", "a new set should be picked")
     click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
-    accept("AHLEDGER_TARGET_DELETE_SET")
+    accept("FAL_TARGET_DELETE_SET")
     check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
     -- FAL-286: the Bags page follows a Targets change at once. Bags is opened, a set is removed on Targets with a click,
     -- Bags is opened again: the list regrouped from the last pass (Scan is held off, so no bag read can explain it)
     do
       local SA, me = A.SellAdvisor, A.Util.Char()
       click(menuEntry(openMenu(tp.picker, "Targets picker (regroup new)"), "New set..."), "New set... (regroup)")
-      accept("AHLEDGER_TARGET_NEW_SET", "Regroup night 2999-01-01")
+      accept("FAL_TARGET_NEW_SET", "Regroup night 2999-01-01")
       local rid = tp.set
       click(tp.add, "Targets Add... (regroup)")
-      accept("AHLEDGER_TARGET_ADD", "2589 7")
+      accept("FAL_TARGET_ADD", "2589 7")
       check(T.Items(db)[2589] and T.Items(db)[2589].set == rid, "the regroup set should hold the item's keep")
       local realScan, realRes, realInv = SA.Scan, SA.state.result, db.inv
       db.inv = { [me] = { bags = { [2589] = 5 }, bank = {}, mail = {} } }; A.Data.Changed()
@@ -5076,7 +5076,7 @@ do
       if not dp.targetsOpen then click(tb, "Targets (n) again"); tickSeconds(0.2) end
       tp.set = rid; tp:Refresh(); tickSeconds(0.1)
       click(menuEntry(openMenu(tp.picker, "Targets picker (regroup delete)"), "Delete set..."), "Delete set... (regroup)")
-      accept("AHLEDGER_TARGET_DELETE_SET")
+      accept("FAL_TARGET_DELETE_SET")
       check(not T.Store(db).sets[rid] and T.Items(db)[2589] == nil, "removing the set should drop its keep row")
       check(SA.state.result.total == 500 and SA.KeepGroup(SA.state.result) == nil, "the result should regroup at once: all 5 sell, none held")
       goTo("Bags", "bags")
@@ -5091,7 +5091,7 @@ do
     local capAsk = shown[#shown]
     check(capAsk and capAsk.data and capAsk.data.keep == nil, "a sniper cap row should open an empty keep box")
     check(capAsk and capAsk.text2 and capAsk.text2:find("default target", 1, true), "the cap row's question should say 0 leaves it on the default target")
-    accept("AHLEDGER_TARGET_KEEP", "0")
+    accept("FAL_TARGET_KEEP", "0")
     check(T.Items(db)[free] == nil, "0 on a sniper cap row should create no target")
     -- after the set's day: the cap row of an item in the ended set and Add in All targets make live targets
     local gone = {}
@@ -5099,10 +5099,10 @@ do
     check(#gone == 2, "the Targets test needs two items in the ended set")
     db.sniper[#db.sniper + 1] = { itemID = gone[1], mode = "pct", pct = 0.7 }; A.Data.Changed(); tp:Refresh(); tickSeconds(0.1)
     click(rowWhere(function(d) return d.itemID == gone[1] and d.kind == "cap" end), "Targets cap row of an ended set's item")
-    accept("AHLEDGER_TARGET_KEEP", "5")
+    accept("FAL_TARGET_KEEP", "5")
     check(T.Keep(db, gone[1], time()) == 5 and T.SniperKeep(db, gone[1], time()) == 5, "a keep on an ended set's cap row should count (Keep and the Sniper's 5)")
     click(tp.add, "Targets Add... (All targets)")
-    accept("AHLEDGER_TARGET_ADD", gone[2] .. " 6")
+    accept("FAL_TARGET_ADD", gone[2] .. " 6")
     check(T.Keep(db, gone[2], time()) == 6 and T.Items(db)[gone[2]].set == nil, "Add in All targets on an ended set's item should make a live target")
     table.remove(db.sniper)
     StaticPopup_Show = realShow
@@ -7440,7 +7440,7 @@ end
 do
   local before = #A.DB.Get().sales
   A.SlashHandler("import tsm")
-  local d = AHLedgerImportFrame
+  local d = FALImportFrame
   check(d and d:IsShown(), "TSM import dialog did not open")
   if d then
     d.edit:SetText("item,quantity,price,time\nTin Ore,2,50,1799990000\nTin Ore,3,60,1799990100\n")
@@ -7503,10 +7503,10 @@ for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Mark
   goTo(p[1], p[2])
   check(not visibleButton("CSV"), "the CSV button should be hidden on " .. p[1])
   view:Export()
-  check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown(), "export box did not open for " .. p[1])
-  local csv = AHLedgerExportFrame and AHLedgerExportFrame.edit:GetText() or ""
+  check(FALExportFrame and FALExportFrame:IsShown(), "export box did not open for " .. p[1])
+  local csv = FALExportFrame and FALExportFrame.edit:GetText() or ""
   check(#csv > 20 and csv:find(",") and csv:find("\n"), "export for " .. p[1] .. " is empty")
-  if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
+  if FALExportFrame then FALExportFrame:Hide() end
 end
 
 -- Settings page: opened by the cog, sections, controls, resets
@@ -7774,7 +7774,7 @@ do
     click(sp.tipEditorBtn, "Open Tooltip Editor")
     tickSeconds(0.3)
     check(TE.Shown(), "the button did not open the Tooltip Editor")
-    check(TE.Tooltip() and TE.Tooltip():GetName() == "AHLedgerPreviewTooltip" and TE.Tooltip():IsShown(), "the editor has no preview tooltip")
+    check(TE.Tooltip() and TE.Tooltip():GetName() == "FALPreviewTooltip" and TE.Tooltip():IsShown(), "the editor has no preview tooltip")
     check(TE.View() == "always" and TE.Edit(), "the editor does not open on No key and the edit view")
     local samples, sel = TE.Samples()
     check(#samples >= 7 and sel == 1 and samples[1].key == "gear", "the editor does not offer the seven samples on Gear")
@@ -8276,7 +8276,7 @@ do
   A.UI.OpenSettings("data", "danger"); tickSeconds(0.2)
   check(visibleButton("Erase all records...") and visibleButton("Reset everything I made..."), "the Danger block lacks its buttons")
   clickReveal(sp, "Reset settings...")
-  local dlg = _G.AHLedgerResetDialog
+  local dlg = _G.FALResetDialog
   tickSeconds(0.2); checkNoErrors("reset settings dialog")
   check(dlg and dlg:IsShown(), "Reset settings... should open its dialog")
   check(sset.scale ~= nil, "nothing is reset before the dialog's button")
@@ -8300,7 +8300,7 @@ do
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
   check(#A.DB.Get().sales == nsales, "Reset settings erased records")
   check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
-  local toast = _G.AHLedgerResetToast
+  local toast = _G.FALResetToast
   check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("arlier settings are kept", 1, true), "the toast should offer Restore")
   -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
   win:Hide(); tickSeconds(0.1); win:Show(); tickSeconds(0.2)
@@ -8371,18 +8371,18 @@ do
   click(sp.tabBars.data.buttons.export, "Data & backups > Export tab")
   clickReveal(sp, "Export string...")
   tickSeconds(0.3); checkNoErrors("export string")
-  check(AHLedgerExportFrame and AHLedgerExportFrame.edit:GetText():find("^AHLX1:"), "export dialog lacks the string")
-  local exported = AHLedgerExportFrame.edit:GetText()
-  AHLedgerExportFrame:Hide(); tickSeconds(0.1)
+  check(FALExportFrame and FALExportFrame.edit:GetText():find("^AHLX1:"), "export dialog lacks the string")
+  local exported = FALExportFrame.edit:GetText()
+  FALExportFrame:Hide(); tickSeconds(0.1)
   click(sp.tabBars.data.buttons.import, "Data & backups > Import tab")
   clickReveal(sp, "Import string...")
   tickSeconds(0.3); checkNoErrors("import string")
-  check(AHLedgerDataImportFrame and AHLedgerDataImportFrame:IsShown(), "import dialog not shown")
-  AHLedgerDataImportFrame.edit:SetText(exported)
-  check(AHLedgerDataImportFrame.merge:IsEnabled(), "import dialog rejects a valid string")
-  AHLedgerDataImportFrame.edit:SetText("AHLX1:00000000:3:xxxx")
-  check(not AHLedgerDataImportFrame.merge:IsEnabled(), "import dialog accepts a bad string")
-  AHLedgerExportFrame:Hide(); AHLedgerDataImportFrame:Hide()
+  check(FALDataImportFrame and FALDataImportFrame:IsShown(), "import dialog not shown")
+  FALDataImportFrame.edit:SetText(exported)
+  check(FALDataImportFrame.merge:IsEnabled(), "import dialog rejects a valid string")
+  FALDataImportFrame.edit:SetText("AHLX1:00000000:3:xxxx")
+  check(not FALDataImportFrame.merge:IsEnabled(), "import dialog accepts a bad string")
+  FALExportFrame:Hide(); FALDataImportFrame:Hide()
 end
 -- AHL-175: the nine-section Settings structure
 do
@@ -8455,6 +8455,22 @@ do
     enter("50s"); check(sset.dealMinProfit == 5000, "min profit per deal: 50s is not 5000 copper")
     enter("200000000g"); check(sset.dealMinProfit == nil, "min profit per deal: an amount the floor reads as off is not stored")
     enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
+  end
+
+  -- FAL-564: Cancel undercut skips ones better left up: off, a click turns it on, a second turns it off
+  do
+    open("chat", "alerts")
+    local label = "Cancel undercut skips ones better left up"
+    check(sset.cancelSkipsLeave == nil and not A.UndercutScan.SkipsLeave(), "the Undercut setting is off by default")
+    local box = checkBox(label)
+    check(box, "Chat & alerts has no '" .. label .. "' check")
+    if box then
+      click(reveal(sp, box), label)
+      check(sset.cancelSkipsLeave == true and A.UndercutScan.SkipsLeave(), "a click on '" .. label .. "' did not turn it on")
+      click(reveal(sp, box), label .. " again")
+      check(sset.cancelSkipsLeave == nil, "a second click did not turn it off")
+    end
+    checkNoErrors("undercut setting")
   end
 
   -- UI.OpenSettings selects a section and a Goblinomics tab, and never closes the page
@@ -8530,7 +8546,7 @@ do
   do
     open("people", "groups")
     local before = #sp.groupList.items
-    StaticPopupDialogs["AHLEDGER_NEW_GROUP"].OnAccept({ editBox = { GetText = function() return "Herbs" end } }, nil)
+    StaticPopupDialogs["FAL_NEW_GROUP"].OnAccept({ editBox = { GetText = function() return "Herbs" end } }, nil)
     A.Data.Changed(); tickSeconds(0.2)
     check(#sp.groupList.items == before + 1, "a new watch group should be listed in Settings")
     local g = sp.groupList.items[#sp.groupList.items]
@@ -8538,11 +8554,11 @@ do
     popups = {}
     local grow = sp.groupList.rows[#sp.groupList.items]
     click(reveal(sp, grow.ren), "rename the new group")
-    check(lastPopup() and lastPopup().which == "AHLEDGER_RENAME_GROUP", "Rename opens the rename popup")
-    StaticPopupDialogs["AHLEDGER_RENAME_GROUP"].OnAccept({ editBox = { GetText = function() return "Flowers" end } }, { id = g.id })
+    check(lastPopup() and lastPopup().which == "FAL_RENAME_GROUP", "Rename opens the rename popup")
+    StaticPopupDialogs["FAL_RENAME_GROUP"].OnAccept({ editBox = { GetText = function() return "Flowers" end } }, { id = g.id })
     A.Data.Changed(); tickSeconds(0.2)
     check(sp.groupList.items[#sp.groupList.items].name == "Flowers", "the rename did not reach the list")
-    StaticPopupDialogs["AHLEDGER_DELETE_GROUP"].OnAccept(nil, { id = g.id })
+    StaticPopupDialogs["FAL_DELETE_GROUP"].OnAccept(nil, { id = g.id })
     A.Data.Changed(); tickSeconds(0.2)
     check(#sp.groupList.items == before, "deleting the group should drop it from the list")
     checkNoErrors("watch groups in settings")
@@ -8563,15 +8579,15 @@ do
     check(A.Kept.Is(db, 2318) and not A.Kept.Is(db, first), "removing an ignored mark does not change the kept list")
     popups = {}
     clickReveal(sp, "Clear all ignored items...")
-    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")
+    check(lastPopup() and lastPopup().which == "FAL_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")
     check(A.IgnoredItems.Count(db) == 2, "nothing is cleared before the player accepts")
-    StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
+    StaticPopupDialogs["FAL_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
     check(A.IgnoredItems.Count(db) == 0 and #sp.ignoredList.items == 0, "accepting Clear all should empty the ignored list")
     popups = {}
     open("people", "kept")
     clickReveal(sp, "Clear all kept items...")
-    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_KEPT", "Clear all asks before it clears the kept items")
-    StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
+    check(lastPopup() and lastPopup().which == "FAL_CLEAR_KEPT", "Clear all asks before it clears the kept items")
+    StaticPopupDialogs["FAL_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
     check(#A.Kept.List(db) == 0 and #sp.keptList.items == 0, "accepting Clear all should empty the kept list")
     checkNoErrors("kept and ignored lists in settings")
   end
@@ -8606,7 +8622,7 @@ do
     local sales = #db.sales
     popups = {}
     clickReveal(sp, "Restore safety copy...")
-    check(lastPopup() and lastPopup().which == "AHLEDGER_RESTORE_BACKUP" and lastPopup().data == "safety", "Restore safety copy should ask first")
+    check(lastPopup() and lastPopup().which == "FAL_RESTORE_BACKUP" and lastPopup().data == "safety", "Restore safety copy should ask first")
     check(lastPopup() and lastPopup().text:find("not kept", 1, true), "the safety restore warns the current state is not kept")
     check(#A.DB.Get().sales == sales, "nothing is restored before Accept")
     popups = {}
@@ -8617,10 +8633,10 @@ do
     local calls = 0
     local realRestore = A.DB.Restore
     A.DB.Restore = function(which) calls = calls + 1; check(which == "safety", "restore asked for " .. tostring(which)); return true end
-    StaticPopupDialogs["AHLEDGER_RESTORE_BACKUP"].OnAccept(nil, "safety")
+    StaticPopupDialogs["FAL_RESTORE_BACKUP"].OnAccept(nil, "safety")
     A.DB.Restore = realRestore
     check(calls == 1, "Accept should restore once")
-    StaticPopupDialogs["AHLEDGER_RESTORE_BACKUP"].OnAccept(nil, nil)
+    StaticPopupDialogs["FAL_RESTORE_BACKUP"].OnAccept(nil, nil)
   end
 
   -- price history limits: a smaller one asks first, one that loses nothing applies
@@ -8641,10 +8657,10 @@ do
     PG.menu = nil
     pickFromDropdown(reveal(sp, days), "30d")
     local pop = lastPopup()
-    check(pop and pop.which == "AHLEDGER_PRICE_RETENTION", "a smaller daily limit should ask first")
+    check(pop and pop.which == "FAL_PRICE_RETENTION", "a smaller daily limit should ask first")
     check(db.candles["900"][today - 400] ~= nil and (sset.candleDays or P.DEFAULT_DAYS) == P.DEFAULT_DAYS, "nothing is pruned or stored before Accept")
     check(pop and pop.text:find("cannot be undone", 1, true), "the prompt says price history is not in the backups")
-    StaticPopupDialogs["AHLEDGER_PRICE_RETENTION"].OnAccept(nil, pop.data)
+    StaticPopupDialogs["FAL_PRICE_RETENTION"].OnAccept(nil, pop.data)
     check(sset.candleDays == 30 and db.candles["900"][today - 400] == nil, "Accept should store the limit and prune")
     popups = {}
     pickFromDropdown(reveal(sp, sp.keys.candleDays.control), "90d")
@@ -8664,7 +8680,7 @@ do
   end
 
   -- the erase prompt says where the safety copy comes back
-  local erase = StaticPopupDialogs["AHLEDGER_ERASE_ALL"].text
+  local erase = StaticPopupDialogs["FAL_ERASE_ALL"].text
   check(erase:find("A safety copy is kept; restore it from Data & backups > Backups.", 1, true) and not erase:find("cannot be undone", 1, true),
     "the erase prompt should name the safety copy and Data & backups > Backups")
 
@@ -8818,10 +8834,10 @@ do
     check(visibleTexts():find("Exports the Activity table.", 1, true), "Export CSV should name the Activity table")
     local csvBtn = visibleButton("Export CSV...")
     check(csvBtn and csvBtn:IsEnabled(), "Export CSV should be live after Activity")
-    if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
+    if FALExportFrame then FALExportFrame:Hide() end
     if csvBtn then clickReveal(sp, "Export CSV...") end
-    check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown() and #AHLedgerExportFrame.edit:GetText() > 20, "Export CSV did not open the Activity table")
-    if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
+    check(FALExportFrame and FALExportFrame:IsShown() and #FALExportFrame.edit:GetText() > 20, "Export CSV did not open the Activity table")
+    if FALExportFrame then FALExportFrame:Hide() end
     click(view.gear, "cog back"); tickSeconds(0.3)
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
     -- the price status is read again only when the recorder's stamp moves, not on every refresh
@@ -8919,8 +8935,8 @@ do
   -- key bindings: every row (toggle, Sniper scan and buy, Disenchant next) binds and clears through clicks and key presses
   do
     open("keys")
-    local TOGGLE, SCAN, BUY = "AHLEDGER_TOGGLE", "AHLEDGER_SNIPE_SCAN", "AHLEDGER_SNIPE_BUY"
-    local DE = "CLICK AHLedgerDEButton:LeftButton"
+    local TOGGLE, SCAN, BUY = "FAL_TOGGLE", "FAL_SNIPE_SCAN", "FAL_SNIPE_BUY"
+    local DE = "CLICK FALDEButton:LeftButton"
     local row = sp.keyRows and sp.keyRows[TOGGLE]
     check(row and row.button and row.clear, "key bindings section lacks the capture button")
     check(visibleTexts():find("Toggle window", 1, true) and visibleTexts():find("Scan the next item", 1, true), "key bindings lacks the toggle and Sniper rows")
@@ -9010,12 +9026,12 @@ do
     local box = sp.aboutLinks.discord.edit
     box:SetText("something else"); PG.fire(box, "OnTextChanged", true)
     check(box:GetText() == "discord.gg/ah7rYrht85", "typing into a link box should be undone")
-    if _G.AHLedgerBugReport then _G.AHLedgerBugReport:Hide() end
+    if _G.FALBugReport then _G.FALBugReport:Hide() end
     click(sp.aboutBug, "About Report a bug"); tickSeconds(0.3)
-    check(_G.AHLedgerBugReport and _G.AHLedgerBugReport:IsShown(), "Report a bug should open the bug report window")
+    check(_G.FALBugReport and _G.FALBugReport:IsShown(), "Report a bug should open the bug report window")
     -- Esc closes the report alone, back to the window (FAL-354); the next Esc closes the window
     PG.key("Escape"); tickSeconds(0.3)
-    check(not _G.AHLedgerBugReport:IsShown() and win:IsShown(), "Escape on the bug report should close it and leave the Ledger window open")
+    check(not _G.FALBugReport:IsShown() and win:IsShown(), "Escape on the bug report should close it and leave the Ledger window open")
     PG.key("Escape"); tickSeconds(0.3)
     check(not win:IsShown(), "a second Escape should close the Ledger window")
     win:Show(); tickSeconds(0.3)
@@ -9063,7 +9079,7 @@ do
     popups = {}
     click(sp.resetBtn, "Reset Tooltips"); tickSeconds(0.2)
     local pt = lastPopup()
-    check(pt and pt.which == "AHLEDGER_RESET_SECTION" and pt.data and pt.data.key == "tooltips", "Reset Tooltips did not ask first")
+    check(pt and pt.which == "FAL_RESET_SECTION" and pt.data and pt.data.key == "tooltips", "Reset Tooltips did not ask first")
     check(not A.Modules.On("tooltip"), "Reset Tooltips turned Tooltips on before Accept")
     if pt then StaticPopupDialogs[pt.which].OnAccept(nil, pt.data); tickSeconds(0.3) end
     check(A.Modules.On("tooltip") and row.power:GetChecked() and row.name:GetAlpha() == 1 and last:IsEnabled(), "Reset Tooltips left the Tooltips power switch off")
@@ -9115,6 +9131,46 @@ do
     open("general", "general")
     click(ex, "Expand less common settings off"); tickSeconds(0.3)
     check(sset.settingsExpand == nil or sset.settingsExpand == false, "the expand switch did not turn off")
+    -- FAL-567: Settings > General > My Bags has the switch for the (wait) mark; a vendor row whose verdict carries the mark
+    -- shows it on the Bags page and its hover says why
+    do
+      open("general", "general")
+      local wc = sp.keys.bagsWaitMark and sp.keys.bagsWaitMark.control
+      check(wc and visible(wc) and not wc:GetChecked() and sset.bagsWaitMark == nil, "General lacks the Mark vendor items worth waiting for switch, off by default")
+      click(reveal(sp, wc), "Mark vendor items worth waiting for on"); tickSeconds(0.2)
+      check(sset.bagsWaitMark == true and wc:GetChecked(), "the wait mark switch did not turn on")
+      local SA, V = A.SellAdvisor, A.Verdict
+      local v = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      v.wait = V.WaitMark(v, 1200, 0.05)
+      local plain = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+      local list = { { itemID = 2589, count = 1, verdict = v, classID = 7, subClassID = 5 },
+        { itemID = 2592, count = 1, verdict = plain, classID = 7, subClassID = 5 } }
+      for _, it in ipairs(list) do it.total = it.verdict.net * it.count end
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      local realScan, realRes = SA.Scan, SA.state.result
+      SA.state.result, SA.Scan = pass, function() return true end
+      goTo("Bags", "bags")
+      A.Data.Changed(); tickSeconds(0.3)
+      local waits, rows = 0, 0
+      for _, col in ipairs(view.pages.bags.columns.cols) do
+        for _, r in ipairs(col.rows) do
+          local t = r:IsShown() and r.e and r.e.it and r.name:GetText()
+          if t then rows = rows + 1; if t:find("(wait)", 1, true) then waits = waits + 1 end end
+        end
+      end
+      check(rows == 2 and waits == 1, "Bags should mark only the vendor row worth waiting for (rows " .. rows .. ", marked " .. waits .. ")")
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[1], "Sword", false)
+      check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
+      GameTooltip:Hide()
+      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false)
+      check(not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should not say it")
+      GameTooltip:Hide()
+      checkNoErrors("wait mark")
+      SA.Scan, SA.state.result = realScan, realRes
+      sset.bagsWaitMark = nil
+      open("general", "general")
+    end
     open("chat", "alerts")
     check(not visible(flash) and cogOf(sp.keys.dealChime.control), "with Expand off, the deal chime cog should be back")
     -- a cell with no partner on its line takes the full line: with no pair on Alerts (its cogs shut; the price check
@@ -9146,7 +9202,7 @@ do
     popups = {}
     click(sp.resetBtn, "Reset Chat & alerts"); tickSeconds(0.2)
     local p = lastPopup()
-    check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask first")
+    check(p and p.which == "FAL_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask first")
     check(sset.debug == true and sset.textSize == "small", "Reset Chat & alerts changed settings before Accept")
     if p then
       -- Cancel: the mock draws no popup frame, so press its second button the way the client's StaticPopup_OnClick
@@ -9165,7 +9221,7 @@ do
       popups = {}
       click(sp.resetBtn, "Reset Chat & alerts after Cancel"); tickSeconds(0.2)
       p = lastPopup()
-      check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask again after Cancel")
+      check(p and p.which == "FAL_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask again after Cancel")
     end
     if p then
       local want = {}
@@ -9221,7 +9277,7 @@ PG.slash("/fal stats"); PG.slash("/fal prices"); PG.slash("/fal dump 3")
 PG.data.fireScan()
 tickSeconds(2)
 checkNoErrors("scan + slash")
-local mm = AHLedgerMinimapButton
+local mm = FALMinimapButton
 do -- the Minimap button module: off hides the only icon live, on shows it again
   check(mm and mm:IsShown(), "minimap button shown by default")
   A.Modules.Set("minimap", false); check(mm and not mm:IsShown(), "module off hides the only icon")
@@ -9241,7 +9297,7 @@ if mm then
   click(mm, "minimap button (shift again)")
   check(view.page ~= "settings", "second shift-click should leave the Settings page")
   IsShiftKeyDown = function() return false end
-  AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
+  FAL_ToggleWindow(); check(not win:IsShown(), "FAL_ToggleWindow should toggle the window"); FAL_ToggleWindow()
 end
 
 -- FAL-490: the Services tab in Ledger mode, between Crates and Bags, with the Disenchanting helper: its tiles and lists follow
@@ -9383,10 +9439,10 @@ do
     check(value(hw.inst, 1) == "2" and plain(hw.info:GetText()):find("7 days", 1, true), "the window should follow the range: " .. value(hw.inst, 1))
     PG.key("Escape"); tickSeconds(0.2)
     check(not hw:IsShown(), "Escape should close the helper window")
-    if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
-    AHLedger_ToggleHelper("disenchanting"); tickSeconds(0.2)
+    if not win:IsShown() then FAL_ToggleWindow(); tickSeconds(0.3) end
+    FAL_ToggleHelper("disenchanting"); tickSeconds(0.2)
     check(hw:IsShown(), "the key binding should open the window")
-    if hw.CloseButton then click(hw.CloseButton, "helper window close button") else AHLedger_ToggleHelper("disenchanting") end
+    if hw.CloseButton then click(hw.CloseButton, "helper window close button") else FAL_ToggleHelper("disenchanting") end
     check(not hw:IsShown(), "the close button should close the window")
     PG.slash("/fal services disenchanting"); tickSeconds(0.2)
     check(hw:IsShown(), "/fal services disenchanting should open the window")
@@ -9461,7 +9517,7 @@ do
   A.Data.Changed()
   local function coins(v) return plain(A.Util.CoinsShort(v)) end
 
-  if not win:IsShown() then AHLedger_ToggleWindow(); tickSeconds(0.3) end
+  if not win:IsShown() then FAL_ToggleWindow(); tickSeconds(0.3) end
   A.UI.OpenPage("helpers"); tickSeconds(0.3)
   local hp = view.pages.helpers
   local sv = hp and hp.instances.services
@@ -9691,8 +9747,8 @@ do
     StaticPopup_Show = function(which, text) popup = { which = which, text = text } end
     click(sw.clear, "shopping Clear")
     StaticPopup_Show = realShow
-    check(popup and popup.which == "AHLEDGER_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
-    StaticPopupDialogs["AHLEDGER_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
+    check(popup and popup.which == "FAL_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
+    StaticPopupDialogs["FAL_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
     check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the Ledger Shopping List", 1, true), "accepting Clear should empty the window")
     check(not sw.search:IsEnabled(), "with the list empty Search on AH is greyed out")
     sw:Hide()
@@ -9736,23 +9792,23 @@ do
     onKey(keyb, "LSHIFT")
     check(keyb:GetText() == "Press a key...", "a bare modifier should not end capture")
     onKey(keyb, "ESCAPE")
-    check(keyb:GetText() == "Not Bound" and not GetBindingKey("AHLEDGER_TOGGLE"), "ESC did not cancel capture")
+    check(keyb:GetText() == "Not Bound" and not GetBindingKey("FAL_TOGGLE"), "ESC did not cancel capture")
     click(keyb, "key binding button (again)")
     IsShiftKeyDown = function() return true end
     onKey(keyb, "K")
     IsShiftKeyDown = function() return false end
-    check(GetBindingKey("AHLEDGER_TOGGLE") == "SHIFT-K", "capture did not bind SHIFT-K: " .. tostring(GetBindingKey("AHLEDGER_TOGGLE")))
+    check(GetBindingKey("FAL_TOGGLE") == "SHIFT-K", "capture did not bind SHIFT-K: " .. tostring(GetBindingKey("FAL_TOGGLE")))
     check(keyb:GetText() == "Shift-K", "key button should show the bound key, shows " .. tostring(keyb:GetText()))
     check(PG.bindingsSaved == 1, "SaveBindings was not called")
     click(keyb, "key binding button (rebind)")
     onKey(keyb, "F6")
-    check(GetBindingKey("AHLEDGER_TOGGLE") == "F6" and PG.bindings["SHIFT-K"] == nil, "rebinding should replace the old key")
+    check(GetBindingKey("FAL_TOGGLE") == "F6" and PG.bindings["SHIFT-K"] == nil, "rebinding should replace the old key")
     PG.inCombat = true
     click(clear, "Clear (combat)")
-    check(GetBindingKey("AHLEDGER_TOGGLE") == "F6", "Clear must refuse in combat")
+    check(GetBindingKey("FAL_TOGGLE") == "F6", "Clear must refuse in combat")
     PG.inCombat = false
     click(clear, "Clear")
-    check(GetBindingKey("AHLEDGER_TOGGLE") == nil and keyb:GetText() == "Not Bound", "Clear did not unbind")
+    check(GetBindingKey("FAL_TOGGLE") == nil and keyb:GetText() == "Not Bound", "Clear did not unbind")
     win:Hide()
     click(open, "Open the window")
     check(win:IsShown(), "Open the window did not open the window")
@@ -9768,7 +9824,7 @@ do
   tickSeconds(1)
   local ah = AuctionHouseFrame
   check(ah and ah:IsShown(), "AuctionHouseFrame not shown")
-  check(ah and not ah.AHLedgerTabFrame, "the Ledger tab must be gone from the AH frame")
+  check(ah and not ah.FALTabFrame, "the Ledger tab must be gone from the AH frame")
   local panel = A_.AHPanelFrame()
   check(panel and panel:IsShown(), "AH panel not shown when the AH opened")
   checkNoErrors("ah mode")
@@ -9990,6 +10046,10 @@ do
     end
     A.UndercutScan.Clear()
     A.DB.Get().owned[ownedChar] = { t = time(), list = ownedList() }
+    -- FAL-564: the posting of auction 2 with the deposit its cancel would lose
+    local underPosting = { id = A.DB.NextId(), t = time() - 3600, itemID = hid, qty = 1, remaining = 1, unit = 9999999, duration = 3,
+      state = "open", char = ownedChar, house = "R-A", auctionID = 2, deposit = 1 }
+    A.DB.Get().postings[underPosting.id] = underPosting
     A.Data.Changed(); tickSeconds(0.5)
     check(#panel.events == 2 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auctions")
     check(panel.rows[1]:IsShown(), "undercut row not shown")
@@ -10028,6 +10088,56 @@ do
       check(first:find("Undercut by", 1, true) and first:find("%d+ ahead"), "the undercut row is not first or not red: " .. first)
       check(panel.events[1].kindText:find("|cffff", 1, true), "the undercut row is not red")
       check(second:find("Lowest", 1, true), "the cheapest row is not Lowest: " .. second)
+      do -- FAL-564: the undercut row shows the deposit a cancel loses and what to do; Leave it up skips it
+        local dtext = function(i) return plain(panel.rows[i].detail:GetText()) end
+        local R = panel.rows[1]
+        check(R.detail:IsShown() and dtext(1):find("Deposit lost 1", 1, true), "the undercut row shows the deposit a cancel loses: " .. dtext(1))
+        check(dtext(1):find("Cancel & repost", 1, true), "a repost worth more than 2c of deposits reads Cancel & repost: " .. dtext(1))
+        check(panel.events[1].skipID == 2 and R.skip:IsShown() and not panel.rows[2].skip:IsShown() and not panel.rows[2].detail:IsShown(),
+          "only the undercut row has the Leave it up button")
+        check(R.detail:GetStringWidth() <= R.detail:GetWidth() + 0.5, "the deposit line is clipped: " .. dtext(1))
+        check(R.skip:GetRight() <= R:GetRight() and R.skip:GetLeft() >= R:GetLeft() and R.detail:GetRight() <= R.skip:GetLeft(),
+          "Leave it up sits inside the row, right of the deposit line")
+        check(panel.rows[1]:GetHeight() > 34 and R.name:GetBottom() >= R.kind:GetTop() - 1 and R.kind:GetBottom() >= R.detail:GetTop() - 1,
+          "the three lines of the undercut row overlap")
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("A cancel loses the 1", 1, true) and tipText():find("Cancel & repost at", 1, true),
+          "undercut row tooltip names the deposit and the advice: " .. tipText())
+        GameTooltip:Hide()
+        underPosting.deposit = 50000000 -- a deposit no repost earns back: the advice flips
+        A.Data.Changed(); tickSeconds(0.5)
+        check(dtext(1):find("Leave it up", 1, true) and not dtext(1):find("Cancel & repost", 1, true), "a big deposit reads Leave it up: " .. dtext(1))
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("Leave it up: reposting at", 1, true), "tooltip reasons the Leave it up: " .. tipText())
+        GameTooltip:Hide()
+        check(panel.cancelBtn:IsEnabled(), "off by default: the advice does not stop Cancel undercut")
+        local st = A.DB.Get().settings
+        st.cancelSkipsLeave = true; A.UI.RefreshAHPanel(); tickSeconds(0.3)
+        check(not panel.cancelBtn:IsEnabled(), "with the setting on, Cancel undercut passes over the one better left up")
+        panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+        check(tipText():find("Only auctions left up remain", 1, true), "Cancel undercut tooltip with only left-up rows: " .. tipText())
+        GameTooltip:Hide()
+        -- FAL-564: no deposit known (no posting deposit, none to estimate): the tooltip still says there is no advice
+        local realDeposit, realGame = A.Verdict.Deposit, A.Util.GameDeposit
+        underPosting.deposit = nil
+        A.Verdict.Deposit, A.Util.GameDeposit = function() return nil end, function() return nil end
+        A.Data.Changed(); tickSeconds(0.5)
+        R:GetScript("OnEnter")(R)
+        check(tipText():find("No advice yet", 1, true) and not tipText():find("A cancel loses", 1, true),
+          "a row with no deposit known still shows the advice line in its tooltip: " .. tipText())
+        GameTooltip:Hide()
+        A.Verdict.Deposit, A.Util.GameDeposit = realDeposit, realGame
+        st.cancelSkipsLeave = nil; underPosting.deposit = 1
+        A.Data.Changed(); tickSeconds(0.5)
+        check(panel.cancelBtn:IsEnabled(), "setting off and a small deposit: Cancel undercut is ready again")
+        click(R.skip, "Leave it up")
+        check(A.UndercutScan.Skipped(2) and dtext(1):find("Left up", 1, true), "Leave it up marks the row: " .. dtext(1))
+        check(not panel.cancelBtn:IsEnabled(), "a row left up is not the next cancel")
+        click(R.skip, "Leave it up, put it back")
+        check(not A.UndercutScan.Skipped(2) and panel.cancelBtn:IsEnabled() and dtext(1):find("Cancel & repost", 1, true),
+          "a second press puts it back: " .. dtext(1))
+        check(#cancels == 0, "an auction was cancelled by Leave it up")
+      end
       panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
       check(tipText():find("%d+ cheaper from other sellers"), "undercut row tooltip: " .. tipText())
       GameTooltip:Hide()
@@ -10051,6 +10161,7 @@ do
       A.UndercutScan.Clear()
     end
     checkNoErrors("undercut tab")
+    A.DB.Get().postings[underPosting.id] = nil
     A.DB.Get().owned[ownedChar] = nil
     do -- FAL-411: the small ribbon right of the X swaps the list for the shopping list, in both modes, and back
       local rib, db, Sh, api = panel.shopTab, A.DB.Get(), A.Shopping, Auctionator.API.v1
@@ -10494,7 +10605,7 @@ do
     click(m.pauseBtn, "Mass buy Pause"); tickSeconds(0.3)
     check(m.resumeBtn:IsVisible() and m.stopBtn:IsVisible() and not m.buyBtn:IsVisible() and not m.pauseBtn:IsVisible() and panel.section.desc:GetText() == "Paused" and m.state:GetText():find("Paused", 1, true), "Pause did not leave Resume and Stop")
     local startsBefore = starts
-    AHLedger_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(5)
+    FAL_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(5)
     check(starts == startsBefore and searchesBefore == 1, "the key or the wheel bought or searched while paused")
     check((m.state:GetText() or ""):find("Resume", 1, true), "the key gave no reason while paused: " .. tostring(m.state:GetText()))
     click(m.resumeBtn, "Mass buy Resume"); tickSeconds(1)
@@ -10515,7 +10626,7 @@ do
     click(m.newBtn, "Mass buy New run (after the empty run)"); tickSeconds(0.3)
     check(not MB.Status().active and MB.Status().ended == "stopped" and m.startBtn:IsVisible(), "New run left the empty run live")
     local searchesNone, startsNone = searchesBefore, starts
-    AHLedger_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(2)
+    FAL_MassBuy(); m.frame:GetScript("OnMouseWheel")(m.frame, 1); tickSeconds(2)
     check(searchesBefore == searchesNone and starts == startsNone, "the key or the wheel searched or bought for a run that New run ended")
     m:Prefill(15210, 3)
     check(m.itemBox:GetText() == "Raider Shortsword" and m.qtyBox:GetText() == "3", "the menu's Mass buy ignored a form with no run")
@@ -11973,12 +12084,12 @@ do
     local function box(text) return { editBox = { GetText = function() return text end } } end
     A.Mode.Set(false); onSettings(); click(sp.rows.general, "settings General again"); tickSeconds(0.2)
     A.UI.Settings().goblinomics = true
-    StaticPopupDialogs["AHLEDGER_NEW_PROFILE"].OnAccept(box("Popped"), "copy"); tickSeconds(1); checkNoErrors("new profile popup")
+    StaticPopupDialogs["FAL_NEW_PROFILE"].OnAccept(box("Popped"), "copy"); tickSeconds(1); checkNoErrors("new profile popup")
     check(Pf.Active() == "Popped" and view.page == "settings" and sp.section == "general", "Profiles: New should switch and stay on Settings")
-    StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"].OnAccept(box("Popped 2"), "Popped"); tickSeconds(1)
+    StaticPopupDialogs["FAL_RENAME_PROFILE"].OnAccept(box("Popped 2"), "Popped"); tickSeconds(1)
     check(Pf.Active() == "Popped 2" and visibleTexts():find("Popped 2", 1, true), "Profiles: Rename did not show the new name")
     Pf.Switch(first); tickSeconds(0.3)
-    StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"].OnAccept(nil, "Popped 2"); tickSeconds(1)
+    StaticPopupDialogs["FAL_DELETE_PROFILE"].OnAccept(nil, "Popped 2"); tickSeconds(1)
     check(#Pf.List() == 1 and not visibleButton("Use"), "Profiles: Delete did not remove the profile")
     A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("profiles popups")
     if view.page == "settings" then click(view.gear, "settings cog off after profiles"); tickSeconds(0.2) end
@@ -12952,7 +13063,7 @@ do
   Wt.Create = function(...) created = created + 1; return realCreate(...) end
   local function box(text) return { editBox = { GetText = function() return text end } } end
   click(mv.buttons.new, "New group button")
-  check(shown and shown.which == "AHLEDGER_NEW_GROUP", "New group did not open its popup")
+  check(shown and shown.which == "FAL_NEW_GROUP", "New group did not open its popup")
   StaticPopupDialogs[shown.which].OnAccept(box("Raid prep"), shown.data)
   local gid = Wt.Find(sset, "Raid prep")
   check(created == 1 and gid, "the new group did not go through A.Watch.Create")
@@ -12985,7 +13096,7 @@ do
   end
   -- a name that is taken is refused with a message
   local before = #sset.watchGroups
-  StaticPopupDialogs["AHLEDGER_NEW_GROUP"].OnAccept(box("raid PREP"), { mv = mv })
+  StaticPopupDialogs["FAL_NEW_GROUP"].OnAccept(box("raid PREP"), { mv = mv })
   check(#sset.watchGroups == before, "a duplicate group name was accepted")
 
   -- right-click Move to group
@@ -13158,13 +13269,13 @@ do
   Wt.Delete = function(...) deleted = deleted + 1; return realDelete(...) end
   check(mv.buttons.rename:IsEnabled() and mv.buttons.delete:IsEnabled(), "Rename and Delete should work on a user group")
   click(mv.buttons.rename, "Rename button")
-  check(shown.which == "AHLEDGER_RENAME_GROUP" and shown.data.id == gid, "Rename did not open its popup for the group")
+  check(shown.which == "FAL_RENAME_GROUP" and shown.data.id == gid, "Rename did not open its popup for the group")
   StaticPopupDialogs[shown.which].OnAccept(box("Raid gear"), shown.data)
   check(renamed == 1 and Wt.Find(sset, "Raid gear") == gid and not Wt.Find(sset, "Raid prep"), "rename did not go through A.Watch.Rename")
   tickSeconds(0.3)
   check(rowWhere(function(d) return d.id == gid and d.name == "Raid gear" end), "the group list should show the new name")
   click(mv.buttons.delete, "Delete button")
-  check(shown.which == "AHLEDGER_DELETE_GROUP" and shown.data.id == gid, "Delete did not open its popup")
+  check(shown.which == "FAL_DELETE_GROUP" and shown.data.id == gid, "Delete did not open its popup")
   StaticPopupDialogs[shown.which].OnAccept(nil, shown.data)
   check(deleted == 1 and not Wt.Find(sset, "Raid gear"), "delete did not go through A.Watch.Delete")
   check(Wt.GroupOf(sset, moveKey) == Wt.UNGROUPED, "the deleted group's item should land in Ungrouped")
@@ -13992,7 +14103,7 @@ do
         StaticPopup_Show = function(which, text, _, data) popup = { which = which, text = text, data = data } end
         fe = openMenu(mv.filtersButton, where .. " Filters menu (level)")
         click(menuEntry(fe, "Required level..."), "Required level in the Filters menu")
-        check(popup and popup.which == "AHLEDGER_MARKET_RANGE" and popup.text:find("10-40", 1, true), where .. ": Required level... did not ask for a range")
+        check(popup and popup.which == "FAL_MARKET_RANGE" and popup.text:find("10-40", 1, true), where .. ": Required level... did not ask for a range")
         StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "10-40" end } }, popup.data); tickSeconds(0.2)
         check(mv.fReqMin == 10 and mv.fReqMax == 40 and sset.marketReqMin == 10 and sset.marketReqMax == 40, where .. ": the range from the popup was not applied")
         StaticPopupDialogs[popup.which].OnAccept({ editBox = { GetText = function() return "" end } }, popup.data); tickSeconds(0.2)
@@ -14164,7 +14275,7 @@ do
     local out = lines(function() PG.slash("/fal sniper"); tickSeconds(0.2) end)
     check(#out == 1 and count(out, offLine("Sniper")) == 1, "/fal sniper with Sniper off should print one line")
     check(view.page == "activity", "/fal sniper with Sniper off must leave the page unchanged")
-    out = lines(function() AHLedger_SnipeScan(); AHLedger_SnipeBuy() end)
+    out = lines(function() FAL_SnipeScan(); FAL_SnipeBuy() end)
     check(#out == 0, "the Sniper keys are silent with Sniper off")
     M.Set("sniper", true)
     A.Mode.Set(false); tickSeconds(0.2)
@@ -14438,7 +14549,7 @@ do
     check(seen > 40, skin .. ": the audit saw too few buttons (" .. seen .. ")")
     A.UI.ShowEntryDialog(); A.UI.ShowExport("a,b\n1,2", "Export"); A.UI.ShowTSMImport(); A.UI.ShowDataImport()
     PG.slash("/fal bug"); tickSeconds(0.3)
-    local dialogs = { "AHLedgerEntryFrame", "AHLedgerExportFrame", "AHLedgerImportFrame", "AHLedgerDataImportFrame", "AHLedgerBugReport" }
+    local dialogs = { "FALEntryFrame", "FALExportFrame", "FALImportFrame", "FALDataImportFrame", "FALBugReport" }
     for _, name in ipairs(dialogs) do
       local d = _G[name]
       check(d and d:IsShown(), skin .. ": dialog " .. name .. " did not open")
@@ -14467,7 +14578,7 @@ do
   Sk.ApplyTextSize(3)
   view:SetPage("bags"); tickSeconds(0.3)
   PG.slash("/fal bug"); tickSeconds(0.3)
-  local d = _G.AHLedgerBugReport
+  local d = _G.FALBugReport
   check(d and d:IsShown(), "/fal bug did not open the bug report dialog")
   local function text() return d and d.edit and textOf(d.edit) or "" end
   check(text():find("Forever Auctionator Ledger bug report", 1, true) ~= nil, "bug report dialog has no report text")
@@ -15275,7 +15386,7 @@ do
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo = saved[1], saved[2], saved[3]
   checkNoErrors("late sale mail")
   local winShown = win:IsShown()
-  if not winShown then click(AHLedgerMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
+  if not winShown then click(FALMinimapButton, "minimap button (open the window)"); tickSeconds(0.3) end
   -- both modes, through the Activity tab (Goblinomics has it right of Ledger)
   for _, pro in ipairs({ false, true }) do
     A.Mode.Set(pro); tickSeconds(0.3)
@@ -16065,9 +16176,54 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   A.UI.OpenSettings("general", "general"); tickSeconds(0.3)
   clickReveal(sp, "Help and what's new"); tickSeconds(0.3)
   check(view.page == "help", "Settings > General > Help and what's new did not open Help")
+  -- FAL-573: /fal new opens the What's new window: one line per entry, the whole entry on hover; Full notes opens
+  -- Help on What's new
   A.UI.OpenPage("ledger"); A.SlashHandler("new"); tickSeconds(0.3)
-  check(view.page == "help" and hp.topic == A.Help.NEW, "/fal new did not open What's new")
+  local wn = _G.FALWhatsNew
+  check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
+  -- FAL-576: the addon's logo at the top right, no row's text under it, and no scroll bar while the release fits
+  check(wn and visible(wn.logo), "the What's new window has no logo")
+  for _, r in ipairs(wn and wn.rows or {}) do
+    if r.fs:GetTop() > wn.logo:GetBottom() and r.fs:GetRight() > wn.logo:GetLeft() then
+      check(false, "the What's new line '" .. tostring(r.fs:GetText()) .. "' runs under the logo")
+    end
+  end
+  check(wn and (wn.scroll:GetVerticalScrollRange() or 0) == 0, "one release that fits should not scroll")
+  local newest, entry = A.WhatsNew[1], nil
+  for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end
+  check(entry, "the window lists no entry of the newest release")
+  if entry then
+    local item = entry.data.item
+    check(visibleTexts():find(item.subject, 1, true), "the window does not show the entry's subject")
+    check(not visibleTexts():find(item.text:sub(1, 40), 1, true), "the window shows the entry's whole text; its line is the subject only")
+    local x, y = entry:GetCenter()
+    PG.mouseMove(x, PG.SH - y); tickSeconds(0.25)
+    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 40), 1, true), "hovering an entry did not show it whole")
+    GameTooltip:Hide()
+  end
+  click(wn and wn.fullNotes, "Full notes"); tickSeconds(0.3)
+  check(not visible(wn) and view.page == "help" and hp.topic == A.Help.NEW, "Full notes did not open Help > What's new")
+  -- After an update the window lists every release since the one seen; its box turns it off for the chat line, and
+  -- Settings > General turns it back on
+  local version0 = A.Version
+  A.Version = function() return newest.version end
+  A.DB.Get().whatsNewSeen = A.WhatsNew[3].version
+  A.UI.OpenPage("ledger"); A.Help.Notice(); tickSeconds(0.3)
+  check(visible(wn), "an update did not open the What's new window")
+  local versions = 0
+  for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "version" then versions = versions + 1 end end
+  check(versions == 2, "the window should list the 2 releases since the one seen, got " .. versions)
+  click(wn and wn.off, "Don't show after updates")
+  check(A.DB.Get().settings.whatsNewPopup == false, "the box did not turn the window off")
+  if wn then wn:Hide() end
+  A.DB.Get().whatsNewSeen = A.WhatsNew[2].version
+  A.Help.Notice(); tickSeconds(0.3)
+  check(not visible(wn) and (PG.chat[#PG.chat] or ""):find(newest.version, 1, true), "turned off, an update should say so in chat")
+  A.UI.OpenSettings("general", "general"); tickSeconds(0.3)
+  clickReveal(sp, "Show what's new after an update"); tickSeconds(0.1)
+  check(A.DB.Get().settings.whatsNewPopup == nil, "Settings > General did not turn the window back on")
+  A.Version = version0
   A.UI.OpenPage("ledger"); A.SlashHandler("help"); tickSeconds(0.3)
   check(view.page == "help", "/fal help did not open Help")
   A.UI.OpenPage("ledger"); tickSeconds(0.3)
@@ -16416,6 +16572,88 @@ do -- a wrapped tooltip line takes all its lines' height: the line under it star
     ("wrapped tooltip: the next line overlaps the wrapped one (top %.1f, wrapped bottom %.1f)"):format(under:GetTop(), long:GetBottom()))
   check(GameTooltip:GetBottom() <= math.min(long:GetBottom(), under:GetBottom()), "wrapped tooltip: a line hangs below the tooltip")
   GameTooltip:Hide()
+end
+do -- FAL-563: bag badges. Settings > Chat & alerts > Bags turns them on; each item in the game's open bag then shows the
+  -- code of the way the Bags page sells it, a game redraw keeps it, the corner picked under the cog moves it, and
+  -- turning them off takes them away
+  local sp, SA, sset = view.pages.settings, A.SellAdvisor, A.DB.Get().settings
+  -- the game's window of bag 0: ContainerFrame1, buttons ContainerFrame1Item<i> numbered from the bag's last slot
+  local n = C_Container.GetContainerNumSlots(0)
+  local bagFrame = CreateFrame("Frame", "ContainerFrame1", UIParent)
+  bagFrame:SetID(0); bagFrame.size = n
+  bagFrame:SetSize(160, math.ceil(n / 4) * 40); bagFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -10, 10)
+  local buttons = {}
+  for i = 1, n do
+    local b = CreateFrame("Button", "ContainerFrame1Item" .. i, bagFrame)
+    b:SetID(n - i + 1)
+    b:SetSize(37, 37); b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", ((i - 1) % 4) * 40, -math.floor((i - 1) / 4) * 40)
+    buttons[n - i + 1] = b
+  end
+  ContainerFrame_Update = function() end
+  bagFrame:Show()
+  -- the Bags page's way for each item: the way group that lists it, else Keep (an item in two way groups is skipped)
+  SA.Scan()
+  for _ = 1, 80 do if not SA.state.running then break end; PG.tick(0.05) end
+  local ways = {}
+  for _, g in ipairs(SA.state.result and SA.state.result.groups or {}) do
+    for _, it in ipairs(g.items) do ways[it.itemID] = ways[it.itemID] or {}; ways[it.itemID][g.action] = true end
+  end
+  local want = {}
+  for id, set in pairs(ways) do
+    local way, count = nil, 0
+    for a in pairs(set) do if a ~= SA.KEEP then way, count = a, count + 1 end end
+    if count == 1 then want[id] = way elseif count == 0 then want[id] = SA.KEEP end
+  end
+  local CODE = { ah = "AH", vendor = "V", de = "DE", keep = "K" }
+  local function badge(slot) local fs = buttons[slot].falBadge; return fs and fs:IsShown() and fs:GetText() or nil end
+  local function switch()
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f.box and f.tick and visible(f) and textOf(f.fs) == "Sell badges on bag items (/fal badges on | off)" then return f end
+    end
+  end
+  A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+  check(not sset.bagBadges and badge(1) == nil, "bag badges: off by default, no badge")
+  local sw = switch()
+  check(sw, "bag badges: no switch on Chat & alerts")
+  if sw then click(reveal(sp, sw), "bag badges switch"); tickSeconds(1) end
+  check(sset.bagBadges == true, "bag badges: the switch turns them on")
+  local matched = 0
+  for slot = 1, n do
+    local info = C_Container.GetContainerItemInfo(0, slot)
+    if not info then
+      check(badge(slot) == nil, "bag badges: an empty slot has none")
+    elseif want[info.itemID] then
+      matched = matched + 1
+      check(badge(slot) == CODE[want[info.itemID]], ("bag badges: slot %d (item %d) shows %s, the Bags page says %s"):format(
+        slot, info.itemID, tostring(badge(slot)), want[info.itemID]))
+    end
+  end
+  check(matched > 0, "bag badges: no item of bag 0 is on the Bags page")
+  local first
+  for slot = 1, n do if badge(slot) then first = first or slot end end
+  if first then
+    local fs = buttons[first].falBadge
+    check(fs:GetPoint(1) == "TOPLEFT", "bag badges: top left by default")
+    fs:Hide()
+    ContainerFrame_Update(bagFrame)
+    check(badge(first) ~= nil, "bag badges: the game's redraw of the bag draws the badge again")
+    sset.settingsExpand = true
+    A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+    local dd = sp.keys.bagBadgeCorner and sp.keys.bagBadgeCorner.control
+    check(visible(dd), "bag badges: the corner sits under the switch's cog")
+    if visible(dd) then pickFromDropdown(reveal(sp, dd), "Bottom left") end
+    sset.settingsExpand = nil
+    check(sset.bagBadgeCorner == "BOTTOMLEFT" and fs:GetPoint(1) == "BOTTOMLEFT", "bag badges: the picked corner moves them")
+  end
+  A.UI.OpenSettings("chat", "alerts"); tickSeconds(0.3)
+  sw = switch()
+  if sw then click(reveal(sp, sw), "bag badges switch off"); tickSeconds(0.3) end
+  local left = 0
+  for slot = 1, n do if badge(slot) then left = left + 1 end end
+  check(not sset.bagBadges and left == 0, "bag badges: off takes every badge away")
+  bagFrame:Hide(); sset.bagBadgeCorner = nil
+  checkNoErrors("bag badges")
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else

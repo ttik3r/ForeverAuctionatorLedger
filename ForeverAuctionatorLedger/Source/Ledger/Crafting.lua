@@ -9,7 +9,7 @@
 --                                      kb = { [char] = true }: the characters seen knowing it,
 --                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }
 -- Filled by Recorder/Recipes.lua when a profession window opens.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local C = {}
 A.Crafting = C

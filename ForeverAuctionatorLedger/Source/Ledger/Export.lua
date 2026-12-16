@@ -4,7 +4,7 @@
 -- targets, kept and ignored items, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
 -- Repeated strings (field names, item names, characters) go into a dictionary once. Parsing is hand written:
 -- a pasted string is never run as code.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local X = {}
 A.Export = X

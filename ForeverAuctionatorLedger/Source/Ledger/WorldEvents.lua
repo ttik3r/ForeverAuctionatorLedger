@@ -3,7 +3,7 @@
 -- Forest in odd months, Mulgore in even), from the realms' launch on; a calendar list (opts.calendar, from the in-game
 -- calendar) replaces the rule's window for the same month. Markers are computed, never stored in settings.
 --   window = { kind = "faire"|"raid", id, label, short, where, setup, open, close }  (local midnights; close exclusive)
-local A = AHLedger
+local A = FAL
 local E = {}
 A.WorldEvents = E
 

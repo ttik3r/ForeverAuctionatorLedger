@@ -1,6 +1,6 @@
 -- Namespace and a tiny event dispatcher shared by all modules.
-AHLedger = AHLedger or {}
-local A = AHLedger
+FAL = FAL or {}
+local A = FAL
 
 -- The folder name, passed by the client as the first file vararg.
 A.name = (...) or "ForeverAuctionatorLedger"
@@ -89,7 +89,7 @@ A.Events.Dispatch = function(event, ...)
 end
 
 function A.Print(...)
-  print("|cff66ccffAHLedger:|r", ...)
+  print("|cff66ccffFAL:|r", ...)
 end
 
 -- Chat output only while settings.debug is on (Settings > Chat & alerts, or /fal debug on).
@@ -103,12 +103,13 @@ function A.OnReady(fn) table.insert(A.installers, fn) end
 
 A.Events.Register("ADDON_LOADED", function(_, addon)
   if addon ~= A.name then return end
+  A.Rename.Saves() -- a test build's FAL_* saves move back to their AHLEDGER_ names first (Core/Rename.lua)
   A.DB.Init()
   for _, fn in ipairs(A.installers) do
     local ok, err = pcall(fn)
     if not ok then
       recordError("install", err)
-      print("|cffff5555AHLedger install error:|r " .. tostring(err))
+      print("|cffff5555FAL install error:|r " .. tostring(err))
     end
   end
 end)

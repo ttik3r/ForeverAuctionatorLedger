@@ -10,7 +10,7 @@
 	"plugins": [
 		{
 			"name": "fal-api",
-			"description": "Use AHLedger.API.v1, Forever Auctionator Ledger's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
+			"description": "Use FAL.API.v1, Forever Auctionator Ledger's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
 			"source": "./skills",
 			"strict": false,
 			"skills": [

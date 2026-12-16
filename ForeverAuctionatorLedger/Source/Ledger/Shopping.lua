@@ -6,7 +6,7 @@
 -- entry (S.Terms, History.SearchAdvanced). The old permanent Auctionator list "Ledger Shopping" is deleted once
 -- (S.CleanupMirror, db.shoppingMirrorGone). The Targets list ("(FAL) Targets") is a different list; the two never mix.
 -- Nothing here buys or posts. An item is searched by its exact name with no price cap.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local S = {}
 A.Shopping = S

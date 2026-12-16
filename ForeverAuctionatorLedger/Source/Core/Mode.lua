@@ -1,7 +1,7 @@
 -- Ledger mode (default) and Goblinomics mode: one account-wide switch, AHLEDGER_DB.settings.goblinomics.
 -- This file is the only reader and writer of that setting. Goblinomics only adds pages, tabs, columns and
 -- panes (see docs/plan-modes.md); the records and every Ledger-mode view are the same in both modes.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local Mode = {}
 A.Mode = Mode

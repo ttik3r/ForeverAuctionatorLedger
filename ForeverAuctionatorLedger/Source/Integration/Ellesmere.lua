@@ -4,7 +4,7 @@
 -- applied by Skin.ApplyTextSize) and the accent colour and panel tone of the EllesmereUI skin (Themes.TintEllesmere),
 -- read again whenever EllesmereUI's looks change live. Each getter runs under pcall with type checks: a bad answer
 -- counts as none (the game font, EllesmereUI's default colours). Without EllesmereUI nothing here runs.
-local A = AHLedger
+local A = FAL
 local E = {}
 A.Ellesmere = E
 

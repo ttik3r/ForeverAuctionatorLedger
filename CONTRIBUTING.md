@@ -87,7 +87,7 @@ ran it in (Claude Code, Codex, Cursor and the like) is optional.
 Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
 which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
 [skills/fal-api/SKILL.md](skills/fal-api/SKILL.md) is for authors of other addons that read the Ledger through
-[AHLedger.API.v1](docs/api.md). Never claim a check you did not run.
+[FAL.API.v1](docs/api.md). Never claim a check you did not run.
 
 ### Installing fal-api
 

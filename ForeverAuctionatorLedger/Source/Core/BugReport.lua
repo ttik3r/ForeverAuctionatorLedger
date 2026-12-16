@@ -5,7 +5,7 @@
 -- item names and amounts). Facts are counts, switches and ages; gold settings say only "set". Error text is scrubbed:
 -- file paths reduced to file:line, Name-Realm, money amounts, coin textures and item links replaced. The report stays
 -- English, for the maintainer; only the dialog is translated.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local BR = {}
 A.BugReport = BR

@@ -8,7 +8,7 @@
 -- marketExact, marketOwned, marketSold, marketSort, marketSortAsc, marketSel, marketAH), so a rebuilt window opens as it was.
 -- marketAH is the AH the page reads (nil: your faction's, "blackwater"): the switch at the top of the results list.
 -- Watch groups change only through A.Watch.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
@@ -45,7 +45,7 @@ local function rangeString(lo, hi)
 end
 
 -- ## Group popups: new, rename, delete. data = { mv, id, key }: key is an item to put in the new group.
-StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
+StaticPopupDialogs["FAL_NEW_GROUP"] = {
   text = L["Name of the new watch group (for example Raid prep):"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
@@ -60,7 +60,7 @@ StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
-StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
+StaticPopupDialogs["FAL_RENAME_GROUP"] = {
   text = L["New name for the watch group %s:"],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
@@ -73,7 +73,7 @@ StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
-StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
+StaticPopupDialogs["FAL_DELETE_GROUP"] = {
   text = L["Delete the watch group %s? Its items move to Ungrouped and stay watched."],
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
@@ -88,7 +88,7 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
 
 -- Required level and item level from the narrow Filters menu: the player types a range (M.ParseRange).
 -- data = { mv, min, max: the two filter names, current: the range now on }; the box starts with the current range.
-StaticPopupDialogs["AHLEDGER_MARKET_RANGE"] = {
+StaticPopupDialogs["FAL_MARKET_RANGE"] = {
   text = "%s",
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
@@ -177,7 +177,7 @@ function UI.CreateMarketView(parent, ctx)
   local view = CreateScrollBoxListLinearView()
   local rowH = S.RowH(ROW_H)
   view:SetElementExtent(rowH)
-  view:SetElementInitializer("AHLedgerRowTemplate", function(row, d)
+  view:SetElementInitializer("FALRowTemplate", function(row, d)
     if not row.name then
       row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -262,7 +262,7 @@ function UI.CreateMarketView(parent, ctx)
   local catView = CreateScrollBoxListLinearView()
   catView:SetElementExtent(rowH)
   local EXPAND_W, INDENT = 16, 14
-  catView:SetElementInitializer("AHLedgerRowTemplate", function(row, d)
+  catView:SetElementInitializer("FALRowTemplate", function(row, d)
     if not row.name then
       row:RegisterForClicks("LeftButtonUp")
       row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -587,22 +587,22 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   function mv:NewGroup(key)
-    if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_GROUP", nil, nil, { mv = self, key = key }) end
+    if StaticPopup_Show then StaticPopup_Show("FAL_NEW_GROUP", nil, nil, { mv = self, key = key }) end
   end
   function mv:RenameGroup()
     local id = self:EditableGroup()
-    if id and StaticPopup_Show then StaticPopup_Show("AHLEDGER_RENAME_GROUP", groupName(id), nil, { mv = self, id = id }) end
+    if id and StaticPopup_Show then StaticPopup_Show("FAL_RENAME_GROUP", groupName(id), nil, { mv = self, id = id }) end
   end
   function mv:DeleteGroup()
     local id = self:EditableGroup()
-    if id and StaticPopup_Show then StaticPopup_Show("AHLEDGER_DELETE_GROUP", groupName(id), nil, { mv = self, id = id }) end
+    if id and StaticPopup_Show then StaticPopup_Show("FAL_DELETE_GROUP", groupName(id), nil, { mv = self, id = id }) end
   end
 
   -- ## Menus -----------------------------------------------------------------------
   -- Asks for a level range in a popup (narrow layout; the wide pane has boxes).
   function mv:RangePopup(minName, maxName, text)
     if StaticPopup_Show then
-      StaticPopup_Show("AHLEDGER_MARKET_RANGE", text, nil,
+      StaticPopup_Show("FAL_MARKET_RANGE", text, nil,
         { mv = self, min = minName, max = maxName, current = rangeString(self[minName], self[maxName]) })
     end
   end

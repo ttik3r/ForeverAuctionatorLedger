@@ -2,7 +2,7 @@
 -- sellers (who bought from you and whom you bought from most). Numbers come from StatsMore.ByDuration,
 -- Buyers and Sellers; every call uses the page's range, character and filters.
 -- UI.BuildCounterparties(page, ctx, section, H) is called by StatsPage (H = its small helpers).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin

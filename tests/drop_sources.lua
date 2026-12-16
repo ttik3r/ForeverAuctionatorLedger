@@ -93,14 +93,14 @@ local function suite(A, eq)
   end
 end
 
-if rawget(_G, "AHLedger") then return suite end
+if rawget(_G, "FAL") then return suite end
 
 -- Standalone (scripts/test.sh): just the two files, no addon around them.
-AHLedger = {}
+FAL = {}
 dofile("ForeverAuctionatorLedger/Source/Data/DropSources.lua")
 dofile("ForeverAuctionatorLedger/Source/Ledger/DropSources.lua")
 local failures = 0
-suite(AHLedger, function(got, want, what)
+suite(FAL, function(got, want, what)
   if got ~= want then failures = failures + 1; print("FAIL " .. tostring(what) .. ": got " .. tostring(got) .. ", want " .. tostring(want)) end
 end)
 if failures > 0 then os.exit(1) end

@@ -4,7 +4,7 @@
 -- writer of db.profile and db.profiles. A switch refills the settings table in place (code holds it between
 -- calls), keeping the Settings page's own memory (A.Settings.KEEP) and the settings that trim shared data
 -- (A.Settings.SHARED), then re-applies the UI as Reset does.
-local A = AHLedger
+local A = FAL
 local L = A.L
 local P = {}
 A.Profiles = P

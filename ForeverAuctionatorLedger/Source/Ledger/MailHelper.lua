@@ -9,7 +9,7 @@
 -- presses Send, then Fill again attaches the rest. FillTo(i) and SetTo(name) only write To: (FAL-362), for a mail the
 -- player fills by hand. Nothing here sends mail. The panel is UI/MailHelper.lua, with the To: alt menu and the
 -- Inbox's Gold only button (FAL-283, "Gold only" at the end of this file).
-local A = AHLedger
+local A = FAL
 local L = A.L
 local MH = {}
 A.MailHelper = MH
