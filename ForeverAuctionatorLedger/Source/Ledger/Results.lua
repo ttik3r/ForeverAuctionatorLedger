@@ -8,7 +8,7 @@
 --                 (deposits lost + cancel fees). Action, first match wins:
 --                   vendor  the vendor price >= expected AH net per unit (Verdict: market x (1 - cut) - deposit
 --                           x (1 - sell chance); market = market value, else your average sell price; the sell
---                           chance is SellChance's, the row's Query.Items sellChance)
+--                           chance is SellChance's, the row's Query.Items exposure)
 --                   longer  24 h postings sell (sell-through >= RS.SELLS) while 2 h / 8 h ones expire (under
 --                           Rate.STOP_SELL_THROUGH), RS.MIN_UNITS resolved units each side
 --                   lower   postings at or under the market price recorded at post time (posting.mkt) sell, those
@@ -169,9 +169,12 @@ function RS.Action(inp)
   local it, e = inp.it, inp.e
   local market = num(inp.market) or it.avgPrice
   local V = A.Verdict.Compute({ market = market, vendor = num(inp.vendor),
-    deposit = e.depQty > 0 and e.depSum / e.depQty or nil, chance = it.sellChance,
-    confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah) })
+    deposit = e.depQty > 0 and e.depSum / e.depQty or nil, chance = it.exposure.chance,
+    confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah), noData = it.exposure.noData })
   if V and V.best == "vendor" and V.options.ah then
+    if V.noData then -- the deposit risk is the prior's: no percent to print
+      return "vendor", L["Vendor %s beats %s expected on the AH"]:format(U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net)), V
+    end
     return "vendor", L["Vendor %s beats %s expected on the AH and %s deposit risk"]:format(
       U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
   end

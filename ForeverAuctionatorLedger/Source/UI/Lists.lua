@@ -228,7 +228,7 @@ local function fillCell(cell, col, data)
     local v = col.value(data)
     cell.bar:SetShown(v ~= nil)
     if v then cell.bar:SetValue(v, col.color) end
-    cell.fs:SetText(v and string.format("%.0f%%", v * 100) or S.Color("-", "dim"))
+    cell.fs:SetText(v and string.format("%.0f%%", v * 100) or (col.empty and col.empty(data)) or S.Color("-", "dim"))
     fitBar(cell)
   else
     cell.fs:SetText(col.text(data) or "")

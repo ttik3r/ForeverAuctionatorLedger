@@ -3498,4 +3498,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["no Blackwater price"] = "無 Blackwater 價格"
   L["Only one day of Blackwater prices so far."] = "目前只有一天的 Blackwater 價格。"
   L["After cut"] = "扣除手續費後"
+  L["no data yet"] = "尚無資料"
+  L["Vendor %s beats %s expected on the AH"] = "賣給商人 %s 勝過拍賣場預期的 %s"
+  L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."] = "扣除 %d%% 拍賣場手續費與 %s 預期保證金損失後回收成本。"
+  L["No sell chance yet: you never posted this item and the scans do not cover it.\nRanked after the listings with data; the rank uses the average chance of everything you posted (%s)."] = "尚無售出機率：你從未上架過此物品，掃描也未涵蓋它。\n排在有資料的拍賣之後；排名使用你上架過的所有物品的平均機率（%s）。"
 end)

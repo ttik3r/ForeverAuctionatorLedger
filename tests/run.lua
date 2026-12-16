@@ -2308,7 +2308,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 19, true, "shift block within 20 lines with header")
   local cr = T.Defaults(); cr.lines.rate = "shift"
   local nl = T.BuildLines(none, nil, cr, true, NOW)
-  eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
+  eq(#nl == 1 and nl[1].key == "rate" and nl[1].right:find("no data yet", 1, true) ~= nil and not nl[1].right:find("%%"), true, "no data: only the sell chance line, saying no data yet")
   local line
   local thin = setmetatable({ trend = { enough = false, n = 1, need = 2 } }, { __index = Sx })
   for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
@@ -3224,6 +3224,7 @@ dofile("tests/undercut_scan.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
 dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
+dofile("tests/sell_chance_no_data.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/helpers.lua")(A, eq, fresh, NOW)
 dofile("tests/sale_time.lua")(A, eq, fresh, NOW)

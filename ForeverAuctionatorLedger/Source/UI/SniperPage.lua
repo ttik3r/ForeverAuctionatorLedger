@@ -998,6 +998,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "estProfit", title = L["Profit total"], width = 84, drop = 5, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
     { key = "chance", title = L["Sells"], width = 96, drop = 6, align = "RIGHT",
       text = function(h)
+        if h.noData then return S.Color(A.SellChance.NO_DATA, "muted") end
         local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
         return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(U.ConfText(h.confidence or ""), c)
       end },
@@ -1027,7 +1028,10 @@ function UI.CreateSniperPage(parent, ctx)
       tip:Line(L["Market value %s, you pay %s a unit (%.0f%%).\nNet of the %.0f%% AH cut: %s a unit, %s for %d."]:format(
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), nil, true)
-      if h.chance then
+      if h.noData then
+        tip:Line(L["No sell chance yet: you never posted this item and the scans do not cover it.\nRanked after the listings with data; the rank uses the average chance of everything you posted (%s)."]:format(
+          U.Coins(math.floor(h.score or 0), true)), nil, true)
+      elseif h.chance then
         tip:Line(L["Sell chance in %dh: %.0f%% (%s: %s).\nRank = profit per unit x sell chance = %s"]:format(
           h.horizon, h.chance * 100, U.ConfText(h.confidence), h.confText or "", U.Coins(math.floor(h.score or 0), true)), nil, true)
       end

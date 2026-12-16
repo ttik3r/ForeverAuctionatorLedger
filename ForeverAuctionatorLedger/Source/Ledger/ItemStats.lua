@@ -82,7 +82,7 @@ function IS.Compute(db, item, startT, now, ah)
   now = now or time()
   S.stop, S.stopEn = A.Results.StopOf(db, item, now)
   S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah or A.Util.AH(), vk = item.vk })
-  S.sellChance = S.exposure.chance
+  S.sellChance = not S.exposure.noData and S.exposure.chance or nil -- no data yet: the prior stays in S.exposure
   S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
   return S
@@ -320,8 +320,8 @@ function IS.PostHint(sales, failures, postings)
 end
 
 -- The one post price hint (the tooltip's "Post near"): IS.PostHint over the last IS.HINT_DAYS days
--- of records plus the item's sell chance (SellChance at the AH you are at): chance, horizon (hours), confidence,
--- badge (SellChance.Badge), sold (units, the chance's window), listedHours. nil without sales.
+-- of records plus the item's sell chance (SellChance at the AH you are at): chance (nil while there is no data yet),
+-- horizon (hours), confidence, badge (SellChance.Badge), sold (units, the chance's window), listedHours. nil without sales.
 IS.HINT_DAYS = 90
 function IS.Hint(db, item, now)
   local ah = A.Util.AH()
@@ -332,7 +332,8 @@ function IS.Hint(db, item, now)
     local hint = IS.PostHint(recs.sales, recs.failures, posts)
     if not hint then return false end
     local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah, vk = item.vk })
-    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence, c.scanOnly)
+    hint.chance, hint.horizon, hint.confidence, hint.badge = not c.noData and c.chance or nil, c.horizon, c.confidence,
+      A.SellChance.Badge(c.confidence, c.scanOnly)
     hint.sold, hint.listedHours = c.sold, c.hours
     return hint
   end) or nil

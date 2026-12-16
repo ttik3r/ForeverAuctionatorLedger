@@ -9,7 +9,7 @@
 --            (Util.GameDeposit) while that AH is open, else learned from your newest posting of the item
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
 --   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
---            estimate when you never posted the item
+--            estimate when you never posted the item (the verdict then carries noData: nothing prints that chance)
 --   de       ItemStats.Destroy (DEDeals.Yield: measured disenchants, else the table; Auctionator's value only when neither is priced); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
 -- Openable items (lockboxes, junkboxes, clams) are skipped. Bound and quest items are judged first (SA.Plan): a
@@ -406,7 +406,7 @@ function SA.Evaluate(item, ctx)
   if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
   local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
-    confidence = c.confidence, hours = c.horizon, cut = ctx.cut })
+    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut })
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end

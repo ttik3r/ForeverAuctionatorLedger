@@ -484,10 +484,11 @@ function UI.CreateMarketDetail(parent, mv)
     cell(3, L["Avg sell"], St.avgSell and U.CoinsShort(St.avgSell))
     local IX = A.ItemStats.Stats(db, item, "all", now, mv.ah)
     local ex = IX.exposure
-    local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (L["%.0f%% in %dh"]:format(IX.sellChance * 100, ex.horizon)
-      .. (IX.confidence and (" (" .. U.ConfText(IX.confidence) .. ")") or "")) or nil
+    local chance = ex.noData and S.Color(A.SellChance.NO_DATA, "muted")
+      or (IX.sellChance and (L["%.0f%% in %dh"]:format(IX.sellChance * 100, ex.horizon)
+      .. (IX.confidence and (" (" .. U.ConfText(IX.confidence) .. ")") or "")))
     -- a no-break space keeps the flag on one line
-    if chance and IX.stop then chance = chance .. " " .. S.Color(L["Stop\194\160posting"], "red") end
+    if chance and not ex.noData and IX.stop then chance = chance .. " " .. S.Color(L["Stop\194\160posting"], "red") end
     -- the sell speed from Auctionator's scans (Recorder/ScanDiff), when the item has any stored
     if ex.speed then
       local speed = S.Color(L["Speed"], "muted") .. " " .. A.ScanDiff.Text(ex.speed, true)

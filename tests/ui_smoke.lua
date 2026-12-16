@@ -3786,6 +3786,21 @@ click(visibleButton("SOLD"), "Sold header again")
 check(ilist.sortAsc == true, "second header click did not flip the sort")
 tickSeconds(0.3); checkNoErrors("items sort")
 check(ip:Export() and ip:Export():find("Deposits lost", 1, true), "By item CSV export is empty")
+do -- FAL-558: an item you bought and never posted, with no scan of it, reads no data yet in grey, not a percent
+  local dbN = A.DB.Get()
+  dbN.purchases[#dbN.purchases + 1] = { id = A.DB.NextId(), t = time() - 60, itemID = 4242, itemName = "Bent Large Shield", qty = 1,
+    price = 100, char = A.Util.Char() }
+  A.Data.Changed(); A.ItemStats.Invalidate()
+  ip:Select("items"); tickSeconds(0.5)
+  local row
+  for _, r in ipairs(ilist.rows) do if r.itemName == "Bent Large Shield" then row = r end end
+  check(row ~= nil, "By item lists the bought item")
+  check(row and row.sellChance == nil and row.exposure.noData, "By item: the bought item has no sell chance yet")
+  check(visibleTexts():find("no data yet", 1, true), "By item: the Sell chance column reads no data yet")
+  dbN.purchases[#dbN.purchases] = nil
+  A.Data.Changed(); A.ItemStats.Invalidate()
+  ip:Select("items"); tickSeconds(0.3)
+end
 do -- search narrows the table
   local all = #ilist.rows
   click(ip.searchBox.edit, "By item search box")

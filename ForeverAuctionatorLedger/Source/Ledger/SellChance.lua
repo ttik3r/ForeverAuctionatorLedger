@@ -38,6 +38,11 @@
 --   Under SMALL_SAMPLE sold: your chance (the prior above, lower bound) and the scans' blend, yours weighted
 --   closed / (closed + DealMath.OWN_K), as the Plan weighs your own chance against the market's; each unsold
 --   posting pulls it toward yours. SMALL_SAMPLE sold or more: your chance alone.
+-- No data yet (FAL-558): with no postings of yours and no scan prior (confidence "inferred", not scanOnly) the chance
+-- is the one-sale prior at lambda0, the same number for every such item and no statement about this one. The result
+-- carries noData = true; every surface that prints a chance says SC.NO_DATA ("no data yet") instead, while the callers
+-- that compute with it (the verdict's deposit loss, Capital's break-even, the Sniper's score) keep the number.
+-- A random-suffix version reads the item's scan ring scaled to its share of the units listed (SC.VersionShare).
 -- Where the scans give the chance, lambda and lambdaLow are the rate it implies (-ln(1 - chance) / T per unit-day),
 -- so Stats' Rate and Capital's days to sell read the same number. A one-sale prior read through the lower bound gave
 -- about a tenth of the prior (6% for a steady seller with 1401 listed).
@@ -46,6 +51,7 @@ local L = A.L
 local SC = {}
 A.SellChance = SC
 
+SC.NO_DATA = L["no data yet"]
 SC.WINDOW_DAYS = 30
 SC.PRIOR_DAYS = 4
 SC.PRIOR_SALES = 1         -- the most sales the prior may stand for
@@ -269,11 +275,48 @@ function SC.FromSummary(e, lambda0, hours, now)
   return r
 end
 
+-- The share of an item's units listed that one random-suffix version holds. Auctionator files every listing under its
+-- version's key and under the item's own, so the item's units on a day are the sum of its versions': the version's
+-- units over the item's on the newest day Auctionator has a price for the item (a version it knows of with no price
+-- that day holds none). Else (no history for the version, or none for the item): 1 over the versions seen, the
+-- version itself and every other version of the item with postings in the build.
+function SC.VersionShare(itemID, vk, b)
+  local H = A.History
+  local key = tostring(itemID)
+  local day = H and H.LastDay(key)
+  if day and H.Has(vk) then
+    local total, mine = H.AvailableOn(key, day), H.AvailableOn(vk, day) or 0
+    if total and total > 0 then return math.min(1, mine / total) end
+  end
+  local n, prefix = 1, "gr:" .. itemID .. ":"
+  for k in pairs(b.byItem) do
+    if k ~= vk and type(k) == "string" and k:sub(1, #prefix) == prefix then n = n + 1 end
+  end
+  return 1 / n
+end
+
+-- The item's scan speed read for one version: the same turnover (the part of the listed units that clears), over its
+-- share of the units listed. Kept per build.
+local function versionSpeed(itemID, vk, speed, b)
+  local shares = b.shares
+  if not shares then shares = {}; b.shares = shares end
+  local v = shares[vk]
+  if not v or v.of ~= speed then
+    local copy = {}
+    for k, x in pairs(speed) do copy[k] = x end
+    copy.listed = (speed.listed or 0) * SC.VersionShare(itemID, vk, b)
+    v = { of = speed, speed = copy }
+    shares[vk] = v
+  end
+  return v.speed
+end
+
 -- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
 -- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name, vk,
 -- build (a Build result) }. vk: the item's version key; a random-suffix version counts only its own postings and
 -- outcomes, and the item itself (no vk) none of a version's. Adds speed (the item's entry in the Build's speeds, nil
--- without scans: scans are kept per item id, a version has none) and scanOnly (the header).
+-- without scans; scans are kept per item id, so a version reads the item's with its share of the units listed,
+-- SC.VersionShare), scanOnly and noData (the header).
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -285,7 +328,8 @@ function SC.Chance(itemID, opts)
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
       posts = e.posts + n.posts, closed = e.closed + n.closed, lastT = math.max(e.lastT, n.lastT) }
   end
-  local speed = itemID and not vk and b.speeds and b.speeds[itemID]
+  local speed = itemID and b.speeds and b.speeds[itemID]
+  if speed and vk then speed = versionSpeed(itemID, vk, speed, b) end
   local prior = speed and speed.prior
   local hours = opts.hours or SC.HORIZON_HOURS
   local r = SC.FromSummary(e or n, prior or b.lambda0, hours, now)
@@ -307,6 +351,7 @@ function SC.Chance(itemID, opts)
     r.lambda = -math.log(1 - r.chance) / (hours / 24)
     r.lambdaLow = r.lambda
   end
+  if r.confidence == "inferred" and not r.scanOnly then r.noData = true end
   return r
 end
 
@@ -325,10 +370,13 @@ end
 
 -- Buy list. hits: Sniper hits ({ itemID, vk, unitPrice, qty, estProfitUnit, commodity, buyout, ... }). Returns
 -- { rows, picked, spent, expected, budget }. Every row is a copy of its hit plus: chance, horizon (hours),
--- confidence, confText, score (estProfitUnit x chance, per unit), units, cost, expected (score x units), flipROI and
--- flipN (realised flips of the item, Flips.ItemROI), rank (1.. for the listings that fit the budget, in
--- order; others get 1000 + their order), inBudget. Order: score (best first), then realised flip ROI, then
--- the cheaper unit price. Listings with no profit after the AH cut (score <= 0) never rank. A single
+-- confidence, confText, noData (SC.Chance's), score (estProfitUnit x chance, per unit), units, cost, expected (score x
+-- units; 0 for a no-data listing), flipROI and flipN (realised flips of the item, Flips.ItemROI), rank (1.. for the listings that fit the budget,
+-- in order; others get 1000 + their order), inBudget. Order: the listings with a chance behind them first, the
+-- no-data ones (the same one-sale prior for every item, not a chance) after them; then score (best first), then
+-- realised flip ROI, then the cheaper unit price. A no-data listing still ranks and buys with what the budget leaves,
+-- keeps its score (the Plan's buy actions read it) and counts nothing in the `expected` profit. Listings with
+-- no profit after the AH cut (score <= 0) never rank. A single
 -- auction takes its whole quantity or nothing; a commodity takes as many units as the budget allows.
 -- opts: { budget (copper; nil = no limit), db, now, hours, ah (see Build), build,
 --   roi = fn(itemID, vk) -> { avgROI, flips } | nil,
@@ -355,7 +403,7 @@ function SC.BuyList(hits, opts)
       end
       local r = {}
       for k, v in pairs(h) do r[k] = v end
-      r.chance, r.horizon, r.confidence, r.confText = c.chance, c.horizon, c.confidence, c.text
+      r.chance, r.horizon, r.confidence, r.confText, r.noData = c.chance, c.horizon, c.confidence, c.text, c.noData
       r.score = (h.estProfitUnit or 0) * c.chance
       r.flipROI = roi and roi.avgROI or nil
       r.flipN = roi and roi.flips or nil
@@ -363,6 +411,7 @@ function SC.BuyList(hits, opts)
     end
   end
   table.sort(rows, function(a, b)
+    if (a.noData or false) ~= (b.noData or false) then return not a.noData end
     if a.score ~= b.score then return a.score > b.score end
     local ra, rb = a.flipROI or -math.huge, b.flipROI or -math.huge
     if ra ~= rb then return ra > rb end
@@ -396,7 +445,7 @@ function SC.BuyList(hits, opts)
     if units >= 1 then
       r.units = units
       r.cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
-      r.expected = r.score * units
+      r.expected = r.noData and 0 or r.score * units
       remaining = remaining - r.cost
       if opts.room then roomLeft[r.itemID] = roomOf(r) - units end
       spent, expected, picked = spent + r.cost, expected + r.expected, picked + 1

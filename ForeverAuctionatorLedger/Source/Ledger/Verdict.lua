@@ -75,9 +75,9 @@ end
 -- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
 -- (nil: the formula from vendor, duration and qty, the units in one auction), depositSource, duration (index), ah,
 -- chance (0-1, SellChance: your own, or its prior estimate when you never posted the item), confidence (SellChance's),
--- hours (the chance's horizon), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
+-- hours (the chance's horizon), noData (the chance is that prior and no more: nothing prints it), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
---   chance, confidence, hours, lossExpected,
+--   chance, confidence, hours, noData, lossExpected,
 --   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
 function V.Compute(inp)
   local opts = {}
@@ -110,5 +110,5 @@ function V.Compute(inp)
   if not best then return nil end
   return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
-    confidence = inp.confidence, hours = inp.hours, lossExpected = loss, options = opts }
+    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, options = opts }
 end

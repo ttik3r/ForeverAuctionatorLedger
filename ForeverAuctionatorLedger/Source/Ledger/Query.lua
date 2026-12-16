@@ -592,8 +592,9 @@ function Q.ListedQty(db, now, char, extra)
   return L
 end
 
--- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance,
--- exposure (SellChance.Chance: its own window and horizon, the range's AH filter), confidence (SellChance.Badge).
+-- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance (nil while
+-- there is no data yet), exposure (SellChance.Chance: its own window and horizon, the range's AH filter; its chance is the
+-- prior then), confidence (SellChance.Badge).
 -- A random-suffix version of gear is an item of its own: its row (vk = rec.vk) holds only its own records, and the
 -- plain item's none of any version's.
 function Q.Items(db, range, char, now, extra, sortKey, asc)
@@ -698,7 +699,7 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
       depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
     it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
     it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName, vk = it.vk })
-    it.sellChance = it.exposure.chance
+    it.sellChance = not it.exposure.noData and it.exposure.chance or nil -- no data yet: the prior stays in it.exposure
     it.confidence = SC.Badge(it.exposure.confidence, it.exposure.scanOnly)
   end
   return Q.Sort(rows, sortKey or "net", asc)

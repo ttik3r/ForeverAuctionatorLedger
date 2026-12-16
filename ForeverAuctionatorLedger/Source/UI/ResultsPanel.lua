@@ -93,7 +93,9 @@ function UI.BuildResults(page, ctx, section, H)
       t:Data(L["Deposits lost"], U.CoinsShort(r.depositLost))
       if r.fees > 0 then t:Data(L["Cancel fees"], U.CoinsShort(r.fees)) end
       t:Data(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0))
-      if r.verdict then
+      if r.verdict and r.verdict.noData then
+        t:Data(L["Sell chance"], A.SellChance.NO_DATA, "muted")
+      elseif r.verdict then
         t:Data(L["Sell chance"], L["%d%% in %dh"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours))
       end
       local function sideLine(label, s)
