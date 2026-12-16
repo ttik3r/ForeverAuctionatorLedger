@@ -12,7 +12,14 @@ UI.Skin = S
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the addon's logo and the Goblinomics switch
+-- True during the Feast of Winter Veil, December 16 to January 2 by the player's local date (`d`: a date("*t") table,
+-- today when nil). The goblin swaps his top hat for a Santa hat then.
+function S.WinterVeil(d)
+  d = d or (date and date("*t"))
+  return d ~= nil and ((d.month == 12 and d.day >= 16) or (d.month == 1 and d.day <= 2))
+end
+-- goblin head with a top hat (a Santa hat during Winter Veil, from the next load): the addon's logo and the Goblinomics switch
+UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\" .. (S.WinterVeil() and "GoblinomicsSanta" or "Goblinomics")
 UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)

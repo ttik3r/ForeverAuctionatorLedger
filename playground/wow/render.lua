@@ -238,6 +238,7 @@ local function texStyle(t)
   -- tiled Blizzard backgrounds: drawn as dark slate noise
   if fl:find("ui%-background%-rock") or fl:find("ui%-background%-marble") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
+  if fl:find("media\\goblinomicssanta", 1, true) then return "goblinsanta" end
   if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
   if fl:find("media\\goblinring", 1, true) then return "goblinring" end
   if fl:find("media\\paperplane", 1, true) then return "paperplane" end
