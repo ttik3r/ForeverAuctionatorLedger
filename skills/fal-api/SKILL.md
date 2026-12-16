@@ -11,6 +11,10 @@ the saved variables (`FAL_DB`, `FAL_META`, `FAL_BAK`) and the slash commands are
 and change without notice. The API only reads: no call changes the Ledger's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/ForeverAuctionatorLedger/blob/main/docs/api.md).
 
+The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.7 renamed it `FAL` and keeps `AHLedger` as another
+name for the same table through 0.1.7 only, so code written for `AHLedger.API.v1` still works there (FAL-571).
+Write `FAL`, and look it up as `FAL or AHLedger` so a player still on an older Ledger is served too (FAL-571).
+
 ## Setup
 
 In your `.toc`, so the Ledger loads first when it is installed:
@@ -23,7 +27,8 @@ Look the API up when you use it, not once at file load: the Ledger may be missin
 
 ```lua
 local function LedgerAPI()
-  local api = FAL and FAL.API and FAL.API.v1
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
 ```
@@ -69,7 +74,8 @@ docs/api.md has what each field means.
 
 ```lua
 local function LedgerAPI()
-  local api = FAL and FAL.API and FAL.API.v1
+  local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+  local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
 
@@ -110,7 +116,7 @@ knows that the block does not show, not a second copy of it.
 ## Testing
 
 - In game: `/dump FAL.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
-- Offline: stub the global three ways: no `FAL` at all, every call returning `nil`, and calls
+- Offline: stub the global three ways: no `FAL` (and no `AHLedger`) at all, every call returning `nil`, and calls
   returning values. The `nil` stub: `FAL = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
 - `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `FAL.API.v2` next
   to it.
@@ -119,7 +125,8 @@ knows that the block does not show, not a second copy of it.
 
 | Mistake | Instead |
 |---|---|
-| A global named after the folder (`ForeverAuctionatorLedger`, `FAL`) | `FAL.API.v1` |
+| A global named after the folder (`ForeverAuctionatorLedger`) | `FAL.API.v1` |
+| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.8 on, `FAL` is missing before 0.1.7 (FAL-571) |
 | Days as a number (`30`) or a start time as the period | `"30d"`; anything else means all time |
 | `avgSellPrice`, `profit`, `lastSold` as field names | the names in the table above |
 | Reading `FAL_DB` or other `FAL` tables | only `FAL.API.v1`; the rest changes without notice |

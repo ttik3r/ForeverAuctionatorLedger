@@ -12,7 +12,7 @@ Everything Forever Auctionator Ledger does, by area. The [README](../README.md) 
 
 - Install it with the CurseForge app ([forever-auctionator-ledger](https://www.curseforge.com/wow/addons/forever-auctionator-ledger)), which brings Auctionator along as a required dependency, or copy the `ForeverAuctionatorLedger/` folder from the release zip to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`), with Auctionator installed.
 - Data lands in `FAL_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling. Mass openers (Postal-style addons) are covered. If one takes a sale or purchase mail before its invoice loaded, the row is estimated from the mail subject and money and marked "(estimated)" in Activity; it is corrected when the invoice can be read.
-- Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `FAL_DB` (the Ledger), `FAL_META` (record counts of the last save) and `FAL_BAK` (backups). Copy that file to back up everything.
+- Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `FAL_DB` (the Ledger), `FAL_META` (record counts of the last save) and `FAL_BAK` (backups). A save from 0.1.6.1 or earlier holds them as `AHLEDGER_DB`, `AHLEDGER_META` and `AHLEDGER_BAK`: the first login copies them to the new names, and the old copy stays in the file, unchanged, until 0.1.8 (FAL-571). Copy that file to back up everything.
 
 ## What gets counted
 

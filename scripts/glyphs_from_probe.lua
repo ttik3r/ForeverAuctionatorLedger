@@ -65,7 +65,7 @@ if arg and arg[0] and arg[0]:match("glyphs_from_probe%.lua$") then
   if not fn then io.stderr:write(err, "\n"); os.exit(1) end
   setfenv(fn, env)
   fn()
-  local text, why = M.convert(env.FAL_PROBE)
+  local text, why = M.convert(env.FAL_PROBE or env.AHLEDGER_PROBE) -- AHLEDGER_PROBE: a probe save from before FAL-571
   if not text then io.stderr:write("error: ", why, "\n"); os.exit(1) end
   local f = assert(io.open(dest, "wb")); f:write(text); f:close()
   print("wrote " .. dest)

@@ -3318,6 +3318,7 @@ dofile("tests/services.lua")(A, eq, fresh, NOW)
 dofile("tests/journalator_pairing.lua")(A, eq, fresh, NOW)
 dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
+dofile("tests/rename.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -3690,7 +3691,8 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     FAL_MassBuy = true,
     BINDING_HEADER_FAL = true, BINDING_NAME_FAL_TOGGLE = true,
     BINDING_NAME_FAL_SNIPE_SCAN = true, BINDING_NAME_FAL_SNIPE_BUY = true, BINDING_NAME_FAL_MASS_BUY = true,
-    BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true }
+    BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true,
+    AHLedger = true } -- FAL-571: the old global, an alias of FAL for one release (Core/Rename.lua)
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))

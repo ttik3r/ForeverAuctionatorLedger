@@ -10,4 +10,13 @@
   <!-- The Helpers tab's helpers in their own window (FAL-490): one toggle per helper. -->
   <Binding name="FAL_HELPER_DISENCHANTING" category="ADDONS">FAL_ToggleHelper("disenchanting")</Binding>
   <Binding name="FAL_HELPER_SERVICES" category="ADDONS">FAL_ToggleHelper("services")</Binding>
+  <!-- The commands before the rename to FAL (FAL-571), hidden from the key binding screen: the client keeps the keys
+       bound to them, the keys still work, and Core/Rename.lua moves each key to its new command at login. Gone in 0.1.8. -->
+  <Binding name="AHLEDGER_TOGGLE" hidden="true" category="ADDONS">FAL_ToggleWindow()</Binding>
+  <Binding name="AHLEDGER_SNIPE_SCAN" hidden="true" category="ADDONS">FAL_SnipeScan()</Binding>
+  <Binding name="AHLEDGER_SNIPE_BUY" hidden="true" category="ADDONS">FAL_SnipeBuy()</Binding>
+  <Binding name="AHLEDGER_MASS_BUY" hidden="true" category="ADDONS">FAL_MassBuy()</Binding>
+  <Binding name="CLICK AHLedgerDEButton:LeftButton" hidden="true" category="ADDONS"></Binding>
+  <Binding name="AHLEDGER_HELPER_DISENCHANTING" hidden="true" category="ADDONS">FAL_ToggleHelper("disenchanting")</Binding>
+  <Binding name="AHLEDGER_HELPER_SERVICES" hidden="true" category="ADDONS">FAL_ToggleHelper("services")</Binding>
 </Bindings>

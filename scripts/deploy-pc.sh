@@ -50,6 +50,8 @@ foreach ($d in "ForeverAuctionatorLedger", "FALProbe") {
   robocopy (Join-Path $tmp $d) (Join-Path $addons $d) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $d ($LASTEXITCODE)" }
 }
+# The probe folder from before the rename (FAL-571) goes: with FALProbe next to it both would load.
+$old = Join-Path $addons "AHLedgerProbe"; if (Test-Path $old) { Remove-Item -Recurse -Force $old } # FAL-571
 Remove-Item -Recurse -Force $tmp
 Remove-Item -Force $tar
 PS

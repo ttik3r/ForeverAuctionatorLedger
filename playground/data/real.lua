@@ -100,6 +100,11 @@ local function timed(name, fn, ...)
   return a, b
 end
 
+-- The ledger save and its meta: FAL_DB and FAL_META, or in a save from before the rename (FAL-571) the old names, which
+-- the addon copies to the new ones when it loads (Core/Rename.lua).
+local function ledgerDB() return type(FAL_DB) == "table" and FAL_DB or type(AHLEDGER_DB) == "table" and AHLEDGER_DB or nil end -- FAL-571
+local function ledgerMeta() return type(FAL_META) == "table" and FAL_META or type(AHLEDGER_META) == "table" and AHLEDGER_META or nil end -- FAL-571
+
 -- Runs the save files in the global environment, as the client does before the addons start. Returns true, or false and
 -- a message (a missing folder or ledger save, a file that does not parse).
 function R.load(dir)
@@ -116,7 +121,7 @@ function R.load(dir)
       if not ok then return false, name .. " failed to run: " .. tostring(e) end
     end
   end
-  if type(FAL_DB) ~= "table" then return false, "ForeverAuctionatorLedger.lua holds no FAL_DB" end
+  if not ledgerDB() then return false, "ForeverAuctionatorLedger.lua holds no ledger save" end
   return true
 end
 
@@ -151,7 +156,7 @@ end
 
 -- The save's most recent write (the ledger's meta record), else its newest record.
 local function savedAt(db)
-  local meta = type(FAL_META) == "table" and FAL_META.t
+  local meta = ledgerMeta() and ledgerMeta().t
   if type(meta) == "number" then return meta end
   local t = 0
   for _, list in ipairs({ db.sales, db.purchases, db.failures, db.other }) do
@@ -332,7 +337,7 @@ local HOOKS = { "shoppingLists", "fireScan", "afterLogin", "scanCount", "dbCallb
 local function build(dir)
   local ok, err = R.load(dir)
   if not ok then error(err, 0) end
-  local db = FAL_DB
+  local db = ledgerDB()
   local char, name, realm, faction = identity(db)
   local m = { name = name, realm = realm, faction = faction, base = savedAt(db) + 600, gold = latestGold(db, char) }
 
