@@ -632,12 +632,16 @@ function LU.SavedPlan(db, char, prof)
   return steps
 end
 
+-- Bumped on every change to the kept routes, so a cached plan knows they changed (the Level up page).
+LU.rev = 0
+
 -- Drop char's saved route for prof; true when there was one.
 function LU.DropPlan(db, char, prof)
   local c = type(db.levelUpPlans) == "table" and db.levelUpPlans[char]
   if type(c) ~= "table" or c[prof] == nil then return false end
   c[prof] = nil
   if next(c) == nil then db.levelUpPlans[char] = nil end
+  LU.rev = LU.rev + 1
   return true
 end
 
@@ -649,6 +653,7 @@ function LU.SavePlan(db, char, prof, steps, t)
   if type(db.levelUpPlans) ~= "table" then db.levelUpPlans = {} end
   if type(db.levelUpPlans[char]) ~= "table" then db.levelUpPlans[char] = {} end
   db.levelUpPlans[char][prof] = { t = t or time(), steps = out }
+  LU.rev = LU.rev + 1
 end
 
 -- When char's route for prof went on the list, or nil.
@@ -659,29 +664,37 @@ local function keptAt(db, char, prof)
 end
 
 -- LU.Plan with char's saved route for prof kept (replan: dropped first, res.replanned); res.key = prof, the name the route
--- is kept under, res.keptT when it went on the list (steps kept). A route the skill has passed is dropped; one whose step
--- can no longer be crafted is cut before that step (res.dropped says which), keeping its place on the list.
+-- is kept under, res.keptT when it went on the list (steps kept). A route the skill has passed is dropped (res.passed);
+-- one whose step can no longer be crafted is cut before that step (res.dropped says which), keeping its place on the list.
 local function planKept(db, char, prof, opts, replan)
   local replanned = replan and LU.DropPlan(db, char, prof) or nil
   local kept = LU.SavedPlan(db, char, prof)
-  if kept and (skillNum(opts.current) or 0) >= kept[#kept].to then LU.DropPlan(db, char, prof); kept = nil end
+  local passed = kept and (skillNum(opts.current) or 0) >= kept[#kept].to
+  if passed then LU.DropPlan(db, char, prof); kept = nil end
   opts.kept = kept
   local res = LU.Plan(db, opts)
-  res.char, res.key, res.replanned = char, prof, replanned
+  res.char, res.key, res.replanned, res.passed = char, prof, replanned, passed or nil
   if res.dropped and kept then LU.SavePlan(db, char, prof, { unpack(kept, 1, res.dropped.index - 1) }, keptAt(db, char, prof)) end
   res.keptT = res.kept > 0 and keptAt(db, char, prof) or nil
   return res
 end
 
--- char's plan of prof up to target: from char's skill (target default its cap), else from skill 1 (target default
--- LU.FROM_ONE_TARGET) on the recipes learned with it and the trainer's (res.fromOne; FAL-566: needs Recipe sources and
--- en, the profession's English name, which the game data's recipes are under; else nil, noData). held: as LU.Plan.
-local function planOne(db, char, prof, target, now, en, replan, held, noData)
+-- The recipes a plan from a skill reads: with Recipe sources on, a recipe without colours of its own plans from the game
+-- data's thresholds (FAL-498, RS.PlanRecipes: a fresh copy of the cache, so a plan and the routes before it share one).
+local function skillRecipes(db)
+  local RS = A.RecipeSources
+  return RS and A.Modules.On("recipes") and RS.PlanRecipes(db) or nil
+end
+
+-- char's plan of prof up to target: from char's skill (target default its cap) on recipes (skillRecipes), else from skill
+-- 1 (target default LU.FROM_ONE_TARGET) on the recipes learned with it and the trainer's (res.fromOne; FAL-566: needs
+-- Recipe sources and en, the profession's English name, which the game data's recipes are under; else nil, noData).
+-- held: as LU.Plan.
+local function planOne(db, char, prof, target, now, en, replan, held, noData, recipes)
   local _, e = LU.Skill(db, char, prof)
   local RS = A.RecipeSources
-  local withData = RS and A.Modules.On("recipes")
   if not e then
-    if not (en and withData) then return nil, noData end
+    if not (en and RS and A.Modules.On("recipes")) then return nil, noData end
     local res = planKept(db, char, prof, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
       recipes = RS.ClimbRecipes(db, en), held = held }, replan)
     res.prof, res.fromOne = prof, true
@@ -689,8 +702,6 @@ local function planOne(db, char, prof, target, now, en, replan, held, noData)
   end
   target = skillNum(target) or skillNum(e.max)
   if not target then return nil, L["no target skill"] end
-  -- with Recipe sources on, a recipe without colours of its own plans from the game data's thresholds (FAL-498)
-  local recipes = withData and RS.PlanRecipes(db) or nil
   return planKept(db, char, prof, { prof = prof, current = e.cur, max = e.max, target = target, now = now, recipes = recipes,
     held = held }, replan)
 end
@@ -764,12 +775,12 @@ end
 
 -- The kept routes listed before char's route for prof (every one when char is nil or that route is not kept), each planned
 -- to the end of its route, taking its reagents off pool. Returns { { char, prof, res, took } } in list order.
-local function walkKept(db, pool, now, char, prof)
+local function walkKept(db, pool, now, recipes, char, prof)
   local out = {}
   for _, r in ipairs(LU.KeptRoutes(db)) do
     if r.char == char and r.prof == prof then break end
     local kept = LU.SavedPlan(db, r.char, r.prof)
-    local res = kept and planOne(db, r.char, r.prof, kept[#kept].to, now, englishOf(r.prof), false, {})
+    local res = kept and planOne(db, r.char, r.prof, kept[#kept].to, now, englishOf(r.prof), false, {}, nil, recipes)
     if res and #res.steps > 0 then
       local want = {}
       for _, g in ipairs(res.reagents) do want[g.itemID] = g.want end
@@ -808,11 +819,12 @@ function LU.ForChar(db, target, prof, now, en, replan, char)
   local noData = char and L["%s doesn't have %s: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(A.Inventory.ShortName(char), key)
     or L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(key)
   local replanned = replan and LU.DropPlan(db, owner, key) or nil
+  local recipes = skillRecipes(db)
   local pool = LU.HeldByChar(db)
-  local before = walkKept(db, pool, now, owner, key)
+  local before = walkKept(db, pool, now, recipes, owner, key)
   local held = {}
   for _, m in pairs(pool) do for id, n in pairs(m) do held[id] = (held[id] or 0) + n end end
-  local res, err = planOne(db, owner, key, target, now, en, false, held, noData)
+  local res, err = planOne(db, owner, key, target, now, en, false, held, noData, recipes)
   if not res then return nil, err end
   res.who, res.replanned = who, replanned
   local reserved = {}
@@ -838,7 +850,7 @@ end
 -- The reagents to buy for every kept route together, each held unit counted once: { { itemID, need } } by id.
 function LU.KeptBuy(db, now)
   local need = {}
-  for _, b in ipairs(walkKept(db, LU.HeldByChar(db), now)) do
+  for _, b in ipairs(walkKept(db, LU.HeldByChar(db), now, skillRecipes(db))) do
     for _, g in ipairs(b.res.reagents) do
       local n = g.want - (b.took[g.itemID] or 0)
       if n > 0 then need[g.itemID] = (need[g.itemID] or 0) + n end
@@ -922,19 +934,31 @@ function LU.PushList(res)
   return n, err, stats, skipped
 end
 
--- Keep res's route (put on the list now) and put the reagents of every kept route on "(FAL) Level up" (LU.KeptBuy: a
--- route listed earlier keeps its own, so routes sharing a reagent don't count one stack twice). When the list is not
--- updated, the route kept before stays. Returns as LU.PushList.
+-- Put the reagents of every kept route on "(FAL) Level up" (LU.KeptBuy: a route listed earlier keeps its own, so routes
+-- sharing a reagent don't count one stack twice), on the player's press: after a list, or a replan that dropped a route.
+-- Returns as LU.PushList.
+function LU.SyncList(db, now)
+  return LU.PushList({ buy = LU.KeptBuy(db, now) })
+end
+
+-- Keep res's route and put every kept route's reagents on the list (LU.SyncList). A route already kept keeps its place in
+-- the list order; a new one goes last. When the list is not updated, the route kept before stays. Returns as LU.PushList.
 function LU.ListPlan(db, res, now)
   local c = type(db.levelUpPlans) == "table" and db.levelUpPlans[res.char]
   local old = type(c) == "table" and c[res.key] or nil
-  LU.SavePlan(db, res.char, res.key, res.steps)
-  local n, err, stats, skipped = LU.PushList({ buy = LU.KeptBuy(db, now) })
+  LU.SavePlan(db, res.char, res.key, res.steps, keptAt(db, res.char, res.key))
+  local n, err, stats, skipped = LU.SyncList(db, now)
   if not n then
     LU.DropPlan(db, res.char, res.key)
     if old then LU.SavePlan(db, res.char, res.key, old.steps, old.t) end
   end
   return n, err, stats, skipped
+end
+
+-- The chat line of a list update (LU.SyncList, LU.ListPlan).
+function LU.ListText(n, err, skipped)
+  if not n then return L["Auctionator List not updated: %s"]:format(tostring(err)) end
+  return L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n, (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or "")
 end
 
 -- ## Text -----------------------------------------------------------------------------------------------
@@ -1013,7 +1037,12 @@ function LU.Slash(arg)
   elseif res.fromOne then
     A.Print("  " .. L["nobody has %s yet: the plan starts at skill 1, on the recipes learned with it and the trainer's"]:format(prof))
   end
-  if res.replanned then A.Print("  " .. L["kept route dropped: planned again at today's prices"]) end
+  if res.replanned then
+    A.Print("  " .. L["kept route dropped: planned again at today's prices"])
+    local n, perr, _, skipped = LU.SyncList(db)
+    A.Print("  " .. LU.ListText(n, perr, skipped))
+  end
+  if res.passed then A.Print("  " .. L["your skill passed the kept route: its reagents stay on \"%s\" until you update it"]:format(LU.LIST_NAME)) end
   if res.dropped then
     A.Print("  " .. L["%s left the kept route at %d (%s): planned again from there"]:format(res.dropped.name, res.dropped.at,
       DROPPED_TEXT[res.dropped.why] or res.dropped.why))
@@ -1025,12 +1054,7 @@ function LU.Slash(arg)
   for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
   if list then
     local n, perr, _, skipped = LU.ListPlan(db, res)
-    if n then
-      A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
-        (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
-    else
-      A.Print(L["Auctionator List not updated: %s"]:format(tostring(perr)))
-    end
+    A.Print(LU.ListText(n, perr, skipped))
   elseif #res.buy > 0 then
     A.Print(L["/fal levelup %s list puts the reagents on \"%s\""]:format((prof and prof .. " " or "") .. res.to, LU.LIST_NAME))
   end

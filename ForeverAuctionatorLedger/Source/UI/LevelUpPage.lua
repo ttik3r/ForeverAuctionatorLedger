@@ -350,7 +350,7 @@ function UI.CreateLevelUpPage(parent, ctx)
   local totR = S.Text(foot, S.FONT, "RIGHT")
   local hint = S.Text(foot, S.FONT_SMALL, "LEFT", C.dim)
   hint:SetWordWrap(true)
-  hint:SetText(L["Have: your characters' bags, bank and mail, less what a route listed earlier counts. Italic: on another character, mail it. Putting it on the list keeps this route."])
+  hint:SetText(L["Have: your characters' bags, bank and mail, less what a route listed earlier counts. Orange: an earlier route counts some. Grey: on another character, mail it. Putting it on the list keeps this route."])
   obj.totalFS = totL
   local area = CreateFrame("Frame", nil, detail) -- above the footer
   area:SetPoint("TOPLEFT", detail.body, "TOPLEFT", 0, 0)
@@ -428,24 +428,47 @@ function UI.CreateLevelUpPage(parent, ctx)
 
   -- ## Selection and plans
 
-  -- The plan for the selection at its target: cached for one data version (Replan(true) and a list press plan again).
+  -- What a plan reads besides the selection: the data, the bags/bank/mail, the AH prices and the kept routes.
+  local function stamp()
+    return table.concat({ A.Data.version, A.Inventory.Stamp(), A.History and A.History.Stamp() or 0, LU.rev }, "|")
+  end
+
+  -- The target of the selection: the one typed or clicked, else the end of its kept route when the skill is below it
+  -- (the route the list was filled for), else none (planOne's default: the cap, or LU.FROM_ONE_TARGET from 1).
+  local function targetOf(s)
+    local t = obj.targets[selId(s)]
+    if t then return t end
+    local db = A.DB.Get()
+    local saved = LU.SavedPlan(db, s.char, s.key)
+    local _, e = LU.Skill(db, s.char, s.key)
+    local to = saved and saved[#saved].to
+    if to and to > (tonumber(e and e.cur) or 1) then return to end
+  end
+
+  -- The plan for the selection at its target, cached while stamp() holds (Replan(true) plans again). A plan can change
+  -- the kept routes (it drops a passed one, cuts one at a let-go step), so the stamp is read after it.
   local function plan(replan)
     local s = obj.sel
     if not s then return nil end
-    if obj.cacheV ~= A.Data.version then obj.cache, obj.cacheV = {}, A.Data.version end
-    local id = selId(s)
-    local t = obj.targets[id]
-    local ck = id .. "\1" .. tostring(t)
+    if obj.cacheV ~= stamp() then obj.cache = {} end
+    local t = targetOf(s)
+    local ck = selId(s) .. "\1" .. tostring(t)
     local hit = obj.cache[ck]
     if hit and not replan then return hit.res, hit.err end
     local res, err = LU.ForChar(A.DB.Get(), t, s.key, time(), s.en, replan and true or false, s.char)
-    if replan then obj.cache = {} end
+    local v = stamp()
+    if v ~= obj.cacheV then obj.cache, obj.cacheV = {}, v end
     obj.cache[ck] = { res = res, err = err }
     return res, err
   end
 
+  -- replan: the player's Replan press. Dropping a kept route takes its reagents off the list (LU.SyncList).
   function obj:Replan(replan)
     self.res, self.err = plan(replan)
+    if replan and self.res and self.res.replanned then
+      local n, err, _, skipped = LU.SyncList(A.DB.Get(), time())
+      A.Print(LU.ListText(n, err, skipped))
+    end
     local n = self.res and #self.res.steps or 0
     if self.step > n then self.step = 1 end
     self:Paint()
@@ -475,13 +498,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     local res = self.res
     if not (res and #res.steps > 0) then return end
     local n, err, _, skipped = LU.ListPlan(A.DB.Get(), res, time())
-    if n then
-      A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
-        (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
-    else
-      A.Print(L["Auctionator List not updated: %s"]:format(tostring(err)))
-    end
-    self.cache = {}
+    A.Print(LU.ListText(n, err, skipped))
     self:Refresh()
   end
 
@@ -533,6 +550,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       out[#out + 1] = L["%s doesn't have %s: the plan starts at skill 1, on the recipes learned with it and the trainer's."]:format(who, res.prof or res.key)
     end
     if res.replanned then out[#out + 1] = L["Kept route dropped: planned again at today's prices."] end
+    if res.passed then out[#out + 1] = L["Your skill passed the kept route: its materials stay on \"%s\" until you update the list."]:format(LU.LIST_NAME) end
     if res.dropped then
       out[#out + 1] = L["%s left the kept route at %d (%s): planned again from there."]:format(res.dropped.name, res.dropped.at,
         DROPPED_TEXT[res.dropped.why] or res.dropped.why)

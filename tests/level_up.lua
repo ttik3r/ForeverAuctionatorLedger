@@ -557,6 +557,10 @@ return function(A, eq, fresh, NOW)
     eq(select(1, LU.ListPlan(db, mine, NOW)), 1, "list updated")
     eq(lists[LU.LIST_NAME][1], '"Linen";;0;5', "the alt's 5 held, 5 to buy for this character: 15 wanted, 10 held")
     eq(LU.SavedPlan(db, me, "Tailoring") ~= nil, true, "the route is kept")
+    local t0 = db.levelUpPlans[me].Tailoring.t
+    LU.SavePlan(db, "Alt-Realm", "Tailoring", alt.steps, t0 + 50)
+    LU.ListPlan(db, mine, NOW)
+    eq(db.levelUpPlans[me].Tailoring.t, t0, "Update list keeps an already kept route's place in the list order")
     -- listed again later, the alt's route comes second: this character's takes its units first
     LU.SavePlan(db, "Alt-Realm", "Tailoring", alt.steps, time() + 100)
     eq(#LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me).reservedBy, 0, "now listed first: nothing reserved")
@@ -582,6 +586,19 @@ return function(A, eq, fresh, NOW)
     eq(nl:find("Alchemy", 1, true) ~= nil and nl:find("Tailoring", 1, true) == nil and nl:find("First Aid", 1, true) == nil
       and nl:find("Cooking", 1, true) == nil, true, "not learned: neither a skill nor a kept route")
     eq(LU.KeptBuy(db, NOW)[1] ~= nil, true, "kept routes from 1 count on the list too")
+    -- a replan drops this character's route: syncing the list takes its Linen off (the alt's route holds its own 5)
+    local function onList(name) for _, x in ipairs(lists[LU.LIST_NAME] or {}) do if x:find('"' .. name .. '"', 1, true) == 1 then return true end end return false end
+    LU.ListPlan(db, LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me), NOW)
+    eq(onList("Linen"), true, "before the replan: Linen to buy")
+    local re = LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", true, me)
+    eq(tostring(re.replanned) .. " " .. tostring(LU.SavedPlan(db, me, "Tailoring")), "true nil", "replan drops the kept route")
+    local synced = LU.SyncList(db, NOW)
+    eq(tostring(synced ~= nil) .. " " .. tostring(onList("Linen")), "true false", "the list no longer asks for the dropped route's Linen")
+    -- a kept route the skill has passed is dropped, and the plan says so
+    LU.SavePlan(db, me, "Tailoring", re.steps, NOW)
+    db.profSkill[me].Tailoring.cur = 60
+    local done = LU.ForChar(db, 75, "Tailoring", NOW, "Tailoring", false, me)
+    eq(tostring(done.passed) .. " " .. tostring(LU.SavedPlan(db, me, "Tailoring")), "true nil", "a passed route: dropped, with a note")
     db.recipes, db.inv, db.levelUpPlans, db.profSkill = keptR, keptInv, {}, {}
     M.FairPrice = function(id) return market[id] end
   end
