@@ -112,15 +112,6 @@ function fitTitle(f)
   end
 end
 
--- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
--- PortraitContainer under the frame's own ring, the button only sits over it), the corner medallion of the flat
--- chrome (a disc over the window's top-left corner), or a small circle at the left of a plain title bar. The title
--- starts after it, and the nav tabs start right of it (the view's nav inset). At the right, the settings cog sits
--- left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin change and on
--- every mode switch (the window keeps its size).
-local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
-local NAV_GAP = 2 -- between the flat corner medallion's right edge and the first tab
-
 -- First-run pointer at the logo: "<--- Goblinomics" right of the medallion on a dark strip, its
 -- text nudging toward the medallion, until the player has used Goblinomics (A.Mode.Used: the medallion, the pointer
 -- itself, /fal pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
@@ -238,45 +229,20 @@ function placeLastScan(f)
   fitTitle(f)
 end
 
+-- The logo is the Goblinomics switch, docked by S.DockLogo: the portrait medallion, the corner medallion of the flat
+-- chrome, or a small circle at the left of a plain title bar. The title starts after it, and the nav tabs start right
+-- of it (the view's nav inset). At the right, the settings cog sits left of close, so the nav row is left to the tabs
+-- and range buttons. Runs at build, after a skin change and on every mode switch (the window keeps its size).
 local function dock(f)
   local gob = f.gob
   if not gob then return end
   local fc = f.flatChrome
   local flat = fc and fc.close:IsShown()
   local close = (flat and fc.close) or f.CloseButton
-  -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
-  local lvl = f:GetFrameLevel()
-  for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
-    local c = f[k]
-    if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
-  end
-  gob:SetFrameLevel(lvl + 5)
-  gob:ClearAllPoints()
   local S = UI.Skin
-  local right = 0 -- the medallion's right edge from the window's left edge; the nav tabs start NAV_GAP after it
-  local hintX = 36 -- the first-run pointer's left edge (updateHint): past the plain circle
-  if flat then
-    local titleH = S.Metric("titleH")
-    local d, c = S.CornerGeometry(titleH)
-    gob:SetCorner(titleH)
-    gob:SetPoint("CENTER", f, "TOPLEFT", c, -c)
-    right = c + d / 2 + NAV_GAP
-    hintX = right + 4
-  elseif S.theme.chrome.portrait then
-    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
-      right = PORTRAIT_RIGHT
-      hintX = right + 10 -- past the frame's ring art
-    else
-      gob:SetDiameter(56)
-      gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
-      right = PORTRAIT_RIGHT
-      hintX = right + 4
-    end
-  else
-    gob:SetDiameter(22)
-    gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
-  end
+  -- right: the medallion's right edge from the window's left edge (the nav tabs start there); hintX: the first-run
+  -- pointer's left edge (updateHint)
+  local right, hintX, lvl = S.DockLogo(f, gob)
   f.hintX = hintX
   if f.view then f.view:SetNavInset(math.max(0, right - S.Metric("winPad"))) end
   local gear = f.gear
