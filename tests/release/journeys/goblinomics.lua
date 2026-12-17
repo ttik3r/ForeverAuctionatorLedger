@@ -1747,15 +1747,16 @@ return {
   },
   {
     name = "goblinomics-deal-clicks",
-    title = "A Shift-click on a Disenchant or Vendor row puts that item on its Auctionator shopping list, with the AH shut or open; a plain click peeks at it",
-    covers = { "fal-320-deal-clicks" },
+    title = "A Shift-click on a Disenchant or Vendor row puts that item on its Auctionator shopping list with the AH shut, and searches it on Auctionator's Shopping tab with the AH open; a plain click peeks at it",
+    covers = { "fal-320-deal-clicks", "fal-612-shift-search" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local api = Auctionator.API.v1
-      -- the server's side of the shopping lists: every list write, whether a press made it, and the AH searches
-      local writes, searches = {}, 0
+      -- the server's side of the shopping lists: every list write, whether a press made it, the AH searches and
+      -- Auctionator's exact Shopping searches
+      local writes, searches, exact = {}, 0, {}
       -- Auctionator's list writes to one list (the add-on also keeps its "(FAL) Targets" list up to date by itself)
       local function writesTo(name)
         local n = 0
@@ -1770,6 +1771,11 @@ return {
         end
         local send = C_AuctionHouse.SendSearchQuery
         C_AuctionHouse.SendSearchQuery = function(...) searches = searches + 1; return send(...) end
+        local multi = api.MultiSearchExact
+        api.MultiSearchExact = function(caller, names)
+          exact[#exact + 1] = names
+          if multi then return multi(caller, names) end
+        end
       end)
       local function listItems(name)
         local ok, items = pcall(api.GetShoppingListItems, nil, name)
@@ -1785,7 +1791,9 @@ return {
       end
       local dp
 
-      -- one tool at a time: nothing is on the list before the click, the click adds the clicked row, the page stays
+      -- one tool at a time. AH shut: nothing is on the list before the click, the click adds the clicked row, the page
+      -- stays. AH open (FAL-612, #581): the row offers an AH search instead, and the click searches the item on
+      -- Auctionator's Shopping tab and leaves the list alone.
       local function clickRow(label, key, listName, lst, pickRow, maxOf, ahOpen)
         P.step(label .. (ahOpen and " with the AH open" or " with the AH shut"))
         P.open(key)
@@ -1795,16 +1803,29 @@ return {
         if not P.expect(row ~= nil, label .. " lists a deal to click") then return end
         local d = row.data
         local before = listItems(listName)
-        local nWrites, nSearch = writesTo(listName), searches
+        local nWrites, nSearch, nExact = writesTo(listName), searches, #exact
         local tip = P.hover(row)
         P.wait(1)
-        P.expect(tip and tip:find("Auctionator List", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
-        P.expect(tip and not tip:find("search the AH", 1, true), "the row no longer offers an AH search", tip)
+        if ahOpen then
+          P.expect(tip and tip:find("search the AH", 1, true), "the row says a Shift-click searches the AH", tip)
+          P.expect(tip and not tip:find(listName, 1, true), "the row no longer offers the \"" .. listName .. "\" list", tip)
+        else
+          P.expect(tip and tip:find("Auctionator List", 1, true) and tip:find(listName, 1, true), "the row says a click goes on the \"" .. listName .. "\" list", tip)
+          P.expect(tip and not tip:find("search the AH", 1, true), "the row no longer offers an AH search", tip)
+        end
         P.unhover()
         P.eq(writesTo(listName), nWrites, "looking at the row writes no shopping list")
         P.eq(#(before or {}), #(listItems(listName) or {}), "the list is unchanged before the click")
         local entries = #(before or {})
         P.shiftClick(row)
+        if ahOpen then
+          P.eq(#exact, nExact + 1, "the click makes one Auctionator Shopping search")
+          P.eq(exact[#exact] and exact[#exact][1], d.itemName, "the search is for the clicked item")
+          P.eq(writesTo(listName), nWrites, "the click writes no shopping list")
+          P.eq(#(listItems(listName) or {}), entries, "the list is unchanged")
+          P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
+          return d
+        end
         P.eq(writesTo(listName), nWrites + 1, "the click writes the shopping list once")
         local last
         for _, w in ipairs(writes) do if w.name == listName then last = w end end
@@ -1815,14 +1836,15 @@ return {
         P.expect(hasEntry(items, d.name, maxOf(d)), "the list holds " .. tostring(d.name) .. ", bought up to " .. tostring(maxOf(d)))
         P.expect((P.PG.chat[#P.PG.chat] or ""):find("Added " .. d.itemName .. " to \"" .. listName .. "\"", 1, true), "chat tells the player what it added")
         P.eq(searches, nSearch, "the click starts no AH search")
+        P.eq(#exact, nExact, "the click starts no Auctionator search")
         P.expect(lst.frame:IsVisible() and A.DB.Get().settings.goldTab == key, "the page stays on " .. label)
-        if not ahOpen then P.look(label .. " after the click") end
+        P.look(label .. " after the click")
         return d
       end
 
       for _, ahOpen in ipairs({ false, true }) do
         if ahOpen then P.step("open the Auction House"); P.ah(true) end
-        -- Disenchant: the best deal; with the AH open, another so the list grows
+        -- Disenchant: the best deal; with the AH open, another row
         local skip = ahOpen and 1 or 0
         clickRow("Disenchant", "de", "(FAL) Disenchant", sniperPage(P).de, function()
           local n = 0
@@ -1830,8 +1852,8 @@ return {
             if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
           end)
         end, function(d) return d.de end, ahOpen)
-        -- Vendor: an item under the vendor price; with the AH open, another so the list grows (gear to use then vendor
-        -- loses money and is off by default)
+        -- Vendor: an item under the vendor price; with the AH open, another row (gear to use then vendor loses money and
+        -- is off by default)
         clickRow("Vendor", "vendor", "(FAL) Vendor", sniperPage(P).vd, function()
           local n = 0
           return rowFor(sniperPage(P).vd.list, function(d)
@@ -1841,14 +1863,12 @@ return {
       end
 
       P.step("a second click on the same row does not duplicate it")
+      P.ah(false)
       P.open("vendor")
       P.wait(3)
       local list = listItems("(FAL) Vendor")
       local n = #list
-      local seen = 0
-      P.shiftClick(rowFor(sniperPage(P).vd.list, function(d)
-        if d.kind == "under" then seen = seen + 1; return seen == 2 end
-      end))
+      P.shiftClick(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "under" end))
       P.eq(#(listItems("(FAL) Vendor")), n, "the same item is not added twice")
       P.expect(listItems("(FAL) Disenchant") ~= nil, "the Disenchant list is still there")
     end,

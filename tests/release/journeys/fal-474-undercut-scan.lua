@@ -147,8 +147,14 @@ return {
     P.eq(P.calls(nil, start + 1), 0, "scanning spends nothing and cancels nothing")
 
     P.step("Cancel undercut cancels the worst undercut without a bid, one auction per press")
+    -- FAL-564 (#527, #531): the button also says the deposit the cancel loses, the posting's recorded deposit, else an
+    -- estimate
+    local sword
+    for _, r in ipairs(panel.undercutRows or {}) do if r.itemID == SWORD then sword = r end end
+    P.expect(sword and (sword.depositLost or 0) > 0, "the sword's row knows the deposit a cancel loses")
     tip = P.hover(panel.cancelBtn)
-    P.expect(tip and tip:find(L["Cancel %s, undercut by %s. Deposit lost."]:format(A.Market.NameOf(SWORD), coins(37500)), 1, true),
+    P.expect(tip and sword and sword.depositLost and tip:find(L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(A.Market.NameOf(SWORD),
+      coins(37500), coins(sword.depositLost)), 1, true),
       "the button names the auction it would cancel: the sword undercut by the most (the ring with a bid is passed over)", tip)
     P.unhover()
     P.eq(#cancelled, 0, "hovering cancels nothing")
