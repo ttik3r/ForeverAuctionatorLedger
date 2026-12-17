@@ -39,6 +39,16 @@ local function fontH(font)
   return math.ceil(size or 12)
 end
 local function sn(char) return A.Inventory.ShortName(char) end
+-- the character's short name in its class colour (MailHelper.ClassColor), as it is when the class is unknown
+local function classSn(char)
+  local c = A.MailHelper and A.MailHelper.ClassColor(char)
+  return c and (c .. sn(char) .. "|r") or sn(char)
+end
+-- how a recipe to learn is had (LevelUp rec.learn.how), on a step and in the To learn list
+local LEARN_TEXT = { trainer = L["Learn it at a trainer, once"], vendor = L["Buy the recipe from a vendor, once"],
+  ah = L["Buy the recipe on the AH, once"] }
+local WAY_TEXT = { trainer = L["Trainer"], vendor = L["Vendor"], ah = L["AH"] }
+local WAY_MENU = { trainer = L["Trainer recipes"], vendor = L["Recipes vendors sell"], ah = L["Recipes on the AH"] }
 local function coins(v) return U.CoinsShort(math.floor((v or 0) + 0.5)) end
 -- net: below 0 the resale beats the cost, a profit
 local function netText(v)
@@ -120,7 +130,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     items = function()
       local out = {}
       for _, ch in ipairs(obj.roster) do
-        out[#out + 1] = { title = sn(ch.char) .. (ch.me and " " .. L["(you)"] or "") }
+        out[#out + 1] = { title = classSn(ch.char) .. (ch.me and " " .. L["(you)"] or "") }
         for _, p in ipairs(ch.profs) do
           local s = { char = ch.char, key = p.key, en = p.en, fromOne = p.fromOne }
           out[#out + 1] = { value = selId(s), sel = s,
@@ -188,6 +198,61 @@ function UI.CreateLevelUpPage(parent, ctx)
   replanBtn:HookScript("OnLeave", hideTip)
   obj.replanButton = replanBtn
 
+  -- The ways the plans may learn recipes by (FAL-608: LevelUp.WAYS; the ones turned off are kept in the settings) and
+  -- whose bags count: every character's, or this character's alone (the rail then lists only it).
+  local function ways()
+    local off = UI.Settings().levelUpWaysOff or {}
+    local t = {}
+    for _, w in ipairs(LU.WAYS) do if not off[w] then t[w] = true end end
+    return t
+  end
+  local function mine() return UI.Settings().levelUpMine and true or false end
+  local function waysLabel()
+    local on, names = ways(), {}
+    for _, w in ipairs(LU.WAYS) do if on[w] then names[#names + 1] = WAY_TEXT[w] end end
+    if #names == #LU.WAYS then return L["All recipes"] end
+    if #names == 0 then return L["Known recipes"] end
+    return L["Known + %s"]:format(table.concat(names, ", "))
+  end
+  local waysBtn
+  waysBtn = S.FitWidth(S.Button(head, L["All recipes"], 80, "compact", function()
+    UI.OpenMenu(waysBtn, function(_, root)
+      root:CreateTitle(L["Plan with the recipes you know and"])
+      for _, w in ipairs(LU.WAYS) do
+        root:CreateCheckbox(WAY_MENU[w], function() return ways()[w] == true end, function()
+          local cfg = UI.Settings()
+          local off = cfg.levelUpWaysOff or {}
+          off[w] = not off[w] or nil
+          cfg.levelUpWaysOff = next(off) and off or nil
+          obj:Replan()
+        end)
+      end
+      root:CreateDivider()
+      root:CreateButton(L["Only recipes I know"], function()
+        local off = {}
+        for _, w in ipairs(LU.WAYS) do off[w] = true end
+        UI.Settings().levelUpWaysOff = off
+        obj:Replan()
+      end)
+    end)
+  end), 80)
+  waysBtn:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
+    if tip then
+      tip:Title(L["Recipes to learn"]):Line(L["A route may learn recipes you don't know yet, when that makes it cheaper or takes it higher. The price of each counts once, with its first step."], nil, true):Show()
+    end
+  end)
+  waysBtn:HookScript("OnLeave", hideTip)
+  obj.waysButton = waysBtn
+  local charsDrop = S.Dropdown(head, { width = 110, fit = true,
+    items = function() return { { value = "all", text = L["All characters"] }, { value = "me", text = L["This character"] } } end,
+    get = function() return mine() and "me" or "all" end,
+    set = function(v)
+      UI.Settings().levelUpMine = v == "me" or nil
+      obj:Refresh()
+    end })
+  obj.charsDrop = charsDrop
+
   -- ## Summary line, notes
   local sumFS = S.Text(f, S.FONT, "LEFT")
   sumFS:SetWordWrap(true)
@@ -244,7 +309,7 @@ function UI.CreateLevelUpPage(parent, ctx)
   railEmpty:SetText(L["No skill seen yet: open a profession window once."])
   local nlDrop = S.Dropdown(rc, { width = 120,
     items = function()
-      local out = { { value = "", text = L["Plan from skill 1..."] } }
+      local out = { { value = "", text = L["Zero to Hero"] } }
       for _, p in ipairs(obj.notLearned) do out[#out + 1] = { value = p.key, text = p.key } end
       return out
     end,
@@ -277,7 +342,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     tip:Title(st.name or "")
     tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from))
     tip:Data(L["Cost"], coins(st.gross))
-    if st.fee then tip:Data(L["Trainer fee, once"], coins(st.fee)) end
+    if st.learnFirst then tip:Data(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
     if st.itemID then
       tip:Data(L["Resale"], coins(st.credit))
       if st.ahUnits then tip:Line(L["%d at the AH, %d to a vendor"]:format(st.ahUnits or 0, st.vendorUnits or 0), "dim") end
@@ -360,6 +425,82 @@ function UI.CreateLevelUpPage(parent, ctx)
   end)
   obj.skillSegs = segs
   local ticks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.muted) end)
+
+  -- ## To learn, under the route (FAL-608): each recipe the route learns, where to get it and its price
+  local function whereOf(lr, full)
+    local RS = A.RecipeSources
+    if lr.how == "trainer" then return L["Taught by a profession trainer"] end
+    if lr.how == "ah" then return L["On the AH"] end
+    local row = RS and lr.recipeItem and RS.Get(A.DB.Get(), lr.recipeItem)
+    if not row then return L["Sold by %s"]:format(L["a vendor"]) end
+    return (full and RS.WhereText or RS.SourceText)(row)
+  end
+  local learnHead = S.Label(roc, "")
+  local learnTotal = S.Text(roc, S.FONT_SMALL, "RIGHT", C.muted)
+  local learnRows = pool(function()
+    local r = CreateFrame("Button", nil, roc)
+    r.lit = r:CreateTexture(nil, "HIGHLIGHT")
+    r.lit:SetAllPoints()
+    r.lit:SetColorTexture(1, 1, 1, 0.05)
+    r.icon = S.Icon(r, 16)
+    r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -5)
+    r.cost = S.Text(r, S.FONT, "RIGHT")
+    r.cost:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, -5)
+    r.name = S.Text(r, S.FONT, "LEFT")
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+    r.name:SetPoint("RIGHT", r.cost, "LEFT", -6, 0)
+    r.sub = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
+    r.sub:SetPoint("TOPLEFT", r.icon, "BOTTOMLEFT", 0, -3)
+    r.sub:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r:SetScript("OnEnter", function(self)
+      local lr = self.lr
+      local tip = lr and S.Tip(self, "ANCHOR_RIGHT")
+      if not tip then return end
+      tip:Title(lr.name or "")
+      tip:Line(L["Used from skill %d on this route."]:format(lr.at))
+      tip:Line(whereOf(lr, true), nil, true)
+      if lr.classic then tip:Line(L["(Classic data: not checked in Forever)"], "dim", true) end
+      tip:Data(LEARN_TEXT[lr.how], lr.cost and coins(lr.cost) or "?")
+      if not lr.cost then tip:Line(L["The trainer's fee is not known: SkillUp Forever gives it."], "dim", true) end
+      tip:Show()
+    end)
+    r:SetScript("OnLeave", hideTip)
+    return r
+  end)
+  obj.learnRows = learnRows
+  -- the To learn list from y down, w wide; returns the y under it
+  local function paintLearn(w, res, y)
+    learnRows:Reset()
+    local list = res.learn or {}
+    learnHead:SetShown(#list > 0)
+    learnTotal:SetShown(#list > 0)
+    if #list == 0 then return y end
+    local fh, fs = fontH(S.Fonts.base), fontH(S.Fonts.small)
+    y = y + 8
+    learnHead:ClearAllPoints()
+    learnHead:SetPoint("TOPLEFT", roc, "TOPLEFT", 4, -y)
+    learnHead:SetText(((#list == 1 and L["To learn, %d recipe"]) or L["To learn, %d recipes"]):format(#list):upper())
+    local total = 0
+    local unknown = false
+    for _, lr in ipairs(list) do total = total + (lr.cost or 0); unknown = unknown or not lr.cost end
+    learnTotal:ClearAllPoints()
+    learnTotal:SetPoint("TOPRIGHT", roc, "TOPRIGHT", -4, -y)
+    learnTotal:SetText((total > 0 or not unknown) and coins(total) .. (unknown and " + ?" or "") or "?")
+    y = y + fs + 6
+    local rh = fh + fs + 14
+    for _, lr in ipairs(list) do
+      local r = learnRows:Get()
+      r.lr = lr
+      r:SetPoint("TOPLEFT", roc, "TOPLEFT", 0, -y)
+      r:SetSize(w, rh)
+      if lr.recipeItem then r.icon:Set(lr.recipeItem) elseif lr.itemID then r.icon:Set(lr.itemID) else r.icon:SetPath(spellIcon(lr.recipeID)) end
+      r.name:SetText(lr.name or "")
+      r.cost:SetText(lr.cost and coins(lr.cost) or S.Color("?", "dim"))
+      r.sub:SetText(L["skill %d · %s"]:format(lr.at, whereOf(lr)))
+      y = y + rh + 1
+    end
+    return y
+  end
   obj.rungs = rungs
 
   -- ## Detail: This step / Whole plan
@@ -380,7 +521,6 @@ function UI.CreateLevelUpPage(parent, ctx)
   local totR = S.Text(foot, S.FONT, "RIGHT")
   local hint = S.Text(foot, S.FONT_SMALL, "LEFT", C.dim)
   hint:SetWordWrap(true)
-  hint:SetText(L["Have: your characters' bags, bank and mail, less what a route listed earlier counts. Orange: an earlier route counts some. Grey: on another character, mail it. Putting it on the list keeps this route."])
   obj.totalFS = totL
   local area = CreateFrame("Frame", nil, detail) -- above the footer
   area:SetPoint("TOPLEFT", detail.body, "TOPLEFT", 0, 0)
@@ -482,10 +622,13 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not s then return nil end
     if obj.cacheV ~= stamp() then obj.cache = {} end
     local t = targetOf(s)
-    local ck = selId(s) .. "\1" .. tostring(t)
+    local opts = { ways = ways(), mine = mine() }
+    local wk = {}
+    for _, w in ipairs(LU.WAYS) do if opts.ways[w] then wk[#wk + 1] = w end end
+    local ck = selId(s) .. "\1" .. tostring(t) .. "\1" .. table.concat(wk, ",") .. "\1" .. tostring(opts.mine)
     local hit = obj.cache[ck]
     if hit and not replan then return hit.res, hit.err end
-    local res, err = LU.ForChar(A.DB.Get(), t, s.key, time(), s.en, replan and true or false, s.char)
+    local res, err = LU.ForChar(A.DB.Get(), t, s.key, time(), s.en, replan and true or false, s.char, opts)
     local v = stamp()
     if v ~= obj.cacheV then obj.cache, obj.cacheV = {}, v end
     obj.cache[ck] = { res = res, err = err }
@@ -572,7 +715,18 @@ function UI.CreateLevelUpPage(parent, ctx)
         .. (kept and " " .. L["The route is kept for %s."]:format(who) or "")
     end
     if res.fromOne then
-      out[#out + 1] = L["%s doesn't have %s: the plan starts at skill 1, on the recipes learned with it and the trainer's."]:format(who, res.prof or res.key)
+      out[#out + 1] = L["%s doesn't have %s: the plan starts at skill 1, on the recipes learned with it and the ones to learn."]:format(who, res.prof or res.key)
+    end
+    local vs = res.vsKnown
+    if vs then
+      local n = #(res.learn or {})
+      if vs.to < res.to then
+        out[#out + 1] = (n == 1 and L["Learning %d recipe takes the plan to %d: the ones you know stop at %d."]
+          or L["Learning %d recipes takes the plan to %d: the ones you know stop at %d."]):format(n, res.to, vs.to)
+      else
+        out[#out + 1] = (n == 1 and L["Learning %d recipe saves %s over the ones you know."]
+          or L["Learning %d recipes saves %s over the ones you know."]):format(n, coins(vs.net - res.net))
+      end
     end
     if res.replanned then out[#out + 1] = L["Kept route dropped: planned again at today's prices."] end
     if res.passed then out[#out + 1] = L["Your skill passed the kept route: its materials stay on \"%s\" until you update the list."]:format(LU.LIST_NAME) end
@@ -620,7 +774,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     local n = 0
     for _, st in ipairs(res.steps) do n = n + st.crafts end
     parts[#parts + 1] = craftsText(n)
-    if (res.fees or 0) > 0 then parts[#parts + 1] = L["incl. trainer fees %s"]:format(coins(res.fees)) end
+    if (res.fees or 0) > 0 then parts[#parts + 1] = L["incl. recipes %s"]:format(coins(res.fees)) end
     if res.estimate then parts[#parts + 1] = S.Color(L["estimate"], "orange") end
     return table.concat(parts, "   ")
   end
@@ -664,36 +818,56 @@ function UI.CreateLevelUpPage(parent, ctx)
       replanBtn:ClearAllPoints()
       replanBtn:SetPoint("RIGHT", listBtn, "LEFT", -4, 0)
     end
-    if not planned then return h end
-    fromFS:ClearAllPoints(); fromFS:SetPoint("LEFT", head, "LEFT", x, 0)
-    curFS:SetText(tostring(res.from))
-    curFS:ClearAllPoints(); curFS:SetPoint("LEFT", fromFS, "RIGHT", 4, 0)
-    toFS:ClearAllPoints(); toFS:SetPoint("LEFT", curFS, "RIGHT", 6, 0)
-    box:ClearAllPoints(); box:SetPoint("LEFT", toFS, "RIGHT", 6, 0)
-    box:SetWidth(math.ceil(46 * textScale()))
-    if not box.edit:HasFocus() then box:SetText(tostring(res.target or "")) end
-    local max = maxOf(obj.sel) or (res.fromOne and LU.FROM_ONE_TARGET) or res.capped or 300
+    local edge = x -- where the left part of the row ends
+    if planned then
+      fromFS:ClearAllPoints(); fromFS:SetPoint("LEFT", head, "LEFT", x, 0)
+      curFS:SetText(tostring(res.from))
+      curFS:ClearAllPoints(); curFS:SetPoint("LEFT", fromFS, "RIGHT", 4, 0)
+      toFS:ClearAllPoints(); toFS:SetPoint("LEFT", curFS, "RIGHT", 6, 0)
+      box:ClearAllPoints(); box:SetPoint("LEFT", toFS, "RIGHT", 6, 0)
+      box:SetWidth(math.ceil(58 * textScale()))
+      if not box.edit:HasFocus() then box:SetText(tostring(res.target or "")) end
+      edge = math.ceil(fromFS:GetStringWidth() + curFS:GetStringWidth() + toFS:GetStringWidth()) + 16 + box:GetWidth() + x
+    end
+    -- the recipe ways and the characters, left of the list buttons; on a second row when the first has no room for them
+    local showWays = A.Modules.On("recipes")
+    waysBtn:SetShown(showWays and true or false)
+    if showWays then waysBtn:SetLabel(waysLabel()) end
+    charsDrop.Update()
+    local anchor = replanBtn:IsShown() and replanBtn or listBtn:IsShown() and listBtn or nil
+    local listW = anchor and (listBtn:GetWidth() + (replanBtn:IsShown() and replanBtn:GetWidth() + 4 or 0) + 8) or 0
+    local ctlW = charsDrop.frame:GetWidth() + (showWays and waysBtn:GetWidth() + 4 or 0)
+    local second = W - listW - ctlW < edge + 8
+    charsDrop.frame:ClearAllPoints()
+    if second then charsDrop.frame:SetPoint("TOPRIGHT", head, "TOPRIGHT", 0, -(h + 4))
+    elseif anchor then charsDrop.frame:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+    else charsDrop.frame:SetPoint("RIGHT", head, "RIGHT", 0, 0) end
+    waysBtn:ClearAllPoints()
+    waysBtn:SetPoint("RIGHT", charsDrop.frame, "LEFT", -4, 0)
+    local rowH = second and 2 * h + 4 or h
+    if not planned then return rowH end
+    -- a plan from skill 1 has no trainer cap: every cap button
+    local max = maxOf(obj.sel) or (res.fromOne and 300) or res.capped or 300
     local limit = 300
     for _, c in ipairs(CAPS) do if c > max then limit = c; break end end
-    local right = listBtn:IsShown() and (replanBtn:IsShown() and replanBtn:GetLeft() or listBtn:GetLeft()) or nil
-    local prev = box
+    local right = W - listW - (second and 0 or ctlW + 8)
+    local prev, used, full = box, edge, false
     for _, b in ipairs(capBtns) do
       if b.cap >= res.from and b.cap <= limit then
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", prev, "RIGHT", prev == box and 8 or 3, 0)
-        b:SetSelected(b.cap == res.target)
-        b:Show()
-        prev = b
+        local gap = prev == box and 8 or 3
+        -- the cap buttons give way to the buttons at the right when the row is too narrow for both (largest text)
+        if not full and used + gap + b:GetWidth() <= right - 4 then
+          b:ClearAllPoints()
+          b:SetPoint("LEFT", prev, "RIGHT", gap, 0)
+          b:SetSelected(b.cap == res.target)
+          b:Show()
+          prev, used = b, used + gap + b:GetWidth()
+        else
+          full = true
+        end
       end
     end
-    -- the cap buttons give way to the list buttons when the row is too narrow for both (largest text)
-    if right and prev ~= box and prev:GetRight() and prev:GetRight() > right - 4 then
-      for i = #capBtns, 1, -1 do
-        local b = capBtns[i]
-        if b:IsShown() and b:GetRight() and b:GetRight() > right - 4 then b:Hide() end
-      end
-    end
-    return h
+    return rowH
   end
 
   local function placeColumn(p, x, y, w, bottom)
@@ -719,7 +893,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       local hd = railHeads:Get()
       hd:SetPoint("TOPLEFT", rc, "TOPLEFT", 2, -y)
       hd:SetWidth(w - 4)
-      hd:SetText(sn(ch.char) .. (ch.me and " " .. S.Color(L["(you)"], "muted") or ""))
+      hd:SetText(classSn(ch.char) .. (ch.me and " " .. S.Color(L["(you)"], "muted") or ""))
       y = y + fh + 6
       for _, p in ipairs(ch.profs) do
         local r = railRows:Get()
@@ -827,7 +1001,9 @@ function UI.CreateLevelUpPage(parent, ctx)
       local badges = ""
       if st.kept then badges = badges .. "  " .. S.Color(L["kept"], "gold") end
       if st.estimate then badges = badges .. "  " .. S.Color(L["est."], "orange") end
-      if st.fee then badges = badges .. "  " .. S.Color(L["+ fee %s"]:format(coins(st.fee)), "muted") end
+      if st.learnFirst then
+        badges = badges .. "  " .. S.Color(st.learn.cost and L["learn %s"]:format(coins(st.learn.cost)) or L["learn"], "muted")
+      end
       r.name:ClearAllPoints()
       r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
       r.name:SetPoint("RIGHT", r.net, "LEFT", -6, 0)
@@ -857,6 +1033,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       e.name:SetText(L["Target"])
     end
     y = y + fh + 12
+    y = paintLearn(w, res, y)
     roc:SetHeight(math.max(1, y))
     routeTitle:SetText(L["Route"])
     routeTitle:SetCount((#res.steps == 1 and L["%d step"] or L["%d steps"]):format(#res.steps))
@@ -924,6 +1101,8 @@ function UI.CreateLevelUpPage(parent, ctx)
     totL:ClearAllPoints(); totL:SetPoint("TOPLEFT", foot, "TOPLEFT", 0, 0)
     totR:ClearAllPoints(); totR:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
     totL:SetPoint("RIGHT", totR, "LEFT", -6, 0)
+    hint:SetText(mine() and L["Have: this character's bags, bank and mail, less what a route listed earlier counts. Orange: an earlier route counts some. Putting it on the list keeps this route."]
+      or L["Have: your characters' bags, bank and mail, less what a route listed earlier counts. Orange: an earlier route counts some. Grey: on another character, mail it. Putting it on the list keeps this route."])
     hint:ClearAllPoints()
     hint:SetPoint("TOPLEFT", foot, "TOPLEFT", 0, -(fh + 4))
     hint:SetWidth(w)
@@ -986,7 +1165,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       local p = A.Market.FairPrice(e[1], now)
       line(("%s x%d"):format(A.Market.NameOf(e[1]) or ("#" .. e[1]), n), p and coins(p * n) or S.Color("-", "dim"), e[1])
     end
-    if st.fee then line(L["Trainer fee (you don't know it yet)"], coins(st.fee)) end
+    if st.learnFirst then line(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
     y = y + 4
     label(L["Step"])
     line(L["Cost"], coins(st.gross))
@@ -1107,6 +1286,11 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not A.DB.ready then return end
     local db = A.DB.Get()
     self.roster = LU.Roster(db)
+    if mine() then
+      local me = {}
+      for _, ch in ipairs(self.roster) do if ch.me then me[1] = ch end end
+      self.roster = me
+    end
     self.notLearned = LU.NotLearned(db, A.Util.Char())
     local s = pickSelection()
     if s ~= self.sel then self.step, self.revealSel = 1, true end

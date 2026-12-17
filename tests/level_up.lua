@@ -421,7 +421,8 @@ return function(A, eq, fresh, NOW)
   local saved = LU.SavedPlan(db, me, "Tailoring")
   eq(saved and #saved == 1 and saved[1].id == 700 and saved[1].from == 50 and saved[1].to == 60, true, "list saves the route")
   market[10] = 100
-  db.recipes[703] = { n = "R703", p = "Tailoring", o = 1703, q = 1, r = { { 11, 1 } }, d = { orange = { 1, 100 } } }
+  -- known by this character: its window was scanned whole above, so only recipes marked with it are its own (FAL-608)
+  db.recipes[703] = { n = "R703", p = "Tailoring", o = 1703, q = 1, r = { { 11, 1 } }, d = { orange = { 1, 100 } }, kb = { [me] = true } }
   printed = {}
   LU.Slash("60")
   out = table.concat(printed, "\n")
@@ -469,7 +470,7 @@ return function(A, eq, fresh, NOW)
   -- a cached recipe with no colours plans from the game data's thresholds (FAL-498), with Recipe sources on
   do
     local kept = db.recipes
-    db.recipes = { [2389] = { n = "Red Linen Robe", o = 100, q = 1, r = { { 10, 4 } }, p = "Tailoring" } } -- spell 2389: yellow 50, grey 85
+    db.recipes = { [2389] = { n = "Red Linen Robe", o = 100, q = 1, r = { { 10, 4 } }, p = "Tailoring", kb = { [me] = true } } } -- spell 2389: yellow 50, grey 85
     printed = {}
     LU.Slash("60")
     out = table.concat(printed, "\n")
@@ -486,7 +487,7 @@ return function(A, eq, fresh, NOW)
   db.profSkill = {}
   LU.Slash("60")
   eq((printed[1] or ""):find("open the profession window", 1, true) ~= nil, true, "slash without a recorded skill")
-  -- a profession nobody has plans from skill 1 (FAL-566), on the recipes learned with it and the trainer's
+  -- a profession nobody has plans from skill 1 (FAL-566), on the recipes learned with it and the ones to learn (FAL-608)
   do
     M.FairPrice = function(id) return market[id] or 10 end
     for _, p in ipairs(A.RecipeSources.Data().profs) do
@@ -626,6 +627,72 @@ return function(A, eq, fresh, NOW)
     db.profSkill[me].Tailoring.cur = 60
     local done = LU.ForChar(db, 75, "Tailoring", NOW, "Tailoring", false, me)
     eq(tostring(done.passed) .. " " .. tostring(LU.SavedPlan(db, me, "Tailoring")), "true nil", "a passed route: dropped, with a note")
+    db.recipes, db.inv, db.levelUpPlans, db.profSkill = keptR, keptInv, {}, {}
+    M.FairPrice = function(id) return market[id] end
+  end
+
+  -- recipes to learn (FAL-608): the cheapest allowed way, only when it beats the known recipes, and by how much
+  do
+    local RS = A.RecipeSources
+    local keptR, keptInv, oldLearn, oldStart = db.recipes, db.inv, RS.LearnRecipes, RS.StartRecipes
+    M.FairPrice = function(id) return market[id] or 10 end
+    local known = { n = "Known", p = "Tailoring", o = 99101, q = 1, r = { { 10, 4 } }, d = { orange = { 1, 300 } } }
+    db.recipes = { [99001] = known }
+    db.levelUpPlans, db.inv = {}, {}
+    db.profSkill = { [me] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
+    local learn = {}
+    RS.LearnRecipes = function() return learn end
+    RS.StartRecipes = function() return {} end
+    local function teach(id, o, reagent, ways) learn[id] = { rec = { o = o, q = 1, r = { { reagent, 1 } }, d = { orange = { 1, 300 } } }, ways = ways } end
+    local function plan(ways, char, target) return LU.ForChar(db, target or 60, "Tailoring", NOW, "Tailoring", false, char or me, { ways = ways }) end
+    local function ids(r) local t = {} for _, st in ipairs(r.steps) do t[#t + 1] = st.recipeID end return table.concat(t, ",") end
+    -- Thread (12 a craft) beats 4 Linen (40): learnt from the vendor at 30, cheaper than the trainer's 50
+    teach(99002, 99102, 11, { trainer = { cost = 50 }, vendor = { cost = 30, itemID = 99202 } })
+    local r = plan(nil)
+    eq(ids(r), "99002", "every way: the recipe to learn replaces the dearer known one")
+    eq(#r.learn == 1 and r.learn[1].how .. "/" .. r.learn[1].cost .. "/" .. r.learn[1].recipeItem .. "/" .. r.learn[1].at, "vendor/30/99202/50",
+      "the cheapest way, its recipe item and the skill it is used from")
+    eq(r.steps[1].learnFirst and r.fees, 30, "its price counts once, with its first step")
+    eq(r.vsKnown and r.vsKnown.to .. "/" .. (r.vsKnown.net - r.net), "60/250", "the known plan: same skill, 250 more (400 against 120 + 30)")
+    r = plan({ trainer = true })
+    eq(r.learn[1] and r.learn[1].how .. "/" .. r.learn[1].cost, "trainer/50", "vendor off: the trainer's")
+    r = plan({})
+    eq(ids(r) .. "/" .. #r.learn .. "/" .. tostring(r.vsKnown), "99001/0/nil", "no way allowed: the known recipes only")
+    -- a recipe whose price eats its saving is let go, even when the plan picks it craft by craft
+    teach(99003, 99103, 13, { vendor = { cost = 5000, itemID = 99203 } })
+    r = plan(nil)
+    eq(ids(r) .. "/" .. #r.learn, "99002/1", "the dear recipe (10 a craft, 5000 to learn) is let go for the cheap one")
+    learn[99002] = nil
+    r = plan(nil)
+    eq(ids(r) .. "/" .. #r.learn .. "/" .. tostring(r.vsKnown), "99001/0/nil", "nothing to learn pays: the known plan, no comparison")
+    -- a recipe to learn that takes the plan higher than the known ones
+    teach(99002, 99102, 11, { trainer = { cost = 50 } })
+    known.d = { orange = { 1, 54 }, grey = { 55, 300 } }
+    r = plan(nil)
+    eq(r.to .. "/" .. (r.vsKnown and r.vsKnown.to or "-"), "60/55", "reaches 60: the known recipes stop at 55")
+    known.d = { orange = { 1, 300 } }
+    -- a kept route's recipe to learn stays when its way is turned off
+    teach(99002, 99102, 11, { vendor = { cost = 30, itemID = 99202 } })
+    LU.SavePlan(db, me, "Tailoring", plan(nil).steps, NOW)
+    r = plan({})
+    eq(ids(r) .. "/" .. tostring(r.steps[1].kept) .. "/" .. (r.learn[1] and r.learn[1].how or "-"), "99002/true/vendor",
+      "known only: the kept route still learns its recipe")
+    db.levelUpPlans = {}
+    -- a whole scan of the window: a cached recipe only an alt knows is not this character's
+    db.profSkill[me].Tailoring.kb, known.kb = true, { ["Alt-Realm"] = true }
+    eq(#plan({}).steps, 0, "after a whole scan, the alt's recipe is not known")
+    db.profSkill[me].Tailoring.kb, known.kb = nil, nil
+    -- from skill 1: only the recipes learned with the profession are known
+    eq(#plan({}, "Nobody-Realm", 20).steps, 0, "from 1, known only: the cached recipe is not this character's")
+    eq(ids(plan(nil, "Nobody-Realm", 20)), "99002", "from 1: the recipe to learn plans it")
+    -- whose bags count: every character's, or this character's alone
+    db.inv = { [me] = { bags = { [11] = 3 } }, ["Alt-Realm"] = { bags = { [11] = 5 } } }
+    local function thread(res) for _, g in ipairs(res.reagents) do if g.itemID == 11 then return g end end end
+    local g = thread(plan(nil))
+    eq(g.held .. "/" .. #g.away, "8/1", "every character's: 8 held, 5 of them on the alt")
+    g = thread(LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me, { mine = true }))
+    eq(g.held .. "/" .. g.here .. "/" .. #g.away, "3/3/0", "this character's alone: its 3, nothing to mail")
+    RS.LearnRecipes, RS.StartRecipes = oldLearn, oldStart
     db.recipes, db.inv, db.levelUpPlans, db.profSkill = keptR, keptInv, {}, {}
     M.FairPrice = function(id) return market[id] end
   end

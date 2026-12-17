@@ -559,6 +559,28 @@ function RS.KnownSpells(db)
   return set
 end
 
+-- The lowest yellow skill of prof's trainer recipes (TrainerRecipes rows).
+local function lowestYellow(trainer, prof)
+  local lowest
+  for _, rec in pairs(trainer) do
+    if rec.p == prof and (not lowest or rec.th.yellow < lowest) then lowest = rec.th.yellow end
+  end
+  return lowest
+end
+
+-- A trainer recipe (a TrainerRecipes row) as a climb reads it: a copy with RS.Trainer's colours and its taught-at skill as
+-- lo, loEst when that is an estimate (the profession's lowest-yellow recipes, at `lowest`, then lo 1: a new character
+-- must be able to learn them). Also returns the trainer's fee when SkillUp Forever gave one.
+local function trainerClimbRow(spell, rec, lowest)
+  local copy = {}
+  for k, v in pairs(rec) do copy[k] = v end
+  local row = RS.Trainer(spell)
+  copy.th = row.th
+  if not row.skillEst then copy.lo = row.skill
+  else copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true end
+  return copy, row.trainerFee
+end
+
 -- The recipes the planner climbs prof with: the cached recipes of the profession (the recipe cache and the enchants,
 -- LevelUp.Recipes) and the trainer's (TrainerRecipes). A
 -- cached recipe wins over a trainer recipe of the same spell, or of the same product when it has colours to plan with.
@@ -599,34 +621,84 @@ function RS.ClimbRecipes(db, prof, cached, trainer)
   end
   trainer = trainer or RS.TrainerRecipes(prof)
   local known -- the spells some character knows, built when a trainer recipe has a fee to skip
-  local lowest
-  for _, rec in pairs(trainer) do
-    if rec.p == prof and (not lowest or rec.th.yellow < lowest) then lowest = rec.th.yellow end
-  end
+  local lowest = lowestYellow(trainer, prof)
   for spell, rec in pairs(trainer) do
     if rec.p == prof and not out[spell] and not made[rec.o] then
-      local copy = {}
-      for k, v in pairs(rec) do copy[k] = v end
-      local row = RS.Trainer(spell)
-      copy.th = row.th
-      if row.trainerFee then -- the trainer's price, paid once for a recipe nobody knows (the planner pays it with the first step)
+      local copy, fee = trainerClimbRow(spell, rec, lowest)
+      if fee then -- the trainer's price, paid once for a recipe nobody knows (the planner pays it with the first step)
         known = known or RS.KnownSpells(db)
-        if not (known[spell] or RS.SkillUpAnyKnows(db, spell)) then copy.fee = row.trainerFee end
+        if not (known[spell] or RS.SkillUpAnyKnows(db, spell)) then copy.fee = fee end
       end
-      if not row.skillEst then copy.lo = row.skill
-      else copy.lo, copy.loEst = rec.th.yellow <= lowest and 1 or math.max(1, rec.th.yellow - RS.TRAINER_GAP), true end
       out[spell] = copy
     end
   end
+  for spell, rec in pairs(RS.StartRecipes(prof)) do
+    if not out[spell] and not made[rec.o] then out[spell] = rec end
+  end
+  return out
+end
+
+-- The recipes learned with prof (StarterRecipes) with SkillUp Forever's colours when it answers: { [spell] = rec }. A
+-- fresh table; a row SkillUp does not answer for is the shared one, do not change it.
+function RS.StartRecipes(prof)
+  local out = {}
   for spell, rec in pairs(RS.StarterRecipes(prof)) do
-    if not out[spell] and not made[rec.o] then
-      local th = A.SkillUp.Levels(spell)
-      if th then
-        local copy = {}
-        for k, v in pairs(rec) do copy[k] = v end
-        copy.th, rec = th, copy
+    local th = A.SkillUp.Levels(spell)
+    if th then
+      local copy = {}
+      for k, v in pairs(rec) do copy[k] = v end
+      copy.th, rec = th, copy
+    end
+    out[spell] = rec
+  end
+  return out
+end
+
+-- The recipes of prof (the data's English name) there is a way to learn, for the level up planner (FAL-608):
+-- { [spell] = { rec, ways = { trainer = { cost }, vendor = { cost, itemID, classic }, ah = { cost, itemID } } } }. rec is
+-- in the planner's shape (TrainerRecipes'), lo the skill it is learned at (loEst: an estimate). The trainer's way
+-- (trainerClimbRow) costs its fee, nil when SkillUp Forever gave none. A recipe item has a vendor way when a vendor sells it
+-- for gold (RS.Get: the highest price seen in game, else the Classic data's, classic = true) and it needs no standing,
+-- and an AH way at ahPrice(itemID) -> its AH price; its colours are the recipe cache's, else RS.Levels'. A spell two recipe
+-- items teach keeps the cheaper of each way. Fresh tables; the reagent lists inside are shared, do not change them.
+function RS.LearnRecipes(db, prof, ahPrice)
+  local D = RS.Data()
+  local out = {}
+  if not D then return out end
+  local trainer = RS.TrainerRecipes(prof)
+  local lowest = lowestYellow(trainer, prof)
+  for spell, rec in pairs(trainer) do
+    local copy, fee = trainerClimbRow(spell, rec, lowest)
+    out[spell] = { rec = copy, ways = { trainer = { cost = fee } } }
+  end
+  local LU, cache = A.LevelUp, type(db.recipes) == "table" and db.recipes or {}
+  for itemID, raw in pairs(D.recipes) do
+    if D.profs[raw[1]] == prof then
+      local row = RS.Get(db, itemID)
+      local spell = row.spell
+      local cached = spell and type(cache[spell]) == "table" and cache[spell] or nil
+      local craft = RS.Recipe(db, row)
+      local r = craft and craft.r or row.reagents
+      local th = LU.CleanThresholds(cached and cached.th) or (spell and RS.Levels(spell))
+      local seen = cached and type(cached.d) == "table" and next(cached.d) and cached.d or nil
+      if spell and type(r) == "table" and #r > 0 and (th or seen) then
+        local vendor = (row.seen or row.kind == "vendor") and not row.faction and type(row.cost) == "number" and row.cost > 0
+          and row.cost or nil
+        local ah = ahPrice and ahPrice(itemID)
+        ah = type(ah) == "number" and ah > 0 and ah or nil
+        if vendor or ah then
+          local e = out[spell]
+          if not e then
+            e = { rec = { o = craft and craft.o, q = craft and craft.q, r = r, p = prof, th = th, d = seen, lo = tonumber(row.skill) },
+              ways = {} }
+            out[spell] = e
+          end
+          if vendor and not (e.ways.vendor and e.ways.vendor.cost <= vendor) then
+            e.ways.vendor = { cost = vendor, itemID = itemID, classic = not row.confirmed }
+          end
+          if ah and not (e.ways.ah and e.ways.ah.cost <= ah) then e.ways.ah = { cost = ah, itemID = itemID } end
+        end
       end
-      out[spell] = rec
     end
   end
   return out

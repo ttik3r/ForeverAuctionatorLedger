@@ -515,7 +515,39 @@ do
     sum = plain(lp.summaryFS:GetText())
     check(sum:find(cook .. " 1 to", 1, true), "Level up: Not learned should plan from skill 1, got " .. sum)
     check(#rowsOf(function(r) return r.sel.key == cook and r.fill:IsShown() end) == 1, "Level up: the from-1 profession shows as the picked row")
+    -- FAL-608: a plan from 1 offers every cap and learns what it lacks (the To learn list under the route)
+    local caps = {}
+    for _, b in ipairs(lp.capButtons) do if visible(b) then caps[#caps + 1] = plain(b:GetText()) end end
+    check(table.concat(caps, ",") == "75,150,225,300", "Level up: a plan from 1 should offer every cap, got " .. table.concat(caps, ","))
+    local lrow = lp.learnRows.items[1]
+    local where = lrow and plain(lrow.sub:GetText()) or "no row"
+    check(visible(lrow) and (where:find("Taught by a profession trainer", 1, true) or where:find("Sold by ", 1, true)),
+      "Level up: the To learn list should say where to learn the recipe, got " .. where)
+    if lrow then
+      lrow:GetScript("OnEnter")(lrow)
+      local how = ({ trainer = "Learn it at a trainer, once", vendor = "Buy the recipe from a vendor, once",
+        ah = "Buy the recipe on the AH, once" })[lrow.lr.how]
+      check(how and tipText():find(how, 1, true), "Level up: a To learn row's tooltip should say how, got " .. tipText())
+      lrow:GetScript("OnLeave")(lrow)
+    end
+    -- the Recipes switch: known only, then the trainer's back
+    click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Only recipes I know"), "Level up: Only recipes I know")
+    PG.tick(0.05); checkNoErrors("Level up known only")
+    check(lp.waysButton:GetText() == "Known recipes" and not visible(lp.learnRows.items[1]),
+      "Level up: known only should learn nothing, got " .. tostring(lp.waysButton:GetText()))
+    click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Trainer recipes"), "Level up: Trainer recipes")
+    PG.tick(0.05); checkNoErrors("Level up trainer recipes")
+    check(lp.waysButton:GetText() == "Known + Trainer" and visible(lp.learnRows.items[1]),
+      "Level up: the trainer's recipes back, got " .. tostring(lp.waysButton:GetText()))
+    A.UI.Settings().levelUpWaysOff = nil
   end
+  -- whose professions and bags: This character lists only mine
+  click(menuEntry(openMenu(lp.charsDrop.frame, "Level up: characters"), "This character"), "Level up: This character")
+  PG.tick(0.05); checkNoErrors("Level up this character")
+  check(#rowsOf(function(r) return r.sel.key == "Tailoring" end) == 1, "Level up: This character should list only my Tailoring")
+  click(menuEntry(openMenu(lp.charsDrop.frame, "Level up: characters"), "All characters"), "Level up: All characters")
+  PG.tick(0.05)
+  check(#rowsOf(function(r) return r.sel.key == "Tailoring" end) == 2, "Level up: All characters lists both tailors again")
 
   -- back to my Tailoring: Whole plan, then the list
   click(rowsOf(function(r) return r.sel.char == me and r.sel.key == "Tailoring" end)[1], "Level up: my Tailoring row"); PG.tick(0.05)
