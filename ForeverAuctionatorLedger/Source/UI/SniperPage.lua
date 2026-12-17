@@ -687,7 +687,6 @@ function UI.CreateSniperPage(parent, ctx)
     if r.flips and r.flips > 0 and r.flipROI then
       t[#t + 1] = S.Color(L["flipped %d, %+.0f%%"]:format(r.flips, r.flipROI * 100), r.flipROI > 0 and "green" or "orange")
     end
-    if r.held > 0 then t[#t + 1] = S.Color(L["hold %s"]:format(r.held), "muted") end
     if inList(r.itemID) then t[#t + 1] = S.Color(L["on My list"], "gold") end
     return #t > 0 and table.concat(t, ", ") or S.Color("-", "dim")
   end

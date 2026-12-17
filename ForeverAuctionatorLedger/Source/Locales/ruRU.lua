@@ -2253,7 +2253,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["No market value yet: the scan skips it unless it has a fixed maximum."] = "Рыночной цены ещё нет: скан пропускает предмет, если у него нет фиксированного максимума."
   L["My list is empty.\nType or shift-click an item into the box above, or add your Watchlist."] = "Мой список пуст.\nВведите или Shift+клик по предмету в поле выше, или добавьте список наблюдения."
   L["flipped %d, %+.0f%%"] = "перепродано %d, %+.0f%%"
-  L["hold %s"] = "есть %s"
   L["on My list"] = "в Моём списке"
   L["Price now"] = "Цена сейчас"
   L["Profit / unit"] = "Прибыль/шт."

@@ -7,6 +7,8 @@ section: removed
     - The Target box on a craft's detail page.
     - Settings' Default target, the Sniper's limit for items with no target.
     - `/fal target`, `/fal keep` and `/fal craftlist`.
+    - "hold N" on the Sniper's Recommended rows; the row's tooltip still
+      says how many you hold.
   - The Sniper and Plan no longer stop at what you hold.
   - Bags, the Mail helper and the Disenchant helper hold units back only
     for a tracked SkillUp route.
