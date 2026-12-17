@@ -1,7 +1,8 @@
 -- The game data's skill-up colours (FAL-498): Crafts > Can learn shows the skill a trainer recipe needs without a ~ where the
 -- game data has it, and offers it under Can learn now; a known recipe whose colours the profession window gave only at some
 -- skills is planned from the game data's thresholds, so the level up plan over it is not marked an estimate.
-local REAL, EST = 2662, 8483 -- Blacksmithing trainer recipe with the skill in the game data (40); Tailoring one without (~115)
+local REAL, EST = 2662, 12055 -- Blacksmithing trainer recipe with the skill in the game data (40); Tailoring one without
+-- (8483 has its skill in the game data since the EG Link trainer data, FAL-625)
 local FORGED, FAKE = 3496, 90002 -- known recipes seen at one skill only: 3496 is in the game data (yellow 180, grey 205), 90002 is not
 local PRICE = { [3853] = 5000, [3859] = 100, [3466] = 100, [3486] = 100, [1705] = 100, [4234] = 100, [4401] = 5000, [4359] = 100, [4382] = 100 }
 
@@ -48,6 +49,8 @@ return {
     local learn = page.learn
     local list = learn.list
     P.choose(learn.profButton, "Blacksmithing")
+    list:ScrollTo(function(d) return d.spell == REAL end) -- the recipe-source data lists more Blacksmithing recipes now (FAL-625, FAL-640)
+    P.wait(0.2)
     local real, rd = rowOf(P, list, function(d) return d.spell == REAL end)
     if not P.expect(real, "Can learn now lists the Blacksmithing trainer recipe") then return end
     P.eq(rd.skillEst, false, "its skill is no estimate")
@@ -71,8 +74,10 @@ return {
 
     P.step("a recipe seen yellow at one skill only is planned from the game data's thresholds: no estimate")
     local chat = P.PG.chat
-    local function plan(prof)
-      db.profSkill[me][prof].t = time() + 10
+    local seen = 0
+    local function plan(prof) -- the plan is for the profession seen last: each call sees its own one later than the one before
+      seen = seen + 10
+      db.profSkill[me][prof].t = time() + seen
       local from = #chat
       P.slash("/fal levelup 190")
       return P.Ids.plain(table.concat(chat, "\n", from + 1))

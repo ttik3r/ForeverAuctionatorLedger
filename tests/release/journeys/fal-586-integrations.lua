@@ -3,7 +3,8 @@
 -- row's buttons open the Ledger settings that work with it; Use SkillUp Forever and Use Polestar stop the Ledger reading
 -- the addon (Can learn goes back to estimates, Guide me leaves the recipe menu) and back on bring it back.
 -- The other addons are mocked through the client's addon API (loaded, disabled, missing) and SkillUp's and Polestar's own API.
-local TRAINER = 8483 -- Tailoring trainer recipe: SkillUp knows the real skill, the game data only an estimate
+local TRAINER = 12055 -- Tailoring trainer recipe: SkillUp knows the real skill, the game data only an estimate (8483 has its
+-- skill in the game data since the EG Link trainer data, FAL-625)
 local ENTRY = "Guide me to its source (Polestar)"
 
 local function rowOf(P, list, pred)
@@ -33,7 +34,7 @@ return {
     local L = A.L
     local info = {} -- addon folder -> reason the client gives for it ("DISABLED"), else it is missing
     local getInfo0 = C_AddOns.GetAddOnInfo
-    local skillUp = { req = { [TRAINER] = { skill = 125, source = "trainer", trainerFee = 5000 } } }
+    local skillUp = { req = { [TRAINER] = { skill = 185, source = "trainer", trainerFee = 5000 } } }
     local function installSkillUp()
       SkillUpForever = { API = {
         version = 1,
@@ -163,6 +164,8 @@ return {
     P.click(learn.allChip)
     P.choose(learn.profButton, "Tailoring")
     local function skillCell()
+      list:ScrollTo(function(d) return d.spell == TRAINER end)
+      P.wait(0.2)
       local row = rowOf(P, list, function(d) return d.spell == TRAINER end)
       if not P.expect(row, "the Tailoring trainer recipe is listed") then return end
       return P.Ids.plain(row.cells[colOf(list, "skill")].fs:GetText() or "")
@@ -175,7 +178,7 @@ return {
       P.escape()
       return has
     end
-    P.eq(skillCell(), "125", "SkillUp's real skill is shown, not an estimate")
+    P.eq(skillCell(), "185", "SkillUp's real skill is shown, not an estimate")
     P.eq(menuHasGuide(), true, "the recipe menu offers Guide me")
     P.eq(A.Polestar.CanGuide(), true, "Polestar can guide")
 
@@ -229,7 +232,7 @@ return {
       P.eq(P.db().settings[key], nil, key .. " on again clears the stored false")
     end
     P.open("crafts")
-    P.eq(skillCell(), "125", "SkillUp's real skill is back")
+    P.eq(skillCell(), "185", "SkillUp's real skill is back")
     P.eq(menuHasGuide(), true, "Guide me is back in the recipe menu")
     P.game("the real addon list is back", function() C_AddOns.GetAddOnInfo = getInfo0 end)
   end,

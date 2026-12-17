@@ -3,7 +3,8 @@
 -- names follow the game's language; the Source column adds no standing to a recipe whose seller has not been seen (FAL-445).
 local REP, UNSEEN = 19215, 276946
 -- 19215 Tailoring 255, sold for Honored with Timbermaw Hold (14048 x8, 7076 x3, 12803 x3, 14227 x2 -> 19047); 276946
--- Tailoring 60, Honored with Nightclaw Druids, no vendor seen yet (the data has no price for it)
+-- Tailoring 60, Honored with Nightclaw Druids, new in Forever. The shipped data has a seller seen for it since the EG Link
+-- and Polestar sources (FAL-625, FAL-640), so the journey takes that seller out to stand for a recipe no vendor has been seen selling yet.
 local PRICE = { [14048] = 100, [7076] = 500, [12803] = 200, [14227] = 100, [19047] = 90000 }
 
 local function rowOf(P, list, pred)
@@ -34,6 +35,7 @@ return {
       db.profSkill["Elowen-Normal"].Tailoring = nil
       A.LevelUp.RecordSkill(db, me, "Tailoring", 268, 300)
       db.reputation = {}
+      A.RecipeSources.Data().sold[UNSEEN] = nil
       local fair, home = M.FairPrice, A.History.HomePrice
       M.FairPrice = function(id, ...) return PRICE[id] or fair(id, ...) end
       A.History.HomePrice = function(id, ...) return PRICE[id] or home(id, ...) end
