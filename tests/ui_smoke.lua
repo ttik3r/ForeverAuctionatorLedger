@@ -17096,9 +17096,13 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
   -- FAL-584: in every theme the window wears its frame (the title on the plaque or the flat title bar) with the logo
-  -- as its top-left corner piece, no row's text under the logo, and no scroll bar while the release fits
+  -- as its top-left corner piece, no row's text under the logo, and no scroll bar while the release fits. The fit is
+  -- checked on a short release (the newest one's first three entries): a real release can be long enough to scroll.
   do
     local S, skin0 = A.UI.Skin, A.UI.Skin.theme.name
+    local real = A.WhatsNew[1]
+    A.UI.ShowWhatsNew({ { version = real.version, date = real.date, items = { real.items[1], real.items[2], real.items[3] } } })
+    tickSeconds(0.1)
     for _, name in ipairs(A.DB.SKIN_KEYS) do
       S.Apply(name); tickSeconds(0.1)
       local logo = wn.logo
@@ -17118,7 +17122,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       end
       check((wn.scroll:GetVerticalScrollRange() or 0) == 0, name .. ": one release that fits should not scroll")
     end
-    S.Apply(skin0); tickSeconds(0.1)
+    S.Apply(skin0); A.UI.ShowWhatsNew(); tickSeconds(0.1)
   end
   local newest, entry = A.WhatsNew[1], nil
   for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end
