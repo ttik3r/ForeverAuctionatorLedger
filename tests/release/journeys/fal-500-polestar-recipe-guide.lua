@@ -2,7 +2,9 @@
 -- craft's detail offer it only while Polestar can guide, set Polestar's guide only when the player presses it, and say
 -- in chat why when no guide can be built. Polestar is mocked through the globals its adapter
 -- (Source/Integration/Polestar.lua) calls: API.version, Lookup.BuildGuide, RegisterGuide and Engine.SetGuide.
-local ALCH = 9305 -- the Alchemy recipe nobody knows (Crafts)
+-- the Alchemy recipe nobody knows (Crafts): Free Action Potion, not a transmute, since cooldown crafts are no Crafts rows
+-- (FAL-614, #574); it makes money once its Blackmouth Oil has Auctionator prices (below)
+local ALCH, OIL = 5642, 6370
 local ENTRY = "Guide me to its source (Polestar)"
 
 -- a recipe's row (not the item row under it), scrolled into view
@@ -35,7 +37,16 @@ return {
       for i = mark + 1, #PG.chat do out[#out + 1] = P.Ids.plain(tostring(PG.chat[i])) end
       return table.concat(out, "\n")
     end
-    P.game("no Polestar is loaded", function() Polestar = nil end)
+    P.game("no Polestar is loaded; Auctionator has two weeks of Blackmouth Oil at 5s", function()
+      Polestar = nil
+      local D, key = PG.data, tostring(OIL)
+      local h = {}
+      for i = 1, 14 do h[i] = { rawDay = D.today() - (14 - i), minSeen = 500, maxSeen = 500, available = 20 } end
+      D.hist[key], D.cur[key] = h, 500
+      Auctionator.Database.db[key] = { m = 500 }
+      A.History.Bump()
+      A.Data.Changed()
+    end)
 
     P.step("without Polestar the Can learn row's menu has no Guide me")
     P.open("crafts")
