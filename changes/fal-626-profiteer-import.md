@@ -1,7 +1,7 @@
 ---
 section: added
 ---
-- **Import your Forever Profiteer history.**
+- **Import your Forever Profiteer history (FAL-626).**
   Brings in its ledger while Forever Profiteer is enabled.
   - AH sales, purchases, postings, expiries and cancels.
   - Vendor, repair, mail, quest, loot, trade, flight and training gold.

@@ -161,8 +161,11 @@ end
 function P.Map(ledger)
   local db = A.DB.Get()
   local known = db.importedKeys or {}
-  local native = J.NativeIndex(db, true)
-  local nativeOther = J.OtherIndex(db, true)
+  -- Ours and other imports' records; not earlier Profiteer ones, which its keys already skip (claiming them would drop
+  -- a new sale identical to one imported before)
+  local function notProfiteer(src) return src ~= "profiteer" end
+  local native = J.NativeIndex(db, notProfiteer)
+  local nativeOther = J.OtherIndex(db, notProfiteer)
   local loots = lootTimes(db)
   local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0, other = {} }
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
@@ -171,9 +174,10 @@ function P.Map(ledger)
 
   -- Key = hash of the fields Profiteer does not change later (not a purchase's seller, which its mail adds) plus an
   -- occurrence number, so identical entries (three of one item sold to a vendor in the same second) stay distinct.
-  local function newKey(tx, part)
-    local base = table.concat({ "profiteer", tx.type, tx.t, tx.char, tx.amount, tx.itemID or "", tx.name or "",
-      tx.qty or "", part or "" }, "|")
+  -- (from the checked values: a field of the wrong type must not stop the whole import)
+  local function newKey(tx, t, amount, part)
+    local base = table.concat({ "profiteer", tx.type, t, tx.char, amount, num(tx.itemID) or "",
+      str(tx.name) or "", num(tx.qty) or "", part or "" }, "|")
     occ[base] = (occ[base] or 0) + 1
     return J.Hash(base .. "#" .. occ[base])
   end
@@ -216,8 +220,8 @@ function P.Map(ledger)
         local refund = num(tx.refund) or 0
         local cut = P.Cut(tx.note) or 0
         local gross = amount - refund + cut
-        local key = newKey(tx)
-        if qty <= 0 or gross < 0 then stats.invalid = stats.invalid + 1
+        local key = newKey(tx, t, amount)
+        if qty <= 0 or gross <= 0 then stats.invalid = stats.invalid + 1
         elseif fresh(key) then
           -- (_ah false: no AH logged and no cut to tell it by, so the sale keeps none)
           local ah = AH_OF[tx.ah]
@@ -231,10 +235,10 @@ function P.Map(ledger)
           end
         end
       elseif ty == "buy" then
-        if qty <= 0 or noPrice(tx, qty) then stats.invalid = stats.invalid + 1
+        if qty <= 0 or amount <= 0 or noPrice(tx, qty) then stats.invalid = stats.invalid + 1
         else
           for i, part in ipairs(buyParts(tx, qty)) do
-            local key = newKey(tx, i)
+            local key = newKey(tx, t, amount, i)
             if fresh(key) then
               local q, price = part.qty, part.price
               local r = rec({ qty = q, price = price, unit = math.floor(price / q), seller = str(tx.other),
@@ -248,7 +252,7 @@ function P.Map(ledger)
         end
       elseif ty == "deposit" then
         -- (deposits saved before Profiteer 0.5.5 have no count: they can't be told apart or paired)
-        local key = newKey(tx)
+        local key = newKey(tx, t, amount)
         if not num(tx.qty) or qty <= 0 or not num(tx.itemID) then stats.invalid = stats.invalid + 1
         elseif fresh(key) then
           local r = rec({ qty = qty, deposit = amount, duration = DURATION_OF[tx.hours], state = "imported",
@@ -259,7 +263,7 @@ function P.Map(ledger)
           end
         end
       elseif ty == "expired" or ty == "cancelled" then
-        local key = newKey(tx)
+        local key = newKey(tx, t, amount)
         if qty <= 0 then stats.invalid = stats.invalid + 1
         elseif fresh(key) then
           local r = rec({ qty = qty, kind = ty, key = key, _ah = AH_OF[tx.ah] })
@@ -269,7 +273,7 @@ function P.Map(ledger)
           end
         end
       elseif other then
-        local key = newKey(tx)
+        local key = newKey(tx, t, amount)
         if amount <= 0 then stats.invalid = stats.invalid + 1
         elseif fresh(key) then
           local kind, signed = other[1], other[2] * amount

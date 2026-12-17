@@ -143,6 +143,42 @@ return function(A, eq, fresh, NOW)
   eq(p2.stats.sales, 1, "pf native sale skipped"); eq(p2.stats.native, 3, "pf native sale, repair and folded loot")
   eq(other(p2, "repair", -120), nil, "pf native repair skipped"); eq(other(p2, "loot", 77), nil, "pf folded loot skipped")
 
+  -- a Journalator import afterwards does not count Profiteer's sale and quest again
+  fresh()
+  P.Import(ledger())
+  local jsrc = { character = "Hero Smith", realm = "PvP", faction = "Horde" }
+  local jp = A.JImport.Map({ { id = "Logs-1", logs = {
+    Invoices = { { invoiceType = "seller", itemName = "Linen Cloth", count = 20, value = 1000, deposit = 60, consignment = 50,
+      time = NOW - 3000, source = jsrc, playerName = "Buyer" } },
+    Questing = { { questName = "A Quest", rewardMoney = 200, time = NOW - 1750, source = jsrc } },
+  } } })
+  eq(jp.stats.sales, 0, "pf journalator after: sale already imported"); eq(jp.stats.other.quest, 0, "pf journalator after: quest already imported")
+  eq(jp.stats.native, 2, "pf journalator after: both claimed")
+
+  -- a new sale like one imported before (same item, count, gold, weeks apart) is added, not taken for the old one
+  fresh()
+  local first = { chars = {}, tx = { { type = "sale", t = NOW - 86400 * 10, char = C, amount = 1010, itemID = 2589,
+    name = "Linen Cloth", qty = 20, refund = 60, note = "AH cut 0g 0s 50c" },
+    { type = "quest", t = NOW - 86400 * 10, char = C, amount = 200 } } }
+  P.Import(first)
+  local again = { chars = {}, tx = { first.tx[1], first.tx[2],
+    { type = "sale", t = NOW - 100, char = C, amount = 1010, itemID = 2589, name = "Linen Cloth", qty = 20, refund = 60,
+      note = "AH cut 0g 0s 50c" },
+    { type = "quest", t = NOW - 100, char = C, amount = 200 } } }
+  local pa = P.Map(again)
+  eq(pa.stats.sales, 1, "pf identical later sale added"); eq(pa.stats.other.quest, 1, "pf identical later quest added")
+  eq(pa.stats.native, 0, "pf earlier Profiteer records claim nothing"); eq(pa.stats.dup, 2, "pf earlier ones skipped by key")
+
+  -- fields of the wrong type are unusable entries, not a failed import
+  fresh()
+  local okBad, bad = pcall(P.Map, { tx = { { type = "repair", t = NOW, char = C },
+    { type = "quest", t = NOW, char = C, amount = 5, name = { "x" }, qty = {}, itemID = true },
+    { type = "sale", t = NOW, char = C, itemID = 2589, name = "Linen Cloth", qty = 1 },
+    { type = "buy", t = NOW, char = C, itemID = 2589, name = "Linen Cloth", qty = 1 } } })
+  eq(okBad, true, "pf wrongly typed fields do not throw")
+  eq(okBad and bad.stats.invalid, 3, "pf repair, sale and buy with no amount are unusable")
+  eq(okBad and bad.stats.other.quest, 1, "pf odd fields keep the quest")
+
   ForeverProfiteerDB = nil
   fresh()
 end
