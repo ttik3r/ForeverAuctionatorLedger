@@ -4,8 +4,8 @@
 -- The static rows (Data/RecipeSources.lua, generated) give each recipe item's profession, skill, the spell it
 -- teaches (the recipe id), product and materials, and where original Classic sold or dropped it. Those Classic
 -- sources are not checked in Forever: they read "Classic data" until the recipe is seen at a vendor in game. What
--- players recorded in Forever (EG Link) is in the data too: the vendors seen selling a recipe item (sold, read as if seen
--- in game), the drops seen (forever = true) and each trainer recipe's fee.
+-- players recorded in Forever (EG Link, Polestar's recordings) is in the data too: the vendors seen selling a recipe
+-- item (sold, read as if seen in game), the drops seen (forever = true) and each trainer recipe's fee.
 -- Saved data:
 --   AHLEDGER_DB.recipeSeen[recipe itemID][npcID] = { n = vendor name, z = zone, c = price in copper (nil when it
 --     costs something else), cur = other currency name, amt = its amount, t = last seen }: filled on MERCHANT_SHOW

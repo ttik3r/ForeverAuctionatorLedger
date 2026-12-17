@@ -416,7 +416,8 @@ function UI.CreateSetupPage(parent, ctx)
 
   local dataF = stepFrame("data")
   local function flip(key) return function() state.imports[key] = not state.imports[key]; page:Refresh() end end
-  local dataTiles = { tile(dataF, flip("journalator")), tile(dataF, flip("posting")), tile(dataF) }
+  local function flipHistory() flip(Setup.HistorySource())() end
+  local dataTiles = { tile(dataF, flipHistory), tile(dataF, flip("posting")), tile(dataF) }
   page.dataTiles = dataTiles
   local paste = S.FitWidth(S.Button(dataTiles[3], L["Paste CSV..."], 90, nil, function() UI.ShowTSMImport() end), 90)
   paste:SetPoint("BOTTOMLEFT", dataTiles[3], "BOTTOMLEFT", 12, 10)
@@ -460,25 +461,32 @@ function UI.CreateSetupPage(parent, ctx)
 
   local function plural(n, one, many) return (n == 1 and one or many):format(n) end
 
-  local function layoutData()
-    local J = A.JImport
-    local jt = { name = "Journalator", desc = L["Its auction history: sales, buys and failed postings."] }
-    if not J.Available() then
+  -- The history tile: Journalator, or Forever Profiteer when only it is there (Setup.HistorySource).
+  local function historyTile()
+    local key = Setup.HistorySource()
+    local profiteer = key == "profiteer"
+    local jt = profiteer and { name = "Forever Profiteer", desc = L["Its ledger: auction history and other gold."] }
+      or { name = "Journalator", desc = L["Its auction history: sales, buys and failed postings."] }
+    if not (profiteer or A.JImport.Available()) then
       jt.status, jt.dim = L["Not installed"], true
-    else
-      local st, count = page.jcount, nil
-      if st == nil then count = L["Counting..."]
-      elseif st == false then count = L["Count not available"]
-      else
-        local n = Setup.NewRecords(st)
-        count = n > 0 and plural(n, L["%s new record"], L["%s new records"]) or ((st.dup or 0) > 0 and L["Already imported"] or L["Nothing to import"])
-      end
-      local usable = not (type(st) == "table" and Setup.NewRecords(st) == 0)
-      local on = usable and state.imports.journalator
-      jt.status, jt.tone, jt.lit, jt.switch, jt.count = on and L["On"] or L["Off"], on and "on" or "off", on, usable, count
-      jt.dim = not usable
+      return jt
     end
-    dataTiles[1]:Set(jt)
+    local st, count = page.jcount, nil
+    if st == nil then count = L["Counting..."]
+    elseif st == false then count = L["Count not available"]
+    else
+      local n = Setup.NewRecords(st)
+      count = n > 0 and plural(n, L["%s new record"], L["%s new records"]) or ((st.dup or 0) > 0 and L["Already imported"] or L["Nothing to import"])
+    end
+    local usable = not (type(st) == "table" and Setup.NewRecords(st) == 0)
+    local on = usable and state.imports[key]
+    jt.status, jt.tone, jt.lit, jt.switch, jt.count = on and L["On"] or L["Off"], on and "on" or "off", on, usable, count
+    jt.dim = not usable
+    return jt
+  end
+
+  local function layoutData()
+    dataTiles[1]:Set(historyTile())
     local pt = { name = L["Posting history"], desc = L["Postings Auctionator remembers, recorded as past postings."] }
     if not A.AuctionatorPosts.Available() then
       pt.status, pt.dim = L["Not installed"], true
@@ -591,12 +599,17 @@ function UI.CreateSetupPage(parent, ctx)
     page.pcount = Setup.PostingCount()
     Setup.ImportDefaults(state)
     page.jcount = nil
+    local key = Setup.HistorySource()
+    local function counted(st)
+      page.jcount = st or false
+      if st and Setup.NewRecords(st) == 0 then state.imports[key] = false end
+    end
+    if key == "profiteer" then return counted(A.ProfiteerImport.Preview()) end
     if not A.JImport.Available() then return end
     local run = page.run
     A.JImport.Preview(function(st)
       if run ~= page.run then return end
-      page.jcount = st or false
-      if st and Setup.NewRecords(st) == 0 then state.imports.journalator = false end
+      counted(st)
       if page.step == "data" then page:Refresh() end
     end)
   end

@@ -1,7 +1,7 @@
 -- Recipes to learn (FAL-608) and plans from skill 1 (FAL-566). Aldric learns Tailoring and opens its window: he knows one
 -- recipe, made with Mooncloth. Elowen knows Linen Boots, made (in her window) with one Linen Cloth. After Aldric's whole
 -- scan only his own recipe counts as known: before, the cached Boots counted as his, at no fee. His plan learns the
--- trainer's cheaper recipes (whose fee nobody gave: the saving reads "up to") and lists them under the route. The Recipes
+-- trainer's cheaper recipes (at the trainer fees the addon ships, FAL-625) and lists them under the route. The Recipes
 -- menu and This character change the plan, /fal levelup plans with the same choices, a profession nobody has plans from
 -- skill 1 (Zero to Hero) with every cap to 300, and /fal levelup takes a profession by its first letters, from the best
 -- skill among the characters that have it.
@@ -104,10 +104,10 @@ return {
       P.eq(first.lr.how, "trainer", "the cheapest way is the trainer's")
       P.expect(where:find("Taught by a profession trainer", 1, true), "it says where: the trainer", where)
       P.expect(where:find(tostring(first.lr.at), 1, true), "and the skill it is needed at", where)
-      P.eq(P.Ids.plain(first.cost:GetText() or ""), "?", "its price is not known")
+      P.eq(P.Ids.plain(first.cost:GetText() or ""), "50", "its price is the trainer's fee the addon ships")
       local tip = P.hover(first)
-      P.expect(tip and tip:find("Learn it at a trainer, once", 1, true) and tip:find("SkillUp Forever gives it", 1, true),
-        "the tooltip says how and why the fee is missing", tip)
+      P.expect(tip and tip:find("Learn it at a trainer, once", 1, true) and not tip:find("SkillUp Forever gives it", 1, true),
+        "the tooltip says how, with the fee known", tip)
       P.unhover()
       local badge
       for _, r in ipairs(lp.rungs.items) do
@@ -116,7 +116,8 @@ return {
       P.expect(badge and P.Ids.plain(badge.name:GetText() or ""):find("learn", 1, true), "its first step in the route has a learn badge")
     end
     P.notSee("Brown Linen Vest", "the Mooncloth recipe gives way to the cheaper ones to learn")
-    P.see(#lrs == 1 and "Learning 1 recipe saves up to " or "recipes saves up to ", "the saving over the known recipes reads up to: a trainer's fee is not known")
+    P.see(#lrs == 1 and "Learning 1 recipe saves " or "recipes saves ", "the saving over the known recipes")
+    P.notSee("saves up to", "every fee is known: the saving is not an up to")
     P.look("Level up with recipes to learn")
 
     P.step("Only recipes I know: the route keeps to the Vest; Elowen's Boots are not Aldric's")

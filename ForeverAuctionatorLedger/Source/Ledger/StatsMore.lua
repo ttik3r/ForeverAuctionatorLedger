@@ -18,11 +18,12 @@
 --     avgRelists } most sales first } }
 -- SM.BestTimes(db, range, char, now, extra) ->
 --   { hours = 24 buckets (index = hour + 1), weekdays = 7 buckets (Mon = 1), bestHour,
---     bestWeekday (a bucket or nil), minPosts, unattributedSales }
---   bucket: { index, label, posts, units, soldQty, soldCount, expiredQty, cancelledQty,
+--     bestWeekday (a bucket or nil), minPosts, minFinished, unattributedSales }
+--   bucket: { index, label, posts, finished, units, soldQty, soldCount, expiredQty, cancelledQty,
 --     resolved (units that sold or expired), saleRate (Rate.SaleRate), qualifies }. Posts are postings made in that
---   hour / weekday in the range; their sales and failures are counted wherever they happened.
---   Best = highest saleRate among buckets with posts >= minPosts and resolved units.
+--   hour / weekday in the range; their sales and failures are counted wherever they happened. finished = those
+--   postings that sold or expired (a cancel or one still up is not finished).
+--   Best = highest saleRate among buckets with posts >= minPosts and finished >= minFinished.
 -- SM.VsMarket(db, range, char, now, extra, valueAt) ->
 --   { buckets = { below (<90%), near (90-110%), above (>110%) } each { key, label, sales, qty,
 --     gross, avgRatio, timed, avgTimeToSell, soldQty, failedQty, saleRate },
@@ -59,6 +60,7 @@ local SM = {}
 A.StatsMore = SM
 
 SM.MIN_POSTS = 5 -- postings a bucket needs before it can be the best hour / weekday
+SM.MIN_FINISHED = 3 -- and postings that sold or expired, so one sale among postings still up ranks nothing
 SM.NEAR_LOW, SM.NEAR_HIGH = 0.9, 1.1 -- market ratio band counted as "at market"
 SM.TOP_N = 3
 SM.UNKNOWN = A.L["Unknown"]
@@ -171,7 +173,7 @@ end
 -- ## Best times ----------------------------------------------------------------------
 
 local function newBucket(i, label)
-  return { index = i, label = label, posts = 0, units = 0, soldQty = 0, soldCount = 0, expiredQty = 0,
+  return { index = i, label = label, posts = 0, finished = 0, units = 0, soldQty = 0, soldCount = 0, expiredQty = 0,
     cancelledQty = 0 }
 end
 
@@ -179,7 +181,7 @@ local function finishBuckets(list)
   for _, b in ipairs(list) do
     b.resolved = b.soldQty + b.expiredQty
     b.saleRate = A.Rate.SaleRate(b.soldQty, b.expiredQty)
-    b.qualifies = b.posts >= SM.MIN_POSTS and b.resolved > 0
+    b.qualifies = b.posts >= SM.MIN_POSTS and b.finished >= SM.MIN_FINISHED
   end
 end
 
@@ -228,6 +230,7 @@ function SM.BestTimes(db, range, char, now, extra)
       b.units = b.units + (p.qty or 0)
       if sold then b.soldQty = b.soldQty + sold.qty; b.soldCount = b.soldCount + sold.count end
       if fail then b.expiredQty = b.expiredQty + fail.expired; b.cancelledQty = b.cancelledQty + fail.cancelled end
+      if sold or (fail and fail.expired > 0) then b.finished = b.finished + 1 end
     end
   end
   finishBuckets(hours); finishBuckets(days)
@@ -236,7 +239,7 @@ function SM.BestTimes(db, range, char, now, extra)
     if not A.Archive.PostingByID(S.db, s.postingId) then unattributed = unattributed + 1 end
   end
   return { hours = hours, weekdays = days, bestHour = bestBucket(hours), bestWeekday = bestBucket(days),
-    minPosts = SM.MIN_POSTS, unattributedSales = unattributed }
+    minPosts = SM.MIN_POSTS, minFinished = SM.MIN_FINISHED, unattributedSales = unattributed }
 end
 
 -- ## Price vs market -------------------------------------------------------------------
@@ -572,18 +575,20 @@ end
 
 -- ## Sell-through by posting duration ----------------------------------------------------------
 -- SM.ByDuration(db, range, char, now, extra, n) ->
---   { durations = { { code (1, 2, 3), hours (2, 8, 24), label, sold, expired, cancelled, lost, resolved,
---     sellThrough } }, unknown = { sold, expired, cancelled, lost } (records whose posting has no known
---     duration), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
+--   { durations = { { code (1, 2, 3), hours (2, 8, 24), label, sold, expired, cancelled, lost, posts, resolved,
+--     sellThrough } }, unknown = { sold, expired, cancelled, lost, posts } (records whose posting has no known
+--     duration), best (the duration row with the highest sellThrough over Rate.Enough resolved units and postings,
+--     or nil), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
 --     first, n rows (default SM.TOP_ITEMS) }, count (items seen) }
---   Units, not records. expired = expiries with a known outcome, lost = postings that never resolved
---   (expiry records with lost = true), cancelled = pulled back by you. sellThrough =
+--   Units, not records; posts counts the postings that sold or failed (not cancels; Rate.NewPosting), totals only.
+--   expired = expiries with a known outcome, lost = postings that never resolved (expiry records with lost = true),
+--   cancelled = pulled back by you. sellThrough =
 --   Rate.SaleRate(sold, expired + lost); cancelled units do not count against it. nil when nothing resolved.
 SM.TOP_ITEMS = 8
 SM.DURATIONS = { { code = 1, hours = 2, label = A.L["2h"] }, { code = 2, hours = 8, label = A.L["8h"] },
   { code = 3, hours = 24, label = A.L["24h"] } }
 
-local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0 } end
+local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0, posts = 0 } end
 local function finishDur(d)
   d.resolved = d.sold + d.expired + d.lost
   d.sellThrough = A.Rate.SaleRate(d.sold, d.expired + d.lost)
@@ -604,14 +609,16 @@ function SM.ByDuration(db, range, char, now, extra, n)
   end
   local R = { durations = {}, unknown = newDur(), items = {} }
   for i, d in ipairs(SM.DURATIONS) do
-    R.durations[i] = { code = d.code, hours = d.hours, label = d.label, sold = 0, expired = 0, cancelled = 0, lost = 0 }
+    R.durations[i] = { code = d.code, hours = d.hours, label = d.label, sold = 0, expired = 0, cancelled = 0, lost = 0,
+      posts = 0 }
   end
-  local byItem = {}
+  local byItem, seen = {}, {} -- seen: posting ids counted in a duration's postings
   local function add(r, field)
     local q = r.qty or 0
     local code = codeOf(r.postingId)
     local total = code and R.durations[code] or R.unknown
     total[field] = total[field] + q
+    if field ~= "cancelled" then total.posts = total.posts + A.Rate.NewPosting(seen, r) end
     local name = r.itemName or "?"
     local it = byItem[name]
     if not it then
@@ -628,7 +635,12 @@ function SM.ByDuration(db, range, char, now, extra, n)
     if f.kind == "cancelled" then add(f, "cancelled")
     elseif f.kind == "expired" then add(f, f.lost and "lost" or "expired") end
   end
-  for _, d in ipairs(R.durations) do finishDur(d) end
+  for _, d in ipairs(R.durations) do
+    finishDur(d)
+    if d.sellThrough and A.Rate.Enough(d.resolved, d.posts) and (not R.best or d.sellThrough > R.best.sellThrough) then
+      R.best = d
+    end
+  end
   finishDur(R.unknown)
   table.sort(R.items, function(a, b)
     if a.total ~= b.total then return a.total > b.total end

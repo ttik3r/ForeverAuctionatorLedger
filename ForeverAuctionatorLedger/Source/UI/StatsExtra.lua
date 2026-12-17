@@ -400,7 +400,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         tip(self, b.label, { plural(b.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(b.units, A.L["unit"], A.L["units"]),
           A.L["Sold %s, expired %s, cancelled %s"]:format(b.soldQty, b.expiredQty, b.cancelledQty),
           A.L["Sale rate %s"]:format(pctText(b.saleRate) or "-"),
-          b.qualifies and "" or A.L["Under %s postings: not ranked"]:format(A.StatsMore.MIN_POSTS) })
+          b.qualifies and "" or b.posts < A.StatsMore.MIN_POSTS and A.L["Under %s postings: not ranked"]:format(A.StatsMore.MIN_POSTS)
+            or A.L["Under %s sold or expired: not ranked"]:format(A.StatsMore.MIN_FINISHED) })
       end)
       slot:SetScript("OnLeave", hideTip)
       box.slots[i] = slot
@@ -462,7 +463,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     days.Set(d.weekdays, d.bestWeekday)
     hours.hint:SetText(d.bestHour and A.L["best %s, %s"]:format(d.bestHour.label, pctText(d.bestHour.saleRate)) or A.L["no hour has enough postings yet"])
     days.hint:SetText(d.bestWeekday and A.L["best %s, %s"]:format(d.bestWeekday.label, pctText(d.bestWeekday.saleRate)) or A.L["no weekday has enough postings yet"])
-    btNote:SetText(A.L["Bar: share sold. Number: postings. Dim: under %s postings."]:format(d.minPosts)
+    btNote:SetText(A.L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."]:format(d.minPosts, d.minFinished)
       .. (d.unattributedSales > 0 and ("  " .. A.L["%s sales without a posting left out."]:format(d.unattributedSales)) or ""))
   end
 

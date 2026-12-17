@@ -22,14 +22,6 @@ function UI.BuildCounterparties(page, ctx, section, H)
     return c[name]
   end
 
-  local function bestDuration()
-    local best
-    for _, r in ipairs(data("ByDuration").durations) do
-      if r.sellThrough and (not best or r.sellThrough > best.sellThrough) then best = r end
-    end
-    return best
-  end
-
   -- ## Durations
   local du = section("durations")
   H.subheading(du, L["Sale rate by posting duration"], 0, 0)
@@ -135,7 +127,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   local prevHead, prevDetail = page.ExtraHead, page.ExtraDetail
   function page:ExtraHead(key)
     if key == "durations" then
-      local best = bestDuration()
+      local best = data("ByDuration").best
       return best and L["%sh"]:format(best.hours) or "-", best and "text" or "dim"
     elseif key == "buyers" then
       local r = data("Buyers")
@@ -145,8 +137,13 @@ function UI.BuildCounterparties(page, ctx, section, H)
   end
   function page:ExtraDetail(key, st)
     if key == "durations" then
-      local best = bestDuration()
-      return best and L["best sale rate %s at %sh"]:format(pctText(best.sellThrough), best.hours) or ""
+      local d = data("ByDuration")
+      local best = d.best
+      if best then return L["best sale rate %s at %sh"]:format(pctText(best.sellThrough), best.hours) end
+      for _, r in ipairs(d.durations) do
+        if r.resolved > 0 then return L["no duration has enough postings yet"] end
+      end
+      return ""
     elseif key == "buyers" then
       return H.plural(data("Buyers").distinct, L["buyer"], L["buyers"]) .. ", " .. H.plural(data("Sellers").distinct, L["seller"], L["sellers"])
     end

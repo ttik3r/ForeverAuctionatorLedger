@@ -8,7 +8,7 @@ local L = {}
 A.ImportLog = L
 
 L.KEEP = 20
-L.LABEL = { journalator = "Journalator", tsm = "TSM", auctionator = "Auctionator" }
+L.LABEL = { journalator = "Journalator", tsm = "TSM", auctionator = "Auctionator", profiteer = "Forever Profiteer" }
 
 -- Start a log entry; returns its id. Ids come from the record id counter (nextId), so an id is never used
 -- twice: not after an undo, and not after a restore or a replace import, whose data brings a nextId past
