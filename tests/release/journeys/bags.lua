@@ -385,10 +385,21 @@ return {
       end
       local BEAR, OWL = link("of the Bear", 12722), link("of the Owl", 12691)
       local GR, BEAR_PRICE = "gr:" .. SWORD .. ":7", 250000
+      -- The sword's row that `want` picks: the player wheels each column until it shows. Since #566 (FAL-603) a My Bags row
+      -- counts only the units expected to sell at the AH price, so a rarely selling sword lists last in a long AH column.
       local function rowOf(cols, want)
         for _, col in ipairs(cols.cols) do
-          for _, r in ipairs(col.rows) do
-            if r:IsVisible() and r.e and r.e.it and r.e.it.itemID == SWORD and want(r.e.it) then return r, col end
+          for _ = 0, 30 do
+            for _, r in ipairs(col.rows) do
+              if r:IsVisible() and r.e and r.e.it and r.e.it.itemID == SWORD and want(r.e.it) then return r, col end
+            end
+            local before = col.offset
+            P.wheel(col.frame, -1)
+            if col.offset == before then break end
+          end
+          for _ = 0, 30 do
+            if col.offset == 0 then break end
+            P.wheel(col.frame, 1)
           end
         end
       end
@@ -446,6 +457,7 @@ return {
       P.look("bags with a priced suffix")
 
       P.step("the tooltip of the Bear copy says AH at the Bear price")
+      bear = bear and rowOf(cols, function(it) return it.link == BEAR end) -- the searches since wheeled its column back
       if bear then
         P.press("hold Shift", P.PG.setMods, true, false, false) -- the market value waits for Shift
         hoverItem(P, bear, SWORD, { hyperlink = BEAR })

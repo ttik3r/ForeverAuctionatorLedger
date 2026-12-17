@@ -111,10 +111,26 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist
 
-  -- The section chips on top; the lists fill the rest of the box.
+  -- The section chips on top, the Min profit and Max price boxes right of them, or on a second row under them when the
+  -- one row is wider than the box (as the Sniper bar's row 2: 840 px at the largest text in Spanish); the lists fill the
+  -- rest of the box.
   local chips = {}
   local function layout()
-    local h = math.max(chips.deals:GetHeight(), chips.minBox:GetHeight(), chips.maxBox:GetHeight())
+    local craftShown = chips.craft:IsShown()
+    local chipsW = chips.deals:GetWidth() + (craftShown and 6 + chips.craft:GetWidth() or 0)
+    local filtersW = chips.minLabel:GetUnboundedStringWidth() + 8 + chips.minBox:GetWidth() + 12
+      + chips.maxLabel:GetUnboundedStringWidth() + 8 + chips.maxBox:GetWidth()
+    local width = box:GetWidth() or 0
+    local chipH, boxH = chips.deals:GetHeight(), math.max(chips.minBox:GetHeight(), chips.maxBox:GetHeight())
+    local h
+    chips.minLabel:ClearAllPoints()
+    if width > 0 and chipsW + 12 + filtersW > width then
+      chips.minLabel:SetPoint("LEFT", box, "TOPLEFT", 8, -(chipH + 4 + math.floor(boxH / 2))) -- the text off the window's border
+      h = chipH + 4 + boxH
+    else
+      chips.minLabel:SetPoint("LEFT", craftShown and chips.craft or chips.deals, "RIGHT", 12, 0)
+      h = math.max(chipH, boxH)
+    end
     for _, l in ipairs({ list, clist }) do
       l.frame:ClearAllPoints()
       l.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(h + 6))
@@ -122,7 +138,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     end
   end
   -- The Min profit and Max price boxes: what they show (the saved amount, unless being edited), their placeholders (an
-  -- empty Min profit leaves the minimum deal profit, an empty Max price no limit) and their widths at the text size.
+  -- empty Min profit leaves the minimum deal profit, an empty Max price no limit) and their widths at the text size; then
+  -- the row again, as a wider box may not fit beside the chips.
   local function fillBoxes()
     local s, b, m = UI.Settings(), chips.minBox, chips.maxBox
     local own, deal, max = VD.MinProfit(s), A.Market.MinDealProfit(s), VD.MaxPrice(s)
@@ -133,18 +150,16 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     b.edit.placeholder:SetText(L["empty = %s"]:format(deal > 0 and U.PlainMoney(deal) or L["any"]))
     UI.FitMoneyBox(b, 70)
     UI.FitMoneyBox(m, 70)
+    layout()
   end
   local function showSection()
     local craft = craftOn()
     chips.deals:SetSelected(not craft)
     chips.craft:SetShown(A.Modules.On("crafts"))
     chips.craft:SetSelected(craft)
-    chips.minLabel:ClearAllPoints()
-    chips.minLabel:SetPoint("LEFT", chips.craft:IsShown() and chips.craft or chips.deals, "RIGHT", 12, 0)
-    fillBoxes()
     list.frame:SetShown(not craft)
     clist.frame:SetShown(craft)
-    layout()
+    fillBoxes()
   end
   chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, "compact", function() obj:SetSection("deals") end), 150)
   chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, "compact", function() obj:SetSection("craft") end), 110)
@@ -172,6 +187,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   obj.minProfitBox, obj.maxPriceBox = chips.minBox, chips.maxBox
   obj.chips = chips
   box:SetScript("OnShow", showSection)
+  box:SetScript("OnSizeChanged", layout)
+  S.OnTextSize(fillBoxes) -- the chips and boxes refit their widths at a new text size
 
   function obj:SetSection(which)
     UI.Settings().vendorView = which == "craft" and "craft" or nil
