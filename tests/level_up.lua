@@ -685,6 +685,20 @@ return function(A, eq, fresh, NOW)
     -- from skill 1: only the recipes learned with the profession are known
     eq(#plan({}, "Nobody-Realm", 20).steps, 0, "from 1, known only: the cached recipe is not this character's")
     eq(ids(plan(nil, "Nobody-Realm", 20)), "99002", "from 1: the recipe to learn plans it")
+    -- known another way (our recipe scans, SkillUp Forever): no recipe to learn, no price
+    db.profSkill[me].Tailoring.kb, known.kb = true, { ["Alt-Realm"] = true }
+    db.knownRecipes = { [me] = { [99001] = true, [99002] = true } }
+    r = plan(nil)
+    eq(ids(r) .. "/" .. #r.learn .. "/" .. r.fees, "99002/0/0", "a spell in knownRecipes without the scan mark: known, nothing to learn")
+    eq(ids(plan({})), "99002", "known only: it is among the known recipes")
+    db.knownRecipes, db.profSkill[me].Tailoring.kb, known.kb = nil, nil, nil
+    -- a way with no price (a trainer fee nobody gave) is the dearest: a priced way wins
+    teach(99002, 99102, 11, { trainer = {}, vendor = { cost = 30, itemID = 99202 } })
+    r = plan(nil)
+    eq(r.learn[1] and r.learn[1].how .. "/" .. tostring(r.learn[1].cost), "vendor/30", "the vendor's 30 beats the trainer's unknown fee")
+    r = plan({ trainer = true })
+    eq(r.learn[1] and r.learn[1].how .. "/" .. tostring(r.learn[1].cost), "trainer/nil", "trainer only: learnt there, its fee unknown")
+    teach(99002, 99102, 11, { vendor = { cost = 30, itemID = 99202 } })
     -- whose bags count: every character's, or this character's alone
     db.inv = { [me] = { bags = { [11] = 3 } }, ["Alt-Realm"] = { bags = { [11] = 5 } } }
     local function thread(res) for _, g in ipairs(res.reagents) do if g.itemID == 11 then return g end end end
@@ -692,6 +706,14 @@ return function(A, eq, fresh, NOW)
     eq(g.held .. "/" .. #g.away, "8/1", "every character's: 8 held, 5 of them on the alt")
     g = thread(LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me, { mine = true }))
     eq(g.held .. "/" .. g.here .. "/" .. #g.away, "3/3/0", "this character's alone: its 3, nothing to mail")
+    -- an alt's kept route listed first takes the thread from every character's bags, but not from this character's alone
+    db.profSkill["Alt-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } }
+    LU.SavePlan(db, "Alt-Realm", "Tailoring", plan(nil, "Alt-Realm").steps, NOW - 60)
+    g = thread(plan(nil))
+    eq(g.held .. "/" .. g.reserved, "0/8", "every character's: the alt's route took all 8")
+    g = thread(LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me, { mine = true }))
+    eq(g.held .. "/" .. g.reserved, "3/0", "this character's alone: another character's route takes nothing")
+    db.levelUpPlans = {}
     RS.LearnRecipes, RS.StartRecipes = oldLearn, oldStart
     db.recipes, db.inv, db.levelUpPlans, db.profSkill = keptR, keptInv, {}, {}
     M.FairPrice = function(id) return market[id] end

@@ -288,7 +288,8 @@ end
 -- The real sources: cost basis (asked with bought: none from your crafts), market value (Auctionator through
 -- Market.FairPrice), own sell chance (none for items you have never posted), units the AH takes a week (DealMath.Demand of
 -- the market's pace and yours, x 7; nil without data), vendor sell price, the sell verdict of one unit (the Bags and
--- tooltip one: SellAdvisor.Evaluate), the faction AH cut.
+-- tooltip one: SellAdvisor.Evaluate), the faction AH cut. Each answer is read once per item for the life of the table, so
+-- one set serves every plan of a page refresh (FAL-608: a plan that learns recipes runs the planner several times).
 function LU.Sources(db, now)
   now = now or time()
   local own = {} -- SellChance per item, read once for the chance and the pace
@@ -302,24 +303,43 @@ function LU.Sources(db, now)
     return r or nil
   end
   local verdicts, ctx = {}, nil -- SellAdvisor.Evaluate per item, from one context
+  local memo = { cost = {}, bought = {}, market = {}, volume = {}, vendor = {} }
+  local function once(t, id, fn)
+    local v = t[id]
+    if v == nil then
+      v = fn(id)
+      if v == nil then v = false end
+      t[id] = v
+    end
+    if v == false then return nil end
+    return v
+  end
+  local function basis(id) return (A.Cost.Basis(db, { itemID = id })) end
+  local function basisBought(id)
+    local c, how = A.Cost.Basis(db, { itemID = id })
+    if how == "crafted" then return nil end
+    return c
+  end
+  local function market(id) return A.Market.FairPrice(id, now) end
+  local function volume(id)
+    local DM, r = A.DealMath, ownOf(id)
+    local ok, q = pcall(DM.Quality, id, now)
+    local d = DM.Demand(ok and q or nil, r and (r.sold or 0) / A.SellChance.WINDOW_DAYS)
+    return d and d * 7
+  end
+  local function vendor(id) return A.History.VendorPrice(id) end
   return {
     costOf = function(id, bought)
-      local c, how = A.Cost.Basis(db, { itemID = id })
-      if bought and how == "crafted" then return nil end
-      return c
+      if bought then return once(memo.bought, id, basisBought) end
+      return once(memo.cost, id, basis)
     end,
-    marketOf = function(id) return A.Market.FairPrice(id, now) end,
+    marketOf = function(id) return once(memo.market, id, market) end,
     chanceOf = function(id)
       local r = ownOf(id)
       return r and r.chance
     end,
-    volumeOf = function(id)
-      local DM, r = A.DealMath, ownOf(id)
-      local ok, q = pcall(DM.Quality, id, now)
-      local d = DM.Demand(ok and q or nil, r and (r.sold or 0) / A.SellChance.WINDOW_DAYS)
-      return d and d * 7
-    end,
-    vendorOf = function(id) return A.History.VendorPrice(id) end,
+    volumeOf = function(id) return once(memo.volume, id, volume) end,
+    vendorOf = function(id) return once(memo.vendor, id, vendor) end,
     verdictOf = function(id)
       local r = verdicts[id]
       if r == nil then
@@ -477,6 +497,10 @@ function LU.Plan(db, opts)
   if kept then for _, c in ipairs(cands) do byId[c.id] = c end end
 
   local step, done, curve = nil, 0, opts.curve
+  -- live: the candidates that may still give skill-ups, in cands' order; one with thresholds is grey from th.grey on for
+  -- good (the skill only climbs), so it leaves live once s reaches it (nextGrey: the lowest grey still in live)
+  local live, nextGrey = cands, math.huge
+  for _, c in ipairs(cands) do if c.th and c.th.grey < nextGrey then nextGrey = c.th.grey end end
   if curve then curve.net, curve.est, curve.fee = {}, {}, {} end
   local fees, feePaid = 0, {}
   local anyEst = false
@@ -500,7 +524,18 @@ function LU.Plan(db, opts)
         kept = nil
       end
     end
-    for _, c in ipairs(isKept and NONE or cands) do -- a kept step's recipe stands: no choice to make
+    if s >= nextGrey then
+      local left = {}
+      nextGrey = math.huge
+      for _, c in ipairs(live) do
+        if not (c.th and s >= c.th.grey) then
+          left[#left + 1] = c
+          if c.th and c.th.grey < nextGrey then nextGrey = c.th.grey end
+        end
+      end
+      live = left
+    end
+    for _, c in ipairs(isKept and NONE or live) do -- a kept step's recipe stands: no choice to make
       local up, colour, est = LU.SkillUps(c.rec, s, c.th)
       if up and up > 0 and not (c.lo and s < c.lo) then
         local v = c.v
@@ -720,25 +755,45 @@ LU.WAYS = { "trainer", "vendor", "ah" }
 local ALL_WAYS = { trainer = true, vendor = true, ah = true }
 local NO_WAYS = {}
 
+-- The Level up page's choices in the settings (FAL-608): { ways (the LU.WAYS not in levelUpWaysOff, as a set), mine
+-- (levelUpMine: this character's bags alone) }, the opts of LU.ForChar the page and /fal levelup plan with.
+function LU.PageOpts(db)
+  local cfg = type(db.settings) == "table" and db.settings or {}
+  local off = type(cfg.levelUpWaysOff) == "table" and cfg.levelUpWaysOff or {}
+  local ways = {}
+  for _, w in ipairs(LU.WAYS) do if not off[w] then ways[w] = true end end
+  return { ways = ways, mine = cfg.levelUpMine == true }
+end
+
 -- The recipes char's plan of prof reads: the cached ones of the other professions as they are (a cooldown craft of any
 -- marks its product bought), prof's that char knows and those it can learn (rec.learn = { how (a LU.WAYS name), cost
 -- (copper, nil: a trainer fee nobody gave), itemID (the recipe item), classic (a vendor from the Classic data) }, fee =
 -- cost). Known, with e (char's skill entry): after a whole recipe scan of char's window (e.kb) the cached recipes marked
--- with char, else every cached recipe of prof (the cache does not say whose they are); from skill 1 (no e) the ones
--- learned with the profession. Learnable (Recipe sources on, en the English name): by the cheapest way ways (a set of
--- LU.WAYS names) allows, and by any way for a recipe in keep (recipe id -> true, a kept route's), so turning a way off
--- never cuts a kept route. A cached recipe's colours win over the data's.
+-- with char, else every cached recipe of prof (the cache does not say whose they are), and with Recipe sources on, any
+-- recipe RS.Knower says char knows (our scans, SkillUp Forever's), at no fee; from skill 1 (no e) the ones learned with
+-- the profession. Learnable (Recipe sources on, en the English name): by the cheapest way ways (a set of LU.WAYS names)
+-- allows, and by any way for a recipe in keep (recipe id -> true, a kept route's), so turning a way off never cuts a kept
+-- route; a way with a price beats one without (cheaper). A cached recipe's colours win over the data's.
+-- x is a cheaper way than w: a way with no price (a trainer fee nobody gave) is the dearest.
+local function cheaper(x, w)
+  if not w then return true end
+  if x.cost == nil then return false end
+  return w.cost == nil or x.cost < w.cost
+end
 local function recipeSet(db, char, prof, en, e, cached, ways, keep)
   local RS = A.RecipeSources
+  local on = en and RS and A.Modules.On("recipes")
+  local knower = on and e and RS.Knower(db, char) or nil
+  local function knows(id) return knower ~= nil and knower({ spell = id }) end
   local out, made = {}, {}
   for id, rec in pairs(cached) do
     if type(rec) ~= "table" or rec.p ~= prof then out[id] = rec
-    elseif e and (not e.kb or (type(rec.kb) == "table" and rec.kb[char])) then
+    elseif e and (not e.kb or (type(rec.kb) == "table" and rec.kb[char]) or knows(id)) then
       out[id] = rec
       if type(rec.o) == "number" then made[rec.o] = true end
     end
   end
-  if not (en and RS and A.Modules.On("recipes")) then return out end
+  if not on then return out end
   if not e then
     for spell, rec in pairs(RS.StartRecipes(en)) do
       if not out[spell] then
@@ -749,23 +804,28 @@ local function recipeSet(db, char, prof, en, e, cached, ways, keep)
       end
     end
   end
-  if not (next(ways) or next(keep)) then return out end
+  if not (knower or next(ways) or next(keep)) then return out end
   local H = A.History
   for spell, c in pairs(RS.LearnRecipes(db, en, H and H.HomePrice)) do
     if not out[spell] and not (type(c.rec.o) == "number" and made[c.rec.o]) then
-      local how, w
-      for _, way in ipairs(LU.WAYS) do
-        local x = c.ways[way]
-        if x and (ways[way] or keep[spell]) and (not w or (x.cost or 0) < (w.cost or 0)) then how, w = way, x end
+      local known, how, w = knows(spell), nil, nil
+      if not known then
+        for _, way in ipairs(LU.WAYS) do
+          local x = c.ways[way]
+          if x and (ways[way] or keep[spell]) and cheaper(x, w) then how, w = way, x end
+        end
       end
-      if w then
+      if known or w then
         local rec, mine = {}, cached[spell]
         for k, v in pairs(c.rec) do rec[k] = v end
         if type(mine) == "table" and (LU.CleanThresholds(mine.th) or (type(mine.d) == "table" and next(mine.d))) then
           rec.th, rec.d, rec.su = mine.th, mine.d, mine.su
         end
-        rec.p, rec.fee = prof, w.cost
-        rec.learn = { how = how, cost = w.cost, itemID = w.itemID, classic = w.classic }
+        rec.p = prof
+        if w then
+          rec.fee = w.cost
+          rec.learn = { how = how, cost = w.cost, itemID = w.itemID, classic = w.classic }
+        end
         out[spell] = rec
       end
     end
@@ -798,16 +858,16 @@ local function markLearn(res, set)
 end
 
 -- Lets go of the recipes to learn that do not pay for themselves (the plan picks a recipe per skill point on the craft
--- alone): one at a time, the dearest first, the plan without it replaces res when `better`. A kept step's recipe stays.
--- Changes set (opts.recipes).
+-- alone): one at a time, the dearest first (one with no price before any priced one), the plan without it replaces res
+-- when `better`. A kept step's recipe stays. Changes set (opts.recipes).
 local function prune(db, opts, set, res)
   local tried = {}
   while true do
-    local cand
+    local cand, candFee
     for _, st in ipairs(res.steps) do
       local r = set[st.recipeID]
-      local fee = type(r) == "table" and r.learn and r.fee or 0
-      if fee > 0 and not st.kept and not tried[st.recipeID] and (not cand or fee > set[cand].fee) then cand = st.recipeID end
+      local fee = type(r) == "table" and r.learn and (r.fee or math.huge) or 0
+      if fee > 0 and not st.kept and not tried[st.recipeID] and (not cand or fee > candFee) then cand, candFee = st.recipeID, fee end
     end
     if not cand then return res end
     tried[cand] = true
@@ -823,11 +883,13 @@ end
 -- recipes are under; else nil, noData). It reads recipeSet's recipes for ways (default every way). compare: a plan that
 -- learns recipes is pruned (prune) and stays when it beats the plan on the known ones (res.vsKnown = { to, stuckAt, net }
 -- of that plan) or has a kept step to learn; else the known ones' plan replaces it. held: as LU.Plan; recipes: the cached
--- recipes (default LU.Recipes). res.learn: markLearn's.
-local function planOne(db, char, prof, target, now, en, replan, held, noData, recipes, ways, compare)
+-- recipes (default LU.Recipes); src: LU.Sources, shared by every plan here (default one of its own). res.learn: markLearn's.
+local function planOne(db, char, prof, target, now, en, replan, held, noData, recipes, ways, compare, src)
   local _, e = LU.Skill(db, char, prof)
   local RS = A.RecipeSources
-  local opts = { now = now, held = held }
+  src = src or LU.Sources(db, now)
+  local opts = { now = now, held = held, costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf,
+    volumeOf = src.volumeOf, vendorOf = src.vendorOf, verdictOf = src.verdictOf, cut = src.cut }
   if e then
     opts.target = skillNum(target) or skillNum(e.max)
     if not opts.target then return nil, L["no target skill"] end
@@ -850,8 +912,10 @@ local function planOne(db, char, prof, target, now, en, replan, held, noData, re
     markLearn(res, set)
     if #res.learn > 0 then
       local known = recipeSet(db, char, opts.prof, en, e, cached, NO_WAYS, {})
-      local base = LU.Plan(db, { prof = opts.prof, current = opts.current, max = opts.max, target = opts.target, now = now,
-        held = held, recipes = known })
+      local base = {}
+      for k, v in pairs(opts) do base[k] = v end
+      base.kept, base.curve, base.recipes = nil, nil, known
+      base = LU.Plan(db, base)
       local keptLearn = false
       for _, st in ipairs(res.steps) do keptLearn = keptLearn or (st.kept and st.learn ~= nil) end
       if better(res, base) then
@@ -936,13 +1000,14 @@ local function reserve(pool, char, want)
 end
 
 -- The kept routes listed before char's route for prof (every one when char is nil or that route is not kept), each planned
--- to the end of its route, taking its reagents off pool. Returns { { char, prof, res, took } } in list order.
-local function walkKept(db, pool, now, recipes, char, prof)
+-- to the end of its route with src (LU.Sources), taking its reagents off pool; only: char's own routes alone (This
+-- character: another character's route takes nothing from char's bags). Returns { { char, prof, res, took } } in list order.
+local function walkKept(db, pool, now, recipes, char, prof, src, only)
   local out = {}
   for _, r in ipairs(LU.KeptRoutes(db)) do
     if r.char == char and r.prof == prof then break end
-    local kept = LU.SavedPlan(db, r.char, r.prof)
-    local res = kept and planOne(db, r.char, r.prof, kept[#kept].to, now, englishOf(r.prof), false, {}, nil, recipes, ALL_WAYS)
+    local kept = (not only or r.char == char) and LU.SavedPlan(db, r.char, r.prof)
+    local res = kept and planOne(db, r.char, r.prof, kept[#kept].to, now, englishOf(r.prof), false, {}, nil, recipes, ALL_WAYS, false, src)
     if res and #res.steps > 0 then
       local want = {}
       for _, g in ipairs(res.reagents) do want[g.itemID] = g.want end
@@ -961,10 +1026,11 @@ end
 -- plan learns recipes by opts.ways (a set of LU.WAYS names; default every way) when that beats the known ones (planOne:
 -- res.learn, res.vsKnown). The route saved for the character whose skill it plans (res.char) under prof is kept, or
 -- dropped first with replan.
--- Held reagents are what the kept routes listed before this one left (FAL-587), on every character, or on res.char alone
--- with opts.mine; each of res.reagents also gets here (units on res.char), away = { { char, n } } (on the other
--- characters, most first; none with opts.mine) and reserved (units the earlier routes took), and res.reservedBy =
--- { { char, prof, items = { [itemID] = n } } } names those routes in list order.
+-- Held reagents are what the kept routes listed before this one left (FAL-587), on every character, or with opts.mine on
+-- res.char alone, after res.char's own earlier routes only; each of res.reagents also gets here (units on res.char), away =
+-- { { char, n } } (on the other characters, most first; none with opts.mine) and reserved (units the earlier routes took),
+-- and res.reservedBy = { { char, prof, items = { [itemID] = n } } } names those routes in list order. One LU.Sources
+-- prices every plan of the call.
 -- Returns the Plan result, or nil and a reason.
 function LU.ForChar(db, target, prof, now, en, replan, char, opts)
   opts = opts or {}
@@ -985,14 +1051,14 @@ function LU.ForChar(db, target, prof, now, en, replan, char, opts)
   local noData = char and L["%s doesn't have %s: a plan from skill 1 needs Recipe sources (Settings > Crafting)"]:format(A.Inventory.ShortName(char), key)
     or L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"]:format(key)
   local replanned = replan and LU.DropPlan(db, owner, key) or nil
-  local recipes = skillRecipes(db)
+  local recipes, src = skillRecipes(db), LU.Sources(db, now)
   local pool = LU.HeldByChar(db)
-  local before = walkKept(db, pool, now, recipes, owner, key)
+  local before = walkKept(db, pool, now, recipes, owner, key, src, opts.mine)
   local held = {}
   for c, m in pairs(pool) do
     if c == owner or not opts.mine then for id, n in pairs(m) do held[id] = (held[id] or 0) + n end end
   end
-  local res, err = planOne(db, owner, key, target, now, en, false, held, noData, recipes, opts.ways, true)
+  local res, err = planOne(db, owner, key, target, now, en, false, held, noData, recipes, opts.ways, true, src)
   if not res then return nil, err end
   res.who, res.replanned = who, replanned
   local reserved = {}
@@ -1018,7 +1084,7 @@ end
 -- The reagents to buy for every kept route together, each held unit counted once: { { itemID, need } } by id.
 function LU.KeptBuy(db, now)
   local need = {}
-  for _, b in ipairs(walkKept(db, LU.HeldByChar(db), now, skillRecipes(db))) do
+  for _, b in ipairs(walkKept(db, LU.HeldByChar(db), now, skillRecipes(db), nil, nil, LU.Sources(db, now))) do
     for _, g in ipairs(b.res.reagents) do
       local n = g.want - (b.took[g.itemID] or 0)
       if n > 0 then need[g.itemID] = (need[g.itemID] or 0) + n end
@@ -1177,7 +1243,8 @@ function LU.SummaryText(r)
 end
 
 -- /fal levelup [<profession>] [<target>] [list|replan]: the plan in chat; "list" also pushes the shopping list and keeps
--- the plan's route for later plans, "replan" drops the kept route first.
+-- the plan's route for later plans, "replan" drops the kept route first. It plans with the Level up page's choices
+-- (LU.PageOpts), so the route it keeps is the page's.
 function LU.Slash(arg)
   arg = A.Util.ReadableString(arg, "slash") or ""
   local db = A.DB.Get()
@@ -1195,7 +1262,7 @@ function LU.Slash(arg)
     prof, en = LU.FindProfession(db, query)
     if not prof then A.Print(L["level up: %s"]:format(L["no profession called \"%s\""]:format(query))); return end
   end
-  local res, err = LU.ForChar(db, target, prof, nil, en, replan)
+  local res, err = LU.ForChar(db, target, prof, nil, en, replan, nil, LU.PageOpts(db))
   if not res then A.Print(L["level up: %s"]:format(err)); return end
   -- no plan at all (no skill, no recipes, or none gives skill-ups where it starts) reads like the other refusals
   local noPlan = res.why ~= nil or (#res.steps == 0 and res.stuckAt ~= nil)

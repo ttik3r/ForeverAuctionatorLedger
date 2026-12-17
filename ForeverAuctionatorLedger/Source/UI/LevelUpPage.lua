@@ -199,14 +199,9 @@ function UI.CreateLevelUpPage(parent, ctx)
   obj.replanButton = replanBtn
 
   -- The ways the plans may learn recipes by (FAL-608: LevelUp.WAYS; the ones turned off are kept in the settings) and
-  -- whose bags count: every character's, or this character's alone (the rail then lists only it).
-  local function ways()
-    local off = UI.Settings().levelUpWaysOff or {}
-    local t = {}
-    for _, w in ipairs(LU.WAYS) do if not off[w] then t[w] = true end end
-    return t
-  end
-  local function mine() return UI.Settings().levelUpMine and true or false end
+  -- whose bags count: every character's, or this character's alone (the rail then lists only it). LU.PageOpts reads both.
+  local function ways() return LU.PageOpts(A.DB.Get()).ways end
+  local function mine() return LU.PageOpts(A.DB.Get()).mine end
   local function waysLabel()
     local on, names = ways(), {}
     for _, w in ipairs(LU.WAYS) do if on[w] then names[#names + 1] = WAY_TEXT[w] end end
@@ -622,7 +617,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not s then return nil end
     if obj.cacheV ~= stamp() then obj.cache = {} end
     local t = targetOf(s)
-    local opts = { ways = ways(), mine = mine() }
+    local opts = LU.PageOpts(A.DB.Get())
     local wk = {}
     for _, w in ipairs(LU.WAYS) do if opts.ways[w] then wk[#wk + 1] = w end end
     local ck = selId(s) .. "\1" .. tostring(t) .. "\1" .. table.concat(wk, ",") .. "\1" .. tostring(opts.mine)
@@ -724,8 +719,13 @@ function UI.CreateLevelUpPage(parent, ctx)
         out[#out + 1] = (n == 1 and L["Learning %d recipe takes the plan to %d: the ones you know stop at %d."]
           or L["Learning %d recipes takes the plan to %d: the ones you know stop at %d."]):format(n, res.to, vs.to)
       else
-        out[#out + 1] = (n == 1 and L["Learning %d recipe saves %s over the ones you know."]
-          or L["Learning %d recipes saves %s over the ones you know."]):format(n, coins(vs.net - res.net))
+        -- a recipe with no price (a trainer fee nobody gave) is not in the net: the saving is at most this
+        local unknown = false
+        for _, lr in ipairs(res.learn or {}) do unknown = unknown or lr.cost == nil end
+        local fmt = unknown and (n == 1 and L["Learning %d recipe saves up to %s over the ones you know: its price isn't known."]
+          or L["Learning %d recipes saves up to %s over the ones you know: a price isn't known."])
+          or (n == 1 and L["Learning %d recipe saves %s over the ones you know."] or L["Learning %d recipes saves %s over the ones you know."])
+        out[#out + 1] = fmt:format(n, coins(vs.net - res.net))
       end
     end
     if res.replanned then out[#out + 1] = L["Kept route dropped: planned again at today's prices."] end

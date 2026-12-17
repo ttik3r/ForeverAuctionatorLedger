@@ -660,18 +660,24 @@ end
 -- (trainerClimbRow) costs its fee, nil when SkillUp Forever gave none. A recipe item has a vendor way when a vendor sells it
 -- for gold (RS.Get: the highest price seen in game, else the Classic data's, classic = true) and it needs no standing,
 -- and an AH way at ahPrice(itemID) -> its AH price; its colours are the recipe cache's, else RS.Levels'. A spell two recipe
--- items teach keeps the cheaper of each way. Fresh tables; the reagent lists inside are shared, do not change them.
+-- items teach keeps the cheaper of each way. Memoised per db, prof and ahPrice until the data version, the recipe cache,
+-- the price history or SkillUp Forever's data moves: the result is shared, do not change it.
 function RS.LearnRecipes(db, prof, ahPrice)
   local D = RS.Data()
+  if not D then return {} end
+  local LU, H = A.LevelUp, A.History
+  local memo = A.Data.Memo(db, "learnRecipes", function() return {} end)
+  local stamp = table.concat({ LU.RecipesStamp(db), tostring(H.Stamp()), tostring(A.SkillUp.Version()) }, "|")
+  local hit = memo[prof]
+  if hit and hit.stamp == stamp and hit.ahPrice == ahPrice then return hit.out end
   local out = {}
-  if not D then return out end
   local trainer = RS.TrainerRecipes(prof)
   local lowest = lowestYellow(trainer, prof)
   for spell, rec in pairs(trainer) do
     local copy, fee = trainerClimbRow(spell, rec, lowest)
     out[spell] = { rec = copy, ways = { trainer = { cost = fee } } }
   end
-  local LU, cache = A.LevelUp, type(db.recipes) == "table" and db.recipes or {}
+  local cache = type(db.recipes) == "table" and db.recipes or {}
   for itemID, raw in pairs(D.recipes) do
     if D.profs[raw[1]] == prof then
       local row = RS.Get(db, itemID)
@@ -701,6 +707,7 @@ function RS.LearnRecipes(db, prof, ahPrice)
       end
     end
   end
+  memo[prof] = { stamp = stamp, ahPrice = ahPrice, out = out }
   return out
 end
 
