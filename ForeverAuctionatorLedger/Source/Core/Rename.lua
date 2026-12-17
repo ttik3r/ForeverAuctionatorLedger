@@ -1,11 +1,11 @@
 -- The internal name was AHLedger up to 0.1.6.1 (FAL-571); it is FAL now, except the saved variables, which keep their
 -- AHLEDGER_ names. This file is the only code that still names the old key bindings and globals, so the rename script
--- leaves it alone. It goes, with the old entries in the .toc and Bindings.xml, in 0.1.7 (docs/design.md, "Rename to FAL").
+-- leaves it alone. It goes, with the old entries in the .toc and Bindings.xml, in 0.1.8 (docs/design.md, "Rename to FAL").
 local A = FAL
 local R = {}
 A.Rename = R
 
--- Other addons, WeakAuras and macros written against the old globals keep working through 0.1.6.2: the whole table, and
+-- Other addons, WeakAuras and macros written against the old globals keep working through 0.1.7: the whole table, and
 -- the binding functions /run macros call. Each looks the new function up when called: the UI files that define them
 -- load after this one.
 AHLedger = A
