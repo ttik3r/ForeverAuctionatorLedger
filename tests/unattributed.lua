@@ -220,6 +220,41 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_FAILED")
   pm(-10 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(lines(), "other:Unattributed:" .. -10 * GOLD .. ":nil", "a failed send's records and claims are gone")
+  -- FAL-577: a send to a stranger waits for the secure-transfer dialog. Its Cancel only hides the dialog (no
+  -- MAIL_FAILED), so the send books when the mail goes out (MAIL_SEND_SUCCESS), never at SendMail alone.
+  reset()
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-10 * GOLD - 30); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  local sent = lines()
+  eq(#db.other, 2, "a send to an alt books its gold and postage at SendMail")
+  reset()
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "", "a stranger send cancelled at the secure-transfer dialog books nothing")
+  GetSendMailMoney = function() return 0 end
+  hooks.SendMail("Alt", "Hi"); A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-30); advance(1)
+  eq(lines(), "mail:Postage to Alt:-30:nil", "the next letter's MAIL_SEND_SUCCESS books that letter, not the cancelled send")
+  -- the event is synchronous and can come inside SendMail, before the hook: the take-back still finds this send,
+  -- never the one before it
+  reset()
+  hooks.SendMail("Alt", "Hi"); pm(-30); advance(5)
+  GetSendMailMoney = function() return 10 * GOLD end
+  A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); hooks.SendMail("Bob", "Gift"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "mail:Postage to Alt:-30:nil", "event before the hook: the cancelled stranger send is gone, the letter before stays")
+  reset()
+  A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); hooks.SendMail("Bob", "Gift"); advance(3)
+  A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-10 * GOLD - 30); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), sent, "event before the hook: an accepted stranger send books once")
+  reset()
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(3)
+  A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-10 * GOLD - 30); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), sent, "a stranger send accepted at the dialog books once it goes out, nothing Unattributed")
+  reset()
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(3)
+  pm(-10 * GOLD - 30); A.Events.Dispatch("MAIL_SEND_SUCCESS"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), sent, "the money change before MAIL_SEND_SUCCESS is claimed by the send, not Unattributed")
+  reset()
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); A.Events.Dispatch("MAIL_FAILED")
+  A.Events.Dispatch("MAIL_SEND_SUCCESS"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "", "a stranger send the server refused after the dialog books nothing")
   GetSendMailMoney, GetSendMailCOD, GetSendMailPrice = rawMoney, rawCOD, rawPrice
   hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, SendMail = rawHook, rawHeader, rawInvoice, rawTake, rawSend
 
