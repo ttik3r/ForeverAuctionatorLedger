@@ -29,6 +29,33 @@ function VD.Margin()
 end
 function VD.GearOn() return A.DB.Get().settings.vendorGear == true end
 
+-- The Vendor page's own Min profit (settings.vendorMinProfit, FAL-609): copper per item for an under-vendor row, per
+-- craft for a Craft for vendor row; nil when unset. Only the page reads it: Compute's rows (Plan, the AH panel) keep the
+-- minimum deal profit alone.
+function VD.MinProfit(s)
+  local v = s and s.vendorMinProfit
+  return type(v) == "number" and v >= 1 and v <= 1e12 and math.floor(v) or nil
+end
+
+-- The least profit the Vendor page lists: the higher of VD.MinProfit and the minimum deal profit (Market.MinDealProfit).
+-- Second value: true when VD.MinProfit is the higher one.
+function VD.Floor(s)
+  local own, deal = VD.MinProfit(s) or 0, A.Market.MinDealProfit(s)
+  if own > deal then return own, true end
+  return deal, false
+end
+
+-- The rows whose profit is at least min; use rows stay (a loss on purpose, as RowOf's minProfit). min under 1 returns
+-- rows itself. Rows come best profit first and the cut is from the bottom, so a capped list (VD.LIMIT) stays exact.
+function VD.AtLeast(rows, min)
+  if not min or min < 1 then return rows end
+  local out = {}
+  for _, r in ipairs(rows) do
+    if r.kind == "use" or (r.profit or 0) >= min then out[#out + 1] = r end
+  end
+  return out
+end
+
 -- Item facts: the entry DD.LoadInfo keeps for the session (shared with the Enchanting walk), or nil, true
 -- while the client has not loaded the item. Tests replace VD.ItemInfo.
 -- A request is a GetItemInfo call that comes back unloaded (the server is asked). Cached items and calls

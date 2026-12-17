@@ -5575,7 +5575,7 @@ do
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
-      local frames = { vd.chips.deals, vd.chips.craft, list.frame, dp.createButton }
+      local frames = { vd.chips.deals, vd.chips.craft, vd.chips.minBox, list.frame, dp.createButton }
       local page, shown = rect(dp.frame), {}
       check((section == "craft" and #vd.craftRows or #vd.rows) >= 1, "vendor " .. where .. ": no rows to lay out")
       check(list.frame:IsShown() and not (section == "craft" and vd.list.frame:IsShown()) and not (section == "deals" and vd.craftList.frame:IsShown()), "vendor " .. where .. ": the wrong list shows")
@@ -5593,6 +5593,37 @@ do
         end
       end
     end
+  end
+  -- FAL-609: the Min profit box beside the section chips hides the rows under it as you type; empty brings them back
+  do
+    vd:SetSection("deals"); tickSeconds(0.3); tickWalks()
+    local box, s = vd.minProfitBox, A.DB.Get().settings
+    local function typeIn(text)
+      click(box.edit, "vendor Min profit box")
+      box.edit:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      tickSeconds(0.3); checkNoErrors("vendor Min profit " .. text)
+    end
+    local all, best = #vd.rows, 0
+    for _, r in ipairs(vd.rows) do best = math.max(best, r.profit) end
+    local atBest = 0
+    for _, r in ipairs(vd.rows) do if r.profit >= best then atBest = atBest + 1 end end
+    check(visible(box) and visibleTexts():find("MIN PROFIT", 1, true) and (box.edit.placeholder:GetText() or ""):find("empty = ", 1, true),
+      "Vendor: the Min profit box should show beside the section chips with its empty value as placeholder")
+    check(all > atBest, "Vendor: the dummy data should have rows under the best profit, got " .. all .. " and " .. atBest)
+    typeIn(A.Util.PlainMoney(best))
+    check(s.vendorMinProfit == best and #vd.rows == atBest, "Vendor: Min profit at the best row's profit should keep only it, got " .. #vd.rows)
+    typeIn(A.Util.PlainMoney(best + 1))
+    check(#vd.rows == 0 and visibleTexts():find(A.L["Current min profit: %s"]:format(""), 1, true) ~= nil,
+      "Vendor: Min profit over every row should empty the list and name the minimum, got " .. #vd.rows)
+    vd:SetSection("craft"); tickSeconds(0.3); tickWalks()
+    local under = 0
+    for _, r in ipairs(vd.craftRows) do if r.profit < best + 1 then under = under + 1 end end
+    check(under == 0, "Vendor: the box should hide the Craft for vendor rows under it too, got " .. under)
+    vd:SetSection("deals"); tickSeconds(0.3)
+    typeIn("")
+    check(s.vendorMinProfit == nil and #vd.rows == all, "Vendor: an empty box should bring every row back, got " .. #vd.rows)
+    PG.key("Enter"); tickSeconds(0.2)
   end
   vd:SetSection("deals")
   C_Item.GetItemInfo = realInfo

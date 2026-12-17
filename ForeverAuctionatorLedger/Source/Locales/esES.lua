@@ -3650,6 +3650,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Tooltips, the Market page, price history, deals and price checks."] = "Tooltips, la página de Mercado, historial de precios, ofertas y consultas de precio."
   L["Two copies: one from login, and a safety copy before a reset, erase, import or restore.\nRestore them in Export, import and backups."] = "Dos copias: una del inicio de sesión y una de seguridad antes de un reinicio, borrado, importación o restauración.\nRestáuralas en Exportar, importar y copias."
   L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."] = "Las ofertas bajo vendedor con menos de %s de beneficio se ocultan (Beneficio mín. en Ajustes > Precios y ofertas)."
+  L["Under-vendor deals under %s profit are hidden (%s)."] = "Las ofertas bajo vendedor con menos de %s de beneficio se ocultan (%s)."
   L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."] = "Sí. Cada tarjeta de Ajustes tiene un interruptor para su página, herramienta, líneas de la descripción emergente o alerta, sin recargar."
   L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."] = "Sí: diario y luego semanal, para el gráfico de Mercado.\nHistorial de precios en Ajustes fija cuánto tiempo."
   L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"] = "Tus datos: recuento de oro, mensajes de depuración y Usar SkillUp Forever y Polestar"

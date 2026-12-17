@@ -76,6 +76,24 @@ return function(A, eq, fresh, NOW)
   eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), true, "gear read from settings")
   db.settings.vendorMargin, db.settings.vendorGear = nil, nil
 
+  -- ## The page's own Min profit (FAL-609): VD.MinProfit, the higher of it and the minimum deal profit, the rows over it
+  local s = {}
+  eq(VD.MinProfit(s), nil, "Min profit unset: nil")
+  s.vendorMinProfit = 0; eq(VD.MinProfit(s), nil, "Min profit 0: unset")
+  s.vendorMinProfit = 250.7; eq(VD.MinProfit(s), 250, "Min profit read in whole copper")
+  s.vendorMinProfit = 2e12; eq(VD.MinProfit(s), nil, "Min profit past 1e12: unset")
+  s.vendorMinProfit, s.dealMinProfit = 250, 100
+  local f, own = VD.Floor(s); eq(f == 250 and own, true, "Floor: the box over the minimum deal profit wins")
+  s.dealMinProfit = 400
+  f, own = VD.Floor(s); eq(f == 400 and not own, true, "Floor: a higher minimum deal profit still applies")
+  s.vendorMinProfit = nil
+  f, own = VD.Floor(s); eq(f == 400 and not own, true, "Floor: an empty box leaves the minimum deal profit")
+  local list = { { kind = "under", profit = 300 }, { kind = "under", profit = 100 }, { kind = "use", profit = -20 }, { profit = 250 } }
+  local kept = VD.AtLeast(list, 250)
+  eq(#kept == 3 and kept[1].profit == 300 and kept[2].kind == "use" and kept[3].profit == 250, true,
+    "AtLeast: rows under the minimum leave, use rows and craft rows at it stay")
+  eq(VD.AtLeast(list, 0), list, "AtLeast 0: the rows themselves")
+
   -- ## A listing older than DD.LISTING_DAYS is gone (an auction runs 24 h at most): counted (st.stale), never a row
   -- (FAL-344: most under rows were listings last seen days ago)
   ages["200"] = DD.LISTING_DAYS
