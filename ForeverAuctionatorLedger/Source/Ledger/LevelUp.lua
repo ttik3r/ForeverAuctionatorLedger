@@ -472,6 +472,7 @@ function LU.Plan(db, opts)
   local s = skillNum(opts.current)
   R.from, R.to = s, s
   if not (s and R.target) then R.why = "no skill"; return R end
+  R.target = math.min(R.target, LU.CAPS[#LU.CAPS]) -- no skill past the last cap: a typed 350 plans to 300
   local goal, max = R.target, skillNum(opts.max)
   R.cap = max and max > 0 and max or nil
   local trainAt = {}
@@ -572,9 +573,16 @@ function LU.Plan(db, opts)
     end
     if not best then R.stuckAt = s; break end
     if not (step and step.recipeID == best.id and step.kept == isKept and not trainAt[s]) then
-      if step then done = done + closeStep(step, math.ceil(step.exp - 1e-9), used) end
+      local carry = 0
+      if step then
+        local crafts = math.ceil(step.exp - 1e-9)
+        -- a split at a train skill on the same recipe: what the first half's last craft gives past it carries over,
+        -- so the two halves craft what the unsplit step would (FAL-618)
+        if step.recipeID == best.id and step.kept == isKept then carry = step.exp - crafts end
+        done = done + closeStep(step, crafts, used)
+      end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
-        from = s, exp = 0, estimate = false, kept = isKept, train = trainAt[s] and s or nil }
+        from = s, exp = carry, estimate = false, kept = isKept, train = trainAt[s] and s or nil }
       if best.fee and best.fee > 0 and not feePaid[best.id] then
         feePaid[best.id] = true
         step.fee, fees = best.fee, fees + best.fee
