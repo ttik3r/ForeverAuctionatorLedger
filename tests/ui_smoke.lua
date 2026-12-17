@@ -6047,10 +6047,16 @@ do
     check(s.learnMinProfit == 0 and #ll.rows < base and every(function(r) return r.profit and r.profit >= 0 end), "Min profit 0: recipes with a known profit only")
     local pb = median("payback")
     typeIn(fb.payback, tostring(pb))
-    check(s.learnPayback == pb and every(function(r) return r.payback and r.payback <= pb end), "Pays back at most " .. tostring(pb) .. " crafts")
+    check(s.learnPayback == pb and every(function(r) return r.payback and not r.climbWhy and r.payback <= pb end),
+      "Pays back at most " .. tostring(pb) .. " crafts: recipes with a known payback and a priced climb only")
     click(ll.clearButton, "Clear filters"); tickSeconds(0.2)
     check(s.learnMinProfit == nil and s.learnPayback == nil and #ll.rows == base and fb.minProfit:GetText() == "" and fb.payback:GetText() == "",
       "Clear filters: every recipe again, the boxes empty")
+    click(fb.maxCost.edit, "max craft cost box")
+    for ch in ("5"):gmatch(".") do PG.char(ch) end
+    click(ll.clearButton, "Clear filters while typing"); tickSeconds(0.6)
+    check(s.learnMaxCost == nil and fb.maxCost:GetText() == "" and #ll.rows == base,
+      "Clear filters right after typing in a box: the typed amount is not saved")
     click(menuEntry(openMenu(ll.sourceButton, "source filter"), "Vendor"), "Vendor"); tickSeconds(0.2)
     check(s.learnSource == "vendor" and textOf(ll.sourceButton) == "Vendor" and nVendor > 0 and #ll.rows == nVendor
       and every(function(r) return r.srcKind == "vendor" end), "Source Vendor: the " .. nVendor .. " vendor recipes only, got " .. #ll.rows)

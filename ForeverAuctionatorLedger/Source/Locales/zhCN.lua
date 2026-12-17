@@ -1213,6 +1213,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Any source"] = "任意来源"
   L["Craft cost: %s"] = "制作成本：%s"
   L["A recipe with no known amount is hidden while this is set."] = "设置后，隐藏没有已知数额的配方。"
+  L["A recipe with no known payback, or whose climb can't be priced, is hidden while this is set."] = "设置后，隐藏回本未知或冲级成本无法估价的配方。"
+  L["The bar under the chips filters both lists and is kept between sessions. A recipe whose amount for a set filter is unknown is hidden."] = "按钮下方的筛选栏作用于两个列表，并在会话之间保留。已设筛选的数额未知的配方会被隐藏。"
   L["No %s recipes here."] = "这里没有%s配方。"
   L["AH, %s"] = "拍卖行，%s"
   L["%s %d/%d"] = "%s %d/%d"

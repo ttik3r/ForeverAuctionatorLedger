@@ -1213,6 +1213,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Any source"] = "Cualquier fuente"
   L["Craft cost: %s"] = "Coste de fabricación: %s"
   L["A recipe with no known amount is hidden while this is set."] = "Mientras está puesto, se ocultan las recetas sin un importe conocido."
+  L["A recipe with no known payback, or whose climb can't be priced, is hidden while this is set."] = "Mientras está puesto, se ocultan las recetas sin una amortización conocida o cuya subida no tiene precio."
+  L["The bar under the chips filters both lists and is kept between sessions. A recipe whose amount for a set filter is unknown is hidden."] = "La barra bajo los botones filtra ambas listas y se guarda entre sesiones. Se oculta la receta cuyo importe para un filtro puesto no se conoce."
   L["No %s recipes here."] = "No hay recetas de %s aquí."
   L["AH, %s"] = "CS, %s"
   L["%s %d/%d"] = "%s %d/%d"

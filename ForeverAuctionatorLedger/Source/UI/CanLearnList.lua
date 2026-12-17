@@ -94,7 +94,8 @@ function UI.CreateCanLearnList(parent, anchor)
     if s.learnMaxCost and not (r.cost and r.cost <= s.learnMaxCost) then return false end
     if s.learnMaxPrice and not (r.price and r.price <= s.learnMaxPrice) then return false end
     if s.learnMinProfit and not (r.profit and r.profit >= s.learnMinProfit) then return false end
-    if s.learnPayback and not (r.payback and r.payback <= s.learnPayback) then return false end
+    -- a payback counts the climb only when the climb is priced (RS.AddClimbs): a recipe whose climb is not is no match
+    if s.learnPayback and not (r.payback and not r.climbWhy and r.payback <= s.learnPayback) then return false end
     local src = s.learnSource
     if src and not (src == "ah" and r.ah or r.srcKind == src) then return false end
     return true
@@ -115,11 +116,11 @@ function UI.CreateCanLearnList(parent, anchor)
     groups[#groups + 1] = g
     return g
   end
-  local function hint(box, title)
+  local function hint(box, title, text)
     box.edit:HookScript("OnEnter", function(self)
       local tip = S.Tip(self, "ANCHOR_BOTTOM")
       if not tip then return end
-      tip:Title(title, "gold"):Line(L["A recipe with no known amount is hidden while this is set."], "white", true):Show()
+      tip:Title(title, "gold"):Line(text or L["A recipe with no known amount is hidden while this is set."], "white", true):Show()
     end)
     box.edit:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
@@ -158,7 +159,8 @@ function UI.CreateCanLearnList(parent, anchor)
   local paybackG = group(L["Pays back"])
   boxes.payback = numberBox(paybackG, "learnPayback", L["At most"])
   hint(boxes.maxCost, L["Max craft cost"]); hint(boxes.maxPrice, L["Max recipe price"])
-  hint(boxes.minProfit, L["Min profit"]); hint(boxes.payback, L["Pays back"])
+  hint(boxes.minProfit, L["Min profit"])
+  hint(boxes.payback, L["Pays back"], L["A recipe with no known payback, or whose climb can't be priced, is hidden while this is set."])
   local srcG = group(nil)
   local srcDD = S.Dropdown(srcG, {
     width = 100, fit = true,
@@ -173,8 +175,8 @@ function UI.CreateCanLearnList(parent, anchor)
   local clearG = group(nil)
   local clearBtn = S.FitWidth(S.Button(clearG, L["Clear filters"], 80, "compact", function()
     local s = UI.Settings()
+    for _, b in pairs(boxes) do b.edit:ClearFocus() end -- first: a money box saves what it holds when it loses focus
     for _, k in ipairs(FILTERS) do s[k] = nil end
-    for _, b in pairs(boxes) do b.edit:ClearFocus() end
     apply()
   end), 80)
   clearG.parts[1] = clearBtn
@@ -410,6 +412,7 @@ function UI.CreateCanLearnList(parent, anchor)
             { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
             L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
           } },
+          { heading = L["Filters"], rows = { L["The bar under the chips filters both lists and is kept between sessions. A recipe whose amount for a set filter is unknown is hidden."] } },
           { heading = L["Clicks"], rows = {
             { key = "right", text = L["open the item menu"] },
           } },
@@ -426,6 +429,7 @@ function UI.CreateCanLearnList(parent, anchor)
             { term = L["Grey"], text = L["original Classic data, until you see the recipe at a vendor."] },
             L["Sale values are net of the %.0f%% AH cut; costs are what you pay."]:format(U.Cut() * 100),
           } },
+          { heading = L["Filters"], rows = { L["The bar under the chips filters both lists and is kept between sessions. A recipe whose amount for a set filter is unknown is hidden."] } },
           { heading = L["Clicks"], rows = {
             { key = "right", text = L["open the item menu"] },
           } },
