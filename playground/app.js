@@ -349,6 +349,7 @@ function drawStyled(p) {
     case 'ringframe': ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1.5, 0, 7); ctx.stroke(); break; // portrait ring: hollow
     case 'disc': ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); break; // white disc, tinted
     case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;
+    case 'chat': ctx.lineWidth = 1.5; ctx.strokeStyle = '#d8d8d8'; ctx.fillStyle = 'rgba(216,216,216,.25)'; ctx.beginPath(); ctx.moveTo(x + w * 0.12, y + h * 0.15); ctx.lineTo(x + w * 0.88, y + h * 0.15); ctx.lineTo(x + w * 0.88, y + h * 0.62); ctx.lineTo(x + w * 0.5, y + h * 0.62); ctx.lineTo(x + w * 0.28, y + h * 0.85); ctx.lineTo(x + w * 0.28, y + h * 0.62); ctx.lineTo(x + w * 0.12, y + h * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke(); break; // speech bubble
     case 'glow': { const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); break; }
     default: ctx.globalAlpha *= 0.5; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }

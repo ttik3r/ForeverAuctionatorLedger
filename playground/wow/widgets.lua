@@ -219,11 +219,22 @@ function EditBox:SetFontObject(o) self._fs:SetFontObject(o) end
 function EditBox:SetFont(...) return self._fs:SetFont(...) end
 function EditBox:SetAutoFocus(b) self._auto = b end
 function EditBox:SetMaxLetters(n) self._max = n end
+-- A limit in bytes (the client cuts on a whole character); SetMaxLetters counts characters.
+function EditBox:SetMaxBytes(n) self._maxBytes = n end
 function EditBox:SetNumeric(b) self._numeric = b end
 function EditBox:SetBlinkSpeed() end
 function EditBox:SetText(t)
   t = t == nil and "" or tostring(t)
   if self._max and self._max > 0 and #t > self._max then t = t:sub(1, self._max) end
+  local mb = self._maxBytes
+  if mb and mb > 0 and #t > mb then
+    local cut = mb
+    while cut > 0 do
+      local b = t:byte(cut + 1)
+      if b and b >= 0x80 and b < 0xC0 then cut = cut - 1 else break end
+    end
+    t = t:sub(1, cut)
+  end
   self._text = t
   self._fs:SetText(t)
   self:_changed(false)
@@ -269,6 +280,7 @@ function EditBox:_char(ch)
   local t = self._hl and "" or self._text
   self._hl = false
   if self._max and self._max > 0 and #t >= self._max then return end
+  if self._maxBytes and self._maxBytes > 0 and #t + #ch > self._maxBytes then return end
   self._text = t .. ch
   self._fs:SetText(self._text)
   self:_changed(true)

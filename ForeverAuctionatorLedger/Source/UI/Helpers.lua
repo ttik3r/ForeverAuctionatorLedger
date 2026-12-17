@@ -56,7 +56,8 @@ function UI.CreateHelpersPage(parent)
 
   -- The tab is the Services helper alone. Its one row of pages (Overview ... Disenchanting) is drawn by the helper itself
   -- along the top; the buttons that act on the picked page sit at the right end of that same row, in the order (?),
-  -- the page's action (Disenchant helper), Pop out. The helper keeps its row clear of them (inst:SetBarInset), and when the
+  -- the page's action (Disenchant helper) or the chat icon of the Trade message window (a page that posts; the helper builds
+  -- it, this row places it), Pop out. The helper keeps its row clear of them (inst:SetBarInset), and when the
   -- page tabs no longer fit beside them it falls back to its dropdown of pages.
   local bar = f
   local function popKey() -- the window of the picked page: Disenchanting has its own, every other page opens in Services
@@ -86,6 +87,11 @@ function UI.CreateHelpersPage(parent)
   page.helpButton = help
   -- The picked page's action button (Disenchanting: the Disenchant helper), between the (?) and Pop out.
   local act
+  local function msgButton()
+    local inst = page.instances.services
+    local m = inst and inst.msgButton
+    return m and m:IsShown() and m or nil
+  end
   -- Keeps the helper's row of pages clear of the buttons: from the left edge of the leftmost one.
   local function inset()
     local inst = page.instances.services
@@ -93,13 +99,29 @@ function UI.CreateHelpersPage(parent)
     local w = pop:GetWidth()
     if help:IsShown() then w = w + 6 + help:GetWidth() end
     if act and act:IsShown() then w = w + 6 + act:GetWidth() end
+    local m = msgButton()
+    if m then w = w + 6 + m:GetWidth() end
     inst:SetBarInset(w + 6)
+  end
+  -- The buttons from the right: Pop out, then the action or the chat icon (a page has one of them), then the (?).
+  local function place()
+    local right = pop
+    if act and act:IsShown() then
+      act:ClearAllPoints(); act:SetPoint("RIGHT", pop, "LEFT", -6, 0)
+      right = act
+    end
+    local m = msgButton()
+    if m then
+      m:ClearAllPoints(); m:SetPoint("RIGHT", right, "LEFT", -6, 0)
+      right = m
+    end
+    help:ClearAllPoints(); help:SetPoint("RIGHT", right, "LEFT", -6, 0)
+    inset()
   end
   local function syncAction(a)
     if not a then
       if act then act:Hide() end
-      help:ClearAllPoints(); help:SetPoint("RIGHT", pop, "LEFT", -6, 0)
-      inset()
+      place()
       return
     end
     if not act then
@@ -114,8 +136,7 @@ function UI.CreateHelpersPage(parent)
     end
     page.action = a
     act:Show()
-    help:ClearAllPoints(); help:SetPoint("RIGHT", act, "LEFT", -6, 0)
-    inset()
+    place()
   end
 
   local body = CreateFrame("Frame", nil, f)
@@ -128,6 +149,7 @@ function UI.CreateHelpersPage(parent)
     host:SetAllPoints(body)
     self.hosts[def.key] = host
     inst = instance(def, host)
+    inst.msgDocked = true -- the row below places the helper's chat icon (place)
     inst.onPage = function() syncAction(inst.action) end
     self.instances[def.key] = inst
     return inst

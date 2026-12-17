@@ -260,6 +260,7 @@ local function texStyle(t)
   if fl:find("checkbox%-check") then return "check" end
   if fl:find("trackingborder", 1, true) then return "ring" end
   if fl:find("searchbox%-icon") then return "magnifier" end
+  if fl:find("ui%-chaticon%-chat") then return "chat" end
   if fl:find("zoombutton%-highlight") then return "glow" end
   if fl:find("fileid:", 1, true) or fl:find("interface\\icons", 1, true) then return "icon" end
   return "ph"

@@ -335,5 +335,122 @@ return function(A, eq, fresh, NOW)
   Sv.SetTicked("conjure:8079", true)
   local _, clist2 = rowsBy("conjure")
   eq(Sv.PostText(clist2, Sv.Ticked(), nil, "conjure"):sub(1, #A.L["Water & Food: "]), A.L["Water & Food: "], "a page's prefix")
+
+  -- ## Tip modes (FAL-620): Average, Gold, Free, Their choice
+  local K, K2, KC = "portal:11416", "portal:11417", "conjure:8079"
+  local st = pdb.settings
+  eq(Sv.TipMode(K), "gold", "a saved amount with no mode is Gold (what the box did before modes)")
+  eq(Sv.TipMode(K2), "avg", "no amount, no mode: Average"); eq(rowsBy("portal")[K2].mode, "avg", "...on the row")
+  Sv.SetTipMode(K, "free")
+  local fr = rowsBy("portal")[K]
+  eq(fr.mode, "free", "Free row"); eq(fr.tip, nil, "Free: no tip"); eq(fr.charge, 1000, "Free: the charge is the mats")
+  eq(st.serviceTips[K], 500, "Free keeps the Gold amount to return to")
+  Sv.SetTipMode(K, "any")
+  fr = rowsBy("portal")[K]
+  eq(fr.mode, "any", "Their choice row"); eq(fr.tip, nil, "Their choice: no tip"); eq(fr.charge, 1000, "...the charge is the mats")
+  Sv.SetTipMode(K, "gold"); eq(rowsBy("portal")[K].tip, 500, "back to Gold: the amount is back")
+  eq(rowsBy("portal")[K].charge, 1500, "...in the charge")
+  Sv.SetTipMode(K, "free"); Sv.SetTip(K, 700)
+  eq(Sv.TipMode(K), "gold", "typing an amount on a Free row makes it Gold"); eq(rowsBy("portal")[K].charge, 1700, "...and charges it")
+  Sv.SetTipMode(K, "avg")
+  eq(st.serviceTips[K], nil, "Average clears the amount"); eq(st.serviceTipMode[K], nil, "...and the mode")
+  fr = rowsBy("portal")[K]
+  eq(fr.mode, "avg", "Average row"); eq(fr.tip, 6000, "...your average tip again"); eq(fr.charge, 7000, "...charged")
+  Sv.SetTipMode(K2, "gold")
+  fr = rowsBy("portal")[K2]
+  eq(fr.mode, "gold", "Gold with no amount typed yet"); eq(fr.tip, nil, "...no tip"); eq(fr.charge, 1000, "...charges the mats")
+  Sv.SetTipMode(K2, "avg")
+  Sv.SetTipMode(KC, "free")
+  fr = rowsBy("conjure")[KC]
+  eq(fr.tip, nil, "Free ignores the average of a row"); eq(fr.charge, 0, "a row without mats: free is 0")
+  Sv.SetTipMode(KC, "avg")
+  eq(rowsBy("portal", function() return nil end)[K2].charge, nil, "no price known: no charge, whatever the mode")
+  Sv.SetTipMode(K, "free")
+  eq(rowsBy("portal", function() return nil end)[K].charge, nil, "...also on a Free row")
+  Sv.SetTipMode(K, "avg")
+
+  -- the placeholder examples: the same row always gets the same one, rows differ
+  local seen, count = {}, 0
+  for i = 1, 40 do
+    local ex = Sv.TipExample("portal:" .. i)
+    eq(ex, Sv.TipExample("portal:" .. i), "an example is stable per row")
+    if not seen[ex] then seen[ex], count = true, count + 1 end
+  end
+  eq(count, #Sv.TIP_EXAMPLES, "every example is used across rows"); eq(Sv.TipExample(7443), Sv.TipExample("7443"), "an enchant's number key and its text agree")
+  for ex in pairs(seen) do eq(Sv.Money(A.Cost.ParseMoney(ex)) ~= nil, true, "an example is an amount the box reads: " .. ex) end
+
+  -- the post per mode (rows as the price list builds them)
+  local function row(key, name, charge, mode) return { key = key, name = name, charge = charge, mode = mode or "avg" } end
+  local mrows = { row("a", "Crusader", 1200000, "free"), row("b", "Portal", 0, "free"), row("c", "Summon", nil, "free"),
+    row("d", "Fiery", 1200000, "any"), row("e", "Water", 0, "any"), row("f", "Plain", 0, "avg"), row("g", "Gold", 15000, "gold") }
+  local all = { a = true, b = true, c = true, d = true, e = true, f = true, g = true }
+  eq(Sv.PostText(mrows, { a = true }, nil, "enchant"), "Enchants: Crusader 120g (mats only)", "Free with mats says mats only")
+  eq(Sv.PostText(mrows, { b = true }, nil, "enchant"), "Enchants: Portal free", "Free with no mats says free, not skipped")
+  eq(Sv.PostText(mrows, { c = true }, nil, "enchant"), nil, "Free with unknown mats posts nothing")
+  eq(Sv.PostText(mrows, { d = true }, nil, "enchant"), "Enchants: Fiery 120g + tips welcome", "Their choice with mats")
+  eq(Sv.PostText(mrows, { e = true }, nil, "enchant"), "Enchants: Water tips welcome", "Their choice with no mats")
+  eq(Sv.PostText(mrows, { f = true }, nil, "enchant"), nil, "Average with a charge of 0 is still skipped")
+  eq(Sv.PostText(mrows, { g = true }, nil, "enchant"), "Enchants: Gold 1g 50s", "Gold as before")
+  eq(Sv.PostText(mrows, all, nil, "enchant"),
+    "Enchants: Crusader 120g (mats only), Portal free, Fiery 120g + tips welcome, Water tips welcome, Gold 1g 50s", "modes mix in list order")
+  -- the cut keeps whole entries, whatever the mode
+  local many, mt = {}, {}
+  for i = 1, 30 do many[i] = row(i, "Enchant Number " .. i, 12345, i % 2 == 0 and "any" or "free"); mt[i] = true end
+  local mtext, _, minfo = Sv.PostText(many, mt, nil, "enchant")
+  eq(#mtext <= 255, true, "a long list of Free and Their choice rows fits 255 bytes")
+  eq(mtext:sub(-#"1g 23s 45c (mats only)") == "1g 23s 45c (mats only)" or mtext:sub(-#"+ tips welcome") == "+ tips welcome", true, "cut on a whole entry")
+  eq(minfo.entries, 30, "the info counts every row"); eq(minfo.shown + minfo.cut, 30, "...shown and cut add up"); eq(minfo.cut > 0, true, "...some cut")
+  eq(minfo.bytes, #mtext, "...and the bytes are the message's")
+
+  -- ## The message template (per page, plain text, {list} where the rows go)
+  local trows, tt1 = { row(2, "Enchant Number 2", 12345), row(3, "Enchant Number 3", 5000) }, { [2] = true }
+  eq(Sv.Template("enchant"), "Enchants: {list}", "the default is the page's prefix and the list")
+  eq(Sv.DefaultTemplate("portal"), A.L["Portals: "] .. "{list}", "...in the game's language")
+  eq(Sv.CanPost("enchant"), true, "a posting page"); eq(Sv.CanPost("overview"), false, "Overview posts nothing")
+  eq(Sv.CanPost("disenchanting"), false, "...nor Disenchanting")
+  eq(Sv.SetTemplate("enchant", "WTS enchants, whisper me: {list}"), "WTS enchants, whisper me: {list}", "a wording is saved")
+  eq(Sv.PostText(trows, tt1, nil, "enchant"), "WTS enchants, whisper me: Enchant Number 2 1g 23s 45c", "{list} is the ticked rows")
+  eq(Sv.PostText(trows, tt1, nil, "portal"), "Portals: Enchant Number 2 1g 23s 45c", "another page keeps its own wording")
+  eq(Sv.PostText(trows, { [2] = true, [3] = true }, nil, "enchant"),
+    "WTS enchants, whisper me: Enchant Number 2 1g 23s 45c, Enchant Number 3 50s", "...with every ticked row")
+  Sv.SetTemplate("enchant", "{list} - thanks!")
+  eq(Sv.PostText(trows, tt1, nil, "enchant"), "Enchant Number 2 1g 23s 45c - thanks!", "text after {list}")
+  Sv.SetTemplate("enchant", "Hello, I enchant:")
+  eq(Sv.PostText(trows, tt1, nil, "enchant"), "Hello, I enchant: Enchant Number 2 1g 23s 45c", "no {list}: the rows end the message")
+  Sv.SetTemplate("enchant", "A {list} B {list} C")
+  eq(Sv.PostText(trows, tt1, nil, "enchant"), "A Enchant Number 2 1g 23s 45c B  C", "only the first {list} counts")
+  -- plain text, one line
+  eq(Sv.CleanTemplate("|cffff0000Red|r |Hitem:1|h[x]|h {list}"), "cffff0000Redr Hitem:1h[x]h {list}", "escapes lose their pipes")
+  eq(Sv.CleanTemplate("one\ntwo\r\nthree\tfour"), "one two three four", "one line")
+  eq(Sv.CleanTemplate("  padded  "), "padded", "trimmed")
+  eq(Sv.SetTemplate("enchant", "|cffff0000Sale|r {list}"), "cffff0000Saler {list}", "a saved wording is the cleaned one")
+  eq(st.servicePostTemplate.enchant:find("|", 1, true), nil, "...with no pipe in storage")
+  eq(Sv.PostText(trows, tt1, nil, "enchant"):find("|", 1, true), nil, "...nor in the message")
+  -- default or empty: nothing is stored, the default is used
+  eq(Sv.SetTemplate("enchant", "Enchants: {list}"), "Enchants: {list}", "the default typed in")
+  eq(st.servicePostTemplate.enchant, nil, "...stores nothing")
+  Sv.SetTemplate("enchant", "Mine {list}"); eq(Sv.Template("enchant"), "Mine {list}", "a saved wording is the page's")
+  eq(Sv.SetTemplate("enchant", ""), "Enchants: {list}", "empty goes back to the default"); eq(st.servicePostTemplate.enchant, nil, "...and clears it")
+  Sv.SetTemplate("enchant", "   "); eq(Sv.Template("enchant"), "Enchants: {list}", "blanks are empty")
+  -- the cap: a long wording is cut to MAX_TEMPLATE bytes, on a character boundary
+  eq(#Sv.CleanTemplate(("x"):rep(300)), Sv.MAX_TEMPLATE, "a long wording is capped")
+  local accents = Sv.CleanTemplate(("é"):rep(100))
+  eq(#accents <= Sv.MAX_TEMPLATE and #accents % 2 == 0, true, "...never through a two-byte character")
+  -- Cyrillic and CJK wording cut at the byte limit, on a whole character (the wording box limits bytes the same way)
+  local ru = Sv.CleanTemplate(("ж"):rep(80))
+  eq(ru, ("ж"):rep(Sv.MAX_TEMPLATE / 2), "a Cyrillic wording keeps as many whole characters as fit the limit")
+  eq(Sv.CleanTemplate(("字"):rep(50)), ("字"):rep(math.floor(Sv.MAX_TEMPLATE / 3)), "a CJK wording keeps whole three-byte characters")
+  eq(Sv.CleanTemplate("a" .. ("字"):rep(50)), "a" .. ("字"):rep(39), "...one that starts off the boundary is cut before the broken character, never through it")
+  -- the cut counts the wording: a long wording leaves room for fewer rows, still whole entries
+  Sv.SetTemplate("enchant", ("W"):rep(100) .. " {list} " .. ("Z"):rep(10))
+  local ltext, _, linfo = Sv.PostText(list, tick, nil, "enchant")
+  eq(#ltext <= 255, true, "a long wording and the rows fit 255 bytes"); eq(ltext:sub(1, 100), ("W"):rep(100), "...the wording stays whole")
+  eq(ltext:sub(-10), ("Z"):rep(10), "...its end too"); eq(linfo.cut > 0, true, "...rows are left out")
+  eq(linfo.bytes, #ltext, "...the bytes are the message's")
+  eq(ltext:find("1g 23s 45c " .. ("Z"):rep(10), 1, true) ~= nil, true, "...cut on a whole entry")
+  local shortMax = Sv.PostText(trows, tt1, 30, "enchant")
+  eq(shortMax, nil, "a wording that leaves no room for the first row posts nothing")
+  Sv.SetTemplate("enchant", "")
+  st.serviceTipMode, st.servicePostTemplate = nil, nil
   GetSpellInfo, C_Spell = spellSaved, cSpellSaved
 end
