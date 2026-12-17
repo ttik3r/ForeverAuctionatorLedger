@@ -8741,7 +8741,10 @@ do
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
   do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
     local Sk = A.UI.Skin
-    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+    -- UI-SortArrow is 16 x 8; its arrow fills columns 1-7 and rows 0-6 (measured on the texture), so the crop is 7 x 7 pixels
+    local ARROW_TC = { 1 / 16, 8 / 16, 0, 7 / 8 }
+    local BEVEL = { native = 4, raised = 2, flat = 1 } -- what each button style draws at its edge, in px
+    for _, skin in ipairs({ "stone", "blizzard", "terminal", "ellesmere" }) do
       Sk.SetTheme(skin); tickSeconds(0.2)
       for i, dd in ipairs(dropdowns()) do
         local ch = dd.chev
@@ -8753,6 +8756,12 @@ do
           check(ch._file == "Interface\\Buttons\\UI-SortArrow" and not ch._flipY and (ch._rot or 0) == 0,
             where .. ": the chevron must be the sort arrow's own texture, unflipped and unrotated, which points down")
           check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
+          local tc = ch._tc
+          check(tc and math.abs(tc[1] - ARROW_TC[1]) + math.abs(tc[2] - ARROW_TC[2]) + math.abs(tc[3] - ARROW_TC[3]) + math.abs(tc[4] - ARROW_TC[4]) < 1e-6,
+            where .. ": the chevron must crop the sort arrow to its own pixels (columns 1-7, rows 0-6 of 16 x 8)")
+          check(ch:GetWidth() == 7 and ch:GetHeight() == 7, where .. ": the chevron box is the arrow's 7 x 7 pixels")
+          check(dd:GetRight() - ch:GetRight() >= (BEVEL[dd.mode] or 99) + 2, where .. ": the chevron sits on the " .. tostring(dd.mode) .. " bevel")
+          check(math.abs((ch:GetTop() + ch:GetBottom()) / 2 - (dd:GetTop() + dd:GetBottom()) / 2) < 0.01, where .. ": the chevron is not centred vertically")
           check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
           check(dd.fs._justH == "CENTER" and math.abs((dd.fs:GetLeft() - dd:GetLeft()) - (dd:GetRight() - dd.fs:GetRight())) < 0.5,
             where .. ": the label should stay centred, with the same room on both sides")
@@ -11873,6 +11882,8 @@ do
         and r1.amount:GetText():find(CS(t1.total), 1, true), "the type group header lacks its type, units or subtotal")
       check(r1.chev:IsShown() and not r1.icon:IsShown() and r2.icon:IsShown() and not r2.chev:IsShown(), "sub-headers carry a chevron, items an icon")
       check(r1.chev._rot == 0 and not r1.chev._flipY, "an open group's chevron should point down")
+      check(r1.chev._tc and r1.chev._tc[1] == 1 / 16 and r1.chev._tc[2] == 8 / 16 and r1.chev._tc[3] == 0 and r1.chev._tc[4] == 7 / 8
+        and r1.chev:GetWidth() == 7 and r1.chev:GetHeight() == 7, "a group's chevron should crop the sort arrow to its own 7 x 7 pixels, so it turns about its centre")
       click(r1, "AH column first type group"); tickSeconds(0.1)
       local after = bc:Entries("ah")
       check(#after == nAll - #t1.items and not after[1].open, "closing a type group should hide its items")

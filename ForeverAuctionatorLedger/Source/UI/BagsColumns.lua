@@ -42,7 +42,6 @@ local U = A.Util
 local pickedChar -- the Stash character picked this session ("" = All characters); nil = the character you play
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
 -- the repo's characters icon (Settings, Stats), on the names chip
 local PERSON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
@@ -215,9 +214,7 @@ function UI.CreateBagsColumns(parent)
     r:SetHighlightTexture(WHITE, "ADD")
     local hl = r:GetHighlightTexture()
     if hl then S.SetColor(hl, C.hi) end
-    r.chev = r:CreateTexture(nil, "OVERLAY")
-    r.chev:SetTexture(ARROW)
-    r.chev:SetSize(8, 7)
+    r.chev = S.Chevron(r) -- the list headers' sort arrow, cropped to its own pixels, turned to the right while a group is closed
     r.chev:SetPoint("LEFT", r, "LEFT", 6, 0)
     S.Track(r.chev, function(t) t:SetVertexColor(C.muted[1], C.muted[2], C.muted[3]) end)
     r.icon = S.Icon(r, 16)
@@ -620,7 +617,6 @@ function UI.CreateBagsColumns(parent)
       place(r, "sub", 6)
       r.icon:Hide()
       r.chev:Show()
-      r.chev:SetTexCoord(0, 0.5625, 0, 1) -- the arrow points down as it is, turned to the right while the group is closed
       r.chev:SetRotation(e.open and 0 or math.pi / 2)
       r.bg:Show()
       r.name:SetText(string.format("%s %s· %d|r", S.Color(t.label, "muted"), GREY, t.count))

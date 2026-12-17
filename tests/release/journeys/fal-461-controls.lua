@@ -2,6 +2,7 @@
 -- the skin's own height (Stone 24, Classic 22, Terminal 20), dropdowns end in a chevron, section headings use the skin's
 -- heading colour, and a disabled check box dims and ignores clicks.
 local BTN_H = { stone = 24, blizzard = 22, terminal = 20, ellesmere = 20 }
+local BEVEL = { native = 4, raised = 2, flat = 1 } -- what each button style draws at its edge, in px
 local PAGES = { "ledger", "activity", "settings", "bags", "market", "crafts", "farming", "help", "stats" }
 
 local function colour(fs, c)
@@ -22,7 +23,7 @@ end
 return {
   name = "fal-461-controls",
   title = "A player flips through the pages on every skin and buttons, dropdowns, headings and a disabled check follow the skin",
-  covers = { "fal-461-controls", "fal-0.1.6-dropdown-arrow" },
+  covers = { "fal-461-controls", "fal-0.1.6-dropdown-arrow", "fal-617-dropdown-arrow" },
   features = { "Setup, profiles and settings" },
   boot = { pro = false },
   run = function(P)
@@ -54,6 +55,13 @@ return {
                 local cr, cg, cb = ch:GetVertexColor()
                 P.expect(cr and cr + cg + cb > 0.3, skin .. ": its chevron is light enough to read")
                 P.expect(not ch._flipY and (ch._rot or 0) == 0, skin .. ": its chevron points down (the arrow texture as it is)")
+                -- the arrow fills columns 1-7 and rows 0-6 of the 16 x 8 texture: the box shows just those pixels
+                local tc = ch._tc
+                P.expect(tc and tc[1] == 1 / 16 and tc[2] == 8 / 16 and tc[3] == 0 and tc[4] == 7 / 8 and ch:GetWidth() == 7 and ch:GetHeight() == 7,
+                  skin .. ": its chevron box shows the arrow's own pixels")
+                P.expect(math.abs((ch:GetTop() + ch:GetBottom()) / 2 - (f:GetTop() + f:GetBottom()) / 2) < 0.01, skin .. ": its chevron is centred vertically")
+                P.expect(f:GetRight() - ch:GetRight() >= BEVEL[f.mode] + 2, skin .. ": its chevron is clear of the button's edge",
+                  tostring(f:GetRight() - ch:GetRight()))
               end
             end
           end

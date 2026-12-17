@@ -1472,15 +1472,30 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
+-- The chevron (the down arrow): UI-SortArrow is 16 x 8 with the arrow in columns 1 to 7 and rows 0 to 6 (row 7 is a faint
+-- fringe, the rest clear), pointing down as it is. The crop is the arrow's own 7 x 7 pixels, so it sits centred in its box
+-- whatever the box is anchored to, and turns about its centre (FAL-617: the whole texture put the arrow low and left in an
+-- 8 x 7 box). Returns the texture; the caller anchors it and colours it.
+local CHEV_W, CHEV_H = 7, 7
+function S.Chevron(parent)
+  local t = parent:CreateTexture(nil, "OVERLAY")
+  t:SetTexture("Interface\\Buttons\\UI-SortArrow")
+  t:SetTexCoord(1 / 16, 8 / 16, 0, 7 / 8)
+  t:SetSize(CHEV_W, CHEV_H)
+  return t
+end
+
 -- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label stays
 -- centred, as on any button, in a box with the same room on both sides: the room the chevron (the down arrow, button
--- text colour; gold on a native button) takes at the right edge, a decoration with a 4 px pad (FAL-476). So the text
--- sits where it would without the chevron and a long label truncates before it, on both sides.
+-- text colour; gold on a native button) takes at the right edge (FAL-476). So the text sits where it would without the
+-- chevron and a long label truncates before it, on both sides. The chevron is inset from the edge by CHEV_PAD, more than
+-- the skin's bevel: the native button's rounded red cap takes about 4 px, the bronze bevel 2 and the flat line 1 (FAL-617).
 -- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
 -- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
 -- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
 -- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
-local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 4
+local CHEV_PAD = { native = 7, raised = 4, flat = 4 } -- by button mode (b.mode); the label's room is the same on every skin
+local CHEV_SIDE = 16
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1493,12 +1508,16 @@ function S.Dropdown(parent, opts)
   end)
   dd.frame = b
   b.dropdown = dd
-  b.chev = b:CreateTexture(nil, "OVERLAY")
-  b.chev:SetTexture("Interface\\Buttons\\UI-SortArrow")
-  b.chev:SetTexCoord(0, 0.5625, 0, 1) -- the sort arrow's own texture points down
-  b.chev:SetSize(CHEV_W, CHEV_H)
-  b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
-  b.padSide = CHEV_PAD + CHEV_W + CHEV_PAD -- the room each side of the label: clear of the chevron, and symmetric
+  b.chev = S.Chevron(b)
+  local function place() -- the chevron's inset follows the skin's button style
+    local pad = CHEV_PAD[b.mode] or CHEV_PAD.raised
+    if b.chevPad == pad then return end
+    b.chevPad = pad
+    b.chev:ClearAllPoints()
+    b.chev:SetPoint("RIGHT", b, "RIGHT", -pad, 0)
+  end
+  b.padSide = CHEV_SIDE -- the room each side of the label: clear of the chevron, and symmetric
+  place()
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", b.padSide, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padSide, 0)
@@ -1506,6 +1525,7 @@ function S.Dropdown(parent, opts)
   local restyle = b.Restyle
   function b:Restyle() -- runs on every skin change and state change: the chevron follows the label
     restyle(self)
+    place()
     local c = (not self:IsEnabled()) and C.dim or (self.mode == "native" and C.gold or C.btnFg)
     self.chev:SetVertexColor(c[1], c[2], c[3])
   end
