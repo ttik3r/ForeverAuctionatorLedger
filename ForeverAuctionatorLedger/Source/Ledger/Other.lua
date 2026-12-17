@@ -1,7 +1,7 @@
 -- Other activity (not the auction house): quest gold, looted gold, mail money, trade gold, vendor
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
--- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
+-- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?, itemID?} }
 -- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "respec" | "transfer" | "other"
 -- ("other": unexplained change after an addon restriction, or "Unattributed": a change no recorder explains, with
 -- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name; or a big
@@ -152,6 +152,40 @@ function O.SourceText(source, kind)
     return L["Unknown"]
   end
   return source
+end
+
+-- The item a vendor or mount line is about, read from its source text: name, count (1 when the text has none) and prefix
+-- ("Buyback", "Mount", else nil). nil for a line that names no item: the generic fallbacks ("Vendor", "Buyback", "Mount"),
+-- the label of a folded run, any other kind. A line recorded since FAL-601 also keeps the item's id and count in
+-- itemID / itemCount (the text stays as it was); an older line has only this text.
+function O.VendorItem(source, kind)
+  if type(source) ~= "string" or SOURCE_TEXT[source] then return nil end
+  local prefix
+  if kind == "vendor" then
+    local rest = source:match("^Buyback: (.+)$")
+    if rest then source, prefix = rest, "Buyback" end
+  elseif kind == "other" then
+    local rest = source:match("^Mount: (.+)$")
+    if not rest then return nil end
+    source, prefix = rest, "Mount"
+  else
+    return nil
+  end
+  local name, n = source:match("^(.-) \195\151 (%d+)$")
+  if not name then return source, 1, prefix end
+  if not prefix and FOLD_TEXT[kind] and FOLD_TEXT[kind][name] then return nil end
+  return name, tonumber(n), prefix
+end
+
+-- A row's item line: name, count, prefix (VendorItem) and item id, or nil when the row is no item line. The id is the
+-- record's own; an older line has none, so idFor(name) may give it (the id the trade history or the client knows for that
+-- name), else it is nil and the row shows the item by its name alone. A count edited by hand (itemCount) wins over the
+-- one in the text. A folded run (parts) stands for several items and has none.
+function O.RowItem(row, idFor)
+  if row.parts then return nil end
+  local name, count, prefix = O.VendorItem(row.source, row.kind)
+  if not name then return nil end
+  return name, row.itemCount or count, prefix, row.itemID or (idFor and idFor(name))
 end
 
 -- settings.includeTransfers: count transfers in totals and gold flow (default off).
@@ -1010,8 +1044,14 @@ end
 
 local function vendorRecord(p, amount)
   if p.what == "repair" then return { kind = "repair", amount = amount, source = p.source or "Repair" } end
-  if p.what == "mount" then return { kind = "other", amount = amount, source = p.source or "Mount" } end
-  return { kind = "vendor", amount = amount, source = p.source or "Vendor" }
+  local rec
+  if p.what == "mount" then
+    rec = { kind = "other", amount = amount, source = p.source or "Mount" }
+  else
+    rec = { kind = "vendor", amount = amount, source = p.source or "Vendor" }
+  end
+  rec.itemID, rec.itemCount = p.itemID, p.itemCount
+  return rec
 end
 
 -- No declared action or run explains the change. One candidate takes the real change (its price can differ
@@ -1064,14 +1104,15 @@ function O.NewVendorTracker()
     return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
   end
   -- what: "sell" (money in) | "buy" | "mount" (a mount bought: kind other) | "buyback" | "repair" (money out); expected: copper or nil.
-  function v:Declare(what, source, expected, now)
+  -- itemID and count: the item and how many of it, kept on the record the action becomes (nil for a line with no item).
+  function v:Declare(what, source, expected, now, itemID, count)
     if not self:Active(now) then return end
     if expected ~= nil and (type(expected) ~= "number" or expected <= 0) then
       if what ~= "sell" then return end
       expected = nil
     end
     self.pending[#self.pending + 1] = { what = what, source = source, expected = expected, t = now,
-      sign = what == "sell" and 1 or -1 }
+      sign = what == "sell" and 1 or -1, itemID = itemID, itemCount = itemID and count or nil }
   end
   -- declaredOnly: only declared actions whose amounts add up to the change take it (no split, no generic line), as
   -- inside an addon restriction, where a change can be loot the loot slot records.
@@ -1320,7 +1361,7 @@ local function toRows(recs, own, kinds)
       local amt = r.amount or 0
       out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "",
         source = (r.source == "Unattributed" and r.detail) and ("Unattributed: " .. r.detail) or r.source or "",
-        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
+        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount, itemID = r.itemID,
         manual = r.manual, edited = r.edited, orig = r.orig }
     end
   end
@@ -1328,7 +1369,7 @@ local function toRows(recs, own, kinds)
 end
 
 -- Rows in the range for char (nil = everyone), newest first, one per record: id, kind, t, char, source, amount, inn,
--- out, itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
+-- out, itemCount, itemID. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
 -- extra: only its realm applies (Query.RealmScope). Totals, CSV and the selection sum read these; a list shows Fold(rows).
 function O.Rows(db, range, char, now, kinds, extra)
   local Q = A.Query
