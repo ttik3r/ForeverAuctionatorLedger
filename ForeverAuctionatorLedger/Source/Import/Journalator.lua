@@ -67,8 +67,8 @@ end
 
 -- Our own records (no src) by item name and by item id, so an imported record can be skipped
 -- when the recorder already logged the same mail or posting. Each native record
--- absorbs at most one imported record.
-local function nativeIndex(db, includeImported)
+-- absorbs at most one imported record. keep(src), when given, also indexes the imported records it accepts.
+local function nativeIndex(db, keep)
   db = A.Archive.View(db, nil)
   local idx = { sale = {}, buy = {}, fail = {}, post = {} }
   local function put(kind, key, e)
@@ -77,7 +77,7 @@ local function nativeIndex(db, includeImported)
     l[#l + 1] = e
   end
   local function add(kind, r)
-    if r.src and not includeImported then return end
+    if r.src and not (keep and keep(r.src)) then return end
     local e = { r = r } -- one entry under both keys: claimed by name is claimed by id
     if r.itemName then put(kind, r.itemName, e) end
     if type(r.itemID) == "number" then put(kind, r.itemID, e) end
@@ -107,15 +107,16 @@ local function claimNative(idx, kind, name, t, window, pred, after)
   return false
 end
 
--- Shared with the TSM import: index of existing records (includeImported = also earlier imports)
--- and the claim step.
+-- Shared with the TSM and Forever Profiteer imports: index of existing records (keep(src) = also those imports) and
+-- the claim step.
 J.NativeIndex, J.ClaimNative = nativeIndex, claimNative
 
--- Our own other-activity records (no src) by char|kind|amount; each absorbs one imported record.
-local function otherIndex(db)
+-- Our own other-activity records (no src; keep(src) = also those imports) by char|kind|amount; each absorbs one
+-- imported record.
+local function otherIndex(db, keep)
   local idx = {}
   for _, r in ipairs(A.Archive.OtherList(db)) do
-    if not r.src and r.kind and r.amount then
+    if (not r.src or (keep and keep(r.src))) and r.kind and r.amount then
       local k = tostring(r.char) .. "|" .. r.kind .. "|" .. r.amount
       idx[k] = idx[k] or {}
       table.insert(idx[k], { r = r })
@@ -133,6 +134,9 @@ local function claimOther(idx, char, kind, amount, t)
   if best then best.used = true; return true end
   return false
 end
+
+-- Shared with the Forever Profiteer import.
+J.OtherIndex, J.ClaimOther = otherIndex, claimOther
 
 -- One Journalator entry -> list of { kind, amount, source, itemCount?, itemID? } (A.Other mapping rules).
 local function otherRecords(list, r)
@@ -404,8 +408,10 @@ end
 function J.Map(stores)
   local db = A.DB.Get()
   local known = db.importedKeys or {}
-  local native = nativeIndex(db)
-  local nativeOther = otherIndex(db)
+  -- Forever Profiteer records too: their keys are not ours, so the same mail or quest would count twice
+  local function profiteer(src) return src == "profiteer" end
+  local native = nativeIndex(db, profiteer)
+  local nativeOther = otherIndex(db, profiteer)
   local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0,
     other = { quest = 0, loot = 0, mail = 0, trade = 0, vendor = 0, repair = 0, taxi = 0, trainer = 0 }, otherSkipped = 0 }
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }

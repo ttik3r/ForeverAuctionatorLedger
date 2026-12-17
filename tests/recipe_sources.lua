@@ -129,6 +129,16 @@ return function(A, eq, fresh, NOW)
   eq(where:find("^Drops from ") ~= nil and where:find("%", 1, true) == nil and classic == false, true, "a drop seen in Forever, no chance known: no %, not Classic data: " .. where)
   where, classic = RS.WhereText(classicDrop)
   eq(where:find("%", 1, true) ~= nil and classic == false, true, "a Classic drop seen in Forever: its Classic chance, not Classic data: " .. where)
+  -- Polestar's recordings: a recipe new in Forever its players saw drop, with the chance they measured
+  local sentry = RS.Static(255727) -- First Aid, dropped by Syndicate Sentry
+  where, classic = RS.WhereText(sentry)
+  eq(sentry.kind == "drop" and sentry.forever and sentry.mobs[1][2] > 0 and where:find("Syndicate Sentry", 1, true) ~= nil
+    and where:find("%", 1, true) ~= nil and classic == false, true, "a Forever drop Polestar measured: the mob and its chance: " .. where)
+  -- and a Classic vendor recipe only its players saw sold in Forever: confirmed at its Classic price
+  local rizz = RS.Get(db, 13308) -- Engineering, sold by Rizz Loosebolt
+  where, classic = RS.WhereText(rizz)
+  eq(rizz.seen[1].shipped and rizz.cost == RS.Static(13308).cost and where:find("^Sold by Rizz Loosebolt") ~= nil and classic == false, true,
+    "a Classic vendor Polestar saw: that vendor at the Classic price, not Classic data: " .. where)
   where, classic = RS.WhereText(RS.Get(db, 2598))
   eq(where:find("^Drops from ") ~= nil and where:find("more", 1, true) ~= nil, true, "a drop names the top mob: " .. where)
   where, classic = RS.WhereText(forever)

@@ -71,7 +71,8 @@
    app, on your WoW: Forever install, and click *Install*. It needs
    [Auctionator](https://github.com/Auctionator/Auctionator), a required dependency, so the app installs that too.
 2. **Restart the game completely** (a `/reload` does not load new addons) and log in. A short setup asks which mode
-   you want, which of your characters sell, and whether to import history from Journalator, Auctionator or TSM.
+   you want, which of your characters sell, and whether to import history from Journalator, Forever Profiteer,
+   Auctionator or TSM.
 
 **By hand:**
 
@@ -116,8 +117,8 @@ watchlists, so you can switch any time.
   profit per craft hour, and Results lists what to stop posting, your best earners and where gold leaks.
 - **Blackwater.** Postings and sales are tagged with their auction house, your faction's (5%) or Blackwater (15%),
   with the price gap between them.
-- **Imports, backups and profiles.** Journalator, Auctionator posting history and TSM Accounting imports, each
-  with undo; automatic backups; export strings; named settings profiles.
+- **Imports, backups and profiles.** Journalator, Forever Profiteer, Auctionator posting history and TSM
+  Accounting imports, each with undo; automatic backups; export strings; named settings profiles.
 - **You stay in control.** The addon never scans the AH and never automates a protected action: one purchase per
   key press, no auto-posting, cancelling, mailing or vendoring.
 
@@ -182,7 +183,8 @@ agent, install the `fal-api` skill. In Claude Code:
 - Recipe sources are built from [wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Nakroma),
   [pfQuest](https://github.com/shagu/pfQuest) (MIT, Shagu), the game's own tables as exported by Wago, and what
   players recorded in WoW: Forever: data from [Efficient Games](https://efficient.games)
-  ([EG Link output](https://github.com/JIVESCORP/eg-link-output-wowf)), licensed under
+  ([EG Link output](https://github.com/JIVESCORP/eg-link-output-wowf)) and
+  [Polestar's recordings](https://github.com/fitzforge/polestar) (the Polestar authors), both licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); reduced to recipe vendors, drops and trainer fees.
   Notices and licence texts: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 

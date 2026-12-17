@@ -2089,6 +2089,13 @@ local function buildSections(add, page)
           return A.JImport.Available() and S.Color(L["Journalator found."], "green") .. " " .. L["Imports its auction history."]
             or L["Journalator not found. Imports its auction history when it is installed."]
         end })
+      o:action(L["Import Forever Profiteer history"], function() A.ProfiteerImport.Run() end, {
+        enabled = function() return A.ProfiteerImport.Available() and not A.ProfiteerImport.running end,
+        note = function()
+          return A.ProfiteerImport.Available()
+            and S.Color(L["Forever Profiteer found."], "green") .. " " .. L["Imports its auction history and other gold."]
+            or L["Forever Profiteer not found. Imports its ledger when it is installed and enabled."]
+        end })
       o:action(L["Import TSM CSV..."], function() UI.ShowTSMImport() end,
         { note = function() return L["Paste a CSV export; TradeSkillMaster itself is not needed."] end })
       page.undoButton = o:action(L["Undo last import"], function() A.ImportLog.RequestUndo() end, {

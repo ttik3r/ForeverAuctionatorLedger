@@ -1,11 +1,14 @@
--- Crafts > Can learn > All recipes reads where to get a recipe from what players saw in WoW: Forever (EG Link, FAL-625):
--- a Classic vendor recipe a Forever vendor was seen selling names that vendor, its zone and price, and is no longer
--- "Classic data"; a recipe new in Forever names the vendor that sells it and the Merchant's Favor it asks.
-local STEW, NEW = 728, 252836
+-- Crafts > Can learn > All recipes reads where to get a recipe from what players saw in WoW: Forever (EG Link and
+-- Polestar's recordings, FAL-625): a Classic vendor recipe a Forever vendor was seen selling names that vendor, its zone
+-- and price, and is no longer "Classic data"; a recipe new in Forever names the vendor that sells it and the Merchant's
+-- Favor it asks; another names the mob Polestar's players saw drop it, with the chance they measured.
+local STEW, NEW, DROP = 728, 252836, 255727
 -- 728 Recipe: Westfall Stew, Cooking (729, 730, 731 -> 733), seen sold by Kendor Kabonka in Stormwind City for 1s 80c;
--- 252836 a Forever Leatherworking pattern (-> 252524), seen sold by Daniel Stitchsong in Redridge Mountains for 60 Favor
+-- 252836 a Forever Leatherworking pattern (-> 252524), seen sold by Daniel Stitchsong in Redridge Mountains for 60 Favor;
+-- 255727 a Forever First Aid recipe (7070, 2692, 2596 -> 255718), dropped by Syndicate Sentry 18.75% of the time
 local PRICE = { [729] = 10, [730] = 10, [731] = 10, [733] = 50000, [252524] = 900000,
-  [4234] = 10, [4236] = 10, [249428] = 10, [4291] = 10, [1529] = 10, [249427] = 10 }
+  [4234] = 10, [4236] = 10, [249428] = 10, [4291] = 10, [1529] = 10, [249427] = 10,
+  [7070] = 10, [2692] = 10, [2596] = 10, [255718] = 900000 }
 
 local function rowOf(P, list, pred)
   for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
@@ -65,6 +68,16 @@ return {
       P.eq(cell(P, new, list, "source"), "Vendor", "Source says Vendor")
       local tip = P.hover(new)
       P.expect(tip and tip:find("Sold by Daniel Stitchsong (Redridge Mountains) for 60 Merchant's Favor", 1, true), "the tooltip names the vendor and the Favor", tip)
+      P.unhover()
+    end
+
+    P.step("a recipe new in Forever that drops: the mob Polestar's players saw drop it and the chance they measured")
+    P.choose(learn.profButton, "First Aid")
+    local drop = rowOf(P, list, function(d) return d.itemID == DROP end)
+    if P.expect(drop, "the Forever First Aid recipe is listed") then
+      local tip = P.hover(drop)
+      P.expect(tip and tip:find("Drops from Syndicate Sentry", 1, true) and tip:find("18.8%", 1, true), "the tooltip names the mob and its chance", tip)
+      P.expect(tip and not tip:find("Classic data", 1, true), "and does not call it Classic data", tip)
       P.unhover()
     end
   end,

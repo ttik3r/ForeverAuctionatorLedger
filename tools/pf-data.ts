@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 export const NEXUS_SHA = "8339771805564c6de7850ff9428be8e841f69622";
 export const PFQUEST_SHA = "104f35678ca39ab1fb78b655f815cc7016f5e0c8";
 export const EG_SHA = "ed9a5e5e5d873b602be3cbfc99d0892db0618c4c";
+export const POLESTAR_SHA = "90f4060cb01a3720799917a198f28ed8430040d8";
 
 export const root = join(import.meta.dir, "..");
 export const cache = process.env.FAL_RECIPES_CACHE || "/tmp/fal-recipes";
@@ -15,6 +16,8 @@ export const nexusUrl = `https://raw.githubusercontent.com/nexus-devs/wow-classi
 export const pfUrl = (f: string) => `https://raw.githubusercontent.com/shagu/pfQuest/${PFQUEST_SHA}/db/${f}`;
 // A file under the EG Link output's data/ folder (data/index.json, data/wowf/<build>/<dataset>.json).
 export const egUrl = (f: string) => `https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/${EG_SHA}/data/${f}`;
+// Polestar's snapshot of its players' recordings (data/codex/recorded.json).
+export const polestarUrl = `https://raw.githubusercontent.com/fitzforge/polestar/${POLESTAR_SHA}/data/codex/recorded.json`;
 
 // Where a cached download lives: `pin` is the folder (a commit sha or a build), `key` the file below it.
 export const localPath = (pin: string, key: string) => join(cache, pin, key);
