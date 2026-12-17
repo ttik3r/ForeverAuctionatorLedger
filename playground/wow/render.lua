@@ -104,8 +104,14 @@ function PG.parseRuns(text)
         local j = text:find("|t", i + 2, true)
         if j then
           flush()
-          local path, h, w = text:sub(i + 2, j - 1):match("^([^:]*):?(%d*):?(%d*)")
-          runs[#runs + 1] = { tex = path, h = tonumber(h), w = tonumber(w) }
+          -- |Tpath:height:width:xOff:yOff:texW:texH:left:right:top:bottom|t (the crop in texture pixels)
+          local f = {}
+          for v in (text:sub(i + 2, j - 1) .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
+          local tw, th, tc = tonumber(f[6]), tonumber(f[7])
+          if tw and th and tw > 0 and th > 0 and tonumber(f[8]) and tonumber(f[9]) and tonumber(f[10]) and tonumber(f[11]) then
+            tc = { f[8] / tw, f[9] / tw, f[10] / th, f[11] / th }
+          end
+          runs[#runs + 1] = { tex = f[1], h = tonumber(f[2]), w = tonumber(f[3]), tc = tc }
           i = j + 2
         else i = i + 2 end
       elseif nx == "H" then local j = text:find("|h", i + 2, true); i = j and j + 2 or i + 2
@@ -169,7 +175,7 @@ function PG.textLayout(fs, boxW)
           cur.atoms[1], cur.w = last, last.w
         end
       end
-      cur.atoms[#cur.atoms + 1] = { tex = r.tex, w = w, tw = w, h = (r.h and r.h > 0) and r.h or size }
+      cur.atoms[#cur.atoms + 1] = { tex = r.tex, tc = r.tc, w = w, tw = w, h = (r.h and r.h > 0) and r.h or size }
       cur.w = cur.w + w
     else
       local s, pos = r.s, 1
@@ -324,7 +330,7 @@ function PG.drawList(withOwners) -- the layout smoke tests request the source re
       local x0 = x
       for _, at in ipairs(ln.atoms) do
         if at.tex then
-          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) }, fs)
+          add(sk, lv, 4, 99, { k = "i", s = at.tex, tc = at.tc, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) }, fs)
         elseif at.s ~= "" then
           add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) }, fs)
         end

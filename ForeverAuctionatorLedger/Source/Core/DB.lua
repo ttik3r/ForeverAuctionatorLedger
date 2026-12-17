@@ -131,14 +131,37 @@ local TOOLTIP_V2 = {
   bagSlot = { "shift", "off" }, recipeWhere = { "always", "alt" }, recipeWho = { "always", "alt" },
   recipeProfit = { "shift", "alt" }, crate = { "always", "alt" },
 }
-DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
+DB.TOOLTIP_LINES_V = 3 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
+-- v3 (FAL-592): the Trader and Full presets turned Convert first from Shift to On. A save that is one of them but for a
+-- Convert first still at Shift had the preset applied before: it takes On, so the editor names its preset again.
+local function migrateConvertPreset(t)
+  local T = A.Tooltip
+  if not (T and T.PresetOf) or t.lines.convert ~= "shift" then return end
+  t.lines.convert = "always"
+  local p = T.PresetOf(t)
+  if p ~= "trader" and p ~= "full" then t.lines.convert = "shift" end
+end
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
-  if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
+  if type(t.lines) == "table" then
+    t.lines.exact = nil -- the removed "price from another version" line (FAL-539)
+    -- the herb and ore node lines became one (FAL-590): the one the player changed from On, Herbs first
+    local l = t.lines
+    local function changed(m) return m == "shift" or m == "alt" or m == "off" end
+    if l.node == nil and (l.nodeHerb ~= nil or l.nodeOre ~= nil) then
+      l.node = changed(l.nodeHerb) and l.nodeHerb or changed(l.nodeOre) and l.nodeOre or l.nodeHerb or l.nodeOre
+    end
+    l.nodeHerb, l.nodeOre = nil, nil
+  end
+  if type(t.order) == "table" and type(t.order.mobs) == "table" then -- the merged line keeps the herb line's place
+    for i, k in ipairs(t.order.mobs) do if k == "nodeHerb" then t.order.mobs[i] = "node" end end
+  end
   if t.linesV == DB.TOOLTIP_LINES_V then return end
+  local v = type(t.linesV) == "number" and t.linesV or 0
+  t.linesV = DB.TOOLTIP_LINES_V
   local lines = type(t.lines) == "table" and t.lines or nil
-  if not t.linesV and lines then
+  if v < 1 and lines then
     for key, d in pairs(TOOLTIP_V1.keys) do
       if lines[key] == d.old then lines[key] = d.new end
     end
@@ -150,15 +173,18 @@ local function migrateTooltipLines(s)
     end
     lines.ahLowest = nil
   end
-  t.linesV = DB.TOOLTIP_LINES_V
-  if t.lastTrades == true then t.lastTrades = false end
-  if not lines then return end
-  for key, mode in pairs(lines) do
-    if mode == "ctrl" then lines[key] = "alt" end
+  if v < 2 then
+    if t.lastTrades == true then t.lastTrades = false end
+    if lines then
+      for key, mode in pairs(lines) do
+        if mode == "ctrl" then lines[key] = "alt" end
+      end
+      for key, d in pairs(TOOLTIP_V2) do
+        if lines[key] == d[1] then lines[key] = d[2] end
+      end
+    end
   end
-  for key, d in pairs(TOOLTIP_V2) do
-    if lines[key] == d[1] then lines[key] = d[2] end
-  end
+  if lines then migrateConvertPreset(t) end
 end
 
 local function migrateWatch(s)
@@ -563,6 +589,7 @@ local function dayRange(db, c)
   return lo, hi
 end
 
+local applyKeyMap
 function DB.MergeCharKeys(db, copy)
   local classes = type(db.classes) == "table" and db.classes or {}
   local bare, fulls = {}, {}
@@ -581,7 +608,7 @@ function DB.MergeCharKeys(db, copy)
       end
     end
   end
-  local map, bareLater, n = {}, {}, 0
+  local map, bareLater = {}, {}
   for b in pairs(bare) do
     local passing, later = {}, nil
     local bc, blo, bhi = classes[b], dayRange(db, b)
@@ -594,6 +621,14 @@ function DB.MergeCharKeys(db, copy)
     end
     if #passing == 1 then map[b], bareLater[b] = passing[1], later end
   end
+  return applyKeyMap(db, map, bareLater, copy)
+end
+
+-- Moves every per-character thing of the keys in map (from -> to) to the other key: the stores, records and postings,
+-- recipe knowers, ignored characters, seenMail and the saved session key. laterOf[from] says the moved key's readings
+-- are the later ones. Returns the number of keys and fields moved.
+applyKeyMap = function(db, map, laterOf, copy)
+  local n = 0
   if next(map) == nil then return 0 end
   -- a merge cannot be undone from the usual backups (they hold no per-character stores): the records and settings get
   -- the migration copy, and the stores' entries of both keys stay in the save as they were (the last 3 merges)
@@ -625,7 +660,7 @@ function DB.MergeCharKeys(db, copy)
         local dst = t[to]
         t[from] = nil
         if dst == nil then t[to] = src
-        elseif dayStore then t[to] = byDayLater(dst, src, bareLater[from])
+        elseif dayStore then t[to] = byDayLater(dst, src, laterOf[from])
         else t[to] = combine(dst, src) end
         n = n + 1
       end
@@ -650,6 +685,61 @@ function DB.MergeCharKeys(db, copy)
   if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
   if A.Wallet then A.Wallet.version = A.Wallet.version + 1 end
   return n
+end
+
+-- The surname answered as the realm, "First-Surname" (FAL-593): Forever has no realm names, so that realm part is the
+-- surname of "First Surname-<ruleset>", and the live key is built that way now (Util.Refresh). A save from before has
+-- the old key; it becomes the full key. All of:
+--   - the key is a character this addon played: it has a store entry (gold, worth, holdings, class, ...). Keys that only
+--     records carry (an import of another game's realm names) stay as they are;
+--   - the name part has no space, the realm part is no ruleset, "" or "Unknown";
+--   - the ruleset is the one every house of its own records names ("Hardcore-Alliance"); no record names one: the saved
+--     last ruleset; records naming two, or nothing known: no guess, the key stays.
+-- Where the full key exists already, both are one character only on the evidence MergeCharKeys asks (same class, days
+-- that do not overlap, at most CHANGEOVER_DAYS apart); otherwise both stay. Idempotent; returns what it moved.
+function DB.RenameSurnameKeys(db, copy)
+  local played = {}
+  for _, s in ipairs(CHAR_STORES) do
+    for c in pairs(type(db[s[1]]) == "table" and db[s[1]] or {}) do played[c] = true end
+  end
+  local cand = {}
+  for c in pairs(played) do
+    local n, r = splitChar(c)
+    if n and n ~= "" and not n:find(" ", 1, true) and not badRealm(r) and not A.Util.RulesetName(r) then cand[c] = true end
+  end
+  if next(cand) == nil then return 0 end
+  local seen, conflict = {}, {}
+  eachRecordOf(db, function(_, r)
+    if type(r.char) == "string" and cand[r.char] and type(r.house) == "string" then
+      local rs = A.Util.RulesetName(r.house:match("^(.-)%-") or "")
+      if rs then
+        if seen[r.char] and seen[r.char] ~= rs then conflict[r.char] = true end
+        seen[r.char] = seen[r.char] or rs
+      end
+    end
+  end)
+  local saved = A.Util.RulesetName(db.lastRuleset)
+  local classes = type(db.classes) == "table" and db.classes or {}
+  local map, later = {}, {}
+  for c in pairs(cand) do
+    local n, r = splitChar(c)
+    local rs = not conflict[c] and (seen[c] or saved)
+    if rs then
+      local to = n .. " " .. r .. "-" .. rs
+      local ok = not played[to]
+      if not ok then
+        local lo, hi = dayRange(db, c)
+        local tlo, thi = dayRange(db, to)
+        local cls = classes[c]
+        if type(cls) == "string" and cls ~= "" and cls == classes[to] and lo and tlo then
+          if hi <= tlo and tlo - hi <= CHANGEOVER_DAYS then ok = true
+          elseif thi <= lo and lo - thi <= CHANGEOVER_DAYS then ok, later[c] = true, true end
+        end
+      end
+      if ok then map[c] = to end
+    end
+  end
+  return applyKeyMap(db, map, later, copy)
 end
 
 -- Ruleset names in keys. Character keys ("Name-Realm") and houses ("Realm-Faction") whose realm part is a
@@ -1031,6 +1121,9 @@ end
 local STEPS = {
   { "repairKeys", function(db) DB.RepairKeys(db) end },
   { "ruleset", function(db) DB.MigrateRuleset(db) end },
+  -- "First-Surname" (the surname the client answered as the realm) becomes "First Surname-<ruleset>" (FAL-593); before the
+  -- key merge, which then sees the full key
+  { "surnameRealmKeys", function(db, copy) DB.RenameSurnameKeys(db, copy) end },
   -- one character under a first-name key and a full-name key (DB.MergeCharKeys); a new good key clears the mark
   -- (Util.persist), and then the merge runs at once as well. After ruleset (the realms are canonical) and before relink,
   -- so the records it moves are linked in this pass

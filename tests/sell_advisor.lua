@@ -64,9 +64,12 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute(with({})).ahHeld, nil, "no min gain given: nothing held")
   r = V.Compute(with({ vendor = 10, junk = true }))
   eq(r.best, "vendor", "junk: vendor though the AH nets 890c more"); eq(r.ahHeld and r.ahHeld.why, "junk", "held as junk")
-  eq(RUtext(r):find("no sales seen", 1, true) ~= nil, true, "runner-up row says no sales seen: " .. RUtext(r))
+  eq(RUtext(r):find("never sold", 1, true) ~= nil, true, "runner-up row says you never sold one: " .. RUtext(r))
   r = V.Compute(with({ vendor = 10, junk = true, de = 2000, canDE = true }))
   eq(r.best .. "/" .. tostring(r.runner), "de/vendor", "junk with an enchanter: DE still wins, vendor behind it")
+  local rows = T.RunnerUpText(r)
+  eq(#rows == 2 and rows[1].text:find("beats", 1, true) ~= nil and rows[2].text:find("never sold", 1, true) ~= nil, true,
+    "FAL-592: DE over vendor, then the held AH: both rows")
   eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
   eq(V.Compute(with({ vendor = 950, junk = true, minGain = 100 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
   -- the wait mark needs the same min gain, and never marks junk
@@ -444,8 +447,39 @@ return function(A, eq, fresh, NOW)
   db.settings.verdictMinGain = 0
   JQ = 0
   eq(verdict(7).best, "vendor", "min gain off: grey with no sale evidence still vendors")
+  -- FAL-592: scans alone are no evidence (an expired listing reads as cleared): a grey item you never sold stays vendor
+  local realChance = A.SellChance.Chance
+  A.SellChance.Chance = function(i, o)
+    local c = realChance(i, o)
+    if i == 505 then c.chance, c.noData, c.scanOnly, c.sold = 0.9, nil, true, 0 end
+    return c
+  end
+  eq(verdict(7).best, "vendor", "grey, scans say it clears, you never sold one: vendor")
+  A.SellChance.Chance = function(i, o)
+    local c = realChance(i, o)
+    if i == 505 then c.chance, c.noData, c.sold = 0.9, nil, 3 end
+    return c
+  end
+  eq(verdict(7).best, "ah", "grey you sold 3 of: the AH may win")
+  A.SellChance.Chance = realChance
   JQ = 2
   eq(verdict(4).best, "ah", "green gear is never junk")
+  -- FAL-592: not loaded yet (no quality) but a vendor price from Auctionator: junk unknown, priced again once it loads
+  local loaded, gi, avp = false, GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID
+  GetItemInfo = function(id)
+    if not loaded and (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return nil end
+    return gi(id)
+  end
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) if id == 505 then return 40 end return avp and avp(_, id) end
+  SA.waiting[505] = nil
+  eq(SA.IsJunk({ itemID = 505, classID = 4 }), nil, "not loaded: no quality, junk unknown")
+  v = verdict(4)
+  eq(v ~= nil and v.ahHeld == nil, true, "not loaded: the AH is not held as junk yet")
+  eq(SA.waiting[505], true, "not loaded, no sale evidence: waits for the client")
+  loaded, JQ = true, 0
+  eq(SA.ItemLoaded(505), true, "its GET_ITEM_INFO_RECEIVED prices it again")
+  eq(verdict(4).best, "vendor", "loaded as grey: vendor")
+  GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID = gi, avp
   db.settings.verdictMinGain = nil
   GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID = plainGI, plainPrice
   H.Bump(); A.Data.Changed()

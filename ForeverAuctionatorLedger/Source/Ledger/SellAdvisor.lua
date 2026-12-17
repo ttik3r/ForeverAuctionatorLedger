@@ -376,9 +376,11 @@ end
 SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
 
 -- Junk when nothing shows it selling (FAL-591): a grey item, or white gear (weapon or armor). item = { itemID, link, classID }.
+-- nil while the client has not loaded the item (no quality yet).
 local GREY, WHITE, WEAPON, ARMOR = 0, 1, 2, 4
 function SA.IsJunk(item)
   local _, _, quality = itemInfo(item)
+  if quality == nil then return nil end
   if quality == GREY then return true end
   if quality ~= WHITE then return false end
   local classID = item.classID or classOf(item.itemID)
@@ -386,14 +388,15 @@ function SA.IsJunk(item)
 end
 
 -- Items priced before the client had loaded them (GetItemInfo came back empty and asked the server; no sell price
--- yet, so no vendor way). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
+-- yet, so no vendor way; or no quality yet, so no junk check). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
 SA.waiting = {}
 
 -- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf, classID } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, and `bound` = true under noAH), or nil. A random-suffix version is priced
 -- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way. The AH beats the vendor only
--- by ctx.minGain a unit, and never for junk (SA.IsJunk) with no sale evidence (SellChance's noData).
+-- by ctx.minGain a unit, and never for junk (SA.IsJunk) you never sold: scans count an expired listing as cleared, so a
+-- grey robe relisted every day reads as selling (FAL-592).
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
   local id = item.itemID
@@ -416,10 +419,13 @@ function SA.Evaluate(item, ctx)
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
   local canDE = ctx.canDE
   if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
+  local unsold = (c.sold or 0) == 0
+  local junk = unsold and SA.IsJunk(item)
+  if junk == nil and unsold and id then SA.waiting[id] = true end -- junk or not once the client has its quality
   local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
     confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut, minGain = ctx.minGain,
-    junk = c.noData and SA.IsJunk(item) or nil })
+    junk = junk or nil })
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end
