@@ -6441,6 +6441,18 @@ do
   local t = visibleTexts()
   check(t:find("RECIPE", 1, true) and t:find("KNOWN BY", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "All headers not drawn")
   check(t:find("Mooncloth", 1, true) and t:find("Not learned", 1, true), "All rows: the recipe and Not learned are drawn")
+  -- under each recipe that makes an item, the item row: drawn with the product and its price each under Profit
+  local shownAll = cl.list.rows
+  for i, d in ipairs(shownAll) do
+    if d.childOf then check(shownAll[i - 1] == d.childOf, "All: an item row is not directly under its recipe") end
+    if not d.childOf and d.sub then check(shownAll[i + 1] == d.sub, "All: a recipe that makes an item has no item row under it") end
+  end
+  check(moon and moon.sub and moon.sub.itemID == 14342 and moon.recipeItemID == 14526 and moon.itemID == 14526,
+    "Mooncloth's recipe row shows the pattern, its item row the Mooncloth item")
+  local moonItem = rowWhere(function(d) return d.childOf and d.childOf.name == "Mooncloth" end)
+  local priceText = moonItem and moonItem.cells[4].fs:GetText() or ""
+  check(moonItem and priceText:find(A.Util.CoinsShort(PRICE[14342]), 1, true) and moonItem.cells[2].fs:GetText() == "",
+    "Mooncloth's item row is drawn with the item's price each under Profit and nothing under Known by")
   click(cl.chips.timers, "My timers"); tickSeconds(0.2); checkNoErrors("my timers")
   check(cl:View() == "timers" and cl.lists.timers.frame:IsShown() and not cl.lists.all.frame:IsShown(), "My timers shows its own list")
   check(A.UI.Settings().transmutesView == "timers", "the view is remembered")
@@ -6487,10 +6499,11 @@ do
   local mv = view.pages.market
   local sel0 = mv.sel
   do
-    local r = rowWhere(function(d) return d.name == "Mooncloth" end)
+    local r = rowWhere(function(d) return d.childOf and d.childOf.name == "Mooncloth" end)
     local page0, id = view.page, r and r._pgData.itemID
-    click(r, "cooldowns row"); tickSeconds(0.2)
-    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id), "a Cooldowns row click should peek at its product and keep the page")
+    click(r, "cooldowns item row"); tickSeconds(0.2)
+    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id) and id == 14342,
+      "a click on a recipe's item row should peek at the product and keep the page")
     win.peek:Close()
   end
   mv:Select(sel0)
@@ -8729,7 +8742,10 @@ do
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
   do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
     local Sk = A.UI.Skin
-    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+    -- UI-SortArrow is 16 x 8; its arrow fills columns 1-7 and rows 0-6 (measured on the texture), so the crop is 7 x 7 pixels
+    local ARROW_TC = { 1 / 16, 8 / 16, 0, 7 / 8 }
+    local BEVEL = { native = 4, raised = 2, flat = 1 } -- what each button style draws at its edge, in px
+    for _, skin in ipairs({ "stone", "blizzard", "terminal", "ellesmere" }) do
       Sk.SetTheme(skin); tickSeconds(0.2)
       for i, dd in ipairs(dropdowns()) do
         local ch = dd.chev
@@ -8741,6 +8757,12 @@ do
           check(ch._file == "Interface\\Buttons\\UI-SortArrow" and not ch._flipY and (ch._rot or 0) == 0,
             where .. ": the chevron must be the sort arrow's own texture, unflipped and unrotated, which points down")
           check(ch:GetRight() <= dd:GetRight() and dd:GetRight() - ch:GetRight() <= 10, where .. ": the chevron is not at the right edge")
+          local tc = ch._tc
+          check(tc and math.abs(tc[1] - ARROW_TC[1]) + math.abs(tc[2] - ARROW_TC[2]) + math.abs(tc[3] - ARROW_TC[3]) + math.abs(tc[4] - ARROW_TC[4]) < 1e-6,
+            where .. ": the chevron must crop the sort arrow to its own pixels (columns 1-7, rows 0-6 of 16 x 8)")
+          check(ch:GetWidth() == 7 and ch:GetHeight() == 7, where .. ": the chevron box is the arrow's 7 x 7 pixels")
+          check(dd:GetRight() - ch:GetRight() >= (BEVEL[dd.mode] or 99) + 2, where .. ": the chevron sits on the " .. tostring(dd.mode) .. " bevel")
+          check(math.abs((ch:GetTop() + ch:GetBottom()) / 2 - (dd:GetTop() + dd:GetBottom()) / 2) < 0.01, where .. ": the chevron is not centred vertically")
           check(dd.fs:GetRight() <= ch:GetLeft() + 0.5, where .. ": the label runs into the chevron")
           check(dd.fs._justH == "CENTER" and math.abs((dd.fs:GetLeft() - dd:GetLeft()) - (dd:GetRight() - dd.fs:GetRight())) < 0.5,
             where .. ": the label should stay centred, with the same room on both sides")
@@ -8825,20 +8847,6 @@ do
     check(sset.skin == "terminal", "skin dropdown did not store terminal")
     pickFromDropdown(dropdowns()[1], "Classic")
     check(sset.skin == "blizzard", "skin dropdown did not store Classic")
-    pickFromDropdown(dropdowns()[1], "Classic dark")
-    check(sset.skin == "classicdark", "skin dropdown did not store Classic dark")
-    do -- the selected sidebar label turns dark on the solid gold fill at once, and gold again on another skin
-      local function selColor(skin)
-        local r, g, b = sp.rows[sp.section].name:GetTextColor()
-        local want = skin == "classicdark" and A.UI.Themes.classicdark.selFg or A.UI.Themes[skin].c.gold
-        check(math.abs(r - want[1]) < 0.01 and math.abs(g - want[2]) < 0.01 and math.abs(b - want[3]) < 0.01,
-          skin .. ": selected Settings sidebar label colour after a skin switch from Look")
-      end
-      selColor("classicdark")
-      pickFromDropdown(dropdowns()[1], "Classic")
-      selColor("blizzard")
-      pickFromDropdown(dropdowns()[1], "Classic dark")
-    end
     pickFromDropdown(dropdowns()[1], "Stone")
     check(sset.skin == "stone", "skin dropdown did not store stone")
     pickFromDropdown(dropdowns()[2], "120%")
@@ -11875,6 +11883,8 @@ do
         and r1.amount:GetText():find(CS(t1.total), 1, true), "the type group header lacks its type, units or subtotal")
       check(r1.chev:IsShown() and not r1.icon:IsShown() and r2.icon:IsShown() and not r2.chev:IsShown(), "sub-headers carry a chevron, items an icon")
       check(r1.chev._rot == 0 and not r1.chev._flipY, "an open group's chevron should point down")
+      check(r1.chev._tc and r1.chev._tc[1] == 1 / 16 and r1.chev._tc[2] == 8 / 16 and r1.chev._tc[3] == 0 and r1.chev._tc[4] == 7 / 8
+        and r1.chev:GetWidth() == 7 and r1.chev:GetHeight() == 7, "a group's chevron should crop the sort arrow to its own 7 x 7 pixels, so it turns about its centre")
       click(r1, "AH column first type group"); tickSeconds(0.1)
       local after = bc:Entries("ah")
       check(#after == nAll - #t1.items and not after[1].open, "closing a type group should hide its items")
@@ -12509,9 +12519,9 @@ do
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
         name .. ": ledger source row highlight not on the theme")
       local nav = win.view.tabs.ledger
-      local NAV = { stone = "raised", blizzard = "underline", classicdark = "fill", terminal = "underline", ellesmere = "underline" }
+      local NAV = { stone = "raised", blizzard = "underline", terminal = "underline", ellesmere = "underline" }
       check(th.nav == NAV[name], name .. ": nav style is " .. tostring(th.nav) .. ", expected " .. tostring(NAV[name]))
-      check(nav.bg:IsShown() == (NAV[name] == "raised" or (NAV[name] == "fill" and nav.selected == true)), name .. ": nav tab look not switched")
+      check(nav.bg:IsShown() == (NAV[name] == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.filters
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),
@@ -16682,7 +16692,7 @@ do
   end
   for _, ts in ipairs({ 0, 4 }) do
     Sk.ApplyTextSize(ts)
-    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal", "ellesmere" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal", "ellesmere" }) do
       Sk.SetTheme(skin); tickSeconds(0.1)
       local where = "alert card " .. skin .. " text +" .. ts
       for i, c in ipairs(AC.Shown()) do
@@ -17097,9 +17107,13 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
   -- FAL-584: in every theme the window wears its frame (the title on the plaque or the flat title bar) with the logo
-  -- as its top-left corner piece, no row's text under the logo, and no scroll bar while the release fits
+  -- as its top-left corner piece, no row's text under the logo, and no scroll bar while the release fits. The fit is
+  -- checked on a short release (the newest one's first three entries): a real release can be long enough to scroll.
   do
     local S, skin0 = A.UI.Skin, A.UI.Skin.theme.name
+    local real = A.WhatsNew[1]
+    A.UI.ShowWhatsNew({ { version = real.version, date = real.date, items = { real.items[1], real.items[2], real.items[3] } } })
+    tickSeconds(0.1)
     for _, name in ipairs(A.DB.SKIN_KEYS) do
       S.Apply(name); tickSeconds(0.1)
       local logo = wn.logo
@@ -17119,7 +17133,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       end
       check((wn.scroll:GetVerticalScrollRange() or 0) == 0, name .. ": one release that fits should not scroll")
     end
-    S.Apply(skin0); tickSeconds(0.1)
+    S.Apply(skin0); A.UI.ShowWhatsNew(); tickSeconds(0.1)
   end
   local newest, entry = A.WhatsNew[1], nil
   for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end

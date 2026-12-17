@@ -14,7 +14,7 @@ async page => {
   const BASE = url.origin;
   const OUT = decodeURIComponent(url.hash.slice(1)).replace(/\/+$/, '');
   if (!OUT) throw new Error('open the playground as /playground/#<screenshot folder>');
-  const SKINS = ['stone', 'blizzard', 'classicdark', 'terminal', 'ellesmere'];
+  const SKINS = ['stone', 'blizzard', 'terminal', 'ellesmere'];
   const W = 1280, H = 800; // the playground's screen, in the units the Lua side clicks in
   const MIN_W = 840, MIN_H = 498; // the window's smallest size (UI/Window.lua)
   // The mock has no AuctionHouseFrameDisplayModeTabTemplate (the Blizzard tab template under the Auction House); the Ledger

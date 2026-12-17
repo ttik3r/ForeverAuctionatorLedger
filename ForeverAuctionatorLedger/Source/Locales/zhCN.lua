@@ -2689,7 +2689,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   -- UI/Themes.lua
   L["Stone"] = "石质"
   L["Classic"] = "经典"
-  L["Classic dark"] = "经典深色"
   L["Terminal"] = "终端"
   -- UI/Tooltip.lua
   L["Your postings"] = "你的上架"

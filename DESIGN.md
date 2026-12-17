@@ -1,6 +1,6 @@
 ---
 name: Forever Auctionator Ledger
-description: A WoW addon ledger window with live-switchable skins (Stone, Classic, Classic dark, Terminal, EllesmereUI) inside a Blizzard frame.
+description: A WoW addon ledger window with live-switchable skins (Stone, Classic, Terminal, EllesmereUI) inside a Blizzard frame.
 colors:
   stone-bg: "#2a2d33"
   stone-panel: "#1b1d21"
@@ -46,14 +46,6 @@ colors:
   classic-blue: "#5aa0f0"
   classic-orange: "#ff9a3a"
   classic-grey: "#b4afa2"
-  classicdark-bg: "#0c0c0e"
-  classicdark-panel: "#141416"
-  classicdark-side: "#101012"
-  classicdark-border: "#3a3426"
-  classicdark-nav-bg: "#0a0a0c"
-  classicdark-field: "#08080a"
-  classicdark-chip-off: "#e6dcc0"
-  classicdark-sel-fg: "#120f08"
   terminal-bg: "#111116"
   terminal-panel: "#17171e"
   terminal-side: "#1a1a23"
@@ -157,10 +149,10 @@ Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/d
 
 **Creative North Star: "The Same Ledger in Many Lights"**
 
-One ledger, several skins. Stone is dark slate with bronze bevels and gold headings. Classic is the game's own marble and stock red buttons, close to the Auction House. Classic dark is Classic with the marble off. Terminal is a dense, flat, near-black blue-grey sheet with one cyan accent; EllesmereUI is Terminal's shape in the EllesmereUI suite's greys and accent. Every screen reads colour, panel kind, button, nav and chrome style from the active theme, so no screen shows another theme's look.
+One ledger, several skins. Stone is dark slate with bronze bevels and gold headings. Classic is the game's own marble and stock red buttons, close to the Auction House. Terminal is a dense, flat, near-black blue-grey sheet with one cyan accent; EllesmereUI is Terminal's shape in the EllesmereUI suite's greys and accent. Every screen reads colour, panel kind, button, nav and chrome style from the active theme, so no screen shows another theme's look.
 
 **Key Characteristics:**
-- Skins (`Themes.order`): Stone, Classic (theme key `blizzard`, kept for saved settings), Classic dark (`classicdark`), Terminal, EllesmereUI (`ellesmere`, offered only while EllesmereUI is loaded). Skins switch live; every built view re-skins at once.
+- Skins (`Themes.order`): Stone, Classic (theme key `blizzard`, kept for saved settings), Terminal, EllesmereUI (`ellesmere`, offered only while EllesmereUI is loaded). Skins switch live; every built view re-skins at once. A saved removed skin opens as the closest one left (`classicdark` as Classic), else as Stone.
 - The standalone window follows the player's pick.
 - Helpers attached to a default Blizzard window follow the Fixed Blizzard Rule below. Other helpers keep a fixed skin or follow the selected one.
 - Blizzard frame outside, addon skin inside.
@@ -169,12 +161,12 @@ One ledger, several skins. Stone is dark slate with bronze bevels and gold headi
 
 ## Colors
 
-Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Tokens: `bg` (view), `panel`, `dialog`, `border`, `gold`, `text`, `muted`, `dim`, `green`, `red`, `blue`, `orange`, `grey`, `label` (headings), `num` (big numbers), `line` and `area` (profit line), `grid`, `hi` (row hover), `rowline`, `btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark`, `navBg`, `field/fieldEdge`, and the category colours `catAh/catMail/catTrade/catQuest/catVendor/catLoot/catSpend/catOther`. Optional tokens and their fallbacks: `side` (panel), `sideBorder` (border), `head` (text), `accent` (blue), `zebra` (clear), `ring` (goblin green), `chipOff` (dim; an unselected chip's label on a native button). Theme field `selFg` is the text on a gold-filled tab or sidebar item.
+Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Tokens: `bg` (view), `panel`, `dialog`, `border`, `gold`, `text`, `muted`, `dim`, `green`, `red`, `blue`, `orange`, `grey`, `label` (headings), `num` (big numbers), `line` and `area` (profit line), `grid`, `hi` (row hover), `rowline`, `btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark`, `navBg`, `field/fieldEdge`, and the category colours `catAh/catMail/catTrade/catQuest/catVendor/catLoot/catSpend/catOther`. Optional tokens and their fallbacks: `side` (panel), `sideBorder` (border), `head` (text), `accent` (blue), `zebra` (clear), `ring` (goblin green).
 
 ### Category colours
 One colour per source of gold, set per skin (`cats()` in Themes.lua) and read through `Skin.CatColor(key)` (`Skin.CAT_COLORS` for a chart's parts). A source has the same colour on every page: its Activity badge and chip, the dots of Where gold came from, the profit chart's parts and their legend.
 
-| Token | Sources | Stone | Classic, Classic dark | Terminal, EllesmereUI |
+| Token | Sources | Stone | Classic | Terminal, EllesmereUI |
 |---|---|---|---|---|
 | catAh | Auction house | #6cc3ef | #72c0f8 | #3c9add |
 | catMail | Mail | #c08ae0 | #d09cff | #c991f0 |
@@ -206,12 +198,6 @@ One colour per source of gold, set per skin (`cats()` in Themes.lua) and read th
 - Button tints: fill rgba(255,255,255,0.04), selected rgba(255,209,0,0.2), text (#b3ad9c), selected text white, bevel light and dark rgba(255,255,255,0.14). Real buttons are the stock red `UIPanelButtonTemplate`.
 - Grid rgba(255,255,255,0.09), row line 6% white, row hover rgba(255,230,153,0.08).
 - Semantic: green (#4fe070), red (#ff6a5a), blue (#5aa0f0), orange (#ff9a3a), grey (#b4afa2).
-
-### Classic dark
-Classic's tables and code path (native red buttons, portrait, plaque) with the marble off.
-- View (#0c0c0e), flat panel (#141416), side panel (#101012), border and side border (#3a3426), nav bar (#0a0a0c), field (#08080a), row line 5% white.
-- `accent` is the gold; unselected chip labels (#e6dcc0).
-- Gold-filled selected nav tab (`nav = "fill"`) and sidebar item (`sideSel = "solid"`), text on them #120f08; a gold rule under panel headings (`headRule`); gold check box edges (`goldCheck`).
 
 ### Terminal
 - **Ink View** (#111116), **Terminal Panel** (#17171e), **Side Panel** (#1a1a23, list panels), border (#2a2b37).
@@ -260,7 +246,7 @@ Window: Blizzard `ButtonFrameTemplate` outside; the skinned view inside. Minimum
 
 Metrics (`Skin.LAYOUT` stock values; a theme's `layout` table overrides; read through `Skin.Metric`):
 
-| Metric | Stock (Stone, Classic, Classic dark) | Terminal, EllesmereUI |
+| Metric | Stock (Stone, Classic) | Terminal, EllesmereUI |
 |---|---|---|
 | winTop (view top inset) | 28 (not in `Skin.LAYOUT`: the view starts under the template's title bar; a drawer reads `Metric("winTop") or 28`) | 26 |
 | winPad (view side inset) | 6 | 6 |
@@ -275,7 +261,7 @@ Metrics (`Skin.LAYOUT` stock values; a theme's `layout` table overrides; read th
 
 Compact metrics for the Goldmaking pages (`Skin.COMPACT`, theme `compact` overrides, read through `Skin.Compact`): barH 26, btnH 22, gap 3, rowH 24; Terminal and EllesmereUI: barH 24, btnH 20, gap 2, rowH 20.
 
-With the portrait shown (Stone, Classic, Classic dark), the nav tabs step right of the portrait.
+With the portrait shown (Stone, Classic), the nav tabs step right of the portrait.
 
 ### Frames and drawers
 - **The Frame Rule.** Blizzard frame outside, the addon's skin inside.
@@ -288,11 +274,11 @@ With the portrait shown (Stone, Classic, Classic dark), the nav tabs step right 
 
 Depth comes from borders, bevels and tonal layers; there are no drop shadows on panels.
 - **Stone:** inset panels (2 px border, bronze light edge #5e5238, dark edge #08080a), rock grain over the panel fill, raised bevelled buttons.
-- **Classic:** flat 1 px panels at 38% black over the marble view; thin dark insets; native buttons. Classic dark: the same panels opaque (#141416) on a near-black view.
+- **Classic:** flat 1 px panels at 38% black over the marble view; thin dark insets; native buttons.
 - **Terminal, EllesmereUI:** flat 1 px lines, no textures, tonal steps between view, panel and side (Terminal #111116, #17171e, #1a1a23).
 - Panel kinds: `inset`, `flat`, and `thin` (1 px dark line plus a faint lighter inner line; supported by `Skin.Panel`, no theme uses it).
-- Panel titles: the title style from Typography at (12, -8); themes with `headRule` draw a gold rule under them at 55%.
-- Selected rows: `gradient` fill (Stone, Classic, Classic dark) or `flat` fill (Terminal, EllesmereUI).
+- Panel titles: the title style from Typography at (12, -8).
+- Selected rows: `gradient` fill (Stone, Classic) or `flat` fill (Terminal, EllesmereUI).
 
 ## Shapes
 
@@ -308,15 +294,14 @@ Square corners throughout; the form language is rectangles with 1 to 2 px border
 ### Buttons
 One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted. Button heights come from `btnH`, or `Skin.Compact("btnH")` on the Goldmaking pages (pass `"compact"` as the height), never a literal; both re-height on a skin change. A height that is deliberately different (a title-bar close X, a row button capped at its row) is a number with a one-line reason beside it.
 - **Stone (`raised`, 24 px):** bevelled bronze; selected fill #41361d with gold text #ffd24a; pressed flips the bevel.
-- **Classic, Classic dark (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button; an unselected chip's label is `chipOff`.
+- **Classic (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button; an unselected chip's label is `dim`.
 - **Terminal, EllesmereUI (`flat`, 20 px):** flat fill, 1 px line (`btnLight`); primary action is the accent fill.
 - Hover: a 6% white additive light on raised and flat buttons. Disabled: `dim` text; raised keeps its frame over a 60% fill, flat drops to a faint edge.
-- Chips are buttons with a selected state (`SetSelected`). Selected: raised `btnSelBg` fill, `btnSelFg` text, bevel flipped; flat the accent at 20% with an accent edge and `btnSelFg` text; native the stock lit highlight with gold text (off: `chipOff`).
+- Chips are buttons with a selected state (`SetSelected`). Selected: raised `btnSelBg` fill, `btnSelFg` text, bevel flipped; flat the accent at 20% with an accent edge and `btnSelFg` text; native the stock lit highlight with gold text (off: `dim`).
 
 ### Navigation
 - **Stone:** `raised`, buttons in an inset bar (#14161a).
 - **Classic:** `underline` on a rgba(0,0,0,0.55) bar.
-- **Classic dark:** `fill`: the selected tab is filled gold with `selFg` text; the selected sidebar item too (`sideSel = "solid"`).
 - **Terminal, EllesmereUI:** `underline`, selected tab in the accent.
 
 ### KPI tiles
@@ -340,12 +325,12 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 
 ### Fields
 - Search boxes (`Skin.SearchBox`) use `field` fill and `fieldEdge` outline; the edge turns gold while the box has focus.
-- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick; themes with `goldCheck` draw the box edge gold. Disabled (`SetEnabled(false)`): box edge, tick and label in `dim`, no hover light, clicks ignored.
+- Check boxes (`Skin.Check`): a 14 px box in `field` / `fieldEdge` with a gold tick. Disabled (`SetEnabled(false)`): box edge, tick and label in `dim`, no hover light, clicks ignored.
 - Dropdowns (`Skin.Dropdown`): a button in the skin's style, labelled with the picked entry (left-aligned) that opens a radio menu. A down chevron sits at the right edge (`btnFg`; gold on a native button; `dim` when disabled); the label truncates before it and `fit` grows the button to the widest choice plus the chevron.
 
 ### Headings
 `Skin.Heading(parent, text, level)` is the one heading; levels:
-- **panel:** `base` font, sentence case, `label` colour, a range chip after it (`fs.chip`, see Headings above; a panel's title, `Skin.Panel` uses it); a gold rule at 55% under it only in themes with `headRule`.
+- **panel:** `base` font, sentence case, `label` colour, a range chip after it (`fs.chip`, see Headings above; a panel's title, `Skin.Panel` uses it), no rule.
 - **section:** `normal` font in `head`, a faint `border` rule under it (optional), a muted count (`SetCount`).
 - **sub:** `label` font in `accent`, no rule.
 

@@ -42,7 +42,7 @@ function S.Apply(name)
   end
   -- optional tokens fall back to a base token (or a fixed colour)
   for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 },
-    ring = S.GOBLIN_GREEN, chipOff = "dim" }) do
+    ring = S.GOBLIN_GREEN }) do
     if not th.c[k] then
       local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
@@ -830,7 +830,7 @@ function S.Panel(parent, opts)
   f.edge = newEdge(f)
   S.Track(f, applyPanel)
   if opts.title then
-    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = S.Space.m })
+    f.title = S.Heading(f, opts.title, "panel")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", S.Space.m, -S.Space.s)
   end
   return f
@@ -894,13 +894,13 @@ function S.Divider(parent, color, a)
   return t
 end
 
--- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "sub") and the height
--- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
--- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
--- font string; the rule hangs 3 px under it and runs to the parent's right edge.
---   "panel"   sentence case in the base font and the label colour (FAL-460); a gold rule at 55% only where the theme
---             has headRule. fs.chip, a small muted font string after it, holds the range or window ("· 30 days");
---             UI.FitRangeHeader fills it and UI.HeaderWidth measures both.
+-- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "panel" and "sub") and
+-- the height the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the
+-- rule stops short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller
+-- anchors the font string; the rule hangs 3 px under it and runs to the parent's right edge.
+--   "panel"   sentence case in the base font and the label colour (FAL-460), no rule. fs.chip, a small muted font
+--             string after it, holds the range or window ("· 30 days"); UI.FitRangeHeader fills it and UI.HeaderWidth
+--             measures both.
 --   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.
 --   "sub"     label font in the accent colour, no rule.
 function S.Heading(parent, text, level, opts)
@@ -932,14 +932,10 @@ function S.Heading(parent, text, level, opts)
     bindText(fs, C.accent, true)
     fs:SetText(text or "")
   end
-  if level ~= "sub" and opts.rule ~= false then
+  if level == "section" and opts.rule ~= false then
     rule = parent:CreateTexture(nil, "ARTWORK")
     rule:SetHeight(1)
-    if level == "panel" then
-      S.Track(rule, function(t) setColor(t, C.gold, 0.55); t:SetShown(S.theme.headRule and true or false) end)
-    else
-      S.SetColor(rule, C.border, 0.5)
-    end
+    S.SetColor(rule, C.border, 0.5)
     rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
     rule:SetPoint("RIGHT", parent, "RIGHT", -(opts.right or 0), 0)
   end
@@ -962,12 +958,6 @@ end
 -- Fill for the selected row: gold gradient fading to the right, else a flat tint.
 local function applySelectFill(tex)
   local c = C.gold
-  if tex._ahlSolid and S.theme.sideSel == "solid" then -- a sidebar item in a theme that fills it solid gold
-    tex:SetColorTexture(1, 1, 1, 1)
-    local ok = tex.SetGradient and CreateColor and pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 1), CreateColor(c[1], c[2], c[3], 1))
-    if not ok then setColor(tex, c, 1) end
-    return
-  end
   if S.theme.rowSel == "gradient" and tex.SetGradient and CreateColor then
     tex:SetColorTexture(1, 1, 1, 1)
     local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
@@ -980,11 +970,7 @@ local function applySelectFill(tex)
   end
   setColor(tex, c, 0.14)
 end
--- side: a sidebar item (Settings, Stats, Help), which some themes fill solid gold (theme.sideSel = "solid").
-function S.SelectFill(tex, side) tex._ahlSolid = side or nil; S.Track(tex, applySelectFill) end
-
--- Text colour of the selected sidebar item: gold, or dark on the solid gold fill.
-function S.SideSelFg() return S.theme.sideSel == "solid" and S.theme.selFg or C.gold end
+function S.SelectFill(tex) S.Track(tex, applySelectFill) end
 
 -- Lay frames out left to right inside parent (full height) by weight, re-run on resize. minW(i), when given, is the
 -- least width frame i needs (px): a frame whose weighted share is narrower than that gets its minimum and the others
@@ -1280,7 +1266,6 @@ end
 local function navLook(b)
   local th = S.theme
   local raised = th.nav == "raised"
-  local fill = th.nav == "fill"
   b.fs:ClearAllPoints()
   b.fs:SetPoint("CENTER", b, "CENTER", 0, raised and 0 or 1)
   if raised and th.shadow then
@@ -1292,12 +1277,9 @@ local function navLook(b)
   b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad")))
   b:SetHeight(raised and th.btnH or (S.Metric("navH") - 2))
   local sel = b.selected
-  b.bg:SetShown(raised or (fill and sel and true or false))
+  b.bg:SetShown(raised)
   b.edge.SetShown(raised)
-  if fill then
-    setColor(b.bg, C.gold)
-    b.under:Hide()
-  elseif raised then
+  if raised then
     setColor(b.bg, sel and C.btnSelBg or C.btnBg)
     if sel then b.edge.SetColors(C.btnDark, C.btnLight) else b.edge.SetColors(C.btnLight, C.btnDark) end
     b.under:Hide()
@@ -1306,9 +1288,7 @@ local function navLook(b)
     b.under:SetShown(sel and true or false)
   end
   local c
-  if raised then c = sel and C.btnSelFg or C.btnFg
-  elseif fill then c = sel and th.selFg or C.muted
-  else c = sel and C.text or C.muted end
+  if raised then c = sel and C.btnSelFg or C.btnFg else c = sel and C.text or C.muted end
   b.fs:SetTextColor(c[1], c[2], c[3])
 end
 
@@ -1407,7 +1387,7 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
-        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.chipOff[1], C.chipOff[2], C.chipOff[3]) end
+        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end
       elseif self.tintSet and self.fs and self:IsEnabled() then -- see SetTint: the stock label is gold already
         local f = C[self.tint] or C[self.tintRest]
         if not f then
@@ -1492,15 +1472,30 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
+-- The chevron (the down arrow): UI-SortArrow is 16 x 8 with the arrow in columns 1 to 7 and rows 0 to 6 (row 7 is a faint
+-- fringe, the rest clear), pointing down as it is. The crop is the arrow's own 7 x 7 pixels, so it sits centred in its box
+-- whatever the box is anchored to, and turns about its centre (FAL-617: the whole texture put the arrow low and left in an
+-- 8 x 7 box). Returns the texture; the caller anchors it and colours it.
+local CHEV_W, CHEV_H = 7, 7
+function S.Chevron(parent)
+  local t = parent:CreateTexture(nil, "OVERLAY")
+  t:SetTexture("Interface\\Buttons\\UI-SortArrow")
+  t:SetTexCoord(1 / 16, 8 / 16, 0, 7 / 8)
+  t:SetSize(CHEV_W, CHEV_H)
+  return t
+end
+
 -- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu. The label stays
 -- centred, as on any button, in a box with the same room on both sides: the room the chevron (the down arrow, button
--- text colour; gold on a native button) takes at the right edge, a decoration with a 4 px pad (FAL-476). So the text
--- sits where it would without the chevron and a long label truncates before it, on both sides.
+-- text colour; gold on a native button) takes at the right edge (FAL-476). So the text sits where it would without the
+-- chevron and a long label truncates before it, on both sides. The chevron is inset from the edge by CHEV_PAD, more than
+-- the skin's bevel: the native button's rounded red cap takes about 4 px, the bronze bevel 2 and the flat line 1 (FAL-617).
 -- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
 -- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
 -- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
 -- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
-local CHEV_W, CHEV_H, CHEV_PAD = 8, 7, 4
+local CHEV_PAD = { native = 7, raised = 4, flat = 4 } -- by button mode (b.mode); the label's room is the same on every skin
+local CHEV_SIDE = 16
 function S.Dropdown(parent, opts)
   local dd = {}
   local b = S.Button(parent, "", opts.width, nil, function(self)
@@ -1513,12 +1508,16 @@ function S.Dropdown(parent, opts)
   end)
   dd.frame = b
   b.dropdown = dd
-  b.chev = b:CreateTexture(nil, "OVERLAY")
-  b.chev:SetTexture("Interface\\Buttons\\UI-SortArrow")
-  b.chev:SetTexCoord(0, 0.5625, 0, 1) -- the sort arrow's own texture points down
-  b.chev:SetSize(CHEV_W, CHEV_H)
-  b.chev:SetPoint("RIGHT", b, "RIGHT", -CHEV_PAD, 0)
-  b.padSide = CHEV_PAD + CHEV_W + CHEV_PAD -- the room each side of the label: clear of the chevron, and symmetric
+  b.chev = S.Chevron(b)
+  local function place() -- the chevron's inset follows the skin's button style
+    local pad = CHEV_PAD[b.mode] or CHEV_PAD.raised
+    if b.chevPad == pad then return end
+    b.chevPad = pad
+    b.chev:ClearAllPoints()
+    b.chev:SetPoint("RIGHT", b, "RIGHT", -pad, 0)
+  end
+  b.padSide = CHEV_SIDE -- the room each side of the label: clear of the chevron, and symmetric
+  place()
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", b.padSide, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -b.padSide, 0)
@@ -1526,6 +1525,7 @@ function S.Dropdown(parent, opts)
   local restyle = b.Restyle
   function b:Restyle() -- runs on every skin change and state change: the chevron follows the label
     restyle(self)
+    place()
     local c = (not self:IsEnabled()) and C.dim or (self.mode == "native" and C.gold or C.btnFg)
     self.chev:SetVertexColor(c[1], c[2], c[3])
   end
@@ -1794,7 +1794,7 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight, pill)
   lit(b)
   local function look()
     local on = b:IsEnabled()
-    local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    local c = on and C.fieldEdge or C.dim
     if pill then
       b.tick:Show()
       b.tick:ClearAllPoints()

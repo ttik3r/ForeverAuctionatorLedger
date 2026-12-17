@@ -156,6 +156,8 @@ return function(A, eq, fresh, NOW)
     eq(u.name, "Pattern: Mooncloth", "named by its recipe item")
     eq(u.len, 4 * 86400, "the length is the client's base cooldown")
     eq(u.profit, profit, "the profit of one craft from the recipe data")
+    eq(u.itemID, 14342, "the product is the item one craft makes")
+    eq(u.value, prices[14342], "the product's price each, for the item row under the recipe")
     eq(u.perDay, math.floor(profit / 4 + 0.5), "per day over the cooldown")
     eq(u.price, 20000, "the recipe costs the vendor price")
     eq(u.payback, CD.PaybackDays(20000, u.perDay), "days to pay back = recipe price / profit per day")
@@ -190,11 +192,14 @@ return function(A, eq, fresh, NOW)
     eq(kr and kr.chars[1], char, "All lists it as known by that character, with no cooldown recorded yet")
     eq(kr and kr.perDay, math.floor(profit / 4 + 0.5), "priced per day over the client's length")
     eq(kr and kr.readyAt, nil, "and no timer")
+    eq(kr and kr.recipeItemID, 14526, "a known recipe has its recipe item too")
     db2.knownRecipes = {}
     db2.cooldowns = { ["Bob-Realm"] = { [18560] = { name = "Mooncloth", readyAt = NOW, len = 4 * 86400 } } }
     rows = CD.Rows(db2, NOW, price, price, nil, nil, true)
     eq(find(rows, "recipeItemID", 14526), nil, "a recorded cooldown also means it is known")
     eq(find(rows, "kind", "known") ~= nil, true, "and shows as a known row")
+    local _, recorded = CD.Rows(db2, NOW, price, price, nil, nil, true)
+    eq(find(recorded, "kind", "known").recipeItemID, 14526, "a recorded cooldown's recipe: the item that teaches its spell")
     -- a profession none of your characters has: All covers every cooldown recipe of the data (FAL-615)
     db2.cooldowns = nil
     db2.profSkill = { [char] = { Mining = { cur = 300, max = 300, t = NOW } } }

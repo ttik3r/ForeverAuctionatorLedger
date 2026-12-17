@@ -44,14 +44,14 @@ return {
       A.Data.Changed()
     end)
 
-    P.step("a Cooldowns row")
+    P.step("a Transmutes item row")
     P.open("crafts")
     local page = P.view().pages.goldmaking
     P.click(page.cooldownsButton)
-    local row = rowOf(P, page.cooldowns.list, function(d) return d.name == "Mooncloth" end)
-    if P.expect(row, "Mooncloth is on the Cooldowns list") then
+    local row = rowOf(P, page.cooldowns.list, function(d) return d.childOf and d.childOf.name == "Mooncloth" end)
+    if P.expect(row, "Mooncloth's item row is on the Transmutes list") then
       P.click(row)
-      peeked(P, "goldmaking", BOLT, "a Cooldowns row")
+      peeked(P, "goldmaking", BOLT, "a Transmutes item row")
     end
     P.click(page.cooldownsButton)
 

@@ -2689,7 +2689,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   -- UI/Themes.lua
   L["Stone"] = "Piedra"
   L["Classic"] = "Clásico"
-  L["Classic dark"] = "Clásico oscuro"
   L["Terminal"] = "Terminal"
   -- UI/Tooltip.lua
   L["Your postings"] = "Tus publicaciones"

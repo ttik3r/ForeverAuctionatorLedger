@@ -2689,7 +2689,6 @@ FAL.AddLocale({ "zhTW" }, function(L)
   -- UI/Themes.lua
   L["Stone"] = "石材"
   L["Classic"] = "經典"
-  L["Classic dark"] = "經典深色"
   L["Terminal"] = "終端機"
   -- UI/Tooltip.lua
   L["Your postings"] = "你的上架"
