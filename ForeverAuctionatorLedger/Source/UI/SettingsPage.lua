@@ -3139,9 +3139,9 @@ function UI.CreateSettingsPage(parent, ctx)
   -- Open group key at a tab (default: the saved tab when it is the group open last, as when Settings opens again; else
   -- its first tab).
   function page:Select(key, keepScroll, tab)
+    key = SE.SectionKey(key)
     if not tab and key == st().settingsSection then tab = st().settingsTab end
     key, tab = SE.MovedTab(key, tab) -- FAL-623: a saved (market, tooltip) is the Tooltips group now
-    key = SE.SectionKey(key)
     tab = SE.TabKey(key, tab)
     self.section, self.tab = key, tab
     st().settingsSection, st().settingsTab = key, tab

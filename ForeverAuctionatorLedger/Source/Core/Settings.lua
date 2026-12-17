@@ -511,7 +511,6 @@ function SE.AddonStatus(name, loadedExtra)
   return "missing"
 end
 
--- Valid section key for a stored value: an older key goes to its group, an unknown one to the first section.
 -- FAL-623: the Item tooltip lines tab moved from Prices and deals to the Tooltips group; a saved or linked
 -- (market, tooltip) lands there.
 function SE.MovedTab(section, tab)
@@ -519,6 +518,7 @@ function SE.MovedTab(section, tab)
   return section, tab
 end
 
+-- Valid section key for a stored value: an older key goes to its group, an unknown one to the first section.
 function SE.SectionKey(key)
   key = SE.SECTION_ALIAS[key] or key
   for _, d in ipairs(SE.SECTIONS) do if d.key == key then return key end end
