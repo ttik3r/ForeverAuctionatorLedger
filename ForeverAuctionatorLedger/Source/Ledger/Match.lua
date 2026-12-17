@@ -139,12 +139,30 @@ end
 
 local function byId(a, b) return a.id < b.id end
 
+-- The open postings at a sale's price that can have produced it, oldest first, when together they hold its qty
+-- units and no one of them does (a mail for two auctions of one price); else nil.
+local function priceSpan(open, qty, doneState, t, unit)
+  local list, have
+  for _, q in ipairs(open or {}) do
+    if q.state == "open" and (q.remaining or 0) > 0 and priceFits(unit, q.unit) and plausible(q, doneState, t) then
+      list = list or {}
+      list[#list + 1] = q
+      have = (have or 0) + q.remaining
+    end
+  end
+  if list and have >= qty then
+    table.sort(list, byId)
+    return list
+  end
+end
+
 -- Takes qty units for a record of kind doneState at time t from the postings of its item: the best fitting
 -- open posting with enough units left, else the imported posting it closes (same quantity, and for a sale its
 -- price, from before the record): an open posting that can cover the record and can have produced it (plausible)
 -- outranks an imported one, whatever the other scores; one that cannot have produced it (an expiry of a posting
 -- still running, a sale before the posting) only wins over an imported posting that fits worse. Nothing fits
--- whole: a commodity sale spans the open postings, oldest first. strict (the migration): only plausible postings,
+-- whole: a commodity sale spans the open postings, oldest first. A sale whose chosen posting is not at its price
+-- spans the postings that are (priceSpan), if they cover it. strict (the migration): only plausible postings,
 -- and a span must cover the quantity.
 -- Returns the first posting used and the deposit share of the quantity taken (nil if no posting matched).
 local function claim(open, imported, qty, doneState, t, unit, strict)
@@ -161,17 +179,23 @@ local function claim(open, imported, qty, doneState, t, unit, strict)
     if doneState == "sold" then pick.soldQty = pick.qty end
     return pick, pick.deposit and A.Util.Round(pick.deposit)
   end
-  local list = { pick }
-  if not pick then
-    local have = 0
-    for _, q in ipairs(open or {}) do
-      if q.state == "open" and (not strict or plausible(q, doneState, t)) then
-        list[#list + 1] = q
-        have = have + (q.remaining or 0)
+  local list
+  if doneState == "sold" and unit and not (pick and priceFits(unit, pick.unit)) then
+    list = priceSpan(open, qty, doneState, t, unit)
+  end
+  if not list then
+    list = { pick }
+    if not pick then
+      local have = 0
+      for _, q in ipairs(open or {}) do
+        if q.state == "open" and (not strict or plausible(q, doneState, t)) then
+          list[#list + 1] = q
+          have = have + (q.remaining or 0)
+        end
       end
+      table.sort(list, byId)
+      if strict and have < qty then return nil end
     end
-    table.sort(list, byId)
-    if strict and have < qty then return nil end
   end
   local first, share, left = list[1], nil, qty
   for _, q in ipairs(list) do
@@ -292,24 +316,28 @@ end
 -- An open posting whose duration + 30 days have passed can no longer produce mail (mail is kept
 -- 30 days). It becomes state "lost": no longer on the AH, and an expiry record (lost = true,
 -- outcome unknown) holds its deposit as lost, since the deposit only comes back on a sale.
--- Postings without a known duration are left alone. Returns how many were marked.
+-- Postings without a known duration are left alone. A posting the sale links repair gave units back to (`reopened`:
+-- RelinkSales) becomes lost the same way but books no lost deposit: its outcome is unknown, and its expiry mail may
+-- already be booked on the posting the old matching chose. Returns how many were marked.
 function M.MarkLost(now)
   local db = A.DB.Get()
   local n = 0
   for _, p in pairs(db.postings) do
     local hours = p.state == "open" and hoursOf(p)
     if hours and (p.t or 0) + hours * 3600 + M.LOST_GRACE <= now then
-      local left = p.remaining or p.qty or 0
-      local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
       p.state = "lost"
       p.endT = (p.t or 0) + hours * 3600
-      local rec = {
-        itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
-        lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,
-        t = (p.t or 0) + hours * 3600,
-      }
-      A.DB.Stamp(rec)
-      table.insert(db.failures, rec)
+      if not p.reopened then
+        local left = p.remaining or p.qty or 0
+        local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
+        local rec = {
+          itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
+          lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,
+          t = (p.t or 0) + hours * 3600,
+        }
+        A.DB.Stamp(rec)
+        table.insert(db.failures, rec)
+      end
       n = n + 1
     end
   end
@@ -383,7 +411,7 @@ function M.Relink(db, copy)
   local dropped = dropTwins(db, copy)
   local recs = {}
   for _, r in ipairs(db.sales) do
-    if not r.postingId and not r.src then recs[#recs + 1] = r end
+    if not r.postingId and not r.src and not r.noPosting then recs[#recs + 1] = r end
   end
   for _, r in ipairs(db.failures) do
     if not r.postingId and not r.src and not r.lost then recs[#recs + 1] = r end
@@ -432,6 +460,279 @@ function M.Relink(db, copy)
   end
   if moved and A.Query then A.Data.Invalidate(); A.Query.SortByTime(db.sales) end
   return linked, dropped
+end
+
+-- ## Sale links (DB step "saleLinks")
+-- Before the best-fit match (FAL-304) a sale went to the oldest open posting that held its units, whatever its price:
+-- the sale sat on a stale posting at another price, the posting it came from stayed open (or closed with no sale),
+-- and a posting could carry more sale units than it held. This repair puts those sales on the posting they came from,
+-- the way the recorder picks one now. Native sales only (Journalator's pairing is J.Pair's), live and archived.
+--   A sale is bad when its posting carries more sale units than it holds (the excess: the sales that fit the
+--   posting's price stay, oldest first), or when its price is not the posting's (priceFits) though the posting knows
+--   its price.
+--   A mail for several postings of one price links the first of them only (RecordSale), so that posting carries the
+--   whole sale: it is a span, not an excess, when the other postings at the sale's price hold sold units no sale
+--   claims, as many as the first one overflows. Those units are kept for it.
+--   A bad sale goes to a posting of the same character and item, at its price (priceFits), from before the sale
+--   (plausible), in its AH, that has the units free and takes no more sale units than it holds: sold units no sale
+--   claims (the posting is closed, waiting for its sale) first, else open units; then the better fit, then the older
+--   posting. When no posting is such a home a sale at another price than its posting's stays, an excess sale is
+--   unlinked. A sale that leaves a posting gives back the units only it consumed (the posting is open again) and
+--   takes its time back: moved back to its new posting's end when read after it (FAL-306), else the time its mail
+--   gave. The gold of a sale is never touched. Idempotent: a moved sale is at its posting's price and takes no more
+--   than the posting holds, so a second run finds nothing bad but the spans.
+-- Returns how many sales moved and how many were unlinked.
+local function saleUnit(s) return s.gross / s.qty end
+local function saleTime(s) return s.mailT or s.t end
+
+function M.RelinkSales(db, copy)
+  db = db or A.DB.Get()
+  local posts, lists, linked, units, home = {}, { { list = db.sales } }, {}, {}, {}
+  local function addPostings(map)
+    for _, p in pairs(map or {}) do
+      if type(p) == "table" and p.id then posts[p.id] = p end
+    end
+  end
+  addPostings(db.postings)
+  for month, m in pairs(db.archive or {}) do
+    addPostings(m.postings)
+    lists[#lists + 1] = { list = m.sales, month = month }
+  end
+  for _, h in ipairs(lists) do
+    for _, s in ipairs(h.list or {}) do
+      local id = s.postingId
+      if id then
+        local e = linked[id]
+        if not e then e = {}; linked[id] = e end
+        e[#e + 1] = s
+        units[id] = (units[id] or 0) + (s.qty or 0)
+        home[s] = h
+      end
+    end
+  end
+  local function native(p) return p.src == nil and p.state ~= "imported" and p.state ~= "pending" end
+  -- a sale of ours that is final: Journalator's, TSM's and a provisional row (an unread mail's estimate) are not
+  local function movable(s)
+    return s.src == nil and not s.provisional and s.char ~= nil and type(s.qty) == "number" and s.qty > 0
+      and type(s.gross) == "number" and s.gross > 0 and type(saleTime(s)) == "number"
+  end
+  -- the AH the sale's cut names is the posting's, where both say
+  local function atAH(s, p)
+    local ah = A.Util.AHFromCut(s.gross, s.cut)
+    return ah == nil or p.ah == nil or ah == p.ah
+  end
+  -- a sale and its posting share a house, where both say
+  local function atHouse(s, p) return s.house == nil or p.house == nil or s.house == p.house end
+  -- units a closed posting says it sold that no sale claims, less those a span stands on
+  local held = {}
+  local function spare(p) return (p.soldQty or 0) - (units[p.id] or 0) - (held[p.id] or 0) end
+  -- the one safety copy of a migrate run, before the first edit
+  local backedUp = false
+  local function backup()
+    if copy and not backedUp then backedUp = true; A.DB.MigrationCopy() end
+  end
+
+  -- the native postings of the sale's character and item, oldest first
+  local byKey
+  local function homes(s)
+    if not byKey then
+      byKey = {}
+      local ids = {}
+      for id in pairs(posts) do ids[#ids + 1] = id end
+      table.sort(ids)
+      local function add(key, p)
+        local e = byKey[key]
+        if not e then e = {}; byKey[key] = e end
+        e[#e + 1] = p
+      end
+      for _, id in ipairs(ids) do
+        local p = posts[id]
+        if p.char and native(p) then
+          local name = postingName(p)
+          if name then add(p.char .. "\n" .. name, p) end
+          if p.itemID then add(p.char .. "\n#" .. p.itemID, p) end
+        end
+      end
+    end
+    return byKey[s.char .. "\n" .. (s.itemName or "")] or (s.itemID and byKey[s.char .. "\n#" .. s.itemID]) or {}
+  end
+
+  -- Is sale s on posting a a mail for several postings? over: the units a does not hold. Keeps the sold units of the
+  -- other postings for it when they cover over: those of its own price, or with mixed, those of any price when its
+  -- price lies among theirs (the old recorder spread a sale over the open postings, oldest first, at any price).
+  local function span(s, a, over, mixed)
+    local unit, t = saleUnit(s), saleTime(s)
+    local use, got = {}, 0
+    local lo, hi = a.unit, a.unit
+    for _, q in ipairs(homes(s)) do
+      if q ~= a and sameItem(q, s.itemName, s.itemID) and (mixed or priceFits(unit, q.unit)) and atAH(s, q)
+         and atHouse(s, q) and plausible(q, "sold", t) then
+        local n = math.min(spare(q), over - got)
+        if n > 0 then
+          use[#use + 1] = { q, n }; got = got + n
+          if type(q.unit) == "number" then lo, hi = math.min(lo, q.unit), math.max(hi, q.unit) end
+        end
+      end
+    end
+    if got < over then return false end
+    if mixed and not (priceFits(unit, lo) or priceFits(unit, hi) or (unit > lo and unit < hi)) then return false end
+    for _, u in ipairs(use) do held[u[1].id] = (held[u[1].id] or 0) + u[2] end
+    return true
+  end
+
+  local bad, queued = {}, {}
+  local ids = {}
+  for id in pairs(units) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local a = posts[id]
+    -- the price tells which sale of a full posting is the extra one: a posting with none is left as it is
+    if a and native(a) and type(a.qty) == "number" and type(a.unit) == "number" and a.unit > 0
+       and units[id] > a.qty then
+      local mine, final = {}, true
+      for _, s in ipairs(linked[id]) do
+        if movable(s) then mine[#mine + 1] = s else final = false end
+      end
+      -- with a sale on it that is not ours to judge (Journalator's, a provisional row), which sale is the extra is not
+      -- ours to tell either: the posting is left as it is
+      if final then
+        local used = 0
+        table.sort(mine, function(x, y)
+          local fx, fy = priceFits(saleUnit(x), a.unit), priceFits(saleUnit(y), a.unit)
+          if fx ~= fy then return fx end
+          if saleTime(x) ~= saleTime(y) then return saleTime(x) < saleTime(y) end
+          return (x.id or 0) < (y.id or 0)
+        end)
+        for _, s in ipairs(mine) do
+          if used + s.qty <= a.qty then
+            used = used + s.qty
+          elseif priceFits(saleUnit(s), a.unit) and span(s, a, math.min(s.qty, used + s.qty - a.qty)) then
+            used = a.qty
+          else
+            bad[#bad + 1] = { s = s, from = a, excess = true }
+            queued[s] = true
+          end
+        end
+      end
+    end
+  end
+  for _, h in ipairs(lists) do
+    for _, s in ipairs(h.list or {}) do
+      local a = s.postingId and posts[s.postingId]
+      if a and not queued[s] and movable(s) and native(a) and type(a.unit) == "number" and a.unit > 0
+         and not priceFits(saleUnit(s), a.unit) then
+        bad[#bad + 1] = { s = s, from = a }
+      end
+    end
+  end
+  if #bad == 0 then return 0, 0 end
+  table.sort(bad, function(x, y)
+    if saleTime(x.s) ~= saleTime(y.s) then return saleTime(x.s) < saleTime(y.s) end
+    return (x.s.id or 0) < (y.s.id or 0)
+  end)
+
+  -- the posting sale s belongs to now, and whether it takes open units (else it takes the sold ones nobody claims)
+  local function target(s, a)
+    local q, unit, t = s.qty, saleUnit(s), saleTime(s)
+    local best, bestKey, take
+    for _, b in ipairs(homes(s)) do
+      if b ~= a and sameItem(b, s.itemName, s.itemID) and priceFits(unit, b.unit) and atAH(s, b) and atHouse(s, b)
+         and plausible(b, "sold", t) and (units[b.id] or 0) + q <= (b.qty or 0) then
+        local attach = spare(b) >= q
+        local open = not attach and b.state == "open" and (b.remaining or 0) >= q
+        if attach or open then
+          local key = fit(b, q, unit, "sold", t) + (attach and 100 or 0)
+          if not best or key > bestKey then best, bestKey, take = b, key, open end
+        end
+      end
+    end
+    return best, take
+  end
+  -- the sale's time: its mail time, moved back to the end of its posting when read after it (an archived sale
+  -- stays in its month's list)
+  local function retime(s, p)
+    local o = saleTime(s)
+    local e = p and M.EndOf(p)
+    local t = (e and o > e) and e or o
+    local h = home[s]
+    if t == s.t or (h.month and date("%Y-%m", t) ~= h.month) then return end
+    s.t = t
+    s.mailT = t ~= o and o or nil
+    h.moved = true
+  end
+  -- the sale leaves posting a: the units only it consumed come back. The posting is then marked: its outcome is not
+  -- known (its expiry mail may be booked on the posting the old matching chose), so MarkLost books no lost deposit
+  local function release(s, a)
+    backup()
+    local e = linked[a.id]
+    for i, x in ipairs(e) do
+      if x == s then table.remove(e, i); break end
+    end
+    units[a.id] = units[a.id] - s.qty
+    local back = math.min(s.qty, spare(a))
+    if back > 0 and (a.state == "open" or a.state == "sold") then
+      a.remaining = math.min(a.qty or math.huge, (a.remaining or 0) + back)
+      a.soldQty = a.soldQty - back
+      if a.soldQty <= 0 then a.soldQty = nil end
+      if a.state == "sold" then a.state, a.endT = "open", nil end
+      a.reopened = true
+    end
+  end
+  local function place(s, b, take)
+    if take then consume(b, s.qty, "sold", saleTime(s)) end
+    local e = linked[b.id]
+    if not e then e = {}; linked[b.id] = e end
+    e[#e + 1] = s
+    units[b.id] = (units[b.id] or 0) + s.qty
+    if b.ah == nil then s.ah = A.Util.AHFromCut(s.gross, s.cut) end -- the posting takes the AH the cut names
+    local house, itemID, itemLink = s.house, s.itemID, s.link
+    link(s, b)
+    s.house, s.itemID, s.link = house, itemID, itemLink -- they are part of a record's identity (Export): its own stay
+    retime(s, b)
+  end
+
+  local moved, unlinked = 0, 0
+  -- a move frees units another sale may take: repeat until none moves
+  local function settle()
+    local again = true
+    while again do
+      again = false
+      for _, r in ipairs(bad) do
+        if not r.done then
+          local b, take = target(r.s, r.from)
+          if b then
+            release(r.s, r.from)
+            place(r.s, b, take)
+            r.done, again = true, true
+            moved = moved + 1
+          end
+        end
+      end
+    end
+  end
+  settle()
+  for _, r in ipairs(bad) do
+    if r.excess and not r.done then
+      local over = math.min(r.s.qty, (units[r.from.id] or 0) - (r.from.qty or 0))
+      r.done = true
+      -- a sale spread over postings at other prices fits none of them, but the units are there: it stays
+      if over > 0 and not span(r.s, r.from, over, true) then
+        release(r.s, r.from)
+        r.s.postingId, r.s.noPosting = nil, true -- Relink must not tie it to a running auction at another price
+        retime(r.s, nil)
+        unlinked = unlinked + 1
+      end
+    end
+  end
+  settle() -- the units an unlinked excess gave back may be a home
+  if moved + unlinked > 0 then
+    A.Util.PostingsEdited()
+    if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
+    for _, h in ipairs(lists) do
+      if h.moved and A.Query then A.Query.SortByTime(h.list) end
+    end
+  end
+  return moved, unlinked
 end
 
 A.OnReady(function() M.MarkLost(time()) end)

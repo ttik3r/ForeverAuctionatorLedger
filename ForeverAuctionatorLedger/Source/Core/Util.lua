@@ -99,6 +99,7 @@ local function persist()
     -- and the relink tie those records to their postings after it
     if type(db.applied) == "table" then
       db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.charKeyMerge = nil, nil, nil, nil
+      db.applied.saleLinks = nil
     end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
@@ -188,7 +189,9 @@ function U.Ruleset()
   if found then
     if type(db) == "table" and db.lastRuleset ~= found then
       db.lastRuleset = found
-      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset, db.applied.relink = nil, nil, nil end
+      if type(db.applied) == "table" then
+        db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.saleLinks = nil, nil, nil, nil
+      end
     end
     return found
   end

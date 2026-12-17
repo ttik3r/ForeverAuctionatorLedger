@@ -646,7 +646,7 @@ function DB.MergeCharKeys(db, copy)
     end
   end)
   n = n + renameSeenMail(db, function(k) return map[k] end)
-  if records > 0 and type(db.applied) == "table" then db.applied.relink = nil end
+  if records > 0 and type(db.applied) == "table" then db.applied.relink, db.applied.saleLinks = nil, nil end
   if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
   if A.Wallet then A.Wallet.version = A.Wallet.version + 1 end
   return n
@@ -1065,6 +1065,13 @@ local STEPS = {
     A.Other.RepairRestricted(db, copy and DB.MigrationCopy or nil)
     db.restrictedGoldFixed = true
   end },
+  -- Sales on a posting that is not theirs (a posting with more sale units than it holds, a sale at another price than
+  -- its posting's with a posting at its price free) move to the posting they came from, live and archived; the gold of
+  -- a sale is never touched (Match.RelinkSales; nor its inMail and takenT marks). Last: it needs the character key
+  -- merge and the relink before it, and dates a sale by its new posting itself. It unlinks and reopens, so it takes the
+  -- safety copy first. Util clears its mark with the relink's: a run again after an import or a merge finds nothing to
+  -- do on what it repaired (a sale it left without a posting says so, noPosting, and Relink skips it).
+  { "saleLinks", function(db, copy) A.Match.RelinkSales(db, copy) end },
 }
 
 function DB.Remigrate(db)
