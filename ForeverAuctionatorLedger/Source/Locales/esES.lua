@@ -1549,7 +1549,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["No recipe gives skill-ups at %d: learn more %s recipes to plan past it."] = "Ninguna receta da subidas en %d: aprende más recetas de %s para planificar más allá."
   L["No skill seen yet: open a profession window once."] = "Aún no se ve ningún nivel: abre una vez la ventana de profesión."
   L["Pick a profession"] = "Elige una profesión"
-  L["Plan from skill 1..."] = "Planificar desde el nivel 1..."
+  L["Plan from skill 1..."] = "Desde el nivel 1..."
   L["Planned for %s, from %s's skill (%d): craft it on %s."] = "Planificado para %s, desde el nivel de %s (%d): fabrícalo en %s."
   L["Professions"] = "Profesiones"
   L["Put on (FAL) Level up"] = "Poner en (FAL) Level up"
