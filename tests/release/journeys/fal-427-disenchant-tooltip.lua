@@ -5,6 +5,7 @@
 local SWORD, WAND = 15210, 11288
 local DUST, ESSENCE = 10940, 10998
 local CAST_DE = 13262
+local MATS_UP = 2 -- the materials' price factor of the setup
 
 local post
 local function hoverItem(P, id)
@@ -85,6 +86,16 @@ return {
       data.cur[from] = math.floor(data.cur[from] * 0.85)
       data.cur[to], data.hist[to] = math.floor(data.cur[from] / 2), data.hist[from]
       Auctionator.Database.db[to] = { m = data.cur[to] }
+      -- the sell verdict names Disenchant only when it nets 25% more than the vendor (FAL-603, #566): the materials' prices,
+      -- history and all so the market stays steady, go up until the sword's disenchant clearly beats its vendor price
+      for _, id in ipairs({ DUST, ESSENCE }) do
+        local k = tostring(id)
+        for _, e in ipairs(data.hist[k]) do
+          e.minSeen, e.maxSeen = math.floor(e.minSeen * MATS_UP), math.floor(e.maxSeen * MATS_UP)
+        end
+        data.cur[k] = math.floor(data.cur[k] * MATS_UP)
+        Auctionator.Database.db[k] = { m = data.cur[k] }
+      end
       IS.Invalidate(); A.History.Bump()
     end)
     P.expect(GetItemInfo == nil, "the global GetItemInfo is gone, as on the Forever client")
