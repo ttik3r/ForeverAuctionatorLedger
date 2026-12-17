@@ -78,7 +78,7 @@ local USAGE = {
   L["/fal phase [add|del]: date markers"],
   L["/fal group [list|new|rename|delete|move]: Watchlist groups"],
   L["/fal profile [<name>|new <name>]: settings profiles"],
-  L["/fal import journalator|tsm|auctionator|string|undo: import records"],
+  L["/fal import journalator|profiteer|tsm|auctionator|string|undo: import records"],
   L["/fal export: all records as text"],
   L["/fal size: size of the saved data"],
   L["/fal archive <months|restore>: archive old records"],
@@ -211,11 +211,12 @@ local function handler(msg)
     if A.Options and A.Options.Open then A.Options.Open() else A.Print(L["options not available"]) end
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run()
+    elseif arg == "profiteer" then A.ProfiteerImport.Run()
     elseif arg == "tsm" then A.UI.ShowTSMImport()
     elseif arg == "auctionator" then A.AuctionatorPosts.Run()
     elseif arg == "undo" then A.ImportLog.UndoAndReport(A.DB.Get())
     elseif arg == "string" then A.UI.ShowDataImport()
-    else A.Print(L["/fal import journalator | tsm | auctionator | string | undo"]) end
+    else A.Print(L["/fal import journalator | profiteer | tsm | auctionator | string | undo"]) end
   elseif cmd == "export" then
     local str, counts = A.Export.Build(A.DB.Get(), time())
     A.Print(L["export string: %d records, %d characters. Copy it from the window (Ctrl+C)."]:format(counts.total, #str))

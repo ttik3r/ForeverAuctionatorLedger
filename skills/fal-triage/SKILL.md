@@ -52,7 +52,7 @@ else, search by hand.
 | Ignored characters | Settings > Your data > Characters: ticked characters are left out of totals, lists and tooltips. |
 | Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and the Sniper are Goblinomics only; the switch on each feature card in Settings turns a feature off. |
 | Auctionator | `/fal bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
-| Imports | Journalator, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/fal import undo` removes the last import. |
+| Imports | Journalator, Forever Profiteer, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/fal import undo` removes the last import. |
 | Archive, lost postings | Records older than the archive setting move to the archive (`/fal archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |
 | Data "gone" | The blank-load guard restores `AHLEDGER_BAK` and warns in chat; `/fal restore previous` describes the copy. |
 | Forever client | Secret values and restricted states are skipped on purpose (`/fal log` counts them; a restricted stretch is one "Unexplained (restricted)" line). Retail or Classic behaviour proves nothing here. |

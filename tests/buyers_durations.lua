@@ -12,6 +12,34 @@ return function(A, eq, fresh, NOW)
   local d = SM.ByDuration(db, "all", nil, NOW)
   eq(#d.durations, 3, "three durations"); eq(d.durations[1].sellThrough, nil, "empty sell-through"); eq(#d.items, 0, "empty duration items")
 
+  -- one unit sold at 24 h: a sale rate, but no best duration (Rate.Enough)
+  local p1u = A.DB.NextId()
+  db.postings[p1u] = { id = p1u, t = NOW - 86400, itemID = 100, itemName = "Ore", qty = 1, unit = 100, deposit = 10,
+    state = "sold", remaining = 0, char = "Me-Realm", house = "R-A", duration = 3 }
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 86000, itemID = 100, itemName = "Ore", qty = 1, gross = 100,
+    cut = 0, depositBack = 0, postingId = p1u, char = "Me-Realm", house = "R-A" }
+  A.Data.Changed()
+  d = SM.ByDuration(db, "all", nil, NOW)
+  eq(d.durations[3].sellThrough, 1, "one unit at 24h sold"); eq(d.best, nil, "one unit is no best duration")
+  -- a second 24 h posting sold in five records: 6 units, but 2 postings; a third posting makes the best
+  local function post24(qty, records)
+    local pid = A.DB.NextId()
+    db.postings[pid] = { id = pid, t = NOW - 86400, itemID = 100, itemName = "Ore", qty = qty, unit = 100, deposit = 10,
+      state = "sold", remaining = 0, char = "Me-Realm", house = "R-A", duration = 3 }
+    for _ = 1, records do
+      db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 86000, itemID = 100, itemName = "Ore", qty = qty / records,
+        gross = 100 * qty / records, cut = 0, depositBack = 0, postingId = pid, char = "Me-Realm", house = "R-A" }
+    end
+    A.Data.Changed()
+  end
+  post24(5, 5)
+  d = SM.ByDuration(db, "all", nil, NOW)
+  eq(d.durations[3].resolved, 6, "six units at 24h"); eq(d.durations[3].posts, 2, "over two postings")
+  eq(d.best, nil, "enough units over two postings: no best duration")
+  post24(1, 1)
+  d = SM.ByDuration(db, "all", nil, NOW)
+  eq(d.best and d.best.code, 3, "a third posting: 24h is the best")
+
   -- fixture
   fresh()
   db = A.DB.Get()
@@ -56,6 +84,7 @@ return function(A, eq, fresh, NOW)
   eq(r.durations[1].sold, 3, "2h sold"); eq(r.durations[1].expired, 7, "2h expired"); near(r.durations[1].sellThrough, 0.3, "2h sell-through")
   eq(r.durations[2].cancelled, 2, "8h cancelled"); near(r.durations[2].sellThrough, 1, "8h cancelled not counted")
   eq(r.durations[3].lost, 2, "24h lost"); eq(r.durations[3].expired, 2, "24h expired"); near(r.durations[3].sellThrough, 6 / 10, "24h sell-through")
+  eq(r.best, nil, "no best duration: 24h has 10 units but one posting, closed by four records")
   eq(r.unknown.sold, 14, "sales without posting are unknown")
   eq(r.count, 2, "two items"); eq(r.items[1].name, "Ore", "top item by units")
   eq(r.items[1].byDuration[1].sold, 3, "item 2h sold"); near(r.items[1].byDuration[1].sellThrough, 0.3, "item 2h rate")

@@ -165,7 +165,7 @@ function T.Map(text, kindHint)
 
   local db = A.DB.Get()
   local known = db.importedKeys or {}
-  local native = J.NativeIndex(db, true)
+  local native = J.NativeIndex(db, function() return true end)
   local stats = { sales = 0, purchases = 0, failures = 0, dup = 0, native = 0, invalid = 0, skipped = 0 }
   local out = { sales = {}, purchases = {}, failures = {}, postings = {}, stats = stats }
   local seen, occ = {}, {}

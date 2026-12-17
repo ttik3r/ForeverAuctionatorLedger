@@ -80,3 +80,12 @@ SOFTWARE.
    vendors selling each recipe item with their prices and sides, the mobs seen dropping recipe items, trainer fees
    and skills, NPC names). Changed: reduced to recipe items and trainer recipes, merged over builds, prices taken
    at their highest standing, drop counts summed with no chance kept, map ids turned into zone names.
+
+5. Polestar's recordings by the Polestar authors, https://github.com/fitzforge/polestar
+   Copyright (c) 2026 the Polestar authors; data/codex/recorded.json (facts from established players of the
+   Polestar Recorder) licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+   Used: data/codex/recorded.json at commit 90f4060cb01a3720799917a198f28ed8430040d8 (the vendors players saw
+   selling each recipe item and the mobs they saw dropping recipe items, with a drop chance where enough players
+   looted the mob). Changed: reduced to the trusted vendors and drops of recipe items, merged with the EG Link
+   output's, vendors priced from the EG Link output or the Classic data, NPCs named and placed from pfQuest or the
+   EG Link output.
