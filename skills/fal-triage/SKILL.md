@@ -49,8 +49,8 @@ else, search by hand.
 | Mailbox not opened | Sales, purchases, expiries and cancels are recorded from mail. An auction that ended is not in the ledger until that character opens the mailbox. |
 | Mass opener took the mail | Postal or TSM took a mail before its invoice loaded: the row is "(estimated)", from the subject and money, with no cut or deposit, and is corrected when the invoice can be read. |
 | Filters and range | Range (7 days in Goblinomics, 30 days in Ledger mode until picked), character, auction house (faction 5% or Blackwater 15%), search. |
-| Ignored characters | Settings > Characters & tags: ticked characters are left out of totals, lists and tooltips. |
-| Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and the Sniper are Goblinomics only; Settings > Modules turns features off. |
+| Ignored characters | Settings > Your data > Characters: ticked characters are left out of totals, lists and tooltips. |
+| Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and the Sniper are Goblinomics only; the switch on each feature card in Settings turns a feature off. |
 | Auctionator | `/fal bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
 | Imports | Journalator, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/fal import undo` removes the last import. |
 | Archive, lost postings | Records older than the archive setting move to the archive (`/fal archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |

@@ -251,7 +251,7 @@ local function usable(key)
   local def = H.Get(key)
   if not def then return nil end
   if not A.Modules.On("helpers") then A.Modules.Tell("helpers"); return nil end
-  if not def.on() then A.Print(L["The %s window is off: turn its module on in Settings > Modules."]:format(def.label)); return nil end
+  if not def.on() then A.Print(L["The %s window is off: turn it on in Settings."]:format(def.label)); return nil end
   return def
 end
 

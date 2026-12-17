@@ -36,7 +36,7 @@ local function apiOf(root)
 end
 
 -- The API table when SkillUp Forever is loaded with API version 1 and Use SkillUp Forever is on (settings.useSkillUp is
--- not false; Settings > Integrations), else nil.
+-- not false; Settings > Your data > Integrations), else nil.
 local function api()
   local root = SkillUpForever
   if type(root) ~= "table" then return nil end

@@ -816,8 +816,8 @@ function LU.ForChar(db, target, prof, now, en, replan, char)
   end
   if not (p or prof) then return nil, L["no profession skill seen yet: open the profession window once"] end
   local owner, key = who or me, p or prof
-  local noData = char and L["%s doesn't have %s: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(A.Inventory.ShortName(char), key)
-    or L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(key)
+  local noData = char and L["%s doesn't have %s: a plan from skill 1 needs Recipe sources (Settings > Crafting)"]:format(A.Inventory.ShortName(char), key)
+    or L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"]:format(key)
   local replanned = replan and LU.DropPlan(db, owner, key) or nil
   local recipes = skillRecipes(db)
   local pool = LU.HeldByChar(db)

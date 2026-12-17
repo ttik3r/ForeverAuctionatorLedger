@@ -2,7 +2,7 @@
 -- AH (post it on the AH; BW while the Blackwater AH is open, the AH the verdict is priced at then), DE (disenchant),
 -- V (vendor) or K (keep: a kept item, a profession tool, an item Polestar says is needed, or every unit held back for
 -- Targets or a SkillUp route). What the Bags page leaves out gets none: ignored and openable items, quest items a quest
--- uses, and items no way pays for. Off by default (settings.bagBadges: Settings > Chat & alerts > Bags, /fal badges),
+-- uses, and items no way pays for. Off by default (settings.bagBadges: Settings > Bags and loot > Bags, /fal badges),
 -- and only with the Bags module on; settings.bagBadgeCorner is the corner on the game's bags (Baganator puts it where
 -- its own corner settings say). Integration/BagButtons.lua draws them.
 -- A verdict is worked out when a button asks for it, per item (its link, and whether that copy is bound), BB.BATCH

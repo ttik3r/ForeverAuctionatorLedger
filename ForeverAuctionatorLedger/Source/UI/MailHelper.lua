@@ -3,8 +3,8 @@
 -- the button fills the mail: To: and up to 12 of the route's items; the player presses Send, then clicks the line again
 -- for the rest. The paper plane writes only To: (FAL-362, MH.FillTo), for a mail the player fills by hand. Shown only
 -- while the mailbox is open on its Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until
--- the mailbox is opened again. Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts >
--- Mail helper puts it back beside the mail frame. Hover a line for its items; the cog opens Settings > Chat & alerts >
+-- the mailbox is opened again. Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Mail >
+-- Mail helper puts it back beside the mail frame. Hover a line for its items; the cog opens Settings > Mail >
 -- Mail helper.
 -- To: alt menu (FAL-362): an arrow beside Send Mail's To: box, while the module is on, lists this realm's alts
 -- (MH.Alts) in their class colours; a pick writes To: (MH.SetTo). Postal's BlackBook button takes the spot right of
@@ -50,7 +50,7 @@ local function savePosition(f, key)
   if point then UI.Settings()[key] = { point = point, relPoint = relPoint, x = x, y = y } end
 end
 
-local function openSettings() if UI.OpenSettings then UI.OpenSettings("mail") end end
+local function openSettings() if UI.OpenSettings then UI.OpenSettings("mail", "mailhelper") end end
 
 local function lineEnter(self)
   if not scan then return end
@@ -377,7 +377,7 @@ function UI.UpdateMailHelper()
   UI.RefreshMailHelper()
 end
 
--- Back beside the mail frame (Settings > Chat & alerts > Mail helper).
+-- Back beside the mail frame (Settings > Mail > Mail helper).
 function UI.ResetMailHelperPosition()
   UI.Settings().mailPanel = nil
   if panel then place(panel, "mailPanel") end

@@ -1,4 +1,4 @@
--- The Danger block's two resets (Settings > Data & backups): a skinned dialog that lists what the reset clears and
+-- The Danger card's two resets (Settings > Your data > Danger): a skinned dialog that lists what the reset clears and
 -- what it keeps (A.Settings.ResetLines, the same tables the reset reads), then a toast over the window, shown once,
 -- that offers Restore for the settings the reset kept (A.Settings.ResetNow, UI.RestoreReset). The Danger block's own
 -- "Restore settings from before the reset" button is the lasting way back.
@@ -80,7 +80,7 @@ local function buildToast()
   return t
 end
 
--- Shown once, after the reset; Settings > Data & backups > Danger keeps the way back.
+-- Shown once, after the reset; Settings > Your data > Danger keeps the way back.
 function UI.ShowResetToast(everything)
   local t = toast or buildToast()
   t:Say((everything and L["Everything reset."] or L["Settings reset."]) .. L[" Earlier settings are kept."], true)

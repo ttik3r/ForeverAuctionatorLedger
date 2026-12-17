@@ -41,6 +41,10 @@ return {
     for _, k in ipairs(keys) do
       if page.rows[k]:IsVisible() then
         P.click(page.rows[k])
+        for _, c in ipairs(A.Settings.CARDS[k] or {}) do -- every card open, so its check boxes are on the page
+          local card = page.cards[c.key]
+          if card and card.frame:IsVisible() then P.settingsCard(k, c.key) end
+        end
         for _, h in ipairs(highlights(P, page.scroll)) do
           total = total + 1
           P.expect(h.a <= 0.5, "Settings " .. k .. ": a highlight draws at " .. h.a .. " on " .. P.Ids.label(h.f))
@@ -50,8 +54,7 @@ return {
     P.expect(total > 5, "the Settings sections built highlights to check", tostring(total))
 
     P.step("pointing at a check box row and clicking it keeps it faint")
-    P.click(page.rows.chat)
-    P.settingsTab("alerts")
+    P.settingsCard("selling", "cards")
     local found = P.find({ text = L["Sound with each card"] })
     local box = found and found.f
     if not P.expect(box, "the Sound with each card check box is on the page") then return end
@@ -70,13 +73,13 @@ return {
     P.unhover()
 
     P.step("a disabled check box draws no highlight")
-    P.click(page.rows.tooltips)
+    P.settingsCard("market", "tooltip")
     local gated = P.find({ text = L["Ledger rows in the item tooltips of Ledger's own lists"] })
     gated = gated and gated.f
-    if not P.expect(gated, "a gated check box is on the Tooltips page") then return end
-    P.click(page.tipMaster)
+    if not P.expect(gated, "a gated check box is on the Item tooltip lines card") then return end
+    P.click(page.cards.tooltip.switch)
     P.eq(drawn(gated:GetHighlightTexture()), 0, "off, the gated check box has no highlight")
-    P.click(page.tipMaster)
+    P.click(page.cards.tooltip.switch)
     local back = drawn(gated:GetHighlightTexture())
     P.expect(back > 0 and back <= FAINT, "on again, it has the faint highlight", back)
   end,

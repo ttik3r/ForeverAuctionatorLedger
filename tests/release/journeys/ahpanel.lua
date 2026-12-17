@@ -136,15 +136,10 @@ return {
       P.eq(P.pro(), false, "Goblinomics while the AH is open is off by default")
       P.ah(false)
       P.open("settings")
-      -- FAL-299 put the switch behind the cog of the Goblinomics mode row (a less common setting)
-      local sp = P.view().pages.settings
-      local ctl = sp.keys.ahGoblinomics.control
-      for _, g in ipairs(sp.gears) do
-        if ctl:GetParent() == g.block.frame or ctl:GetParent():GetParent() == g.block.frame then P.click(g.cog) end
-      end
+      P.settingsCard("everyday", "mode")
       local setting = "Goblinomics while the AH is open"
       P.click(setting)
-      P.eq(A.DB.Get().settings.ahGoblinomics, true, "the General switch is saved")
+      P.eq(A.DB.Get().settings.ahGoblinomics, true, "the Everyday switch is saved")
       P.look("General mode settings")
 
       P.step("automatic switch at the start and end of a visit")
@@ -193,8 +188,7 @@ return {
       local function dataPage(tab)
         P.open("settings")
         local pg = P.view().pages.settings
-        P.click(pg.rows.data)
-        P.click(pg.tabBars.data.buttons[tab]) -- FAL-299 split Data & backups into tabs
+        P.settingsData(tab)
         return pg
       end
       local function action(pg, label)

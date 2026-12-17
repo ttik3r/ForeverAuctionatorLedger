@@ -2735,33 +2735,63 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 13, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
+    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,crafting,yours,about", "the sections, in sidebar order")
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,home,modules,keys,tooltips,verdict,chat,people,data,integrations,about", "Ledger mode lists twelve sections by sidebar heading, no Goblinomics")
-    eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
+    eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
+    -- a Goblinomics-only card is listed only in that mode; a link to it opens its section at the top in Ledger mode
+    for _, c in ipairs({ { "market", "safety" } }) do
+      eq(SE.CardDef(c[1], c[2]).pro, true, c[1] .. "/" .. c[2] .. " is a Goblinomics card")
+      eq(SE.CardShown(SE.CardDef(c[1], c[2])), false, c[1] .. "/" .. c[2] .. " is not listed in Ledger mode")
+      local sec, card = SE.Target(c[1], c[2])
+      eq(sec == c[1] and card == nil, true, "a link to " .. c[1] .. "/" .. c[2] .. " opens the section alone in Ledger mode")
+    end
+    eq(SE.CardShown(SE.CardDef("selling", "cards")), true, "a plain card is listed in Ledger mode")
+    -- Vendor drives Ledger surfaces (the Bags Vendor column, tooltips, the verdict): its switch shows in both modes
+    eq(SE.CardShown(SE.CardDef("selling", "vendor")), true, "the Vendor card is listed in Ledger mode")
+    eq(select(2, SE.Target(SE.ModuleCard("vendor"))), "vendor", "a link to the Vendor switch opens its card in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,home,modules,keys,goblinomics,tooltips,verdict,chat,people,data,integrations,about", "Goblinomics mode lists Goblinomics under Tools, after Set up")
-    eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
+    for _, c in ipairs({ { "market", "safety" } }) do
+      eq(SE.CardShown(SE.CardDef(c[1], c[2])), true, c[1] .. "/" .. c[2] .. " is listed in Goblinomics mode")
+      local sec, card = SE.Target(c[1], c[2])
+      eq(sec == c[1] and card == c[2], true, "a link to " .. c[1] .. "/" .. c[2] .. " opens that card in Goblinomics mode")
+    end
     A.Mode.Set(false)
-    eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+    -- every module has its switch on exactly one card, and a card names a module the registry knows
+    local onCard = {}
+    for _, d in ipairs(SE.SECTIONS) do
+      for _, c in ipairs(SE.CARDS[d.key] or {}) do
+        if c.module then
+          eq(onCard[c.module], nil, "module " .. c.module .. " has one card")
+          onCard[c.module] = true
+          local s2, c2 = SE.ModuleCard(c.module)
+          eq(s2 == d.key and c2 == c.key, true, "ModuleCard finds the card of " .. c.module)
+        end
+        eq(SE.CardLabel(c) ~= nil, true, "card " .. d.key .. "/" .. c.key .. " has a title")
+      end
+    end
+    for _, m in ipairs(A.Modules.LIST) do eq(onCard[m.key], true, "module " .. m.key .. " has a card") end
   end
-  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "general", "unknown settings section is General")
-  for old, new in pairs({ display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people" }) do
+  eq(SE.SectionKey("market"), "market", "valid settings section kept"); eq(SE.SectionKey("nope"), "everyday", "unknown settings section is Everyday")
+  for old, new in pairs({ display = "everyday", alerts = "mail", recorder = "yours", characters = "yours", tags = "yours", general = "everyday",
+    modules = "everyday", tooltips = "market", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
     eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
   end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
   eq(old.settingsOpen, nil, "migration drops settingsOpen"); eq(old.settingsSections, nil, "migration drops settingsSections")
+  old = { settingsExpand = true, skin = "stone" }; A.DB.MigrateSettings(old)
+  eq(old.settingsExpand, nil, "migration drops the gone Expand less common settings switch"); eq(old.skin, "stone", "and keeps the rest")
 
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
-  st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
+  st.settingsSection = "market"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local tset = A.Targets.AddSet(AHLEDGER_DB, "Raid", "2027-02-01")
   A.Targets.SetKeep(AHLEDGER_DB, 100, 20, { set = tset }); A.Targets.SetCap(AHLEDGER_DB, 40)
@@ -2775,7 +2805,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
   eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
   eq(st.setupDone, true, "reset settings keeps setup done")
-  eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
+  eq(st.settingsSection, "market", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
@@ -2787,7 +2817,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and AHLEDGER_DB.targets.sets[tset] ~= nil and A.Targets.Cap(AHLEDGER_DB) == 40, true,
     "reset everything is settings-only: the Targets stay")
   eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
-  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(st.settingsSection == "market" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
   eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
 
   -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
@@ -2939,8 +2969,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     table.sort(bad)
     eq(table.concat(bad, ","), "", "Reset " .. d.key .. ": only its own keys go back to their defaults")
-    eq(A.Modules.On("tooltip"), d.key == "tooltips" or d.key == "modules",
-      "Reset " .. d.key .. ": the Tooltips switch is on only after Reset Tooltips or Reset Modules")
+    eq(A.Modules.On("tooltip"), d.key == "market",
+      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Prices and deals, the section whose card holds it")
     local made = next(before.watchGroups) ~= nil and next(before.ignoredChars) ~= nil
     eq(made and same(st.watchGroups, before.watchGroups) and same(st.ignoredChars, before.ignoredChars)
       and st.goblinomics == true and st.candleDays == 90, true,

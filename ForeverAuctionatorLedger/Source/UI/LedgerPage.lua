@@ -521,7 +521,7 @@ function UI.CreateLedgerPage(parent, ctx)
       tip:Line(table.concat(d.names, ", "), "dim", true)
     end
     if d.excluded then
-      tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."], "dim", true)
+      tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > Your data > Gold counting)."], "dim", true)
     end
     if A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Money"]) end
     tip:Show()

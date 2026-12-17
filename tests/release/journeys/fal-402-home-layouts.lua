@@ -11,7 +11,7 @@ return {
     local function homeSettings()
       P.open("settings")
       local sp = v.pages.settings
-      P.click(sp.rows.home)
+      P.settingsCard("everyday", "window")
       return sp
     end
     -- The Net worth panel is Simple's; Detailed has Wealth instead. The chart's Profit | Gold | Net worth switch keeps a

@@ -56,7 +56,7 @@ return {
     P.step("choose the Detailed layout")
     P.open("settings")
     local settings = view.pages.settings
-    P.click(settings.rows.home)
+    P.settingsCard("everyday", "window")
     P.click(settings.homePicks.homeLedger.detailed)
     P.open("ledger")
     P.choose(view.filters, char)

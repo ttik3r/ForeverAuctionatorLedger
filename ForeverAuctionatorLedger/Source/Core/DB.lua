@@ -82,7 +82,7 @@ DB.DEFAULT_SKIN = "stone"
 -- A pre-v2 flat settings.watchlist moves into it (merged without duplicates when groups already exist, as
 -- after an import of an old export string).
 DB.UNGROUPED = "ungrouped"
--- The toggles that became modules (Settings > Modules): each old setting that said "off" is now settings.modules[key] = false
+-- The toggles that became modules (their cards' switches in Settings): each old setting that said "off" is now settings.modules[key] = false
 -- and the old key is gone. An old "on" (or no key) is the default, so it needs nothing.
 local function migrateModules(s)
   local function off(key)
@@ -274,6 +274,7 @@ function DB.MigrateSettings(s)
   s.useMastercraft = nil -- Mastercraft is no longer read
   s.priceAdvice = nil -- the AH panel's price points are gone with the per-item header
   if s.settingsGoblinTab == "ah" then s.settingsGoblinTab = "sniper" end -- and the AH panel settings tab with them
+  s.settingsExpand = nil -- the Settings page has no cogs to expand: each card opens on a click
   migrateWatch(s)
   migrateModules(s)
   migrateTooltipLines(s)

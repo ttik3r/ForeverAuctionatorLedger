@@ -2,12 +2,11 @@ local function records(P)
   return P.A.DB.Counts(P.A.DB.Get()).total
 end
 
--- Settings > Data & backups on its tab (export, import, backups, prices, danger).
+-- Settings > Your data (export, import, backups, danger) or Prices and deals > Price history.
 local function dataPage(P, tab)
   P.open("settings")
   local page = P.view().pages.settings
-  P.click(page.rows.data)
-  P.settingsTab(tab)
+  P.settingsData(tab)
   return page
 end
 
@@ -186,9 +185,9 @@ return {
       local A, L = P.A, P.A.L
       local initial = records(P)
       P.expect(initial > 0, "the Ledger has records to move")
-      P.step("export a string from Data & backups")
+      P.step("export a string from Your data")
       local page = dataPage(P, "export")
-      P.look("Data & backups")
+      P.look("Your data")
       clickAction(P, page, "Export string...")
       local text = copyExport(P)
       P.step("erase asks first; a safety copy can bring the records back")
@@ -253,7 +252,7 @@ return {
       local initial = records(P)
       P.open("settings")
       local page = P.view().pages.settings
-      P.click(page.rows.look)
+      P.settingsCard("everyday", "look")
       P.choose(page.keys.skin.control, A.UI.Themes.terminal.label)
       P.eq(settings().skin, "terminal", "there is a skin choice to reset")
       page = dataPage(P, "prices")
@@ -284,7 +283,7 @@ return {
       P.click(toast.ok)
       page = dataPage(P, "danger")
       clickAction(P, page, "Restore settings from before the reset")
-      P.eq(A.UI.Skin.theme.name, "terminal", "Data & backups restores the chosen skin")
+      P.eq(A.UI.Skin.theme.name, "terminal", "Your data restores the chosen skin")
 
       P.step("reset everything starts setup; the toast can restore")
       page = dataPage(P, "danger")
@@ -350,7 +349,7 @@ return {
   },
   {
     name = "data-journalator-pairing",
-    title = "A player imports Journalator history from Data & backups and each sale, expiry and cancel shows its own post",
+    title = "A player imports Journalator history from Your data and each sale, expiry and cancel shows its own post",
     covers = { "fal-307-journalator-pairing" },
     features = { "Backups, imports and exports", "Activity", "Stats" },
     boot = { pro = false },
@@ -361,7 +360,7 @@ return {
       local cloth = PAIRING.cloth
       P.expect(A.JImport.Available(), "Journalator's saved logs are there to import")
 
-      P.step("import its history from Data & backups")
+      P.step("import its history from Your data")
       local page = dataPage(P, "import")
       clickAction(P, page, "Import Journalator history")
       P.wait(5)

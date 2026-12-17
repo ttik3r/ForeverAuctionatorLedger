@@ -92,7 +92,7 @@ function A.Print(...)
   print("|cff66ccffFAL:|r", ...)
 end
 
--- Chat output only while settings.debug is on (Settings > Chat & alerts, or /fal debug on).
+-- Chat output only while settings.debug is on (Settings > Your data > Debug messages, or /fal debug on).
 function A.Debug(...)
   if A.DB and A.DB.ready and A.DB.Get().settings.debug then A.Print(...) end
 end

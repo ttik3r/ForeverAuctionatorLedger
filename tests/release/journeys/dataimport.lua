@@ -1,5 +1,5 @@
 -- FAL-381: what importing a data string keeps, drops and does not add twice. The string is another PC's export
--- (built in the game's world from that PC's data); the player pastes it into Settings > Data & backups > Import.
+-- (built in the game's world from that PC's data); the player pastes it into Settings > Your data > Export, import and backups > Import.
 local BROKEN = "Release Broken Ore"   -- the record with a wrongly typed field
 local POSTED = "Release Import Ore"   -- the posting that is open on the other PC
 local KEPT_SALE = "Release Import Herb"
@@ -9,8 +9,7 @@ local TSM_ITEM = 90077                -- a sale here whose item name this client
 local function dataPage(P, tab)
   P.open("settings")
   local page = P.view().pages.settings
-  P.click(page.rows.data)
-  P.settingsTab(tab)
+  P.settingsData(tab)
   return page
 end
 

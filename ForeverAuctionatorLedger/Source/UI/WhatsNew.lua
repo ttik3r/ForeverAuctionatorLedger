@@ -1,7 +1,7 @@
 -- The What's new window: after an update (Core/Help.lua's login check) and on /fal new. Short by design: one line
 -- per new or changed feature (the entry's subject; hover it for the whole entry) and the fixes counted in one line
 -- (hover it for their subjects). Full notes opens Help > What's new with every entry in full. The box turns the
--- window off after updates (settings.whatsNewPopup, also in Settings > General); the chat line says it instead.
+-- window off after updates (settings.whatsNewPopup, also in Settings > Everyday > Help and what's new); the chat line says it instead.
 local A = FAL
 local L = A.L
 local UI = A.UI
