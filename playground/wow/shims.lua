@@ -247,3 +247,14 @@ for q, c in pairs({ [0] = { 0.62, 0.62, 0.62, "9d9d9d" }, { 1, 1, 1, "ffffff" },
   { 0, 0.44, 0.87, "0070dd" }, { 0.64, 0.21, 0.93, "a335ee" }, { 1, 0.5, 0, "ff8000" } }) do
   ITEM_QUALITY_COLORS[q] = { r = c[1], g = c[2], b = c[3], hex = "|cff" .. c[4] }
 end
+-- The client's class colours and the class icon crops of Interface\Glues\CharacterCreate\UI-CharacterCreate-Classes
+RAID_CLASS_COLORS = {}
+for file, c in pairs({ WARRIOR = { 0.78, 0.61, 0.43, "c69b6d" }, MAGE = { 0.25, 0.78, 0.92, "3fc7eb" },
+  ROGUE = { 1, 0.96, 0.41, "fff468" }, DRUID = { 1, 0.49, 0.04, "ff7c0a" }, HUNTER = { 0.67, 0.83, 0.45, "aad372" },
+  SHAMAN = { 0, 0.44, 0.87, "0070dd" }, PRIEST = { 1, 1, 1, "ffffff" }, WARLOCK = { 0.53, 0.53, 0.93, "8788ee" },
+  PALADIN = { 0.96, 0.55, 0.73, "f48cba" } }) do
+  RAID_CLASS_COLORS[file] = { r = c[1], g = c[2], b = c[3], colorStr = "ff" .. c[4] }
+end
+CLASS_ICON_TCOORDS = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 },
+  DRUID = { 0.75, 1, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 },
+  PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 }, PALADIN = { 0, 0.25, 0.5, 0.75 } }

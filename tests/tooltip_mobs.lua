@@ -24,9 +24,9 @@ return function(A, eq, fresh, NOW)
   local unitOf = {}
   for _, l in ipairs(T.LINES) do unitOf[l.key] = l.unit end
   eq(unitOf.mobWorth .. unitOf.mobMore .. unitOf.mobSkin, "mobmobmob", "the mob lines")
-  eq(unitOf.nodeHerb .. unitOf.nodeOre, "nodenode", "the node lines")
+  eq(unitOf.node, "node", "the node line")
   eq(unitOf.verdict, nil, "an item line has no unit")
-  for _, key in ipairs({ "mobWorth", "mobSkin", "nodeHerb", "nodeOre" }) do eq(T.Defaults().lines[key], "always", key .. " is On by default") end
+  for _, key in ipairs({ "mobWorth", "mobSkin", "node" }) do eq(T.Defaults().lines[key], "always", key .. " is On by default") end
   eq(T.Defaults().lines.mobMore, "shift", "mobMore keeps waiting for Shift")
 
   -- ## a mob with four corpses, three skinned (four kinds of skin)
@@ -92,8 +92,8 @@ return function(A, eq, fresh, NOW)
 
   -- ## each tooltip kind takes its own lines
   local cfg = T.Defaults()
-  eq(keys(T.BuildLines(herb, nil, cfg, {}, NOW, "node")), "nodeHerb,nodeHerb,nodeHerb,nodeHerb", "a herb node: the Herbs line only, Per gather and three items")
-  eq(keys(T.BuildLines(ore, nil, cfg, {}, NOW, "node")), "nodeOre,nodeOre", "an ore node: the Mining line only, Per gather and its one item")
+  eq(keys(T.BuildLines(herb, nil, cfg, {}, NOW, "node")), "node,node,node,node", "a herb node: Per gather and three items")
+  eq(keys(T.BuildLines(ore, nil, cfg, {}, NOW, "node")), "node,node", "an ore node: the same line, Per gather and its one item")
   eq(keys(T.BuildLines(boar, nil, cfg, {}, NOW, "mob")), "mobWorth,mobWorth,mobSkin,mobSkin,mobSkin,mobSkin",
     "a skinned mob with no key: Per kill and Skinning show, nothing waits")
   eq(keys(T.BuildLines(ape, nil, cfg, {}, NOW, "mob")), "mobWorth,mobWorth,mobWorth,mobWorth,mobSkin,mobSkin,hint",
@@ -101,11 +101,12 @@ return function(A, eq, fresh, NOW)
   eq(keys(T.BuildLines(ape, nil, cfg, { shift = true }, NOW, "mob")),
     "mobWorth,mobWorth,mobWorth,mobWorth,mobMore,mobMore,mobMore,mobMore,mobMore,mobSkin,mobSkin",
     "a mob with Shift: its rows in line order, skinning last, and no node line")
-  cfg.lines.nodeHerb = "shift"
+  cfg.lines.node = "shift"
   local held = T.BuildLines(herb, nil, cfg, {}, NOW, "node")
   eq(keys(held), "hint", "Shift: the line waits and the hint says so")
-  eq(keys(T.BuildLines(herb, nil, cfg, { shift = true }, NOW, "node")):find("nodeHerb", 1, true) == 1, true, "held: the rows show")
-  cfg.lines.nodeHerb = "off"
+  eq(keys(T.BuildLines(herb, nil, cfg, { shift = true }, NOW, "node")):find("node", 1, true) == 1, true, "held: the rows show")
+  eq(keys(T.BuildLines(ore, nil, cfg, {}, NOW, "node")), "hint", "the ore node waits for Shift too")
+  cfg.lines.node = "off"
   eq(keys(T.BuildLines(herb, nil, cfg, { shift = true }, NOW, "node")), "", "Off: nothing")
   -- an item tooltip never takes a mob or node line
   local item = T.BuildLines({ soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }, nil, T.Defaults(), { shift = true, alt = true }, NOW)
@@ -173,9 +174,9 @@ return function(A, eq, fresh, NOW)
     A.Modules.Set("tooltip", false)
     t = tip("Peacebloom"); T.ProcessNode(t); eq(#t.lines, 0, "the tooltip module off: no block")
     A.Modules.Set("tooltip", true)
-    T.Config().lines.nodeHerb = "off"
-    t = tip("Peacebloom"); T.ProcessNode(t); eq(#t.lines, 0, "the Herbs line Off: no block")
-    T.Config().lines.nodeHerb = "always"
+    T.Config().lines.node = "off"
+    t = tip("Peacebloom"); T.ProcessNode(t); eq(#t.lines, 0, "the Nodes line Off: no block")
+    T.Config().lines.node = "always"
     A.DB.ready, C_Timer, InCombatLockdown = ready, timer, combat
   end
 end

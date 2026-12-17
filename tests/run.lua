@@ -2116,13 +2116,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     I.RecordWorth(d4, "A-R", 123.7, NOW); eq(d4.worth["A-R"][math.floor(NOW / 86400)], 123, "worth recorded per day")
     eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Realm" }), "Aldric", "short name one realm")
     eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Other" }), "Aldric-Realm", "full name across realms")
-    -- tooltip text
-    eq(A.Tooltip.OwnedText(nil), nil, "owned text nil")
-    local txt = A.Tooltip.OwnedText(o, { "A-R", "B-R", "C-R" })
-    eq((txt.text .. " " .. txt.right):find("Owned|r 36: B 8, A 25, C 3", 1, true) ~= nil, true, "owned text")
-    local many = { total = 6, chars = {} }
-    for i = 1, 6 do many.chars[i] = { char = "C" .. i .. "-R", total = 1 } end
-    eq(A.Tooltip.OwnedText(many, {}).right:find("+2 more", 1, true) ~= nil, true, "owned text caps characters")
     -- net worth series
     fresh()
     local d5 = AHLEDGER_DB
@@ -3233,6 +3226,7 @@ dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
 dofile("tests/relink.lua")(A, eq, fresh, NOW)
 dofile("tests/sale_links.lua")(A, eq, fresh, NOW)
+dofile("tests/mail_dedupe.lua")(A, eq, fresh, NOW)
 dofile("tests/flips.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
 dofile("tests/candles_ah.lua")(A, eq, fresh, NOW)
@@ -3293,6 +3287,7 @@ dofile("tests/tooltip_lines.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_parts.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_settings.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_editor.lua")(A, eq, fresh, NOW)
+dofile("tests/tooltip_owned.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_mobs.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
@@ -3343,6 +3338,7 @@ dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
 dofile("tests/rename.lua")(A, eq, fresh, NOW)
 dofile("tests/char_keys.lua")(A, eq, fresh, NOW)
+dofile("tests/surname_realm_key.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -3717,7 +3713,7 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     BINDING_NAME_FAL_SNIPE_SCAN = true, BINDING_NAME_FAL_SNIPE_BUY = true, BINDING_NAME_FAL_MASS_BUY = true,
     BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true,
     AHLedger = true, AHLedger_ToggleWindow = true, AHLedger_ToggleHelper = true, AHLedger_SnipeScan = true, -- FAL-571
-    AHLedger_SnipeBuy = true, AHLedger_MassBuy = true } -- FAL-571: the old globals, aliases through 0.1.6.2 (Core/Rename.lua)
+    AHLedger_SnipeBuy = true, AHLedger_MassBuy = true } -- FAL-571: the old globals, aliases through 0.1.7 (Core/Rename.lua)
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
@@ -3830,9 +3826,9 @@ do
   eq(U.Char(), "Aldric Stonehand-Hardcore", "one real realm recorded (Unknown skipped): that one")
   U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
   AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-RP"] = { [1] = 1 } }
-  eq(U.Char(), "Aldric-Stonehand", "two other realms recorded: no guess")
+  eq(U.Char(), "Aldric Stonehand-PvP", "two other realms recorded: no guess among them, this client's ruleset (FAL-593)")
   U.ResetCharCache(); AHLEDGER_DB.gold = {}; AHLEDGER_DB.lastChar = nil
-  eq(U.Char(), "Aldric-Stonehand", "no record of the full name: the client's answer")
+  eq(U.Char(), "Aldric Stonehand-PvP", "no record of the full name: the surname joins the first name on this ruleset (FAL-593)")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull

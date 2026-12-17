@@ -8,6 +8,8 @@
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
 -- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for the duration.
 -- Equal nets: vendor, then AH, then DE.
+-- AH held back (FAL-591): the AH beats the vendor only by the min gain per unit (V.MinGain) or more, and never for junk
+-- (grey items, and white gear, you never sold: their AH price is what sellers ask, not what buyers pay).
 local A = FAL
 local V = {}
 A.Verdict = V
@@ -18,7 +20,15 @@ V.DEPOSIT_RATE = A.Util.DEPOSIT_RATE
 V.DURATION_MULT = A.Util.DEPOSIT_MULT -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
+V.DEFAULT_MIN_GAIN = 100 -- 1s a unit: the AH trip is not worth less
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
+
+-- The min gain per unit (copper) the AH needs over the vendor: settings.verdictMinGain, nil = the default, 0 = none.
+function V.MinGain(settings)
+  local v = settings and settings.verdictMinGain
+  if type(v) ~= "number" or v < 0 then return V.DEFAULT_MIN_GAIN end
+  return v
+end
 
 local function rate(ah) return V.DEPOSIT_RATE[ah] or V.DEPOSIT_RATE.faction end
 local function mult(duration) return V.DURATION_MULT[duration] or V.DURATION_MULT[V.DEFAULT_DURATION] end
@@ -75,9 +85,13 @@ end
 -- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
 -- (nil: the formula from vendor, duration and qty, the units in one auction), depositSource, duration (index), ah,
 -- chance (0-1, SellChance: your own, or its prior estimate when you never posted the item), confidence (SellChance's),
--- hours (the chance's horizon), noData (the chance is that prior and no more: nothing prints it), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
+-- hours (the chance's horizon), noData (the chance is that prior and no more: nothing prints it), cut (fraction; default the faction AH's),
+-- minGain (copper per unit the AH must net over the vendor to beat it; nil = 0), junk (true: the vendor beats the AH whatever it nets) }.
+-- Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
---   chance, confidence, hours, noData, lossExpected,
+--   chance, confidence, hours, noData, lossExpected, minGain, junk,
+--   ahHeld = { net (AH net), gain (AH net - vendor net), why ("junk" | "gain") } when the AH nets more than the vendor but is
+--   held back (it is then out of the ranking: neither best nor runner),
 --   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
 function V.Compute(inp)
   local opts = {}
@@ -99,6 +113,15 @@ function V.Compute(inp)
   if type(inp.de) == "number" and inp.de > 0 then
     opts.de = { action = "de", eligible = inp.canDE == true, net = math.floor(inp.de * (1 - (inp.cut or A.Util.Cut("faction")))) }
   end
+  local ahHeld
+  local ah, vendor = opts.ah, opts.vendor
+  if ah and vendor and ah.net > vendor.net then
+    local gain = ah.net - vendor.net
+    if inp.junk or gain < (inp.minGain or 0) then
+      ah.eligible = false
+      ahHeld = { net = ah.net, gain = gain, why = inp.junk and "junk" or "gain" }
+    end
+  end
   local best, second
   for _, a in ipairs(TIE) do
     local x = opts[a]
@@ -110,19 +133,20 @@ function V.Compute(inp)
   if not best then return nil end
   return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
-    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, options = opts }
+    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, minGain = inp.minGain,
+    junk = inp.junk or nil, ahHeld = ahHeld, options = opts }
 end
 
 -- Wait mark (FAL-567): the vendor is the best way today, but the usual AH price (Market.UsualPrice, not today's value)
 -- after the cut and the deposit risk (the verdict's own deposit and sell chance) would pay more than the vendor: worth
 -- holding until the AH recovers. v = a Compute result, usual = copper per unit, cut = fraction (default the faction
 -- AH's). Returns { net (usual AH net), vendor (vendor net), gain (net - vendor) } or nil: not vendor-best, no usual price,
--- or the usual AH net does not beat the vendor.
+-- junk, or the usual AH net does not beat the vendor by the verdict's min gain.
 function V.WaitMark(v, usual, cut)
-  if not (v and v.best == "vendor" and v.options and v.options.vendor) then return nil end
+  if not (v and v.best == "vendor" and v.options and v.options.vendor) or v.junk then return nil end
   if type(usual) ~= "number" or usual <= 0 then return nil end
   local net = usual - math.floor(usual * (cut or A.Util.Cut("faction"))) - math.floor(v.deposit * (1 - v.chance) + 0.5)
   local vendor = v.options.vendor.net
-  if net <= vendor then return nil end
+  if net - vendor < math.max(1, v.minGain or 0) then return nil end
   return { net = net, vendor = vendor, gain = net - vendor }
 end

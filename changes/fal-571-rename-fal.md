@@ -12,6 +12,6 @@ section: changed
     - Windows the game places by name may open at their default place once.
   - **What keeps working**
     - /run macros calling AHLedger_ToggleWindow and other AHLedger_ key
-      functions work until 0.1.7.
+      functions work until 0.1.8.
     - Addons and WeakAuras reading AHLedger.API keep working.
     - FAL.API is its new name.

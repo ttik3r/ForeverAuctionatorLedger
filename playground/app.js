@@ -346,7 +346,16 @@ function drawIcon(p) {
   const s = (p.s || '').toLowerCase();
   const cx = p.x + p.w / 2, cy = p.y + p.h / 2, r = Math.min(p.w, p.h) * 0.42;
   const color = s.includes('gold') ? ['#f2c230', '#a97c10'] : s.includes('silver') ? ['#cfd0d8', '#7d7f8c'] : s.includes('copper') ? ['#d0834a', '#7a4318'] : null;
-  if (!color) { ctx.strokeStyle = '#888'; ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); return; }
+  if (!color) { // an inline texture: an item icon, else the real texture (art/tex/...) cropped by its coordinates
+    if (/interface\\icons\\/i.test(p.s)) return drawItemIcon({ x: p.x, y: p.y, w: p.w, h: p.h, id: p.s, tc: p.tc });
+    const img = getArt(`art/tex/${texKey(p.s)}.png`);
+    if (img) {
+      const [l, r, t, b] = p.tc || [0, 1, 0, 1];
+      ctx.drawImage(img, l * img.width, t * img.height, (r - l) * img.width, (b - t) * img.height, p.x, p.y, p.w, p.h);
+      return;
+    }
+    ctx.strokeStyle = '#888'; ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); return;
+  }
   ctx.fillStyle = color[0]; ctx.strokeStyle = color[1]; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke();
 }

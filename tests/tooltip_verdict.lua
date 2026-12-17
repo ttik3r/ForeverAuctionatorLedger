@@ -77,6 +77,24 @@ return function(A, eq, fresh, NOW)
   eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
+  -- FAL-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
+  cfg.lines.verdict = "always"
+  local SH = { verdict = { best = "de", runner = "vendor", runnerNet = 100, margin = 400, ahHeld = { net = 900, gain = 800, why = "junk" } },
+    soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
+  local function rowsOf(key, lines) local o = {}; for _, l in ipairs(lines) do if l.key == key then o[#o + 1] = l end end return o end
+  local ru = rowsOf("runnerUp", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#ru, 2, "header: the runner-up line has two rows")
+  eq(ru[1] and ru[1].text:find("beats", 1, true) ~= nil, true, "first: disenchant beats vendor")
+  eq(ru[2] and ru[2].text:find("never sold", 1, true) ~= nil, true, "second: the held AH")
+  cfg.verdictAt = "line"
+  local vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#vr, 2, "line: the verdict row, then the held AH row")
+  eq(vr[1] and vr[1].right:find("beats", 1, true) ~= nil, true, "the runner-up in the verdict row's right column")
+  eq(vr[2] and vr[2].text:find("never sold", 1, true) ~= nil, true, "the held AH row under it")
+  SH.verdict = { best = "vendor", ahHeld = { net = 900, gain = 50, why = "gain" } }
+  vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#vr == 1 and vr[1].right:find("min gain", 1, true) ~= nil, true, "a held AH alone fills the right column")
+  cfg.verdictAt, cfg.lines.verdict = "header", "off"
 
   -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
   local H = A.History
@@ -285,7 +303,7 @@ return function(A, eq, fresh, NOW)
     end
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true, mobSkin = true,
-      nodeHerb = true, nodeOre = true } -- new lines: T.Config fills them, the migration does not
+      node = true } -- new lines: T.Config fills them, the migration does not
     -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
@@ -318,6 +336,27 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
   end
+  -- ## FAL-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
+  do
+    local function merged(herb, ore, order)
+      local s = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { nodeHerb = herb, nodeOre = ore }, order = order } }
+      A.DB.MigrateSettings(s)
+      return s.tooltip
+    end
+    local t = merged("always", "always")
+    eq(t.lines.node, "always", "both On: On")
+    eq(t.lines.nodeHerb == nil and t.lines.nodeOre == nil, true, "the old keys are dropped")
+    eq(merged("shift", "off").lines.node, "shift", "Herbs changed: its mode wins")
+    eq(merged("always", "off").lines.node, "off", "Herbs left On, Mining changed: Mining's mode")
+    eq(merged(nil, "alt").lines.node, "alt", "only Mining saved: its mode")
+    eq(merged(nil, nil).lines.node, nil, "neither saved: T.Config fills the default")
+    eq(merged("bogus", "off").lines.node, "off", "a corrupt Herbs mode loses to a changed Mining one")
+    t = merged("always", "always", { mobs = { "nodeOre", "mobSkin", "nodeHerb", "mobWorth", "mobMore" } })
+    eq(table.concat(T.Config({ tooltip = t }).order.mobs, ","), "mobSkin,node,mobWorth,mobMore", "the node line takes the Herbs line's place")
+    t = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { node = "off", nodeHerb = "always" } } }
+    A.DB.MigrateSettings(t)
+    eq(t.tooltip.lines.node, "off", "a node line already saved stays")
+  end
   -- ## FAL-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
   do
     local function v1Save(edit)
@@ -345,6 +384,31 @@ return function(A, eq, fresh, NOW)
     t.lines.rate, t.lastTrades = "always", true
     A.DB.MigrateSettings(s)
     eq(t.lines.rate, "always", "the update runs once: a choice made after it stays"); eq(t.lastTrades, true, "and Last sold turned back on stays")
+  end
+  -- ## FAL-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
+  do
+    local function v2Save(preset, edit)
+      local t = { linesV = 2, lines = {} }
+      T.ApplyPreset(t, preset)
+      t.lines.convert = "shift" -- the preset's Convert first before FAL-591
+      if edit then edit(t) end
+      local s = { tooltip = t }
+      A.DB.MigrateSettings(s)
+      return s.tooltip
+    end
+    for _, p in ipairs({ "trader", "full" }) do
+      local t = v2Save(p)
+      eq(t.lines.convert .. "/" .. tostring(T.PresetOf(t)), "always/" .. p, p .. " applied before: Convert first takes On, the preset is named again")
+      eq(t.linesV, A.DB.TOOLTIP_LINES_V, p .. ": marked")
+    end
+    local t = v2Save("trader", function(x) x.lines.sold = "always" end)
+    eq(t.lines.convert, "shift", "a save that differs from the preset in another line keeps its Shift")
+    t = v2Save("minimal")
+    eq(t.lines.convert, "shift", "Minimal with Convert first on Shift keeps it")
+    t = v2Save("trader", function(x) x.lines.convert = "alt" end)
+    eq(t.lines.convert, "alt", "Convert first set to Alt stays")
+    t.lines.convert = "shift"; A.DB.MigrateSettings({ tooltip = t })
+    eq(t.lines.convert, "shift", "the update runs once")
   end
 
   -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows

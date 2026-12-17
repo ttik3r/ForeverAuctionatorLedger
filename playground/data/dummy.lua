@@ -170,7 +170,9 @@ D.DIPS = { -- item id -> today's price / its usual price
   [4306] = 0.78, [4338] = 0.8, [2447] = 0.72, [785] = 0.8, [3356] = 0.76, [929] = 0.78, [2997] = 0.76,
   [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
 }
--- Two items the Tooltip Editor's fixed samples name by id (UI/TooltipEditor.lua TE.FIXED): a BoE green and a vendor recipe.
+-- Items the Tooltip Editor's fixed samples name by id (UI/TooltipEditor.lua TE.FIXED): a soulbound boss drop, a BoE green
+-- and a vendor recipe.
+byId[5191] = { id = 5191, name = "Cruel Barb", quality = 3, ilvl = 24, minLevel = 19, classID = 2, subClassID = 7, vendor = 2800 }
 byId[3202] = { id = 3202, name = "Forest Leather Bracers", quality = 2, ilvl = 14, minLevel = 10, classID = 4, subClassID = 2, vendor = 120 }
 byId[2697] = { id = 2697, name = "Recipe: Goretusk Liver Pie", quality = 1, ilvl = 1, classID = 9, subClassID = 0, vendor = 25 }
 function PG.itemInfo(id) return byId[id] end
