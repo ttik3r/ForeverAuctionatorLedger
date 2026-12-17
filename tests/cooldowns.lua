@@ -174,7 +174,7 @@ return function(A, eq, fresh, NOW)
     eq(favored.favorGold, 10000, "its gold value at the crate rate")
     eq(favored.price, 10000, "the recipe costs the Favor's gold")
     eq(favored.payback, CD.PaybackDays(10000, favored.perDay), "and pays back from it")
-    eq(find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526).price, nil, "without a Favor rate a Favor-only recipe has no price")
+    eq(find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526).price, RS.Data().sold[14526][1][4], "without a Favor rate: the gold price players saw in Forever")
     db2.recipeSeen = nil
     prices[14342] = nil
     u = find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526)

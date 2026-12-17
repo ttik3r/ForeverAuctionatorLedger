@@ -191,7 +191,8 @@ return function(A, eq, fresh, NOW)
   -- ## Trainer rows: the learn skill and the fee ------------------------------------------------------------------
   fresh()
   local db = AHLEDGER_DB
-  local spell = 2153 -- a trainer recipe whose data skill is the placeholder estimate
+  local spell -- a trainer recipe the data has neither a real skill nor a fee for: its skill is the placeholder estimate
+  for sp, raw in pairs(RS.Data().trainer) do if not raw[7] and not raw[8] and raw[4] and (not spell or sp < spell) then spell = sp end end
   local st = RS.StaticTrainer(spell)
   eq(st and st.skillEst, true, "the static row has an estimated skill")
   eq(st.cost, nil, "and no price")
@@ -232,14 +233,14 @@ return function(A, eq, fresh, NOW)
   -- the data's own real skill stays when SkillUp is silent about the spell; its answer wins when it has one
   local D = RS.Data()
   local realSpell
-  for sp, raw in pairs(D.trainer) do if raw[7] and (not realSpell or sp < realSpell) then realSpell = sp end end
-  local realSkill = D.trainer[realSpell][7]
+  for sp, raw in pairs(D.trainer) do if raw[7] and raw[8] and (not realSpell or sp < realSpell) then realSpell = sp end end
+  local realSkill, realFee = D.trainer[realSpell][7], D.trainer[realSpell][8]
   install()
   eq(RS.Trainer(realSpell).skill, realSkill, "SkillUp silent: the data's real skill")
   fake.req[realSpell] = { skill = realSkill + 5, source = "trainer" }
   SU.Reset()
   eq(RS.Trainer(realSpell).skill, realSkill + 5, "SkillUp's skill wins over the data's")
-  eq(RS.Trainer(realSpell).cost, nil, "no fee: no price")
+  eq(RS.Trainer(realSpell).cost, realFee, "SkillUp gives no fee: the fee players saw in Forever")
 
   -- ## Thresholds: observed > SkillUp > static > estimate -----------------------------------------------------------
   db.recipes = {
@@ -346,7 +347,7 @@ return function(A, eq, fresh, NOW)
   SU.Reset()
   local nWith = 0
   for _, x in ipairs(climbRows(src)) do if x.climbFee then nWith = nWith + 1 end end
-  eq(nWith, 0, "without SkillUp no climb has a fee")
+  eq(nWith > 0, true, "without SkillUp the climbs carry the trainer fees players saw in Forever: " .. nWith)
   feeInstall()
   local checked = 0
   for _, x in ipairs(climbRows(src)) do

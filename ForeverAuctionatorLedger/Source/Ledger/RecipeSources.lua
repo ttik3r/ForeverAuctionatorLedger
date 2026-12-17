@@ -3,7 +3,9 @@
 --
 -- The static rows (Data/RecipeSources.lua, generated) give each recipe item's profession, skill, the spell it
 -- teaches (the recipe id), product and materials, and where original Classic sold or dropped it. Those Classic
--- sources are not checked in Forever: they read "Classic data" until the recipe is seen at a vendor in game.
+-- sources are not checked in Forever: they read "Classic data" until the recipe is seen at a vendor in game. What
+-- players recorded in Forever (EG Link) is in the data too: the vendors seen selling a recipe item (sold, read as if seen
+-- in game), the drops seen (forever = true) and each trainer recipe's fee.
 -- Saved data:
 --   AHLEDGER_DB.recipeSeen[recipe itemID][npcID] = { n = vendor name, z = zone, c = price in copper (nil when it
 --     costs something else), cur = other currency name, amt = its amount, t = last seen }: filled on MERCHANT_SHOW
@@ -50,8 +52,9 @@ function RS.Data()
 end
 
 -- The static row of a recipe item, decoded: { itemID, prof, skill, kind, spell, out, outQty, reagents =
--- { { itemID, count } }, cost, vendors = { npcID }, mobs = { { npcID, chance % } }, mobCount, quest, faction, rep }
--- or nil. faction = the faction id the item needs (RS.Factions) and rep = the standing id it needs, when it needs one.
+-- { { itemID, count } }, cost, vendors = { npcID }, mobs = { { npcID, chance % (0: not known) } }, mobCount, quest,
+-- faction, rep, forever } or nil. faction = the faction id the item needs (RS.Factions) and rep = the standing id it needs,
+-- when it needs one; forever = its drop was seen in Forever.
 function RS.Static(itemID)
   local D = RS.Data()
   local raw = D and type(itemID) == "number" and D.recipes[itemID]
@@ -60,7 +63,7 @@ function RS.Static(itemID)
   if row then return row end
   row = { itemID = itemID, prof = D.profs[raw[1]], skill = raw[2], kind = RS.KIND[raw[3]], spell = raw[4],
     out = raw[5], outQty = raw[6], cost = raw[8], vendors = raw[9], mobCount = raw[11], quest = raw[12],
-    faction = raw[13], rep = raw[14] }
+    faction = raw[13], rep = raw[14], forever = raw[15] == 1 }
   if raw[7] then
     row.reagents = {}
     for i = 1, #raw[7], 2 do row.reagents[#row.reagents + 1] = { raw[7][i], raw[7][i + 1] } end
@@ -76,11 +79,11 @@ end
 local trainerDecoded = {}
 
 -- The static row of a trainer recipe (a profession spell no recipe item teaches), decoded: { trainer = true, spell,
--- prof, skill (MinSkillLineRank where the data has a real one, skillEst = false; else an estimate: yellow -
--- RS.TRAINER_GAP, at least 1, skillEst = true), yellow, grey, th = { orange (the real skill, or nil), yellow, grey } (the
--- colour thresholds as LevelUp.CleanThresholds reads them: green is their midpoint), out, outQty (both nil for an enchant,
--- which makes no item: FAL-572), reagents = { { itemID,
--- count } }, kind = "trainer" } or nil. No itemID and no cost: the client has neither a recipe item nor the trainer's price.
+-- prof, skill (MinSkillLineRank, or the skill a Forever trainer asked, where the data has a real one, skillEst = false;
+-- else an estimate: yellow - RS.TRAINER_GAP, at least 1, skillEst = true), yellow, grey, th = { orange (the real skill, or
+-- nil), yellow, grey } (the colour thresholds as LevelUp.CleanThresholds reads them: green is their midpoint), out, outQty
+-- (both nil for an enchant, which makes no item: FAL-572), reagents = { { itemID, count } }, cost and trainerFee (the
+-- copper a Forever trainer asked, nil when no player saw it), kind = "trainer" } or nil. No itemID: no recipe item.
 function RS.StaticTrainer(spell)
   local D = RS.Data()
   local raw = D and D.trainer and D.trainer[spell]
@@ -89,7 +92,7 @@ function RS.StaticTrainer(spell)
   if row then return row end
   row = { trainer = true, kind = "trainer", spell = spell, prof = D.profs[raw[1]], yellow = raw[2], grey = raw[3],
     skill = raw[7] or math.max(1, raw[2] - RS.TRAINER_GAP), skillEst = raw[7] == nil, out = raw[4], outQty = raw[5],
-    reagents = {}, th = { orange = raw[7], yellow = raw[2], grey = raw[3] } }
+    reagents = {}, th = { orange = raw[7], yellow = raw[2], grey = raw[3] }, cost = raw[8], trainerFee = raw[8] }
   for i = 1, #raw[6], 2 do row.reagents[#row.reagents + 1] = { raw[6][i], raw[6][i + 1] } end
   trainerDecoded[spell] = row
   return row
@@ -226,18 +229,65 @@ function RS.StaticByProduct(itemID)
   return rid and RS.Static(rid) or nil
 end
 
--- The vendors that sold a recipe item in game, newest first: { { npc, name, zone, price, currency, amount, t } }.
+-- The player's faction as the data writes it ("A", "H"), or nil.
+local function myFaction()
+  local f = A.Util.House():match("%-(%a+)$")
+  return (f == "Alliance" and "A") or (f == "Horde" and "H") or nil
+end
+
+-- The name of what a shipped vendor asks besides gold (a currency id, or minus an item id): the client's own (its
+-- language, as a merchant shows it), else the data's English one.
+local function currencyName(D, id)
+  local ok, name = false, nil
+  if id > 0 then
+    if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then ok, name = pcall(C_CurrencyInfo.GetCurrencyInfo, id) end
+    name = type(name) == "table" and name.name
+  elseif GetItemInfo then
+    ok, name = pcall(GetItemInfo, -id)
+  end
+  return ok and type(name) == "string" and name ~= "" and name or D.currencies[id]
+end
+
+local shipped, shippedFac, shippedData = {}, nil, nil
+
+-- The vendors players saw selling a recipe item in Forever (the data's sold), as RS.Seen lists them with t = 0 and
+-- shipped = true: the player's own side first, then both, then the other. One shared list per item and side.
+local function shippedSeen(itemID)
+  local D = RS.Data()
+  local raw = D and D.sold and D.sold[itemID]
+  if not raw then return nil end
+  local fac = myFaction() or ""
+  if shippedFac ~= fac or shippedData ~= D then shipped, shippedFac, shippedData = {}, fac, D end
+  local out = shipped[itemID]
+  if out then return out end
+  out = {}
+  for i, v in ipairs(raw) do
+    local r = (v[7] == fac and 0) or ((v[7] == "" or fac == "") and 1) or 2
+    out[i] = { npc = v[1], name = v[2], zone = D.zones[v[3]], price = v[4], currency = v[5] and currencyName(D, v[5]),
+      amount = v[6], t = 0, shipped = true, r = r, i = i }
+  end
+  table.sort(out, function(a, b) if a.r ~= b.r then return a.r < b.r end return a.i < b.i end)
+  shipped[itemID] = out
+  return out
+end
+
+-- The vendors that sold a recipe item: those the player saw in game, newest first, then those players saw in Forever
+-- (shippedSeen) at an NPC the player has not seen: { { npc, name, zone, price, currency, amount, t, shipped } }.
+-- A list with no vendor of the player's own is shipped's shared one, do not change it.
 function RS.Seen(db, itemID)
   local s = type(db.recipeSeen) == "table" and db.recipeSeen[itemID]
-  if type(s) ~= "table" then return nil end
-  local out = {}
+  local ship = shippedSeen(itemID)
+  if type(s) ~= "table" or next(s) == nil then return ship end
+  local out, mine = {}, {}
   for npc, e in pairs(s) do
     if type(e) == "table" then
       out[#out + 1] = { npc = npc, name = e.n, zone = e.z, price = e.c, currency = e.cur, amount = e.amt, t = e.t or 0 }
+      mine[npc] = true
     end
   end
-  if #out == 0 then return nil end
   table.sort(out, function(a, b) if a.t ~= b.t then return a.t > b.t end return tostring(a.npc) < tostring(b.npc) end)
+  for _, e in ipairs(ship or {}) do if not mine[e.npc] then out[#out + 1] = e end end
+  if #out == 0 then return nil end
   return out
 end
 
@@ -570,7 +620,7 @@ end
 
 -- A trainer recipe (a TrainerRecipes row) as a climb reads it: a copy with RS.Trainer's colours and its taught-at skill as
 -- lo, loEst when that is an estimate (the profession's lowest-yellow recipes, at `lowest`, then lo 1: a new character
--- must be able to learn them). Also returns the trainer's fee when SkillUp Forever gave one.
+-- must be able to learn them). Also returns the trainer's fee: SkillUp Forever's, else the one players saw in Forever.
 local function trainerClimbRow(spell, rec, lowest)
   local copy = {}
   for k, v in pairs(rec) do copy[k] = v end
@@ -802,12 +852,6 @@ local function npcText(id)
   return zone and (n[1] .. " (" .. zone .. ")") or n[1]
 end
 
--- The player's faction as the data writes it ("A", "H"), or nil.
-local function myFaction()
-  local f = A.Util.House():match("%-(%a+)$")
-  return (f == "Alliance" and "A") or (f == "Horde" and "H") or nil
-end
-
 -- The row's vendors, those the player can use first: their own faction, then both (or unknown), then the other.
 -- The data keeps each faction's vendors in turn, so the stable order inside a group is the data's.
 function RS.Vendors(row, fac)
@@ -921,11 +965,13 @@ function RS.SourceText(row)
     return L["Sold by %s"]:format(first) .. costText(row.cost) .. more, true
   end
   if row.kind == "drop" then
+    local classic = not row.forever
     local m = row.mobs and row.mobs[1]
     local who = m and npcText(m[1])
-    if not who then return L["Drops in the world"], true end
+    if not who then return L["Drops in the world"], classic end
     local n = row.mobCount or #row.mobs
-    return L["Drops from %s"]:format(who) .. string.format(" %.1f%%", m[2]) .. (n > 1 and L[", +%d more"]:format(n - 1) or ""), true
+    local pct = m[2] > 0 and string.format(" %.1f%%", m[2]) or ""
+    return L["Drops from %s"]:format(who) .. pct .. (n > 1 and L[", +%d more"]:format(n - 1) or ""), classic
   end
   if row.kind == "quest" then
     local q = RS.Data().quests[row.quest]

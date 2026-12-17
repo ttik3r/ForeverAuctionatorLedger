@@ -6,12 +6,15 @@ import { dirname, join } from "node:path";
 
 export const NEXUS_SHA = "8339771805564c6de7850ff9428be8e841f69622";
 export const PFQUEST_SHA = "104f35678ca39ab1fb78b655f815cc7016f5e0c8";
+export const EG_SHA = "ed9a5e5e5d873b602be3cbfc99d0892db0618c4c";
 
 export const root = join(import.meta.dir, "..");
 export const cache = process.env.FAL_RECIPES_CACHE || "/tmp/fal-recipes";
 
 export const nexusUrl = `https://raw.githubusercontent.com/nexus-devs/wow-classic-items/${NEXUS_SHA}/data/json/data.json`;
 export const pfUrl = (f: string) => `https://raw.githubusercontent.com/shagu/pfQuest/${PFQUEST_SHA}/db/${f}`;
+// A file under the EG Link output's data/ folder (data/index.json, data/wowf/<build>/<dataset>.json).
+export const egUrl = (f: string) => `https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/${EG_SHA}/data/${f}`;
 
 // Where a cached download lives: `pin` is the folder (a commit sha or a build), `key` the file below it.
 export const localPath = (pin: string, key: string) => join(cache, pin, key);

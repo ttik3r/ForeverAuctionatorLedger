@@ -15,10 +15,14 @@
 //     price and quest of Classic recipes.
 //   - shagu/pfQuest (MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu)) db files at PFQUEST_SHA: the vendors and
 //     mobs of each Classic recipe, NPC names, factions and zones.
+//   - EG Link output (CC BY 4.0, data from Efficient Games, https://efficient.games) at EG_SHA: what players recorded
+//     in the live WoW: Forever client (product wowf, every build; the beta's wow_classic_beta is left out): the vendors
+//     selling each recipe item and their price, the mobs seen dropping one, and the fee and skill each trainer recipe
+//     asks. The Wago UiMap table names the zones of its positions.
 // Licence texts: THIRD_PARTY_NOTICES.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { NEXUS_SHA, PFQUEST_SHA, root, localPath, nexusUrl, pfUrl, fetchAll, lua } from "./pf-data";
+import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, root, localPath, nexusUrl, pfUrl, egUrl, fetchAll, lua } from "./pf-data";
 
 const WAGO_BUILD = "1.60.1.71309";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
@@ -27,8 +31,12 @@ const FOREVER_MIN_ID = 248000;
 const MAX_VENDORS = 3;
 const MAX_MOBS = 3;
 
-const WAGO_TABLES = ["Item", "ItemSparse", "ItemXItemEffect", "ItemEffect", "SpellEffect", "SpellReagents", "SkillLineAbility", "Faction"];
+const WAGO_TABLES = ["Item", "ItemSparse", "ItemXItemEffect", "ItemEffect", "SpellEffect", "SpellReagents", "SkillLineAbility", "Faction", "UiMap", "CurrencyTypes"];
 const PF_FILES = ["items.lua", "units.lua", "quests.lua", "enUS/units.lua", "enUS/zones.lua"];
+// EG Link datasets read from each wowf build. The index lists which datasets a build has.
+// creature_details.enUS: every creature's name in English (from the game's cache); the other datasets name NPCs in
+// whatever language the recording player's client used.
+const EG_DATASETS = ["vendors", "loot", "trainers", "npcs", "creature_details.enUS"];
 
 // Skill line -> profession name as the client's profession window names it (Recorder/Recipes.lua stores that).
 const PROFS: Record<string, string> = {
@@ -49,9 +57,10 @@ const urls: Record<string, string> = {};
 for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = `https://wago.tools/db2/${t}/csv?build=${WAGO_BUILD}`;
 urls["nexus/data.json"] = nexusUrl;
 for (const f of PF_FILES) urls[`pf/${f}`] = pfUrl(f);
+urls["eg/index.json"] = egUrl("index.json");
 
 // A download lives under a folder named after its pin, so a changed pin never reuses an old file.
-const pinOf = (key: string) => key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : PFQUEST_SHA;
+const pinOf = (key: string) => key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : key.startsWith("eg/") ? EG_SHA : PFQUEST_SHA;
 const local = (key: string) => localPath(pinOf(key), key);
 
 
@@ -82,18 +91,32 @@ type PfItem = { V?: Record<string, number>; U?: Record<string, number>; O?: Reco
 // Lua arrays parse into objects keyed from 1: a coords entry { x, y, zone, respawn } is { 1: x, 2: y, 3: zone, 4: respawn }.
 type PfUnit = { fac?: string; coords?: Record<string, Record<number, number>> };
 type PfQuest = { start?: { U?: Record<string, number> } };
+type Costs = Record<string, number>;
 type NexusItem = { itemId: number; class: string; source?: { category: string; cost?: number; quests?: { questId: number }[] } };
+// The EG Link output's files (only the fields used). Pinned by commit, so the layout is known: cast, not validated.
+type EgPos = { uiMap?: number };
+type EgVendor = {
+  name?: string; positions?: EgPos[]; visits?: number;
+  entries?: Record<string, { itemId?: number; costs?: Costs; bartered?: Record<string, Costs>; costItems?: { currencyId?: number; itemId?: number; amount?: number }[] }>;
+};
+type EgLoot = { sources?: Record<string, { positions?: EgPos[]; items?: Record<string, { drops?: number }> }> };
+type EgTrainer = { services?: Record<string, { costs?: Costs; bartered?: Record<string, Costs>; skillRank?: number }> };
+// A vendor seen selling a recipe item in Forever: its price is the highest of its standings (no reputation discount),
+// cur and amt what it asks besides gold (a currency id, or minus an item id) and how many, fac its side ("A", "H" or "" when no player recorded it), map the UiMap
+// it stands on most, zone that map's index into the emitted zones.
+type Sold = { npc: number; name: string; map: number; zone?: number; price?: number; cur?: number; amt?: number; fac: string; visits: number };
 
 // ## Build ------------------------------------------------------------------------------------------------------
 type Row = {
   id: number; prof: number; skill: number; kind: string; spell: number; out?: number; outQty?: number;
   reagents?: number[]; cost?: number; vendors?: number[]; mobs?: [number, number][]; mobCount?: number; quest?: number;
-  faction?: number; rep?: number;
+  faction?: number; rep?: number; forever?: boolean;
 };
 // A spell a profession trainer teaches: its skill-up colours are SkillLineAbility's yellow (TrivialSkillLineRankLow) and
-// grey (TrivialSkillLineRankHigh), its skill (orange) the MinSkillLineRank where that is a real value; the client's
-// tables have no trainer price. An enchant (an Enchanting spell that enchants an item) makes no item: no out or outQty.
-type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; out?: number; outQty?: number; reagents: number[]; starter: boolean };
+// grey (TrivialSkillLineRankHigh), its skill (orange) the MinSkillLineRank where that is a real value, else the skill a
+// Forever trainer asked for it (EG Link); fee is that trainer's price. An enchant (an Enchanting spell that enchants an
+// item) makes no item: no out or outQty.
+type Trainer = { spell: number; prof: number; yellow: number; grey: number; orange?: number; fee?: number; out?: number; outQty?: number; reagents: number[]; starter: boolean };
 // The skill-up thresholds of one recipe spell. Orange is the skill the recipe needs (MinSkillLineRank).
 type Levels = { yellow: number; grey: number; orange?: number };
 // SkillLineAbility's MinSkillLineRank is 1 for nearly every row (a placeholder); a real skill is above 1 and no higher
@@ -105,7 +128,7 @@ const realSkill = (min: string, yellow: number): number | undefined => {
 
 async function build() {
   await fetchAll(Object.entries(urls).map(([key, url]) => ({ pin: pinOf(key), key, url })));
-  const [item, sparse, ixe, ie, se, sr, sla, fac] = await Promise.all(WAGO_TABLES.map(async t => csv(await text(`wago/${t}.csv`))));
+  const [item, sparse, ixe, ie, se, sr, sla, fac, uiMap, currency] = await Promise.all(WAGO_TABLES.map(async t => csv(await text(`wago/${t}.csv`))));
   const nexus = JSON.parse(await text("nexus/data.json")) as NexusItem[];
   const pfItems = lua(await text("pf/items.lua")) as unknown as ById<PfItem>;
   const pfUnits = lua(await text("pf/units.lua")) as unknown as ById<PfUnit>;
@@ -158,7 +181,10 @@ async function build() {
     if (mats) row.reagents = mats;
     const nx = nex.get(id), pf = pfItems[id];
     const src = nx && nx.source;
-    if (pf && pf.V) row.vendors = pickVendors(Object.keys(pf.V).map(Number), pfUnits);
+    if (pf && pf.V) {
+      const ids = Object.keys(pf.V).map(Number).sort((a, b) => a - b);
+      row.vendors = pickVendors(ids, id => (pfUnits[id] && pfUnits[id].fac) || "");
+    }
     if (pf && pf.U) {
       const all = Object.entries(pf.U).map(([k, v]) => [Number(k), Number(v)] as [number, number]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
       row.mobs = all.slice(0, MAX_MOBS).map(([k, v]) => [k, Math.round(v * 100) / 100] as [number, number]);
@@ -216,6 +242,30 @@ async function build() {
     levels.set(r.spell, { yellow, grey, orange: realSkill(a.MinSkillLineRank, yellow) });
   }
 
+  // What players recorded in Forever (EG Link): vendors selling a recipe item, mobs dropping one, trainers' fees.
+  const eg = await readEG(new Set(rows.map(r => r.id)), new Set(trainers.keys()));
+  const mapName = new Map(uiMap.map(r => [Number(r.ID), r.Name_lang]));
+  // A Classic drop some mob of its Classic list was seen dropping in Forever is confirmed and keeps its Classic chances;
+  // a Forever-only recipe, or a Classic drop only other mobs dropped, gets the mobs seen dropping it, most drops first,
+  // with no chance: a few players' kills say nothing about the rate.
+  for (const r of rows) {
+    const seenBy = eg.drops.get(r.id);
+    if (!seenBy || (r.kind !== "d" && r.kind !== "f")) continue;
+    r.forever = true;
+    const classic = pfItems[r.id]?.U || {};
+    if (r.kind === "d" && [...seenBy.keys()].some(n => classic[n] !== undefined)) continue;
+    const all = [...seenBy].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    r.kind = "d";
+    r.mobs = all.slice(0, MAX_MOBS).map(([n]) => [n, 0] as [number, number]);
+    r.mobCount = all.length > MAX_MOBS ? all.length : undefined;
+  }
+  for (const t of trainers.values()) {
+    const f = !t.starter && eg.fees.get(t.spell);
+    if (!f) continue;
+    if (f.fee) t.fee = f.fee;
+    if (t.orange === undefined && f.skill && f.skill >= 1 && f.skill <= t.yellow) t.orange = f.skill;
+  }
+
   // NPCs the rows name (vendors, mobs, quest givers), with the zone they are seen in most.
   const npcIds = new Set<number>();
   const questGiver = new Map<number, number>();
@@ -227,21 +277,31 @@ async function build() {
       if (g) { questGiver.set(r.quest, g); npcIds.add(g); }
     }
   }
-  const zoneIdx = new Map<number, number>(), zoneList: string[] = [];
-  const zoneOf = (z: number) => {
-    if (!pfZones[z]) return 0;
-    if (!zoneIdx.has(z)) { zoneList.push(pfZones[z]); zoneIdx.set(z, zoneList.length); }
-    return zoneIdx.get(z)!;
+  const zoneIdx = new Map<string, number>(), zoneList: string[] = [];
+  const zoneNamed = (name: string | undefined) => {
+    if (!name) return 0;
+    if (!zoneIdx.has(name)) { zoneList.push(name); zoneIdx.set(name, zoneList.length); }
+    return zoneIdx.get(name)!;
   };
   const npcs: [number, string, number, string][] = [];
   for (const id of [...npcIds].sort((a, b) => a - b)) {
-    const u = pfUnits[id] || {}, name = pfNames[id];
+    const u = pfUnits[id], name = pfNames[id] || eg.names.get(id);
     if (!name) continue;
+    if (!u) { npcs.push([id, name, zoneNamed(mapName.get(eg.mobMap.get(id) ?? 0)), ""]); continue; }
     const counts = new Map<number, number>();
     for (const c of Object.values(u.coords || {})) counts.set(c[3], (counts.get(c[3]) || 0) + 1);
     let zone = 0, best = 0;
     for (const [z, n] of counts) if (n > best || (n === best && z < zone)) { zone = z; best = n; }
-    npcs.push([id, name, zoneOf(zone), u.fac || ""]);
+    npcs.push([id, name, zoneNamed(pfZones[zone]), u.fac || ""]);
+  }
+  // The vendors seen selling each recipe item, up to MAX_VENDORS, each side in turn, most visited first.
+  const sold = new Map<number, Sold[]>();
+  for (const [itemID, list] of eg.sold) {
+    const byNpc = new Map(list.map(s => [s.npc, s]));
+    const ids = [...list].sort((a, b) => b.visits - a.visits || a.npc - b.npc).map(s => s.npc);
+    const pick = pickVendors(ids, id => byNpc.get(id)!.fac).map(id => byNpc.get(id)!);
+    for (const s of pick) s.zone = zoneNamed(mapName.get(s.map));
+    sold.set(itemID, pick);
   }
 
   // ## Emit
@@ -254,19 +314,26 @@ async function build() {
   L.push(`--     tables ${WAGO_TABLES.join(", ")}). Game data (c) Blizzard Entertainment.`);
   L.push(`--   nexus-devs/wow-classic-items ${NEXUS_SHA}, data/json/data.json. MIT, Copyright (c) 2019 Nakroma.`);
   L.push(`--   shagu/pfQuest ${PFQUEST_SHA}, db/${PF_FILES.join(", db/")}. MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu).`);
-  L.push(`-- Sources other than "new in Forever" are original Classic's, not checked in Forever: Ledger/RecipeSources.lua`);
-  L.push(`-- labels them "Classic data" until the recipe is seen at a vendor in game.`);
+  L.push(`--   EG Link output ${EG_SHA}, data/wowf/<every build>/{${EG_DATASETS.join(",")}}.json: data from Efficient Games`);
+  L.push(`--     (https://efficient.games), licensed under CC BY 4.0; reduced to recipe vendors, recipe drops and trainer fees.`);
+  L.push(`-- Sources other than "new in Forever" are original Classic's, not checked in Forever, unless marked seen in Forever:`);
+  L.push(`-- Ledger/RecipeSources.lua labels them "Classic data" until the recipe is seen at a vendor in game.`);
   L.push(`-- recipes[recipe itemID] = { profession (index into profs), skill to learn, kind (v vendor, d drop, q quest,`);
   L.push(`--   f new in Forever), spell taught (the recipe id), product itemID, units per craft, materials { itemID, count, ... },`);
-  L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id,`);
-  L.push(`--   faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the client's id) }`);
+  L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop % (0: not known), ... }, mobs that drop it in all,`);
+  L.push(`--   quest id, faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the`);
+  L.push(`--   client's id), 1 when its drop was seen in Forever (EG Link) }`);
+  L.push(`-- sold[recipe itemID] = { { npcID, vendor name, zone (index into zones), price (copper), what it costs besides gold (a`);
+  L.push(`--   key of currencies), how many, side "A", "H" or "" }, ... }: vendors players saw selling it in Forever (EG Link), each`);
+  L.push(`--   side in turn. currencies[id] = a currency's English name (CurrencyTypes), currencies[-itemID] an item's`);
+  L.push(`--   (ItemSparse); the client's own name goes over it.`);
   L.push(`-- trainer[spell] = { profession, yellow (skill where an orange craft stops: SkillLineAbility's`);
   L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft`);
   L.push(`--   (both nil for an enchant, which makes no item),`);
   L.push(`--   materials { itemID, count, ... }, orange (the skill the trainer asks: SkillLineAbility's MinSkillLineRank where it is`);
-  L.push(`--   a real value, above 1 and not above yellow; absent for the placeholder 1, then Ledger/RecipeSources.lua estimates`);
-  L.push(`--   it from the colours) }: profession spells no recipe item teaches. The client has no trainer table, so the price a`);
-  L.push(`--   trainer asks is not here.`);
+  L.push(`--   a real value, above 1 and not above yellow, else the skill a Forever trainer asked (EG Link); absent when neither`);
+  L.push(`--   has one, then Ledger/RecipeSources.lua estimates it from the colours), fee (the copper a Forever trainer asks, EG`);
+  L.push(`--   Link; absent when no player saw it) }: profession spells no recipe item teaches.`);
   L.push(`-- starter[spell] = { the same fields }: the profession spells learned with the profession (AcquireMethod 1), so known`);
   L.push(`--   to everyone who has it; the level up planner climbs from skill 1 on them and the trainer's.`);
   L.push(`-- levels[spell] = { yellow, grey, orange }: the same skill-up thresholds for every spell a recipe item teaches (orange as`);
@@ -289,14 +356,25 @@ async function build() {
     const f = [num(r.prof), num(r.skill), q(r.kind), num(r.spell), num(r.out), num(r.outQty),
       r.reagents ? `{${r.reagents.join(",")}}` : "nil", num(r.cost),
       r.vendors ? `{${r.vendors.join(",")}}` : "nil",
-      r.mobs ? `{${r.mobs.flat().join(",")}}` : "nil", num(r.mobCount), num(r.quest), num(r.faction), num(r.rep)];
+      r.mobs ? `{${r.mobs.flat().join(",")}}` : "nil", num(r.mobCount), num(r.quest), num(r.faction), num(r.rep), r.forever ? "1" : "nil"];
     while (f.length && f[f.length - 1] === "nil") f.pop();
     L.push(`[${r.id}]={${f.join(",")}},`);
   }
   L.push(`  },`);
+  L.push(`  sold = {`);
+  const curUsed = new Set<number>();
+  for (const [itemID, list] of [...sold].sort((a, b) => a[0] - b[0])) {
+    for (const s of list) if (s.cur) curUsed.add(s.cur);
+    const e = list.map(s => `{${s.npc},${q(s.name)},${s.zone},${num(s.price)},${num(s.cur)},${num(s.amt)},${q(s.fac)}}`);
+    L.push(`[${itemID}]={${e.join(",")}},`);
+  }
+  L.push(`  },`);
+  const curName = new Map(currency.map(r => [Number(r.ID), r.Name_lang]));
+  const itemName = new Map(sparse.filter(r => curUsed.has(-Number(r.ID))).map(r => [-Number(r.ID), r.Display_lang]));
+  L.push(`  currencies = { ${[...curUsed].sort((a, b) => a - b).map(id => `[${id}] = ${q((id > 0 ? curName : itemName).get(id) || "?")}`).join(", ")} },`);
   L.push(`  trainer = {`);
   const trainerRow = (t: Trainer) =>
-    `[${t.spell}]={${t.prof},${t.yellow},${t.grey},${num(t.out)},${num(t.outQty)},{${t.reagents.join(",")}}${t.orange ? `,${t.orange}` : ""}},`;
+    `[${t.spell}]={${t.prof},${t.yellow},${t.grey},${num(t.out)},${num(t.outQty)},{${t.reagents.join(",")}}${t.orange || t.fee ? `,${num(t.orange)}` : ""}${t.fee ? `,${t.fee}` : ""}},`;
   const bySpell = [...trainers.values()].sort((a, b) => a.spell - b.spell);
   for (const t of bySpell) if (!t.starter) L.push(trainerRow(t));
   L.push(`  },`);
@@ -320,7 +398,7 @@ async function build() {
   writeFileSync(out, body);
   const kinds: Record<string, number> = {};
   for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
-  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)}, ${bySpell.filter(t => !t.starter).length} trainer spells (${bySpell.filter(t => !t.starter && t.orange).length} with a skill), ${bySpell.filter(t => t.starter).length} starter spells, ${levels.size} spells with thresholds (${[...levels.values()].filter(v => v.orange).length} with a skill), ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
+  console.log(`wrote ${out}: ${rows.length} recipes ${JSON.stringify(kinds)} (${rows.filter(r => r.forever).length} drops seen in Forever), ${sold.size} sold by a vendor seen in Forever, ${bySpell.filter(t => !t.starter).length} trainer spells (${bySpell.filter(t => !t.starter && t.orange).length} with a skill, ${bySpell.filter(t => t.fee).length} with a fee), ${bySpell.filter(t => t.starter).length} starter spells, ${levels.size} spells with thresholds (${[...levels.values()].filter(v => v.orange).length} with a skill), ${rows.filter(r => r.faction).length} with a reputation, ${npcs.length} NPCs, ${body.length} bytes`);
   console.log(`left out: ${JSON.stringify(skipped)}`);
   writeNoDisenchant(item, sparse);
 }
@@ -350,14 +428,109 @@ function writeNoDisenchant(item: Record<string, string>[], sparse: Record<string
   console.log(`wrote ${outNoDE}: ${sorted.length} items, ${body.length} bytes`);
 }
 
-// Up to MAX_VENDORS vendors, taking Alliance, Horde and neutral ones in turn so each faction gets one when it has one.
-function pickVendors(ids: number[], units: ById<PfUnit>): number[] {
+// Up to MAX_VENDORS of ids (in the order given), taking Alliance, Horde and neutral ones in turn so each faction gets one
+// when it has one. facOf: an id's faction ("A", "H", "AH" or "").
+function pickVendors(ids: number[], facOf: (id: number) => string): number[] {
   const by: Record<string, number[]> = { A: [], H: [], AH: [], "": [] };
-  for (const id of ids.sort((a, b) => a - b)) (by[(units[id] && units[id].fac) || ""] ||= []).push(id);
+  for (const id of ids) (by[facOf(id)] ||= []).push(id);
   const pick: number[] = [];
   for (let round = 0; pick.length < MAX_VENDORS && round < ids.length; round++)
     for (const f of ["A", "H", "AH", ""]) if (by[f][round] !== undefined && pick.length < MAX_VENDORS) pick.push(by[f][round]);
   return pick;
+}
+
+// The most common map of positions (0 for none).
+function topMap(ps: EgPos[] | undefined): number {
+  const counts = new Map<number, number>();
+  for (const p of ps || []) if (p.uiMap) counts.set(p.uiMap, (counts.get(p.uiMap) || 0) + 1);
+  let map = 0, best = 0;
+  for (const [m, n] of counts) if (n > best || (n === best && m < map)) { map = m; best = n; }
+  return map;
+}
+
+// Reads every wowf build of the EG Link output, oldest first, for the recipe items and trainer spells asked:
+// - sold: [itemID] = the vendors selling it, each vendor as its newest build saw it (a patch that took the recipe off its
+//   list drops it), zone named later from its UiMap; its price the highest any build saw it at (costs: no reputation or
+//   Bartering discount), else, when every player who saw it had the Legacy talent Bartering, the highest bartered price;
+// - drops: [itemID] = { [npcID] = drops }, added over builds, from the creature's corpses: "npc:<id>" with any of the
+//   |quest, |group, |bountifulHarvest:<rank> or |luremaster:<rank> parts (each a separate set of corpses); skinning and
+//   pick pocket (|spell:<id>) are left out;
+// - names: [npcID] = its English name (newest build); mobMap: [npcID] = the map it was looted on most (newest build);
+// - fees: [spell] = { fee: the highest copper a trainer asked in any build, priced as sold is; skill: the skill it asked }.
+async function readEG(recipeItems: Set<number>, trainerSpells: Set<number>) {
+  const index = JSON.parse(await text("eg/index.json")) as { products: { wowf: Record<string, Record<string, unknown>> } };
+  const order = (b: string) => b.split(".").map(Number).reduce((a, n) => a * 100000 + n, 0);
+  const builds = Object.keys(index.products.wowf).sort((a, b) => order(a) - order(b));
+  const has = (b: string, d: string) => index.products.wowf[b][d] !== undefined;
+  const files = builds.flatMap(b => EG_DATASETS.filter(d => has(b, d)).map(d => ({ pin: EG_SHA, key: `eg/${b}/${d}.json`, url: egUrl(`wowf/${b}/${d}.json`) })));
+  await fetchAll(files);
+  const vendorAt = new Map<string, EgVendor>(), trainerAt = new Map<string, EgTrainer>(), sideOf = new Map<string, string>();
+  const drops = new Map<number, Map<number, number>>(), names = new Map<number, string>(), mobMap = new Map<number, number>();
+  // The highest price of a vendor's item ("npc:item") or a trainer's spell, over every build: full prices and bartered ones.
+  const full = new Map<string, number>(), bartered = new Map<string, number>();
+  const top = (m: Map<string, number>, k: string, c: Costs | undefined) => {
+    const p = Math.max(0, ...Object.values(c || {}));
+    if (p > (m.get(k) || 0)) m.set(k, p);
+  };
+  const price = (k: string) => full.get(k) || bartered.get(k);
+  for (const b of builds) {
+    const read = async <T>(d: string): Promise<T | undefined> => has(b, d) ? JSON.parse(await text(`eg/${b}/${d}.json`)) as T : undefined;
+    for (const [npc, v] of Object.entries((await read<{ vendors?: Record<string, EgVendor> }>("vendors"))?.vendors || {})) {
+      if (!v) continue;
+      vendorAt.set(npc, v);
+      for (const e of Object.values(v.entries || {})) {
+        if (!e.itemId || !recipeItems.has(e.itemId)) continue;
+        top(full, `${npc}:${e.itemId}`, e.costs);
+        for (const c of Object.values(e.bartered || {})) top(bartered, `${npc}:${e.itemId}`, c);
+      }
+    }
+    for (const [npc, t] of Object.entries((await read<{ trainers?: Record<string, EgTrainer> }>("trainers"))?.trainers || {})) {
+      if (!t) continue;
+      trainerAt.set(npc, t);
+      for (const [spell, sv] of Object.entries(t.services || {})) {
+        if (!trainerSpells.has(Number(spell))) continue;
+        top(full, spell, sv.costs);
+        for (const c of Object.values(sv.bartered || {})) top(bartered, spell, c);
+      }
+    }
+    for (const [npc, n] of Object.entries((await read<{ npcs?: Record<string, { side?: string }> }>("npcs"))?.npcs || {})) if (n && n.side) sideOf.set(npc, n.side);
+    for (const [key, s] of Object.entries((await read<EgLoot>("loot"))?.sources || {})) {
+      const m = /^npc:(\d+)(\|(quest|group|bountifulHarvest:\d+|luremaster:\d+))*$/.exec(key);
+      if (!m || !s) continue;
+      const npc = Number(m[1]);
+      let any = false;
+      for (const [id, it] of Object.entries(s.items || {})) {
+        if (!recipeItems.has(Number(id)) || !(it.drops! > 0)) continue;
+        const by = drops.get(Number(id)) || drops.set(Number(id), new Map()).get(Number(id))!;
+        by.set(npc, (by.get(npc) || 0) + it.drops!);
+        any = true;
+      }
+      if (any && topMap(s.positions)) mobMap.set(npc, topMap(s.positions));
+    }
+    const creatures = (await read<{ creatures?: Record<string, { name?: string }> }>("creature_details.enUS"))?.creatures || {};
+    for (const [npc, c] of Object.entries(creatures)) if (c && c.name) names.set(Number(npc), c.name);
+  }
+  const sold = new Map<number, Sold[]>();
+  for (const [npc, v] of vendorAt) {
+    for (const e of Object.values(v.entries || {})) {
+      if (!e.itemId || !recipeItems.has(e.itemId)) continue;
+      const costs = e.costItems || [];
+      const cur = costs.find(c => c.currencyId && c.amount) || costs.find(c => c.itemId && c.amount);
+      const side = sideOf.get(npc);
+      const s: Sold = { npc: Number(npc), name: names.get(Number(npc)) || v.name || "?", map: topMap(v.positions), fac: side === "Alliance" ? "A" : side === "Horde" ? "H" : "", visits: v.visits || 0 };
+      s.price = price(`${npc}:${e.itemId}`);
+      if (cur) { s.cur = cur.currencyId || -cur.itemId!; s.amt = cur.amount; }
+      (sold.get(e.itemId) || sold.set(e.itemId, []).get(e.itemId)!).push(s);
+    }
+  }
+  const fees = new Map<number, { fee?: number; skill?: number }>();
+  for (const t of trainerAt.values()) for (const [spell, sv] of Object.entries(t.services || {})) {
+    if (!trainerSpells.has(Number(spell))) continue;
+    const f = fees.get(Number(spell)) || fees.set(Number(spell), {}).get(Number(spell))!;
+    f.fee = price(spell);
+    if (sv.skillRank && !(f.skill! >= sv.skillRank)) f.skill = sv.skillRank;
+  }
+  return { sold, drops, names, mobMap, fees };
 }
 
 await build();
