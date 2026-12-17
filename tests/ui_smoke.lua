@@ -10682,6 +10682,44 @@ do
         click(dlg.reset, "Reset to default"); tickSeconds(0.1)
         check(dlg.edit.edit:GetText() == "Enchants: {list}" and not (db.settings.servicePostTemplate or {}).enchant
           and plain(dlg.preview:GetText()) == shown, "Reset goes back to the default wording")
+        -- the window does not block the list: a tick, a tip, a tip menu pick and a page switch change the post, and the
+        -- open preview follows each, so Post to Trade sends exactly what it shows (the window moved off the rows)
+        dlg:ClearAllPoints(); dlg:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0); tickSeconds(0.1)
+        local function same(what)
+          local shownNow, before = plain(dlg.preview:GetText()), #sent
+          local got = posted()
+          check(#sent == before + 1 and got == shownNow and plain(dlg.count:GetText()) == #shownNow .. " / " .. Sv.MAX_POST .. " bytes",
+            what .. ": the preview should be what Post to Trade sends, preview '" .. shownNow .. "', sent '" .. got .. "', count " .. plain(dlg.count:GetText()))
+          return shownNow
+        end
+        local nameOf = rowOf(7418)._pgData.name
+        check(plain(dlg.preview:GetText()):find(nameOf, 1, true), "both ticked rows are in the preview")
+        tick(7418, false)
+        check(not same("untick"):find(nameOf, 1, true), "unticking a row takes it out of the open preview")
+        tick(7418, true)
+        check(same("tick"):find(nameOf, 1, true), "ticking it puts it back")
+        typeTip(7443, "5g")
+        check(same("typed tip"):find(Sv.Money(rowOf(7443)._pgData.charge), 1, true) and rowOf(7443)._pgData.charge >= 50000, "a typed tip changes the open preview")
+        pick(7418, "Free")
+        check(same("Free"):find(nameOf .. " " .. Sv.Money(rowOf(7418)._pgData.charge) .. " (mats only)", 1, true), "Free changes the open preview")
+        pick(7418, "Their choice")
+        check(same("Their choice"):find("+ tips welcome", 1, true), "Their choice changes the open preview")
+        pick(7418, "Average")
+        same("Average")
+        local other
+        for _, key in ipairs(sv.pages) do if key ~= "enchant" and Sv.CanPost(key) and visible(sv.pageTabs[key]) then other = key end end
+        if other then
+          click(sv.pageTabs[other], "another posting page (window open)"); tickSeconds(0.2)
+          check(dlg:IsShown() and plain(dlg.pageName:GetText()) == Sv.PageLabel(other), "a page switch retargets the open window to the new page")
+        end
+        click(sv.pageTabs.overview, "Overview (window open)"); tickSeconds(0.2)
+        check(not dlg:IsShown(), "a page that does not post closes the open window")
+        click(sv.pageTabs.enchant, "Enchanting page"); tickSeconds(0.2)
+        click(msgB, "chat icon (after the page switches)"); tickSeconds(0.2)
+        check(dlg:IsShown() and plain(dlg.pageName:GetText()) == "Enchanting", "the window reopens on Enchanting")
+        same("reopened")
+        typeTip(7443, "1g")
+        dlg:ClearAllPoints(); dlg:SetPoint("CENTER")
         click(dlg.closeButton, "Close (Trade message)"); tickSeconds(0.1)
       end
       -- the Pop out window has its own icon at the right end of the row, and opens the same window on its helper

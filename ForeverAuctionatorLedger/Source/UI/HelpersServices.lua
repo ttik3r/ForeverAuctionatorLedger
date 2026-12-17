@@ -112,7 +112,7 @@ local function buildMessage()
     Sv.SetTemplate(d.inst.page, text)
     d:Refresh(true)
   end, 0)
-  d.edit.edit:SetMaxLetters(120)
+  d.edit.edit:SetMaxBytes(Sv.MAX_TEMPLATE) -- bytes, as CleanTemplate cuts: a Cyrillic or CJK wording is not cut short
   d.edit.edit:HookScript("OnEnterPressed", function(e) e:ClearFocus() end)
   d.edit.edit:HookScript("OnEditFocusLost", function() d:Refresh() end)
   d.previewHead = S.Label(d, L["Preview"])
@@ -182,6 +182,14 @@ end
 -- The helper's rows or page changed: the window, when it shows that helper, follows.
 local function refreshMessage(inst)
   if msgDialog and msgDialog.inst == inst and msgDialog:IsShown() then msgDialog:Refresh() end
+end
+
+-- A row's tick or tip changed (in any helper: the tab and the pop-out are two): the open window shows the post as it is
+-- now. rows: a tip changed, so the helper the window follows gets its rows again when it is not the one that changed.
+local function postChanged(obj, rows)
+  local d = msgDialog
+  if not (d and d:IsShown() and d.inst) then return end
+  if not rows then d:Refresh() elseif d.inst ~= obj then d.inst:Refresh() end
 end
 
 local TIP_CHOICES = { { value = "avg", text = L["Average"] }, { value = "gold", text = L["Gold"] },
@@ -432,7 +440,7 @@ function UI.CreateServicesHelper(parent)
     local cols = {
       { key = "post", title = "", width = 30, minWidth = 30, kind = "button", nosort = true,
         label = function(d) return Sv.Ticked()[d.key] and "[x]" or "[ ]" end,
-        click = function(d) Sv.SetTicked(d.key, not Sv.Ticked()[d.key]); sortList(obj.prices[page]) end },
+        click = function(d) Sv.SetTicked(d.key, not Sv.Ticked()[d.key]); sortList(obj.prices[page]); postChanged(obj) end },
       { key = "name", title = NAME_TITLE[page], weight = 40, firstAsc = true, text = function(d) return d.name end },
     }
     if HAS_MATS[page] then
@@ -447,11 +455,14 @@ function UI.CreateServicesHelper(parent)
         if mode == "gold" and d.mode == "avg" and d.tip then Sv.SetTip(d.key, d.tip) end
         Sv.SetTipMode(d.key, mode)
         obj:Refresh()
+        postChanged(obj, true)
       end,
       editShown = function(d) return d.mode == "gold" end,
       placeholder = function(d) return Sv.TipExample(d.key) end,
       value = function(d) return d.tip and U.PlainMoney(d.tip) or "" end,
-      commit = function(d, text) Sv.SetTipMode(d.key, "gold"); Sv.SetTip(d.key, A.Cost.ParseMoney(text)); obj:Refresh() end }
+      commit = function(d, text)
+        Sv.SetTipMode(d.key, "gold"); Sv.SetTip(d.key, A.Cost.ParseMoney(text)); obj:Refresh(); postChanged(obj, true)
+      end }
     cols[#cols + 1] = { key = "charge", title = L["Charge"], width = 70, align = "RIGHT", text = chargeText }
     local list = UI.CreateList(right, cols, po)
     po.list = list

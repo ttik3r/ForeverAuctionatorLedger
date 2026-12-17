@@ -111,6 +111,20 @@ return {
     P.click(dlg.reset)
     P.eq(dlg.edit.edit:GetText(), "Enchants: {list}", "the default wording")
     P.expect(not (P.db().settings.servicePostTemplate or {}).enchant, "nothing is kept for the page")
+
+    P.step("with the window open, ticking a row changes the preview, and Post to Trade sends exactly it")
+    dlg:ClearAllPoints(); dlg:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+    local name = row(MINOR).data.name
+    P.expect(P.Ids.plain(dlg.preview:GetText() or ""):find(name, 1, true), "the ticked row is in the preview")
+    P.click(row(MINOR).cells[col.post].btn)
+    local without = P.Ids.plain(dlg.preview:GetText() or "")
+    P.expect(not without:find(name, 1, true), "unticking takes it out of the open preview", without)
+    local before = #sent
+    P.click(sv.postButton)
+    P.eq(sent[before + 1] and sent[before + 1].text, without, "Post to Trade sends what the preview shows")
+    P.click(row(MINOR).cells[col.post].btn)
+    P.expect(P.Ids.plain(dlg.preview:GetText() or ""):find(name, 1, true), "ticking it again puts it back")
+    dlg:ClearAllPoints(); dlg:SetPoint("CENTER")
     P.click(dlg.closeButton)
 
     P.step("Overview posts nothing, so it has no chat icon; Enchanting brings it back")
