@@ -303,7 +303,7 @@ return function(A, eq, fresh, NOW)
     end
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true, mobSkin = true,
-      node = true } -- new lines: T.Config fills them, the migration does not
+      node = true, trend7d = true, trend30d = true } -- new lines: T.Config fills them, the migration does not
     -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
