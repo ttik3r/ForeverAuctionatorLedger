@@ -2253,7 +2253,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["No market value yet: the scan skips it unless it has a fixed maximum."] = "Aún sin valor de mercado: el escaneo lo salta salvo que tenga un máximo fijo."
   L["My list is empty.\nType or shift-click an item into the box above, or add your Watchlist."] = "Mi lista está vacía.\nEscribe o haz Mayús+clic en un objeto en la casilla de arriba, o añade tu lista de seguimiento."
   L["flipped %d, %+.0f%%"] = "revendido %d, %+.0f%%"
-  L["hold %s"] = "tienes %s"
   L["on My list"] = "en Mi lista"
   L["Price now"] = "Precio ahora"
   L["Profit / unit"] = "Beneficio / ud."

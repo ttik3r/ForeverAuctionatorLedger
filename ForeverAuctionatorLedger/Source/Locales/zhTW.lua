@@ -2253,7 +2253,6 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["No market value yet: the scan skips it unless it has a fixed maximum."] = "尚無市場價：除非設了固定上限，掃描會跳過它。"
   L["My list is empty.\nType or shift-click an item into the box above, or add your Watchlist."] = "我的清單是空的。\n在上方輸入框輸入或 Shift+點擊物品，或加入你的關注清單。"
   L["flipped %d, %+.0f%%"] = "倒賣 %d 次，%+.0f%%"
-  L["hold %s"] = "持有 %s"
   L["on My list"] = "在我的清單中"
   L["Price now"] = "目前價格"
   L["Profit / unit"] = "每個利潤"

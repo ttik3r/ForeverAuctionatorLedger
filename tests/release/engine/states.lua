@@ -33,17 +33,12 @@ function States.list(A, PG)
           local dp = view().pages.goldmaking
           if dp.rows and dp.rows[1] then dp:OpenCraft(dp.rows[1]) end
         end, function() local dp = view().pages.goldmaking; if dp.CloseCraft then dp:CloseCraft() end end)
-        add("goldmaking/crafts/targets", pro, function()
-          A.UI.OpenPage("goldmaking"); view():SetTrade("crafts"); tick(PG)
-          local dp = view().pages.goldmaking
-          dp.targetsOpen = true; dp:Refresh()
-        end, function() local dp = view().pages.goldmaking; dp.targetsOpen = nil; dp.learnOpen = nil; dp:Refresh() end)
         if A.Modules.On("recipes") then
           add("goldmaking/crafts/learn", pro, function()
             A.UI.OpenPage("goldmaking"); view():SetTrade("crafts"); tick(PG)
             local dp = view().pages.goldmaking
-            dp.learnOpen = true; dp:Refresh()
-          end, function() local dp = view().pages.goldmaking; dp.targetsOpen = nil; dp.learnOpen = nil; dp:Refresh() end)
+            dp.learnOpen, dp.cdOpen = true, nil; dp:Refresh() -- as the Can learn button: it closes Transmutes
+          end, function() local dp = view().pages.goldmaking; dp.learnOpen, dp.cdOpen = nil, nil; dp:Refresh() end)
         end
       end
     end
