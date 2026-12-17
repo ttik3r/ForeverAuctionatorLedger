@@ -3567,8 +3567,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Don't show after updates"] = "更新后不再显示"
   L["Show what's new after an update"] = "更新后显示更新内容"
   L["A short list of what changed, once after each update. Off: one chat line says so instead (/fal new opens it)."] = "每次更新后显示一次简短的改动列表。关闭时改为在聊天框提示一行（/fal new 可打开）。"
-  L["AH would net %s, but no sales seen"] = "拍卖行可得%s，但未见成交"
+  L["AH would net %s, but you never sold one"] = "拍卖行可得%s，但你从未卖出过"
   L["AH would net %s, under your min gain"] = "拍卖行可得%s，低于你的最低差额"
   L["AH must beat vendor by"] = "拍卖行至少比商人多"
-  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."] = "按单件计，扣除拍卖行手续费和保证金后：拍卖行所得须比商人收购价多出这个数，否则建议卖给商人。输入 50s 或 2s；0 关闭，留空恢复为 1s。没有成交记录的灰色物品和白色装备总是建议卖给商人。"
+  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear you never sold on the AH always say vendor."] = "按单件计，扣除拍卖行手续费和保证金后：拍卖行所得须比商人收购价多出这个数，否则建议卖给商人。输入 50s 或 2s；0 关闭，留空恢复为 1s。你从未在拍卖行卖出过的灰色物品和白色装备总是建议卖给商人。"
 end)
