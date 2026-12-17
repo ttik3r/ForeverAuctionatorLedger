@@ -155,5 +155,19 @@ check(seen.raised and seen.flat and seen.native, "every button style was tried: 
 local over = S.HelpWrap("short " .. string.rep("x", 200), 100, "")
 check(#over == 2 and over[1] == "short", "a word wider than the width gets its own line")
 
+-- An addon tooltip sits on a solid fill, so the list under it never shows through (FAL-613); the next tooltip of the
+-- game or another addon (its own SetOwner) drops the fill and keeps the client's look.
+do
+  draw({ title = "Plan" })
+  local back = S.tipBacking
+  check(back and back:IsShown(), "an addon tooltip has its solid fill")
+  check(back and back._color and back._color[4] == 1, "the fill is opaque")
+  GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+  check(back and not back:IsShown(), "another tooltip's SetOwner drops the fill")
+  draw({ title = "Plan" })
+  check(back and back:IsShown(), "the next addon tooltip has the fill again")
+  GameTooltip:Hide()
+end
+
 if failures > 0 then os.exit(1) end
 say("help_tips: ok")
