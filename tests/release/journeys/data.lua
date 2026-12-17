@@ -18,6 +18,8 @@ local function clickAction(P, page, label, direction)
     P.wheel(scroll, direction or -4)
     if scroll:GetVerticalScroll() == before then break end
   end
+  local hit = P.all(target)[1]
+  if hit then P.settingsReach(hit.f) end
   P.click(target)
 end
 
@@ -197,7 +199,7 @@ return {
       if accept then accept() end
       P.eq(records(P), 0, "the confirmation erases the records")
       page = dataPage(P, "backups")
-      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
       P.eq(records(P), 0, "opening Restore safety copy changes nothing")
       if accept then accept() end
       P.eq(records(P), initial, "the safety copy restores the erased records")
@@ -228,13 +230,13 @@ return {
       P.eq(records(P), initial, "the second press replaces the Ledger with the export")
       P.escape()
       page = dataPage(P, "backups")
-      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
       if accept then accept() end
       P.eq(records(P), initial + 1, "the safety copy restores the extra sale")
       local previous = A.DB.BackupInfo().prev
       if P.expect(previous ~= nil, "the generated save has a previous-session copy") then
         page = dataPage(P, "backups")
-        accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.click(page.restoreButtons.prev) end)
+        accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.prev); P.click(page.restoreButtons.prev) end)
         if accept then accept() end
         P.eq(records(P), previous.counts.total, "the previous-session copy replaces the current records")
       end

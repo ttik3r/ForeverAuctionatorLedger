@@ -27,7 +27,7 @@ local function allSettings(P)
     P.click(page.rows[sec])
     all[#all + 1] = P.text()
     for _, c in ipairs(A.Settings.CARDS[sec] or {}) do
-      if page.cards[c.key] and page.cards[c.key].frame:IsVisible() then
+      if A.Settings.CardShown(c) then
         P.settingsCard(sec, c.key); all[#all + 1] = P.text()
       end
     end

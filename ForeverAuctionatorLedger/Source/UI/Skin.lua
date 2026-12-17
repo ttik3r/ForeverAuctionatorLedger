@@ -1728,27 +1728,31 @@ end
 -- width follows the label through text size and skin changes; font defaults to S.Fonts.base. wrapW: the button is
 -- that wide and the label wraps inside it (the height follows the lines); b:SetWrapWidth(w, pad) changes it, pad
 -- keeping that much room free left of the box. boxRight (with wrapW): a settings row, the label on the left in the
--- text colour and the box at the right edge.
-function S.Check(parent, text, onClick, font, wrapW, boxRight)
+-- text colour and the box at the right edge. pill: the box is a switch instead, a track with a knob that sits right
+-- (gold) while checked and left (dim) while not.
+function S.Check(parent, text, onClick, font, wrapW, boxRight, pill)
   local b = CreateFrame("Button", nil, parent)
   b._ahlOwnText = true
   font = font or S.Fonts.base
   b.fs = S.ButtonText(b, font, text)
   b.box = CreateFrame("Frame", nil, b)
-  b.box:SetSize(14, 14)
+  b.box:SetSize(pill and 26 or 14, 14)
   b.box:SetPoint("LEFT", b, "LEFT", 3, 0)
   b.box.bg = b.box:CreateTexture(nil, "BACKGROUND")
   b.box.bg:SetAllPoints()
   S.SetColor(b.box.bg, C.field)
   b.box.edge = S.Border(b.box, C.fieldEdge)
   b.tick = b.box:CreateTexture(nil, "ARTWORK")
-  b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
-  b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  if pill then b.tick:SetSize(8, 8) else
+    b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
+    b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  end
   S.SetColor(b.tick, C.gold)
+  b.pill = pill and true or nil
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
   b.fs:SetJustifyH("LEFT")
-  local padR = 0
+  local padR, boxW = 0, pill and 26 or 14
   if wrapW then
     b.box:ClearAllPoints()
     b.fs:ClearAllPoints()
@@ -1759,16 +1763,25 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
       b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
       b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
     end
-    b.fs:SetWidth(wrapW - 26)
+    b.fs:SetWidth(wrapW - 12 - boxW)
     b.fs:SetWordWrap(true)
   end
   lit(b)
   local function look()
     local on = b:IsEnabled()
-    b.tick:SetShown(b.checked and true or false)
     local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    if pill then
+      b.tick:Show()
+      b.tick:ClearAllPoints()
+      b.tick:SetPoint(b.checked and "RIGHT" or "LEFT", b.box, b.checked and "RIGHT" or "LEFT", b.checked and -3 or 3, 0)
+      if b.checked then S.SetColor(b.box.bg, C.gold, on and 0.35 or 0.15) else S.SetColor(b.box.bg, C.field) end
+      if b.checked and on then c = C.gold end
+      S.SetColor(b.tick, on and (b.checked and C.gold or C.muted) or C.dim)
+    else
+      b.tick:SetShown(b.checked and true or false)
+      S.SetColor(b.tick, on and C.gold or C.dim)
+    end
     b.box.edge.SetColor(c)
-    S.SetColor(b.tick, on and C.gold or C.dim)
     c = on and ((b.checked or boxRight) and C.text or C.muted) or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
     local hl = b:GetHighlightTexture()
@@ -1780,12 +1793,12 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
     local fs = b.fs
     if wrapW then
       b:SetWidth(wrapW)
-      b.fs:SetWidth(wrapW - 26 - padR)
+      b.fs:SetWidth(wrapW - 12 - boxW - padR)
       b:SetHeight(math.max(S.theme.btnH, math.ceil(fs:GetStringHeight() or 0) + 8))
       return
     end
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
-    b:SetWidth(3 + 14 + 5 + math.ceil(w or 0) + 6)
+    b:SetWidth(3 + boxW + 5 + math.ceil(w or 0) + 6)
   end
   function b:SetChecked(on) self.checked = on and true or false; look() end
   function b:GetChecked() return self.checked and true or false end
