@@ -114,7 +114,7 @@ end
 -- A heading over a list: the title (S.Heading, panel level, no rule: the list's frame has one) and a dim note on the right.
 local function heading(parent, title, note)
   local h = CreateFrame("Frame", nil, parent)
-  h.title = S.Heading(h, title, "panel", { rule = false })
+  h.title = S.Heading(h, title, "panel")
   h.title:SetPoint("LEFT", h, "LEFT", 4, 0)
   h.note = S.Text(h, S.FONT_LABEL, "RIGHT", C.muted)
   h.note:SetPoint("RIGHT", h, "RIGHT", -4, 0)

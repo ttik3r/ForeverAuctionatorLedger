@@ -18,7 +18,7 @@ Actions.SLASH = { "/fal", "/fal stats", "/fal market", "/fal activity", "/fal ba
 Actions.EVENTS = { { "BAG_UPDATE_DELAYED" }, { "PLAYER_MONEY" }, { "GET_ITEM_INFO_RECEIVED", 2589, true },
   { "UI_SCALE_CHANGED" }, { "DISPLAY_SIZE_CHANGED" }, { "ZONE_CHANGED_NEW_AREA" }, { "PLAYER_ENTERING_WORLD", false, true },
   { "AUCTION_HOUSE_SHOW" }, { "AUCTION_HOUSE_CLOSED" } }
-Actions.SKINS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" }
+Actions.SKINS = { "stone", "blizzard", "terminal", "ellesmere" }
 Actions.SIZES = { { 960, 588 }, { 840, 498 }, { 1100, 700 }, { 1280, 760 } }
 
 Actions.WEIGHTS = { click = 46, type = 6, key = 6, wheel = 6, hover = 6, drag = 2, ah = 3, scan = 2, wait = 4,

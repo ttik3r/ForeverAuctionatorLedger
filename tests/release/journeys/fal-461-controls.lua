@@ -1,7 +1,7 @@
 -- Buttons, dropdowns, headings and icon buttons look the same everywhere (FAL-461, FAL-462, FAL-464): every button takes
 -- the skin's own height (Stone 24, Classic 22, Terminal 20), dropdowns end in a chevron, section headings use the skin's
 -- heading colour, and a disabled check box dims and ignores clicks.
-local BTN_H = { stone = 24, blizzard = 22, classicdark = 22, terminal = 20, ellesmere = 20 }
+local BTN_H = { stone = 24, blizzard = 22, terminal = 20, ellesmere = 20 }
 local BEVEL = { native = 4, raised = 2, flat = 1 } -- what each button style draws at its edge, in px
 local PAGES = { "ledger", "activity", "settings", "bags", "market", "crafts", "farming", "help", "stats" }
 

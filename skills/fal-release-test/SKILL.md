@@ -17,7 +17,7 @@ description: Use before cutting a Forever Auctionator Ledger release, when runni
 The long run (journeys, sweep, tours, random play and soak) runs on Lua 5.1, the game's engine.
 
 - **Journeys:** named player workflows, including phased save/logout/reload. A phase runs in a fresh process with the previous phase's saved database.
-- **Control sweep:** Ledger and Goblinomics screens, five skins, and a minimum-size/largest-text pass. It tries controls, menus, right-clicks and awkward edit-box input. Repeated list rows are sampled.
+- **Control sweep:** Ledger and Goblinomics screens, four skins, and a minimum-size/largest-text pass. It tries controls, menus, right-clicks and awkward edit-box input. Repeated list rows are sampled.
 - **Tours:** layout and tooltip checks across screens, seeds, a fresh install, locales and local saves when available.
 - **Random play and soak:** reproducible action streams, replay and shrinking of failing streams, and repeated visits that check frame, timer, handler and memory growth.
 - **Other checks:** Auctionator and local-saves smoke checks. The Lua 5.1 and LuaJIT offline suites, UI smoke and the layout sweep in every locale run too, unless CI's Tests job passed on a commit with the same files (a pull request head merged into next unchanged). The browser playground pass runs with `FAL_BROWSER=1`. The mock cannot establish that a protected action succeeds on a live server.
