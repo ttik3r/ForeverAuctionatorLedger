@@ -2217,7 +2217,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Done"] = "完成"
   L["Reset the %s settings? Other pages keep theirs. Data & backups > Danger can restore them."] = "重設%s的設定？其他頁面保留各自的設定。可在資料與備份 > 危險中還原。"
   L["%s settings are back to their defaults."] = "%s的設定已恢復為預設值。"
-  L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."] = "各行所讀取的時間範圍：市場價、波動、成交量和你的銷售。趨勢讀取最近一天。"
+  L["The time span the lines are read over: market value, volatility, volume and your sales. Each Trend line keeps its own span: 1d, 7d or 30d."] = "各行所讀取的時間範圍：市場價、波動、成交量和你的銷售。每條趨勢行有自己的時間範圍：1天、7天或30天。"
   -- UI/SetupPage.lua
   L["Most players"] = "大多數玩家"
   L["A record of your AH gold."] = "你的拍賣場金幣紀錄。"

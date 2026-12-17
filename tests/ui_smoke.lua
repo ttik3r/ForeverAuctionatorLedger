@@ -9011,7 +9011,7 @@ do
           for _, c in ipairs({ f:GetChildren() }) do
             if c.help == nil and c.fs and c.fs.GetText and c.fs:GetText() == "(?)" and c.text then
               for label in pairs(want) do
-                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."]
+                if c.text == (label == A.L["Period"] and A.L["The time span the lines are read over: market value, volatility, volume and your sales. Each Trend line keeps its own span: 1d, 7d or 30d."]
                   or label == A.L["Trend threshold (%)"] and A.L["The change in percent from which the trend reads rising or falling."]
                   or A.L["Fewer units than this on the AH, on average, count as low supply."]) then want[label] = true end
               end

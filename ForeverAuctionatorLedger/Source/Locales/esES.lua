@@ -2217,7 +2217,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Done"] = "Listo"
   L["Reset the %s settings? Other pages keep theirs. Data & backups > Danger can restore them."] = "¿Restablecer los ajustes de %s? Las demás páginas conservan los suyos. Datos y copias > Peligro puede recuperarlos."
   L["%s settings are back to their defaults."] = "Los ajustes de %s han vuelto a sus valores predeterminados."
-  L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."] = "El periodo sobre el que se leen las líneas: valor de mercado, volatilidad, volumen y tus ventas. La tendencia lee el último día."
+  L["The time span the lines are read over: market value, volatility, volume and your sales. Each Trend line keeps its own span: 1d, 7d or 30d."] = "El periodo sobre el que se leen las líneas: valor de mercado, volatilidad, volumen y tus ventas. Cada línea de tendencia tiene su propio periodo: 1d, 7d o 30d."
   -- UI/SetupPage.lua
   L["Most players"] = "La mayoría"
   L["A record of your AH gold."] = "Un registro del oro de tu CS."

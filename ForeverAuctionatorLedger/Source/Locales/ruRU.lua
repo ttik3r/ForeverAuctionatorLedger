@@ -2217,7 +2217,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Done"] = "Готово"
   L["Reset the %s settings? Other pages keep theirs. Data & backups > Danger can restore them."] = "Сбросить настройки раздела «%s»? Остальные страницы сохранят свои. Их можно восстановить в «Данные и копии» > «Опасно»."
   L["%s settings are back to their defaults."] = "Настройки раздела «%s» возвращены к значениям по умолчанию."
-  L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."] = "Период, за который считаются строки: рыночная цена, волатильность, объём и ваши продажи. Тренд считается за последний день."
+  L["The time span the lines are read over: market value, volatility, volume and your sales. Each Trend line keeps its own span: 1d, 7d or 30d."] = "Период, за который считаются строки: рыночная цена, волатильность, объём и ваши продажи. Каждая строка тренда считается за свой период: 1д, 7д или 30д."
   -- UI/SetupPage.lua
   L["Most players"] = "Большинству игроков"
   L["A record of your AH gold."] = "Учёт вашего золота на аукционе."
