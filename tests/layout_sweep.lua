@@ -311,6 +311,32 @@ local function modePass(ctx, cell, pro, opts)
     A.UI.ChangedNow()
   end
 
+  -- The section list's Results headline (the top change's impact) at values of every width, as a stock value and per
+  -- week: under 1g (silver and copper), 1g to 100g, and 4-digit gold
+  if A.Results and openPage("stats", "stats results impact") then
+    local compute = A.Results.Compute
+    for _, v in ipairs({ 6287, 123456, 99990000 }) do
+      for _, perWeek in ipairs({ false, true }) do
+        A.Results.Compute = function(...)
+          local R = compute(...)
+          local c = R and R.changes and R.changes[1]
+          if c then
+            local copy = {}
+            for k, x in pairs(c) do copy[k] = x end
+            copy.impact, copy.perWeek = v, perWeek or nil
+            R.changes[1] = copy
+          end
+          return R
+        end
+        A.UI.ChangedNow()
+        view.pages.stats:Select("results")
+        state("stats results " .. v .. (perWeek and "/week" or ""))
+      end
+    end
+    A.Results.Compute = compute
+    A.UI.ChangedNow()
+  end
+
   -- Activity: AH records grouped every way, then the Other view
   if openPage("activity", "activity") then
     local ap = view.pages.activity

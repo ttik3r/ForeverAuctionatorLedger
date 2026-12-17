@@ -209,6 +209,9 @@ return function(A, eq, fresh, NOW)
   eq(R.changes[1].kind, "stop", "1167 lost per week first"); eq(R.changes[1].impact, wk, "weekly impact")
   eq(R.changes[1].perWeek, true, "weekly change")
   eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(wk) .. "/week", "weekly impact text")
+  eq(RS.ImpactText({ impact = 6287, perWeek = true }, A.Util.CoinsUnit), A.Util.CoinsUnit(6287) .. "/week",
+    "the Stats section list's narrow text: under 1g the copper is dropped")
+  eq(RS.ImpactText({ impact = 6287, perWeek = true }), A.Util.CoinsShort(6287) .. "/week", "elsewhere the copper stays")
   eq(R.changes[2].impact, 700, "then the aged stock")
 
   -- Flip lots no longer held (crafted into products, used, vendored, destroyed) are no aged stock: open lots
