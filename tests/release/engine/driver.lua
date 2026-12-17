@@ -291,28 +291,31 @@ function Driver.new(ctx)
 
   -- ---------------------------------------------------------------- menus
   function P.menuOpen() return PG.menu ~= nil and PG.menu:IsShown() end
-  -- The open menu's entries: { label, row }.
+  -- The open menu's entries, in view or scrolled out of it (a long menu scrolls, UI.OpenMenu): { label, i, row (nil
+  -- while scrolled out of view) }. P.menuRow(i) wheels entry i into view.
   function P.menu()
     local out = {}
     if not P.menuOpen() then return out end
-    for _, r in ipairs(PG.menu._rows) do
-      if r:IsShown() then out[#out + 1] = { label = Ids.plain(r.txt:GetText() or ""), row = r } end
+    local m = PG.menu
+    for i, e in ipairs(m._entries) do
+      local k = i - m._off
+      out[i] = { label = Ids.plain(e.kind == "divider" and "------------" or (e.text or "")), i = i,
+        row = k >= 1 and k <= m._vis and m._rows[k] or nil }
     end
     return out
   end
-  -- Clicks the open menu's entry `label` (exact, else the first that starts with it); a long menu scrolls (UI.OpenMenu),
-  -- and the wheel brings an entry below its fold into view, as a player would.
-  function P.pick(label)
-    local function find()
-      for _, e in ipairs(P.menu()) do if e.label == label then return e end end
-      for _, e in ipairs(P.menu()) do if e.label:sub(1, #label) == label then return e end end
-    end
-    local hit = find()
+  -- The row of the open menu's entry i, after the wheel brings it into view, as a player would.
+  function P.menuRow(i)
     local m = PG.menu
-    while not hit and P.menuOpen() and m._entries and m._off < #m._entries - m._vis do
-      P.wheel(m, -1)
-      hit = find()
-    end
+    while P.menuOpen() and i - m._off > m._vis do P.wheel(m, -1) end
+    while P.menuOpen() and i - m._off < 1 do P.wheel(m, 1) end
+    return P.menuOpen() and m._rows[i - m._off] or nil
+  end
+  -- Clicks the open menu's entry `label` (exact, else the first that starts with it), scrolled into view first.
+  function P.pick(label)
+    local hit
+    for _, e in ipairs(P.menu()) do if e.label == label then hit = e; break end end
+    if not hit then for _, e in ipairs(P.menu()) do if e.label:sub(1, #label) == label then hit = e; break end end end
     if not hit then
       local names = {}
       for _, e in ipairs(P.menu()) do names[#names + 1] = e.label end
@@ -320,7 +323,7 @@ function Driver.new(ctx)
         (P.menuOpen() and table.concat(names, " | ") or "closed") .. ")")
       return false
     end
-    return P.click(hit.row)
+    return P.click(P.menuRow(hit.i))
   end
   -- Opens a dropdown or context menu and picks an entry.
   function P.choose(opener, label, o)
