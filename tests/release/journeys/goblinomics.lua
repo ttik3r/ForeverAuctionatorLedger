@@ -1562,7 +1562,7 @@ return {
     boot = { pro = true },
     run = function(P)
       -- Raider Shortsword: a disenchant deal on the generated market, priced by its item id; Lesser Astral Essence is one of its materials
-      local SWORD, ESSENCE = 15210, 10998
+      local SWORD, ESSENCE, GREATER = 15210, 10998, 11082
       local function rows() return sniperPage(P).de.rows end
       local function rowFor(id) for _, r in ipairs(rows()) do if r.itemID == id then return r end end end
       local function header() return tonumber(oneLine(P.text()):match("(%d+) shown")) end
@@ -1610,6 +1610,9 @@ return {
       P.step("the listing is fresh again, but Lesser Astral Essence has only two days of prices")
       auctionatorLastSaw(P, SWORD, nil)
       auctionatorPrices(P, ESSENCE, { lows = { 1900, 1880 }, listed = { 40, 38 } })
+      -- an essence counts as the better of its two sizes, a lesser as a third of a greater (FAL-560, #524): the greater's
+      -- price is thin too, else the lesser would be sold as a third of a trusted greater and the sword would pay again
+      auctionatorPrices(P, GREATER, { lows = { 5700, 5640 }, listed = { 14, 13 } })
       lookAgain()
       P.expect(not rowFor(SWORD), "the sword pays only on the essence, whose price is too thin to trust: not listed")
       help = oneLine(P.hover("(?)") or "")
