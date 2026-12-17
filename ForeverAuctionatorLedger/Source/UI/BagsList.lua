@@ -97,6 +97,9 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
       tip:Line((v.ahHeld.why == "junk" and L["AH would net %s, but you never sold one"] or L["AH would net %s, under your margin"])
         :format(U.CoinsShort(U.Round(v.ahHeld.net * it.count))), "dim")
     end
+    if v.deHeld then
+      tip:Line(L["Disenchant would net %s, under your margin"]:format(U.CoinsShort(U.Round(v.deHeld.net * it.count))), "dim")
+    end
     if v.wait then
       tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(U.Round(v.wait.net)), U.CoinsShort(U.Round(v.wait.vendor))), "blue")
     end

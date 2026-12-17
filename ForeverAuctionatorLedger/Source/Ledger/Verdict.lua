@@ -157,7 +157,9 @@ function V.Compute(inp)
     loss = lossOf(deposit, chance, relist, price)
     local unit = price * (1 - cutRate) - loss
     local vendorUnit = type(inp.vendor) == "number" and inp.vendor > 0 and inp.vendor or 0
-    opts.ah = { action = "ah", eligible = true, net = share and share * unit + (1 - share) * vendorUnit or unit, price = price,
+    local net = share and share * unit + (1 - share) * vendorUnit or unit
+    -- an AH that nets nothing (a deposit lost on every repost of an item that never sells) is no way to sell it
+    opts.ah = { action = "ah", eligible = net > 0, net = net, price = price,
       market = market, cut = price * cutRate, deposit = deposit, depositLoss = loss, chance = chance }
     if share then opts.ah.unitNet, opts.ah.stack, opts.ah.sold = unit, stack, share * stack end
   end

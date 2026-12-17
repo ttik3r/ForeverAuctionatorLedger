@@ -65,17 +65,6 @@ function BB.ActionOf(o)
   return o.verdict and o.verdict.best or nil
 end
 
--- Units of the item in the bags (the hold-back is counted over them, as the Bags page does), at least the slot's.
-local function units(e)
-  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-  local n
-  if type(count) == "function" then
-    local ok, v = pcall(count, e.itemID)
-    if ok and type(v) == "number" then n = v end
-  end
-  return math.max(n or 0, e.count or 1)
-end
-
 BB.waiting = {} -- items priced before the client loaded them (SellAdvisor.waiting): their arrival prices them again
 
 -- The way for one item, as the Bags page works it out (SellAdvisor.Scan, HoldBack and Group). e = a SellAdvisor.ReadSlot
@@ -89,10 +78,10 @@ function BB.Compute(e, ctx)
   if p.skip then return nil end
   o.kept = A.Kept.Is(db, e.itemID) or p.tool == true or p.polestar == true
   if not o.kept then
-    o.units = units(e)
+    o.units = SA.BagUnits(e) -- all its bag units: the hold-back is counted over them, as the Bags page does
     o.held = SA.HeldUnits(db, e.itemID, o.units, ctx.now)
     if o.held < o.units then
-      e.noAH, e.deSelf, e.count = p.noAH, p.deSelf, o.units
+      e.noAH, e.deSelf, e.count = p.noAH, p.deSelf, o.units - o.held -- priced for the units it sells, as SA.HoldBack does
       local ok, v = pcall(SA.Evaluate, e, ctx)
       o.verdict = ok and v or nil
       if SA.waiting[e.itemID] then BB.waiting[e.itemID] = true end

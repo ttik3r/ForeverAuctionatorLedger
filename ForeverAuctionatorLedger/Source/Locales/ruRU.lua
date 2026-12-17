@@ -3587,6 +3587,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["AH would net %s, but you never sold one"] = "Аукцион дал бы %s, но вы ни разу его не продали"
   L["AH must beat vendor by"] = "Аукцион должен превышать торговца на"
   L["AH would net %s, under your margin"] = "Аукцион дал бы %s, ниже вашего порога"
+  L["Disenchant would net %s, under your margin"] = "Распыление дало бы %s, ниже вашего порога"
   L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."] = "Аукцион должен платить на столько больше торговца, после комиссии и залога, иначе вердикт — торговец. 0% отключает порог: аукцион выигрывает, если платит хотя бы на медяк больше."
   L["Disenchant needs the same margin"] = "Распыление требует того же порога"
   L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."] = "Распыление тоже должно превзойти торговца на этот процент. Выкл.: оно выигрывает, если платит больше."

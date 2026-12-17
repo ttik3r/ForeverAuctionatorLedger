@@ -724,28 +724,39 @@ local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de =
   destroy = C_DOWN .. L["DESTROY"] }
 
 -- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
--- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591, FAL-603) says what it would net and
--- why it lost, its gain over the vendor right: its own row, or a second one under the runner-up when disenchant beat the vendor.
+-- nil without a runner-up (nothing to compare). A way held back (v.ahHeld, FAL-591; v.deHeld, FAL-603) says what it would
+-- net and why it lost, its gain over the vendor right: its own row, or rows under the runner-up. One row is returned as
+-- itself, more as a list.
 function T.RunnerUpText(v)
-  local runner = v and v.runner and { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
-    right = C_UP .. "+" .. money(v.margin) .. C_END }
-  local h = v and v.ahHeld
-  if not h then return runner end
-  local held = { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but you never sold one"]
-    or L["AH would net %s, under your margin"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
-  if runner then return { runner, held } end
-  return held
+  if not v then return nil end
+  local rows = {}
+  if v.runner then
+    rows[1] = { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
+      right = C_UP .. "+" .. money(v.margin) .. C_END }
+  end
+  local h = v.ahHeld
+  if h then
+    rows[#rows + 1] = { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but you never sold one"]
+      or L["AH would net %s, under your margin"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
+  end
+  h = v.deHeld
+  if h then
+    rows[#rows + 1] = { text = C_GREY .. L["Disenchant would net %s, under your margin"]:format(money(h.net)) .. C_END,
+      right = C_GREY .. "+" .. money(h.gain) .. C_END }
+  end
+  if #rows > 1 then return rows end
+  return rows[1]
 end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up or a held-back AH, like the runner-up row, except
+-- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up or a held-back way, like the runner-up row, except
 -- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
 -- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
 -- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and (v.runner or v.ahHeld or v.kept or v.bound or v.destroy)) then return nil end
+  if not (v and (v.runner or v.ahHeld or v.deHeld or v.kept or v.bound or v.destroy)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 

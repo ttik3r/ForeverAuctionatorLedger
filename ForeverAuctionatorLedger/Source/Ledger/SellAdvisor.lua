@@ -595,6 +595,18 @@ function SA.Group(items)
   return R
 end
 
+-- Units of a bag item (a SA.ReadSlot result) in all the bags, at least the slot's: what the Bags page prices it for, so
+-- the bag badges and the Mail helper give a slot the way the Bags page gives the whole item (FAL-603).
+function SA.BagUnits(e)
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local n
+  if type(count) == "function" then
+    local ok, v = pcall(count, e.itemID)
+    if ok and type(v) == "number" then n = v end
+  end
+  return math.max(n or 0, e.count or 1)
+end
+
 -- Units of an item to hold back from the sell ways: Targets' keep rows (Targets.Held) or the reagents a tracked SkillUp
 -- Forever route still needs (SkillUp.RouteHold: up to what the route needs, FAL-504), whichever holds more. Returns the
 -- count of the n bag units, and the reason text when the route is what holds them (nil for Targets).
@@ -607,8 +619,10 @@ end
 
 -- Targets' keep rows hold units back (SA.HeldUnits): an item with fewer bag units than its keep short of what
 -- other places hold goes whole to the Keep group (held = true), one with more is split into the surplus (sold as
--- before) and a held copy. Returns the new item list; the input entries are changed in place.
-function SA.HoldBack(db, items, now)
+-- before) and a held copy. Returns the new item list; the input entries are changed in place. With ctx (SA.Context), an
+-- item for sale whose count is no longer the one its verdict was priced for (it.evalCount: a split, or a split undone by
+-- SA.Regroup) is priced again, so the deposit and the stack model see only the units it sells (FAL-603).
+function SA.HoldBack(db, items, now, ctx)
   local left, why, out = {}, {}, {}
   for _, it in ipairs(items) do
     if not it.kept then
@@ -637,6 +651,15 @@ function SA.HoldBack(db, items, now)
       end
     else
       out[#out + 1] = it
+    end
+  end
+  if ctx then
+    for _, it in ipairs(out) do
+      if it.verdict and not (it.held or it.kept) and it.evalCount and it.evalCount ~= it.count then
+        local ok, v = pcall(SA.Evaluate, it, ctx)
+        if ok and v then it.verdict = v end
+        it.evalCount = it.count
+      end
     end
   end
   return out
@@ -670,7 +693,7 @@ function SA.Regroup(db)
   end
   items = A.IgnoredItems.Filter(db, items) -- an ignored item (Ledger/IgnoredItems.lua) is in no list
   for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true or it.polestar == true end
-  items = SA.HoldBack(db, items, R.t)
+  items = SA.HoldBack(db, items, R.t, SA.Context(db, R.t, R.ah))
   local N = SA.Group(items)
   N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
   SA.state.result = N
@@ -776,7 +799,7 @@ function SA.Scan()
         if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
       end
     end
-    items = SA.HoldBack(db, items, now)
+    items = SA.HoldBack(db, items, now, ctx)
     local R = SA.Group(items)
     R.items, R.skipped, R.t, R.ah = items, skipped, now, ctx.ah
     st.result, st.running = R, false
@@ -815,7 +838,7 @@ function SA.Scan()
       local it = order[j]
       j, n = j + 1, n + 1
       local ok, v = pcall(SA.Evaluate, it, ctx)
-      it.verdict = ok and v or nil
+      it.verdict, it.evalCount = ok and v or nil, it.count
     end
     if i > #slots and j > #order then finish() else SA.after(0, step) end
   end

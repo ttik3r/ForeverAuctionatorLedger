@@ -154,8 +154,8 @@ return function(A, eq, fresh, NOW)
   near(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100 }).options.ah.depositLoss, 50, "relist off: deposit x (1 - chance)")
   near(V.Compute({ chance = 0.9, market = 1000, cut = 0.05, deposit = 90, relist = true }).options.ah.depositLoss, 10, "90%: deposit / 9")
   near(V.Compute({ chance = 1, market = 1000, cut = 0.05, deposit = 90, relist = true }).options.ah.depositLoss, 0, "a sure sale loses nothing")
-  near(V.Compute({ chance = 0.01, market = 1000, cut = 0.05, deposit = 100, relist = true }).options.ah.depositLoss, 1000, "capped at the item's price")
-  near(V.Compute({ chance = 0, market = 1000, cut = 0.05, deposit = 100, relist = true }).options.ah.depositLoss, 1000, "never sells: the whole price")
+  near(V.Compute({ chance = 0.01, market = 1000, cut = 0.05, deposit = 100, relist = true, vendor = 1 }).options.ah.depositLoss, 1000, "capped at the item's price")
+  near(V.Compute({ chance = 0, market = 1000, cut = 0.05, deposit = 100, relist = true, vendor = 1 }).options.ah.depositLoss, 1000, "never sells: the whole price")
   near(V.Compute({ chance = 0, market = 1000, cut = 0.05, deposit = 100 }).options.ah.depositLoss, 100, "never sells, relist off: one deposit")
   -- the wait mark loses the same relist deposits
   wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, relist = true })
@@ -246,6 +246,41 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute({ chance = 0.5, vendor = 40 }).best, "vendor", "no AH price: vendor")
   eq(V.Compute({ chance = 0.5 }), nil, "no value: no verdict")
   eq(V.Compute({ chance = 0.5, market = 0, vendor = 0 }), nil, "zero values: no verdict")
+
+  -- ## FAL-603 review: a held DE shows, an AH that nets nothing is no way, a split stack is priced for the units it sells
+  -- DE nets 11 against a 10c vendor: under the 25% margin (12.5), so vendor, and the tooltip says why
+  r = V.Compute({ chance = 0.5, vendor = 10, de = 11 / 0.95, canDE = true, cut = 0.05, margin = 0.25, deMargin = true })
+  eq(r.best, "vendor", "DE 11 under a 25% margin over the 10c vendor: vendor")
+  near(r.deHeld and r.deHeld.net, 11, "the held DE keeps its net")
+  eq(T.VerdictWord(r) and T.VerdictWord(r):find("VENDOR", 1, true) ~= nil, true, "a held DE still gives the verdict word")
+  eq(RUtext(r) and RUtext(r):find("Disenchant would net", 1, true) ~= nil, true, "a held DE has its row: " .. tostring(RUtext(r)))
+  local heldRows = T.RunnerUpText(V.Compute({ chance = 0.5, market = 12, deposit = 0, cut = 0, vendor = 10, de = 11 / 0.95, canDE = true,
+    margin = 0.25, deMargin = true }))
+  eq(type(heldRows) == "table" and #heldRows == 2 and heldRows[1].text:find("AH would net", 1, true) ~= nil
+    and heldRows[2].text:find("Disenchant would net", 1, true) ~= nil, true, "a held AH and a held DE: both rows")
+  -- relisting an item that never sells loses the whole price: the AH nets nothing and is no way to sell it
+  eq(V.Compute({ chance = 0, market = 100, cut = 0.05, deposit = 10, relist = true }), nil, "a real 0% chance with relist: no AH, no verdict")
+  eq(V.Compute({ chance = 0, market = 100, cut = 0.05, deposit = 10, relist = true, vendor = 5 }).best, "vendor", "and the vendor wins")
+  eq(V.Compute({ chance = 0, market = 100, cut = 0.05, deposit = 10 }).best, "ah", "one post's deposit: the AH still nets 85")
+  -- SA.HoldBack with a context prices a split item again for the units it sells
+  do
+    local realHeld, realEval = SA.HeldUnits, SA.Evaluate
+    local seen
+    SA.HeldUnits = function() return 90 end
+    SA.Evaluate = function(it) seen = it.count; return { best = "ah", net = 7 } end
+    local it = { itemID = 4242, count = 100, evalCount = 100, verdict = { best = "ah", net = 1 } }
+    local ok, list = pcall(SA.HoldBack, {}, { it }, NOW, {})
+    local ok2 = pcall(function()
+      seen = nil
+      SA.HoldBack({}, { { itemID = 4242, count = 100, evalCount = 100, verdict = { best = "ah", net = 1 } } }, NOW)
+    end)
+    local seenNoCtx = seen
+    SA.HeldUnits, SA.Evaluate = realHeld, realEval
+    eq(ok and ok2, true, "HoldBack ran: " .. tostring(list))
+    eq(it.count .. "/" .. it.verdict.net .. "/" .. it.evalCount, "10/7/10", "the 10 units for sale are priced again as 10")
+    eq(list[2] and list[2].held and list[2].count, 90, "the 90 held units are their own copy")
+    eq(seenNoCtx, nil, "without a context nothing is priced again")
+  end
 
   -- ## Deposits: Forever formula from the vendor price, learned from postings (Blackwater normalised)
   local d, src = V.Deposit(nil, 200, 1, nil)
