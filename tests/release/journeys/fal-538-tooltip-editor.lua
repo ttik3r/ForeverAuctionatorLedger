@@ -83,7 +83,7 @@ return {
 
     P.step("each sample draws")
     local samples = TE.Samples()
-    P.expect(#samples >= 7, "the editor offers seven samples", #samples)
+    P.expect(#samples >= 8, "the editor offers eight samples", #samples)
     for _, s in ipairs(samples) do
       P.tipSample(s.key)
       P.eq(TE.Samples()[select(2, TE.Samples())], s, s.key .. " is selected")

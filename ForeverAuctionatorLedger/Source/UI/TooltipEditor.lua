@@ -1,7 +1,7 @@
 -- The Tooltip Editor (FAL-552): a window of its own, opened from Settings > Tooltips. Left, every Ledger line with its
 -- On / Shift / Alt / Off buttons, the presets, a filter, the switches around the block and Reset. Right, a live preview:
--- a real tooltip of the addon's own (GameTooltipTemplate, T.SkipTooltip: the hooks leave it alone) for one of seven
--- samples (gear, herb, recipe, crate, a mob, an ore node, a herb node) or an item shift-clicked or dropped on it, under
+-- a real tooltip of the addon's own (GameTooltipTemplate, T.SkipTooltip: the hooks leave it alone) for one of eight
+-- samples (soulbound gear, BoE, trade good, consumable, recipe, crate, a mob, a node) or an item shift-clicked or dropped on it, under
 -- the key its On / Shift / Alt chips name, or the Shift or Alt key the player holds while the editor is shown (a
 -- release goes back to the chip). The edit view also draws the lines that are off
 -- or wait for another key, dimmed; the player view is exactly what the player sees. A click on a preview row cycles its
@@ -26,13 +26,12 @@ local MARGIN = 70  -- left of the tooltip: each row's pill and grip
 local ICON = 28
 local MAX_OWN = 4  -- items added by a shift-click or a drop, newest kept
 
--- Fixed samples when the bags hold no match, all in the data the addon ships (tests/tooltip_editor.lua pins them): a BoE
--- green (Forest Leather Bracers), Peacebloom (a Crates bundle), a vendor recipe (Recipe: Goretusk Liver Pie) and a
--- Waylaid Crate (Apprentice Herbs).
-TE.FIXED = { gear = 3202, herb = 2447, recipe = 2697, crate = 248682 }
-local RECIPE_CLASS, TRADE_CLASS, HERB_SUB, BIND_ON_EQUIP = 9, 7, 9, 2
-local UNIT_ICON = { mob = "Interface\\Icons\\Ability_Hunter_Pet_Wolf", ore = "Interface\\Icons\\INV_Ore_Copper_01",
-  herb = "Interface\\Icons\\INV_Misc_Flower_02" }
+-- Fixed samples when the bags hold no match (tests/tooltip_editor.lua pins them): a soulbound dungeon boss drop (Cruel Barb,
+-- Edwin VanCleef), a BoE green (Forest Leather Bracers) and a vendor recipe (Recipe: Goretusk Liver Pie) from the data the
+-- addon ships, Peacebloom (a Crates bundle), Superior Mana Potion and a Waylaid Crate (Apprentice Herbs).
+TE.FIXED = { gear = 5191, boe = 3202, trade = 2447, consumable = 13443, recipe = 2697, crate = 248682 }
+local CONSUMABLE_CLASS, WEAPON_CLASS, ARMOR_CLASS, TRADE_CLASS, RECIPE_CLASS, BIND_ON_EQUIP = 0, 2, 4, 7, 9, 2
+local UNIT_ICON = { mob = "Interface\\Icons\\Ability_Hunter_Pet_Wolf", node = "Interface\\Icons\\INV_Ore_Copper_01" }
 local MODE_COLOR = { always = "green", shift = "blue", alt = "orange", off = "grey" }
 local SELL_PRICE_TEXT = rawget(_G, "SELL_PRICE")
 
@@ -97,7 +96,7 @@ local function itemInfo(link)
   if ok and type(a) == "string" then return classID, subID, bindType end
 end
 
--- The first BoE item, herb and recipe in the bags, each nil when there is none.
+-- The first soulbound gear, BoE item, trade good, consumable and recipe in the bags, each nil when there is none.
 local function scanBags()
   local found = {}
   local get = C_Container and C_Container.GetContainerItemInfo
@@ -108,10 +107,13 @@ local function scanBags()
     for slotN = 1, (ok and tonumber(n)) or 0 do
       local okI, info = pcall(get, bag, slotN)
       if okI and type(info) == "table" and info.itemID and info.hyperlink then
-        local classID, subID, bindType = itemInfo(info.hyperlink)
+        local classID, _, bindType = itemInfo(info.hyperlink)
         local entry = { bag = bag, slot = slotN, id = info.itemID, link = info.hyperlink }
-        if not info.isBound and bindType == BIND_ON_EQUIP then found.gear = found.gear or entry end
-        if classID == TRADE_CLASS and subID == HERB_SUB then found.herb = found.herb or entry end
+        local gear = classID == WEAPON_CLASS or classID == ARMOR_CLASS -- Gear and BoE: weapons and armour only, so no
+        if gear and info.isBound then found.gear = found.gear or entry end -- item fills two samples
+        if gear and not info.isBound and bindType == BIND_ON_EQUIP then found.boe = found.boe or entry end
+        if classID == TRADE_CLASS then found.trade = found.trade or entry end
+        if classID == CONSUMABLE_CLASS then found.consumable = found.consumable or entry end
         if classID == RECIPE_CLASS then found.recipe = found.recipe or entry end
       end
     end
@@ -121,18 +123,17 @@ end
 
 local function fixed(id) return { id = id, link = linkOf(id), fixed = true } end
 
--- The seven samples: Gear, Herb, Recipe, Crate (from the bags, else fixed), then the mob and the two nodes.
+-- The eight samples: Gear, BoE, Trade good, Consumable, Recipe (from the bags, else fixed), Crate, then the mob and the node.
+local BAG_SAMPLES = { { "gear", L["Gear"] }, { "boe", L["BoE"] }, { "trade", L["Trade good"] }, { "consumable", L["Consumable"] },
+  { "recipe", L["Recipe"] } }
 function TE.FindSamples()
   local found = scanBags()
   local out = {}
   local function add(key, label, e) e.key, e.label = key, label; out[#out + 1] = e end
-  add("gear", L["Gear"], found.gear or fixed(TE.FIXED.gear))
-  add("herb", L["Herb"], found.herb or fixed(TE.FIXED.herb))
-  add("recipe", L["Recipe"], found.recipe or fixed(TE.FIXED.recipe))
+  for _, k in ipairs(BAG_SAMPLES) do add(k[1], k[2], found[k[1]] or fixed(TE.FIXED[k[1]])) end
   add("crate", L["Crate"], fixed(TE.FIXED.crate))
   add("mob", L["Mob"], { unit = "mob" })
-  add("ore", L["Ore node"], { unit = "ore" })
-  add("hnode", L["Herb node"], { unit = "herb" })
+  add("node", L["Node"], { unit = "node" })
   return out
 end
 
@@ -173,6 +174,9 @@ local function itemOf(s, data)
   local it = { itemID = s.id, link = s.link, name = U.NameFromLink(s.link or "") or nameOf(s.id) }
   it.flags = A.SellAdvisor.TooltipFlags(data or {})
   it.held = T.HeldAt(data, s.id)
+  -- the fixed gear's link reads "Binds when picked up" until it is looted: preview it as the soulbound copy in your bags
+  -- it stands for (SellAdvisor.ForItem gives a bound item a verdict only there)
+  if s.key == "gear" and s.fixed then it.flags.bound, it.flags.soul, it.held = true, true, "bags" end
   it.stack = T.StackOf(data)
   return it
 end
@@ -1314,7 +1318,7 @@ local function build()
   sampleHost = CreateFrame("Frame", nil, right)
   sampleFlow = S.Flow(sampleHost, { wrap = true, gap = 6, rowGap = 6 })
   sampleBtns = {}
-  for i = 1, 7 + MAX_OWN do
+  for i = 1, 8 + MAX_OWN do
     local b = CreateFrame("Button", nil, sampleHost)
     b:SetSize(62, ICON + 20)
     b.sel = b:CreateTexture(nil, "BACKGROUND")

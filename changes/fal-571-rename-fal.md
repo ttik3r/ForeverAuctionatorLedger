@@ -7,6 +7,6 @@ section: changed
   of it, and your key bindings move by themselves at the first login. Macros
   with /click AHLedgerDEButton need /click FALDEButton; /run macros calling
   AHLedger_ToggleWindow and the other AHLedger_ key functions keep working
-  until 0.1.7. Windows the game places by name may open at their default
+  until 0.1.8. Windows the game places by name may open at their default
   place once. Addons and WeakAuras that read AHLedger.API keep working;
   FAL.API is its new name.

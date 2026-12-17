@@ -132,7 +132,8 @@ SE.WHERE = {
   homeLedger = { "home" }, homeGob = { "home" }, homeSame = { "home" },
   goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
   range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
-  settingsExpand = { "general", "general" }, bagsWaitMark = { "general", "general" }, whatsNewPopup = { "general", "general" },
+  settingsExpand = { "general", "general" }, bagsWaitMark = { "general", "general" }, verdictMinGain = { "general", "general" },
+  whatsNewPopup = { "general", "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
   mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" }, bagBadges = { "chat", "alerts" }, bagBadgeCorner = { "chat", "alerts" },
@@ -153,6 +154,7 @@ SE.WHERE = {
   ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
   recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
   archiveMonths = { "data", "backups" },
+  useSkillUp = { "integrations" }, usePolestar = { "integrations" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or

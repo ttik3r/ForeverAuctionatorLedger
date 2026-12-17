@@ -49,6 +49,41 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
   eq(r.best, "ah", "faction cut keeps AH")
 
+  -- ## AH held back (FAL-591): a min gain over the vendor, and never for junk with no sale evidence
+  -- AH 900 (market 1000 - 50 cut - 50 deposit risk) against vendor 850: a 50c gain
+  local base = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 850 }
+  local function with(t) local o = {}; for k, x in pairs(base) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
+  r = V.Compute(with({ minGain = 100 }))
+  eq(r.best, "vendor", "AH 50c over the vendor, under a 1s min gain: vendor"); eq(r.net, 850, "at the vendor price")
+  eq(r.ahHeld and r.ahHeld.net, 900, "held AH keeps its net"); eq(r.ahHeld and r.ahHeld.gain, 50, "and its gain over the vendor")
+  eq(r.ahHeld and r.ahHeld.why, "gain", "held for the min gain"); eq(r.runner, nil, "a held AH is no runner-up")
+  eq(T.VerdictWord(r) and T.VerdictWord(r):find("VENDOR", 1, true) ~= nil, true, "the verdict word shows with a held AH")
+  eq(RUtext(r):find("min gain", 1, true) ~= nil, true, "runner-up row says the AH lost on the min gain: " .. RUtext(r))
+  eq(V.Compute(with({ minGain = 50 })).best, "ah", "a gain equal to the min gain: AH")
+  eq(V.Compute(with({ minGain = 0 })).best, "ah", "min gain 0: off")
+  eq(V.Compute(with({})).ahHeld, nil, "no min gain given: nothing held")
+  r = V.Compute(with({ vendor = 10, junk = true }))
+  eq(r.best, "vendor", "junk: vendor though the AH nets 890c more"); eq(r.ahHeld and r.ahHeld.why, "junk", "held as junk")
+  eq(RUtext(r):find("never sold", 1, true) ~= nil, true, "runner-up row says you never sold one: " .. RUtext(r))
+  r = V.Compute(with({ vendor = 10, junk = true, de = 2000, canDE = true }))
+  eq(r.best .. "/" .. tostring(r.runner), "de/vendor", "junk with an enchanter: DE still wins, vendor behind it")
+  local rows = T.RunnerUpText(r)
+  eq(#rows == 2 and rows[1].text:find("beats", 1, true) ~= nil and rows[2].text:find("never sold", 1, true) ~= nil, true,
+    "FAL-592: DE over vendor, then the held AH: both rows")
+  eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
+  eq(V.Compute(with({ vendor = 950, junk = true, minGain = 100 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
+  -- the wait mark needs the same min gain, and never marks junk
+  wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, minGain = 200 })
+  eq(V.WaitMark(wv, 1200, 0.05), nil, "usual AH 190c over the vendor, under a 2s min gain: no mark")
+  eq(V.WaitMark(wv, 1300, 0.05) ~= nil, true, "usual AH 2s 85c over: marked")
+  eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, junk = true }), 5000, 0.05), nil,
+    "junk: no wait mark")
+  -- the setting: off (0) unset (FAL-596: when in doubt the AH wins), a set amount holds
+  eq(V.MinGain(nil), 0, "no settings: off"); eq(V.MinGain({}), 0, "unset: off")
+  eq(V.Compute({ chance = 0.9, market = 87, cut = 0.05, deposit = 1, vendor = 20, minGain = V.MinGain({}) }).best, "ah",
+    "a reagent at 87c against a 20c vendor, no setting: AH")
+  eq(V.MinGain({ verdictMinGain = 0 }), 0, "0: off"); eq(V.MinGain({ verdictMinGain = 2500 }), 2500, "a set amount")
+
   -- ## Disenchant: picked only when a character is known to disenchant. The DE value (gross mat prices)
   -- nets the same cut as the AH option.
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
@@ -388,6 +423,68 @@ return function(A, eq, fresh, NOW)
   eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
   A.DEDeals.Skill = oldSkill
   db.canDE = nil
+  -- FAL-591: junk with no sale evidence says vendor, the rest needs the min gain (settings.verdictMinGain, off unset)
+  local JQ, plainGI, plainPrice = 0, GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID
+  GetItemInfo = function(id)
+    if (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return "Rag", nil, JQ, 5, 1, "", "", 1, "", 0, 10 end
+    return plainGI(id)
+  end
+  Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 500 end return plainPrice(_, id) end
+  H.Bump(); A.Data.Changed()
+  eq(A.SellChance.Chance(505, { db = db, now = NOW, ah = "faction" }).noData, true, "505 never posted, never scanned: no sale evidence")
+  local function verdict(classID) A.Data.Changed(); return SA.Evaluate({ itemID = 505, classID = classID }, SA.Context(db, NOW, "faction")) end
+  v = verdict(7)
+  eq(SA.IsJunk({ itemID = 505, classID = 7 }), true, "grey: junk")
+  eq(v.best, "vendor", "grey, no sale evidence: vendor though the AH asks 50x"); eq(v.ahHeld and v.ahHeld.why, "junk", "held as junk")
+  JQ = 1
+  v = verdict(4)
+  eq(v.best .. "/" .. tostring(v.ahHeld and v.ahHeld.why), "vendor/junk", "white armor, no sale evidence: vendor")
+  eq(verdict(2).best, "vendor", "white weapon, no sale evidence: vendor")
+  v = verdict(7)
+  eq(SA.IsJunk({ itemID = 505, classID = 7 }), false, "a white trade good is not junk")
+  eq(v.best, "ah", "white trade good, AH far over the vendor: AH"); eq(v.ahHeld, nil, "nothing held")
+  db.settings.verdictMinGain = 50000
+  v = verdict(7)
+  eq(v.best .. "/" .. tostring(v.ahHeld and v.ahHeld.why), "vendor/gain", "under a 5g min gain: vendor")
+  db.settings.verdictMinGain = 0
+  JQ = 0
+  eq(verdict(7).best, "vendor", "min gain off: grey with no sale evidence still vendors")
+  -- FAL-592: scans alone are no evidence (an expired listing reads as cleared): a grey item you never sold stays vendor
+  local realChance = A.SellChance.Chance
+  A.SellChance.Chance = function(i, o)
+    local c = realChance(i, o)
+    if i == 505 then c.chance, c.noData, c.scanOnly, c.sold = 0.9, nil, true, 0 end
+    return c
+  end
+  eq(verdict(7).best, "vendor", "grey, scans say it clears, you never sold one: vendor")
+  A.SellChance.Chance = function(i, o)
+    local c = realChance(i, o)
+    if i == 505 then c.chance, c.noData, c.sold = 0.9, nil, 3 end
+    return c
+  end
+  eq(verdict(7).best, "ah", "grey you sold 3 of: the AH may win")
+  A.SellChance.Chance = realChance
+  JQ = 2
+  eq(verdict(4).best, "ah", "green gear is never junk")
+  -- FAL-592: not loaded yet (no quality) but a vendor price from Auctionator: junk unknown, priced again once it loads
+  local loaded, gi, avp = false, GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID
+  GetItemInfo = function(id)
+    if not loaded and (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return nil end
+    return gi(id)
+  end
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) if id == 505 then return 40 end return avp and avp(_, id) end
+  SA.waiting[505] = nil
+  eq(SA.IsJunk({ itemID = 505, classID = 4 }), nil, "not loaded: no quality, junk unknown")
+  v = verdict(4)
+  eq(v ~= nil and v.ahHeld == nil, true, "not loaded: the AH is not held as junk yet")
+  eq(SA.waiting[505], true, "not loaded, no sale evidence: waits for the client")
+  loaded, JQ = true, 0
+  eq(SA.ItemLoaded(505), true, "its GET_ITEM_INFO_RECEIVED prices it again")
+  eq(verdict(4).best, "vendor", "loaded as grey: vendor")
+  GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID = gi, avp
+  db.settings.verdictMinGain = nil
+  GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID = plainGI, plainPrice
+  H.Bump(); A.Data.Changed()
   -- the tooltip: flags from its lines, held in the bags, the quest log from the client once it loaded
   local oldQL, oldLoaded = C_QuestLog, SA.questLogLoaded
   local quests = { { questID = 9, obj = { { type = "item", text = "Gnoll Paw: 3/8" } } } }

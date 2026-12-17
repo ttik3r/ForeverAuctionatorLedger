@@ -228,7 +228,7 @@ function Driver.new(ctx)
     tipReveal(r.control, key)
     return P.choose(r.control, label)
   end
-  -- Clicks the editor's sample button whose sample has key `key` (gear, herb, recipe, crate, mob, ore, hnode).
+  -- Clicks the editor's sample button whose sample has key `key` (gear, boe, trade, consumable, recipe, crate, mob, node).
   function P.tipSample(key)
     local TE = P.tipEditor()
     if not TE then return false end

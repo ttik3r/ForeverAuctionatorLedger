@@ -1,4 +1,4 @@
--- Skinning, Herbs and Mining tooltip lines (FAL-545): hovering a mob you skinned shows what skinning a corpse gave, hovering
+-- Skinning and Nodes tooltip lines (FAL-545, FAL-590): hovering a mob you skinned shows what skinning a corpse gave, hovering
 -- a herb node or an ore vein you gathered shows what a gather gave and its best items, each line has its own On / Shift /
 -- Alt / Off under Settings > Tooltips > Mob and node tooltips, and a node you never gathered gets no lines. The node's name
 -- is the target of the gather cast, so these gathers name their node. The lines price an item at Auctionator's price from
@@ -196,19 +196,19 @@ return {
     P.wait(0.2)
     P.expect(not rowWith(P, "Ledger"), "no Ledger block on a node never gathered", P.tooltip())
 
-    P.step("the Tooltip Editor has a row for each of the three lines, all On")
+    P.step("the Tooltip Editor has a row for each of the two lines, all On")
     P.game("the mouse leaves the node", function() GameTooltip:Hide() end)
     local TE = P.tipEditor()
     if not TE then return end
-    P.tipSample("hnode")
-    for _, key in ipairs({ "mobSkin", "nodeHerb", "nodeOre" }) do
+    P.tipSample("node")
+    for _, key in ipairs({ "mobSkin", "node" }) do
       P.expect(TE.Rows()[key] and TE.Rows()[key].modes, "a row with its buttons for " .. key)
       P.eq(A.Tooltip.Config().lines[key], "always", key .. " is On to begin with")
     end
 
-    P.step("Herbs set to Shift waits for the key; the Mining line stays On")
-    P.tipLine("nodeHerb", "shift")
-    P.eq(A.Tooltip.Config().lines.nodeHerb, "shift", "its Shift button moves Herbs to Shift")
+    P.step("Nodes set to Shift: the herb node and the ore vein both wait for the key")
+    P.tipLine("node", "shift")
+    P.eq(A.Tooltip.Config().lines.node, "shift", "its Shift button moves Nodes to Shift")
     P.press("close the Tooltip Editor", TE.Close)
     pointAt(P, "node", HERB_NODE)
     P.expect(not rowWith(P, "Per gather"), "the herb node waits for Shift", P.tooltip())
@@ -216,17 +216,19 @@ return {
     pointAt(P, "node", HERB_NODE, { shift = true })
     P.expect(rowWith(P, "Per gather"), "Shift shows the herb node's line", P.tooltip())
     pointAt(P, "node", ORE_NODE)
-    P.expect(rowWith(P, "Per gather"), "the ore vein still shows without a key", P.tooltip())
+    P.expect(not rowWith(P, "Per gather"), "the ore vein waits for Shift too", P.tooltip())
+    pointAt(P, "node", ORE_NODE, { shift = true })
+    P.expect(rowWith(P, "Per gather"), "Shift shows the ore vein's line", P.tooltip())
 
-    P.step("Mining Off takes the ore vein's lines away, Skinning and Herbs stay")
+    P.step("Nodes Off takes both nodes' lines away, Skinning stays")
     P.game("the mouse leaves the node", function() GameTooltip:Hide() end)
-    P.tipLine("nodeOre", "off")
+    P.tipLine("node", "off")
     P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
-    P.eq(A.Tooltip.Config().lines.nodeOre, "off", "Mining goes Off")
+    P.eq(A.Tooltip.Config().lines.node, "off", "Nodes goes Off")
     pointAt(P, "node", ORE_NODE, { shift = true })
     P.expect(not rowWith(P, "Ledger"), "the ore vein has no Ledger block", P.tooltip())
     pointAt(P, "node", HERB_NODE, { shift = true })
-    P.expect(rowWith(P, "Per gather"), "the herb node still shows with Shift", P.tooltip())
+    P.expect(not rowWith(P, "Ledger"), "the herb node has no Ledger block", P.tooltip())
     pointAt(P, "unit", BOAR, { shift = true })
     P.expect(rowWith(P, "Skinning"), "the boar still shows Skinning", P.tooltip())
   end,

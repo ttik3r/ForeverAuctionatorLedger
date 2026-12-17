@@ -99,14 +99,17 @@ local function persist()
     -- and the relink tie those records to their postings after it
     if type(db.applied) == "table" then
       db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.charKeyMerge = nil, nil, nil, nil
+      db.applied.surnameRealmKeys = nil
       db.applied.saleLinks = nil
     end
   end
   db.lastChar, db.lastRealm = good.char, good.realm
-  -- a fuller key for a character the save knows by its first name: merge them now when the data is there (Recorder/Gold merges when its first reading and class are), not at the next login, or the
-  -- character is two rows in net worth until then
+  -- a fuller key for a character the save knows by its first name or by the surname as its realm: merge them now
+  -- when the data is there (Recorder/Gold merges when a key's first reading and class are), not at the next login,
+  -- or the character is two rows in net worth until then
   if changed and A.DB and A.DB.ready and db == A.DB.Get() then
     A.DB.RepairKeys(db)
+    A.DB.RenameSurnameKeys(db, true)
     A.DB.MergeCharKeys(db, true)
     -- both rewrite record and store keys: every cache over them is stale
     if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
@@ -172,7 +175,11 @@ end
 
 -- The ruleset of this client: Normal, PvP, RP, RPPvP or Hardcore. From C_GameRules; without it, from the
 -- realm string; when neither answers, the last good value saved in the DB (db.lastRuleset), else Normal.
-function U.Ruleset()
+-- U.KnownRuleset is the same without the Normal default: nil when nothing can tell (no game rule, a realm string that
+-- is no ruleset, no saved value).
+function U.Ruleset() return U.KnownRuleset() or "Normal" end
+
+function U.KnownRuleset()
   local db = AHLEDGER_DB
   local pvp, rp, hc = gameRule("PvPRuleset"), gameRule("RPRuleset"), gameRule("HardcoreRuleset")
   local found
@@ -191,12 +198,12 @@ function U.Ruleset()
       db.lastRuleset = found
       if type(db.applied) == "table" then
         db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.saleLinks = nil, nil, nil, nil
+        db.applied.surnameRealmKeys = nil
       end
     end
     return found
   end
-  local saved = type(db) == "table" and U.RulesetName(db.lastRuleset)
-  return saved or "Normal"
+  return type(db) == "table" and U.RulesetName(db.lastRuleset) or nil
 end
 
 -- Look at the client; remember a complete answer. Returns name, realm (realm "" when unknown).
@@ -215,11 +222,22 @@ function U.Refresh()
     if ok and filled(r) then realm = r end
   end
   if filled(realm) then realm = U.RulesetName(realm) or realm end -- "PvE" and "Normal" are one realm
-  -- "Corin" / "Duskmane" (the surname as realm, lastChar another character's): a recorded "Corin Duskmane-PvP"
-  -- is this character.
+  -- "Corin" / "Duskmane" (the surname as realm): a recorded "Corin Duskmane-<realm>" is this character, else it is
+  -- "Corin Duskmane" on this client's ruleset.
   if filled(name) and filled(realm) and not name:find(" ", 1, true) and not U.RulesetName(realm) then
     local full, r = knownFull(name, realm)
-    if full then name, realm = full:sub(1, #full - #r - 1), r end
+    if full then
+      name, realm = full:sub(1, #full - #r - 1), r
+    elseif realm ~= "Unknown" then
+      -- Forever has no realm names: a realm string that is no ruleset is the surname of a character the client
+      -- reports as first name plus surname-as-realm (FAL-593). Its key is "First Surname-<ruleset>", never
+      -- "First-Surname". With no ruleset to read (no game rule, nothing saved) the answer stays as it is.
+      -- Not guarded: a game rule that reads all false (Normal) early at login and PvP later would key the character
+      -- "First Surname-Normal" first. Every house the recorders write takes the ruleset from the same read, so a guard
+      -- here alone would only split the character from its own records.
+      local rs = U.KnownRuleset()
+      if rs then name, realm = name .. " " .. realm, rs end
+    end
   end
   if not good.char then fromSaved(name) end
   if filled(name) and filled(realm) then

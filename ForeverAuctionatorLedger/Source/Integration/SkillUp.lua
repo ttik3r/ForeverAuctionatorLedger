@@ -35,10 +35,13 @@ local function apiOf(root)
   if type(a) == "table" and a.version == 1 then return a end
 end
 
--- The API table when SkillUp Forever is loaded with API version 1, else nil.
+-- The API table when SkillUp Forever is loaded with API version 1 and Use SkillUp Forever is on (settings.useSkillUp is
+-- not false; Settings > Integrations), else nil.
 local function api()
   local root = SkillUpForever
   if type(root) ~= "table" then return nil end
+  local db = A.DB.Get()
+  if db and db.settings and db.settings.useSkillUp == false then return nil end
   local ok, a = pcall(apiOf, root)
   return ok and a or nil
 end
