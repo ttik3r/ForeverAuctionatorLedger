@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
     end
   end
   for _, g in ipairs(T.GROUPS or {}) do eq(used[g.key], true, "group " .. g.key .. " has a line") end
-  eq(#T.LINES, 35, "the 35 lines the page lists (a new line takes a group and a help line in T.LINES)")
+  eq(#T.LINES, 37, "the 37 lines the page lists (a new line takes a group and a help line in T.LINES)")
   for _, key in ipairs({ "sellThrough", "otherAH", "droppedBy", "disenchant" }) do eq(seen[key], true, key .. " is one of the lines") end
 
   -- ## Always is labelled On; the saved value stays "always"

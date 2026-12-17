@@ -7936,6 +7936,12 @@ do
     local off = rowButton("marketVolume", "off")
     if listTo(off) then click(off, "Volume Off"); tickSeconds(0.2) end
     check(cfg().lines.marketVolume == "off" and overlayOf("marketVolume"), "the edit view does not draw a line that is off")
+    -- Trend 7d is a row of its own: its Shift button puts a second trend line beside Trend 1d
+    local t7 = rowButton("trend7d", "shift")
+    check(t7 ~= nil, "the Trend 7d row has no Shift button")
+    if listTo(t7) then click(t7, "Trend 7d Shift"); tickSeconds(0.2) end
+    check(cfg().lines.trend7d == "shift", "the Trend 7d Shift button stored " .. tostring(cfg().lines.trend7d))
+    check(overlayOf("trend7d") and overlayOf("trendVol"), "the preview does not draw Trend 7d beside Trend 1d")
     click(ctl.views[2], "Player view"); tickSeconds(0.2)
     check(not TE.Edit(), "the Player view button did not switch the view")
     check(not overlayOf("marketLowest") and not overlayOf("marketVolume"), "the player view shows a Shift line or an Off line under No key")
