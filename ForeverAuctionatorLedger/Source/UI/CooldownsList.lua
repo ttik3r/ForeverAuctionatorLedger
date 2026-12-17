@@ -5,7 +5,8 @@
 --     days it takes to pay back. Under each recipe, the item it makes and that item's price each.
 --   My timers: one row per cooldown of each of your characters (recipes that share one are one row), ready ones first,
 --     then the soonest.
--- From Ledger/Cooldowns.lua (CD.Rows). Read-only: a row opens the product in Market.
+-- From Ledger/Cooldowns.lua (CD.Rows). Read-only: a click peeks at an item (UI.PeekItem): an item row's or a timer's
+-- product, a recipe row's recipe item (its product when it has none).
 local A = FAL
 local L = A.L
 local UI = A.UI
@@ -17,7 +18,7 @@ local EMPTY = L["No profession cooldowns recorded yet.\nOpen each character's pr
 -- parent: the page frame; anchor: the frame the list sits under; a click peeks at the item (UI.PeekItem).
 -- Returns { list (the shown view's), lists = { all, timers }, frame, rows (the shown view's), Refresh() -> help spec,
 -- SetView(view), View() }. All's rows stand for CD.Rows' recipes (their fields read through) with the recipe item as
--- itemID (no icon without one: then the product's); each puts its item row, r.sub = { childOf = the recipe row, itemID
+-- itemID (without one: the product, with no icon); each puts its item row, r.sub = { childOf = the recipe row, itemID
 -- = the product }, right after it (UI.CreateList row.childOf).
 function UI.CreateCooldownsList(parent, anchor)
   local obj = { rows = {}, all = {}, timers = {}, lists = {} }
@@ -188,7 +189,7 @@ function UI.CreateCooldownsList(parent, anchor)
     local shownAll = {}
     for _, r in ipairs(all) do
       if r.chars then r.who = A.RecipeSources.Names(r.chars, chars, 2) end
-      local w = setmetatable({ itemID = r.recipeItemID, noIcon = not r.recipeItemID or nil }, { __index = r })
+      local w = setmetatable({ itemID = r.recipeItemID or r.itemID, noIcon = not r.recipeItemID or nil }, { __index = r })
       if r.itemID then
         local n = nameOf(r.itemID)
         w.sub = { childOf = w, itemID = r.itemID, itemName = n or L["Item %s"]:format(r.itemID), link = n and UI.ItemLink(r.itemID, n) }
