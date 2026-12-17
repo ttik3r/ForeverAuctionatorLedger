@@ -98,7 +98,7 @@ end
 -- postings that sold or failed, by posting duration and by the posting price against the market at post time,
 -- cancel fees and the deposit per unit posted.
 local function extras(view, sales, fails, posts)
-  local by = {}
+  local by, seenDur, seenPrice = {}, {}, {} -- seen: posting ids counted in a side's postings
   local function get(r)
     local k = recKey(r)
     if not k then return nil end
@@ -112,12 +112,12 @@ local function extras(view, sales, fails, posts)
     local q = r.qty or 0
     if Q.DURATION_HOURS[p.duration] then
       local s = p.duration == RS.LONG_DURATION and e.long or e.short
-      s[field] = s[field] + q; s.posts = s.posts + 1
+      s[field] = s[field] + q; s.posts = s.posts + A.Rate.NewPosting(seenDur, r)
     end
     local mkt, unit = num(p.mkt), num(p.unit)
     if mkt and mkt > 0 and unit then
       local s = unit <= mkt and e.under or e.above
-      s[field] = s[field] + q; s.posts = s.posts + 1
+      s[field] = s[field] + q; s.posts = s.posts + A.Rate.NewPosting(seenPrice, r)
     end
   end
   for _, s in ipairs(sales) do
@@ -441,9 +441,8 @@ end
 -- RS.HIGH_LOST_RATE or more over enough closed units and postings (Rate.Enough).
 function RS.IsStop(it)
   if it.stop then return true end
-  local closed = (it.soldQty or 0) + (it.expiredQty or 0)
-  return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE
-    and A.Rate.Enough(closed, it.soldCount + it.expiredCount)
+  local units = (it.soldQty or 0) + (it.expiredQty or 0)
+  return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and A.Rate.Enough(units, it.closed)
 end
 
 -- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate. Returns the reason in
@@ -548,8 +547,8 @@ function RS.StopOf(db, item, now)
   local sales, failures, purchases = rowRecords(view, id, vk)
   if not sales then return nil end
   local it = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, depositBack = 0, expiredQty = 0, cancelFees = 0,
-    soldCount = 0, expiredCount = 0,
-    cancelledQty = 0, boughtQty = 0, spent = 0 }
+    closed = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
+  local seen = {} -- posting ids already counted in it.closed
   local hasID, name
   local function see(r)
     if name == nil then name = r.itemName or "?" end
@@ -558,13 +557,14 @@ function RS.StopOf(db, item, now)
   for _, r in ipairs(Q.Filter(sales, RS.STOP_RANGE, nil, now, nil)) do
     see(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
-    it.soldCount = it.soldCount + 1
+    it.closed = it.closed + A.Rate.NewPosting(seen, r)
     it.depositBack = it.depositBack + (r.depositBack or 0)
   end
   for _, r in ipairs(Q.Filter(failures, RS.STOP_RANGE, nil, now, nil)) do
     see(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
-    if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0); it.expiredCount = it.expiredCount + 1
+    if r.kind == "expired" then
+      it.expiredQty = it.expiredQty + (r.qty or 0); it.closed = it.closed + A.Rate.NewPosting(seen, r)
     elseif r.kind == "cancelled" then
       it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
     end
@@ -573,7 +573,7 @@ function RS.StopOf(db, item, now)
   -- no record with the id in the window: the row has no item id and is listed by its name
   if not hasID then return nil end
   if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name, vk = vk }) end
-  local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, closed = it.soldCount + it.expiredCount,
+  local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, closed = it.closed,
     depositLost = it.depositLost, depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
   it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
   if RS.IsStop(it) then return RS.StopReason(it) end

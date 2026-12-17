@@ -18,8 +18,19 @@ function R.SaleRate(sold, expired)
 end
 
 -- Enough closed units and postings (sold or expired) to judge a sale rate: R.STOP_MIN_UNITS and R.STOP_MIN_POSTS.
+-- A posting closes through one or more records (part sold, the rest expired): count them with R.NewPosting.
 function R.Enough(units, posts)
   return (units or 0) >= R.STOP_MIN_UNITS and (posts or 0) >= R.STOP_MIN_POSTS
+end
+
+-- 1 when record r closes a posting not yet in seen (marked there), else 0; a record without a posting id (an
+-- import) is a posting of its own.
+function R.NewPosting(seen, r)
+  local pid = r.postingId
+  if pid == nil then return 1 end
+  if seen[pid] then return 0 end
+  seen[pid] = true
+  return 1
 end
 
 -- t = { sold, expired (units), closed (postings that sold or expired), depositLost, depositBack, gross, cut,

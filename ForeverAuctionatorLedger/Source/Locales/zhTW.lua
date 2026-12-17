@@ -2468,6 +2468,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["best %s, %s"] = "最佳 %s，%s"
   L["no hour has enough postings yet"] = "尚無時段有足夠的上架"
   L["no weekday has enough postings yet"] = "尚無星期有足夠的上架"
+  L["no duration has enough postings yet"] = "尚無時長有足夠的上架"
   L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."] = "柱：售出比例。數字：上架次數。變暗：少於 %s 次上架，或售出或過期少於 %s 次。"
   L["%s sales without a posting left out."] = "%s 筆無上架記錄的售出不計入。"
   L["Your price vs market value"] = "你的價格對比市場價"

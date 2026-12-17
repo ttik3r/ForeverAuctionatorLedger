@@ -28,20 +28,34 @@ return function(A, eq, fresh, NOW)
   fresh()
   db = A.DB.Get()
   local hT = os.time({ year = 2027, month = 1, day = 11, hour = 16 })
+  local pids = {}
   for k = 1, 6 do
     local pid = A.DB.NextId()
+    pids[k] = pid
     db.postings[pid] = { id = pid, t = hT + k * 60, itemID = 100, itemName = "Foo", qty = 1, unit = 1000, deposit = 10,
-      state = k == 1 and "sold" or "open", remaining = k == 1 and 0 or 1, char = "A-R", house = "R-A", duration = 3 }
-    if k == 1 then
-      db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = hT + 600, itemID = 100, itemName = "Foo", qty = 1, gross = 1000,
-        cut = 50, depositBack = 10, postingId = pid, char = "A-R", house = "R-A" }
-    end
+      state = "open", remaining = 1, char = "A-R", house = "R-A", duration = 3 }
   end
-  A.Data.Changed()
+  local function soldNow(k)
+    db.postings[pids[k]].state, db.postings[pids[k]].remaining = "sold", 0
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = hT + 600 + k, itemID = 100, itemName = "Foo", qty = 1, gross = 1000,
+      cut = 50, depositBack = 10, postingId = pids[k], char = "A-R", house = "R-A" }
+    A.Data.Changed()
+  end
+  soldNow(1)
   bt = SM.BestTimes(db, "all", nil, NOW)
   eq(bt.hours[17].posts, 6, "six postings at 16:00"); eq(bt.hours[17].finished, 1, "one of them finished")
   eq(bt.hours[17].qualifies, false, "one sale among postings still up does not qualify")
   eq(bt.bestHour, nil, "and ranks no best hour"); eq(bt.minFinished, 3, "min finished")
+  soldNow(2)
+  bt = SM.BestTimes(db, "all", nil, NOW)
+  eq(bt.hours[17].finished, 2, "two finished"); eq(bt.bestHour, nil, "two finished postings rank no hour")
+  db.postings[pids[3]].state, db.postings[pids[3]].remaining = "expired", 0
+  db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = hT + 3 * 3600, kind = "expired", itemID = 100, itemName = "Foo",
+    qty = 1, depositLost = 10, postingId = pids[3], char = "A-R", house = "R-A" }
+  A.Data.Changed()
+  bt = SM.BestTimes(db, "all", nil, NOW)
+  eq(bt.hours[17].finished, 3, "an expiry finishes a posting too")
+  eq(bt.bestHour, bt.hours[17], "three finished postings rank the hour")
 
   -- ## Fixture. d0 = Monday 2027-01-11 00:00 local.
   fresh()

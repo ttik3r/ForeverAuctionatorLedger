@@ -2468,6 +2468,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["best %s, %s"] = "mejor %s, %s"
   L["no hour has enough postings yet"] = "ninguna hora tiene aún suficientes publicaciones"
   L["no weekday has enough postings yet"] = "ningún día de la semana tiene aún suficientes publicaciones"
+  L["no duration has enough postings yet"] = "ninguna duración tiene aún suficientes publicaciones"
   L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."] = "Barra: parte vendida. Número: publicaciones. Atenuada: menos de %s publicaciones, o menos de %s vendidas o caducadas."
   L["%s sales without a posting left out."] = "%s ventas sin publicación excluidas."
   L["Your price vs market value"] = "Tu precio frente al valor de mercado"

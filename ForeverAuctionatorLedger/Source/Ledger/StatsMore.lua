@@ -580,9 +580,9 @@ end
 --     duration), best (the duration row with the highest sellThrough over Rate.Enough resolved units and postings,
 --     or nil), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
 --     first, n rows (default SM.TOP_ITEMS) }, count (items seen) }
---   Units, not records; posts counts the records that sold or failed (not cancels), totals only. expired = expiries
---   with a known outcome, lost = postings that never resolved
---   (expiry records with lost = true), cancelled = pulled back by you. sellThrough =
+--   Units, not records; posts counts the postings that sold or failed (not cancels; Rate.NewPosting), totals only.
+--   expired = expiries with a known outcome, lost = postings that never resolved (expiry records with lost = true),
+--   cancelled = pulled back by you. sellThrough =
 --   Rate.SaleRate(sold, expired + lost); cancelled units do not count against it. nil when nothing resolved.
 SM.TOP_ITEMS = 8
 SM.DURATIONS = { { code = 1, hours = 2, label = A.L["2h"] }, { code = 2, hours = 8, label = A.L["8h"] },
@@ -612,13 +612,13 @@ function SM.ByDuration(db, range, char, now, extra, n)
     R.durations[i] = { code = d.code, hours = d.hours, label = d.label, sold = 0, expired = 0, cancelled = 0, lost = 0,
       posts = 0 }
   end
-  local byItem = {}
+  local byItem, seen = {}, {} -- seen: posting ids counted in a duration's postings
   local function add(r, field)
     local q = r.qty or 0
     local code = codeOf(r.postingId)
     local total = code and R.durations[code] or R.unknown
     total[field] = total[field] + q
-    if field ~= "cancelled" then total.posts = total.posts + 1 end
+    if field ~= "cancelled" then total.posts = total.posts + A.Rate.NewPosting(seen, r) end
     local name = r.itemName or "?"
     local it = byItem[name]
     if not it then

@@ -2468,6 +2468,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["best %s, %s"] = "лучший %s, %s"
   L["no hour has enough postings yet"] = "ни в один час пока недостаточно лотов"
   L["no weekday has enough postings yet"] = "ни в один день недели пока недостаточно лотов"
+  L["no duration has enough postings yet"] = "ни у одной длительности пока недостаточно лотов"
   L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."] = "Столбец: доля проданного. Число: выставления. Блёклые: меньше %s выставлений или меньше %s проданных или истёкших."
   L["%s sales without a posting left out."] = "%s продаж без лота не учтены."
   L["Your price vs market value"] = "Ваша цена против рыночной"
