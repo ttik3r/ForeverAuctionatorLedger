@@ -130,7 +130,7 @@ local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
 -- until no page waits on a walk (bounded), then once more for the pages to repaint.
 local function tickWalks()
   for _ = 1, 50 do
-    if not A.DEDeals.Pending() then break end
+    if not A.DEDeals.Pending(true) then break end
     PG.tick(0.1)
   end
   PG.tick(0.1)
@@ -6882,8 +6882,12 @@ do
     local keptAction = pv.action
     pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell to a vendor", "A vendor always pays" })
     pv:ShowDetail(keptAction)
-    dp:PlanGo(vdAction); tickSeconds(0.2)
+    local vs = A.DB.Get().settings
+    vs.vendorMinProfit, vs.vendorMaxPrice = 1e12, 1 -- the page's own filters would hide every row
+    dp:PlanGo(vdAction); tickSeconds(0.2); tickWalks()
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
+    check(vs.vendorMinProfit == nil and vs.vendorMaxPrice == nil and dp.vd.minProfitBox.edit:GetText() == "" and dp.vd.maxPriceBox.edit:GetText() == "",
+      "a vendor action should clear the Vendor tab's Min profit and Max price so the row it names shows")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)

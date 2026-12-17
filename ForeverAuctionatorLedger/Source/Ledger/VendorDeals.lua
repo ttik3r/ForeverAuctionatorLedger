@@ -187,6 +187,7 @@ function VD.Compute(opts)
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, DD.InfoVersion()
+  if opts.page then o.pendingKey = "vendorPage" end -- the page's wait is not the one Plan and the AH panel read (DD.Pending)
   o.hard = table.concat({ tostring(db), ctx.ah, tostring(ctx.gear), ctx.margin, ctx.minProfit, tostring(ctx.maxPrice), o.limit,
     A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")

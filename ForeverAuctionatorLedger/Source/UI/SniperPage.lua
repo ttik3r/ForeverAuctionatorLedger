@@ -1624,7 +1624,9 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "vendor" then
-      UI.Settings().vendorView = nil -- the deals section, where the row is
+      local s = UI.Settings()
+      -- the deals section, with the page's own filters off: the row the plan names may be under Min profit or over Max price
+      s.vendorView, s.vendorMinProfit, s.vendorMaxPrice = nil, nil, nil
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "cooldown" then
