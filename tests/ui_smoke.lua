@@ -16329,6 +16329,65 @@ do
     check(not b:IsShown(), "Take gold button shown with its setting off")
     MH.SetGoldOn(true); U_.UpdateMailHelper()
     check(b:IsShown(), "Take gold button not back with its setting on")
+    -- FAL-641: the mail summary toast docks under Take gold while the mailbox is open
+    do
+      local MS, MT = A.MailSummary, A.UI.MailToast
+      local function near(a, c, what) check(a and c and math.abs(a - c) < 1.5, what .. " (" .. tostring(a) .. " vs " .. tostring(c) .. ")") end
+      local function note(key)
+        MS.Reset()
+        MS.Note("money", key, { sender = "Auction House", subject = "Auction successful: Silk Cloth", money = 50000 })
+        MS.Fire(); tickSeconds(0.5)
+      end
+      local top = UIParent:GetTop()
+      PG.mouseMove(2, 2)
+      U_.Settings().mailToastPos, U_.Settings().mailToastDock = nil, nil
+      note("d1")
+      local f = MT.Frame()
+      check(f:IsShown(), "dock: the toast shows at the mailbox")
+      near(f:GetTop(), b:GetBottom() - 3, "dock: the toast's top sits just below Take gold")
+      near(f:GetLeft(), b:GetLeft(), "dock: the toast's left lines up with Take gold")
+      -- a drag there saves an offset from the dock and leaves the floating spot alone
+      local cx, cy = f:GetCenter()
+      local l0, t0 = f:GetLeft(), f:GetTop()
+      PG.mouseDown(cx, PG.SH - cy, 1); PG.mouseMove(cx + 5, PG.SH - cy); PG.mouseMove(cx + 45, PG.SH - cy + 30)
+      PG.mouseUp(cx + 45, PG.SH - cy + 30, 1); tickSeconds(0.3)
+      local d = U_.Settings().mailToastDock
+      check(d and math.abs(d.x - 40) <= 1 and math.abs(d.y + 30) <= 1, "dock: the drag saved its offset from the dock point")
+      check(U_.Settings().mailToastPos == nil, "dock: a drag at the mailbox leaves the floating spot alone")
+      near(f:GetLeft(), l0 + 40, "dock: dragged by the cursor"); near(f:GetTop(), t0 - 30, "dock: dragged down by the cursor")
+      check(not f.open, "dock: a drag does not open it")
+      PG.clickFrame(f, 2); tickSeconds(0.2)
+      note("d2")
+      near(f:GetLeft(), b:GetLeft() + 40, "dock: reopening applies the saved offset (left)")
+      near(f:GetTop(), b:GetBottom() - 3 - 30, "dock: reopening applies the saved offset (top)")
+      -- closing the mailbox: it stays, back at its floating spot
+      PG.fireEvent("MAIL_CLOSED"); tickSeconds(0.3)
+      check(f:IsShown(), "dock: closing the mailbox leaves the toast up")
+      near(f:GetTop(), top - 140, "dock: closed mailbox, the toast is back at its floating spot")
+      tickSeconds(MT.SHOW + 1)
+      check(not f:IsShown(), "dock: it still fades after its time")
+      -- a toast already up when the mailbox opens moves to the dock
+      note("d3")
+      near(f:GetTop(), top - 140, "dock: a toast shown with the mailbox closed floats")
+      PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+      check(f:IsShown(), "dock: opening the mailbox keeps the toast up")
+      near(f:GetLeft(), b:GetLeft() + 40, "dock: a toast already up moves to the dock (left)")
+      near(f:GetTop(), b:GetBottom() - 3 - 30, "dock: a toast already up moves to the dock (top)")
+      -- Take gold hidden (setting off): the same spot relative to the mail frame
+      MH.SetGoldOn(false); U_.UpdateMailHelper(); tickSeconds(0.2)
+      check(not b:IsShown(), "dock: Take gold is hidden")
+      near(f:GetLeft(), mf:GetRight() + 2 + 40, "dock: without Take gold, right of the mail frame (left)")
+      near(f:GetTop(), mf:GetTop() - 24 - 24 - 3 - 30, "dock: without Take gold, below its spot (top)")
+      -- reset clears both spots
+      U_.Settings().mailToastPos = { x = 300, y = -300 }
+      MT.ResetPosition()
+      check(U_.Settings().mailToastPos == nil and U_.Settings().mailToastDock == nil, "dock: reset clears both spots")
+      near(f:GetLeft(), mf:GetRight() + 2, "dock: reset puts the docked toast on the dock point")
+      MH.SetGoldOn(true); U_.UpdateMailHelper(); tickSeconds(0.2)
+      near(f:GetTop(), b:GetBottom() - 3, "dock: Take gold back, the toast follows it")
+      PG.clickFrame(f, 2); tickSeconds(0.2)
+      checkNoErrors("mail toast dock")
+    end
     PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
     check(not b:IsShown(), "Take gold button shown after the mailbox closed")
   end

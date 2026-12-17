@@ -23,6 +23,7 @@ local S = UI.Skin
 local W, LINE_H, LINE_GAP, TOP, LINE_X = 208, 24, 4, 26, 12 -- LINE_X: each side of a row, from the panel's edge
 local TO_GAP, PLANE = 4, 14 -- between a line and its paper plane (a LINE_H square), and the plane's size
 local GOLD_W, GOLD_H = 130, 24
+local DOCK_GAP = 3 -- between the Take gold button and the mail summary toast docked under it
 local panel, failed, hooked
 local toMenu, toMenuFailed
 local goldBtn, goldFailed
@@ -360,6 +361,7 @@ function UI.UpdateMailHelper()
   local on = MH.SendOpen() and A.Modules.On("mailhelper") and not dismissed
   if not on then
     if panel then panel:Hide() end
+    if UI.MailToast then UI.MailToast.Redock() end
     return
   end
   if not panel and not failed then
@@ -375,6 +377,7 @@ function UI.UpdateMailHelper()
   place(panel, "mailPanel")
   panel:Show()
   UI.RefreshMailHelper()
+  if UI.MailToast then UI.MailToast.Redock() end
 end
 
 -- Back beside the mail frame (Settings > Mail > Mail helper).
@@ -389,6 +392,16 @@ function UI.ResetMailGoldPosition()
 end
 
 function UI.MailHelperFrame() return panel end
+-- Where the mail summary toast docks at the mailbox (FAL-641): its top left under the Mail helper panel (Send Mail
+-- tab, so the toast never covers its lines), else under the Take gold button, else where that button would be, right
+-- of the mail frame's top. Returns the frame, its point, and the offsets.
+function UI.MailToastDock()
+  local below = (panel and panel:IsShown() and panel) or (goldBtn and goldBtn:IsShown() and goldBtn)
+  if below then return below, "BOTTOMLEFT", 0, -DOCK_GAP end
+  local mf = mailFrame()
+  if mf then return mf, "TOPRIGHT", 2, -24 - GOLD_H - DOCK_GAP end
+end
+
 function UI.MailGoldButton() return goldBtn end
 function UI.MailToMenuButton() return toMenu end
 

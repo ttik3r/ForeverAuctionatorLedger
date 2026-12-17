@@ -83,8 +83,21 @@ end
 
 local function settings() return UI.Settings() end
 
-local function place()
+-- At the mailbox (MAIL_SHOW to MAIL_CLOSED) the toast docks under the Take gold button, or where it would be
+-- (UI.MailToastDock, Mail helper), shifted by settings.mailToastDock, the offset a drag there left. Closed, or with the
+-- mailbox shut, it sits at the floating spot settings.mailToastPos.
+local mailOpen
+
+local function place(noOffset)
   f:ClearAllPoints()
+  local rel, relPoint, dx, dy
+  if mailOpen and UI.MailToastDock then rel, relPoint, dx, dy = UI.MailToastDock() end
+  if rel then
+    local d = not noOffset and settings().mailToastDock
+    if type(d) ~= "table" then d = nil end
+    f:SetPoint("TOPLEFT", rel, relPoint, dx + (d and d.x or 0), dy + (d and d.y or 0))
+    return true
+  end
   local p = settings().mailToastPos
   if p and p.x and p.y then f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", p.x, p.y)
   else f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
@@ -93,15 +106,25 @@ end
 local function savePos()
   local l, t, top = f:GetLeft(), f:GetTop(), UIParent:GetTop()
   if not (l and t and top) then return end
-  settings().mailToastPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
+  if place(true) then -- docked: the offset from the dock point, the floating spot stays
+    local l0, t0 = f:GetLeft(), f:GetTop()
+    if l0 and t0 then settings().mailToastDock = { x = math.floor(l - l0 + 0.5), y = math.floor(t - t0 + 0.5) } end
+  else
+    settings().mailToastPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
+  end
   place()
 end
 
 function MT.ResetPosition()
   settings().mailToastPos = nil
+  settings().mailToastDock = nil
   if f then place() end
 end
 
+-- The mailbox opened or closed, or its frames changed (Mail helper): move a shown toast to where it belongs.
+function MT.Redock()
+  if f and f:IsShown() and not f.dragging then place() end
+end
 local function rowH() return math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6 end
 
 -- Text with a fixed black shadow (the theme's shadow setting would leave Terminal text unreadable on the world).
@@ -299,10 +322,10 @@ local function build()
     elseif self:GetTop() - y / sc <= (self.headH or 0) + 2 then setOpen(false)
     else self:Hide(); UI.OpenPage("activity") end
   end)
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePos() end)
+  f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) self.dragging = nil; self:StopMovingOrSizing(); savePos() end)
   f:SetScript("OnUpdate", onUpdate)
-  f:SetScript("OnHide", function(self) self:StopMovingOrSizing() end)
+  f:SetScript("OnHide", function(self) self.dragging = nil; self:StopMovingOrSizing() end)
 
   S.OnTextSize(function() if f:IsShown() then layout() end end)
   place()
@@ -316,6 +339,7 @@ function MT.Show(s)
   local wasShown = f:IsShown()
   f.left, f.fading = MT.SHOW, nil
   if not wasShown then
+    place()
     f.open, f.growing = false, nil
     f.alphaIn = 0
     f:SetAlpha(0)
@@ -327,5 +351,10 @@ function MT.Show(s)
 end
 
 function MT.Frame() return f end
+
+A.OnReady(function()
+  A.Events.Register("MAIL_SHOW", function() mailOpen = true; MT.Redock() end)
+  A.Events.Register("MAIL_CLOSED", function() mailOpen = false; MT.Redock() end)
+end)
 
 MS.Show = MT.Show

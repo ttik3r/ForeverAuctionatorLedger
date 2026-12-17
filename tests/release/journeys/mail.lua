@@ -307,6 +307,56 @@ return {
     end,
   },
   {
+    name = "mail-toast-dock",
+    title = "A player collects mail and the summary toast sits under Take gold, moves where they drag it, and floats again when the mailbox closes",
+    covers = { "fal-641-mail-toast-dock" },
+    features = { "Selling", "What gets counted" },
+    boot = { data = "empty", pro = false },
+    run = function(P)
+      local A = P.A
+      local MT = A.UI.MailToast
+      local function near(a, b, why) return P.expect(a and b and math.abs(a - b) < 1.5, why, tostring(a) .. " vs " .. tostring(b)) end
+      P.step("collect a sale with the mailbox open")
+      P.mail.add { sender = "Auction House", subject = AUCTION_SOLD_MAIL_SUBJECT:format("Linen Cloth (20)"), money = 500000 }
+      P.mail.open()
+      P.mail.clickTake(1)
+      P.wait(A.MailSummary.IDLE + 1)
+      local f, gold = MT.Frame(), A.UI.MailGoldButton()
+      if not P.expect(f and f:IsShown() and gold and gold:IsShown(), "the toast shows beside Take gold") then return end
+      near(f:GetTop(), gold:GetBottom() - 3, "the toast's top sits just under Take gold")
+      near(f:GetLeft(), gold:GetLeft(), "the toast's left lines up with Take gold")
+      P.look("Toast docked under Take gold", { MailFrame, gold, f })
+
+      P.step("drag it: the offset is saved at the mailbox only")
+      local l0, t0 = f:GetLeft(), f:GetTop()
+      P.drag(f, 60, -40)
+      local settings = P.db().settings
+      P.expect(type(settings.mailToastDock) == "table", "the offset from the dock is saved")
+      P.expect(settings.mailToastPos == nil, "the floating spot is untouched")
+      -- the drag starts once the cursor passes the click threshold, so the toast trails the cursor by that first step
+      local l1, t1 = f:GetLeft(), f:GetTop()
+      P.expect(l1 - l0 > 30 and l1 - l0 <= 60 and t0 - t1 > 20 and t0 - t1 <= 40, "the toast followed the drag right and down",
+        (l1 - l0) .. "," .. (t0 - t1))
+      near(settings.mailToastDock.x, l1 - l0, "the saved offset is how far it moved (x)")
+      near(settings.mailToastDock.y, t1 - t0, "the saved offset is how far it moved (y)")
+
+      P.step("close the mailbox: the toast stays, at its floating spot")
+      P.mail.close()
+      P.expect(f:IsShown(), "the toast outlives the mailbox")
+      near(f:GetTop(), UIParent:GetTop() - 140, "it is back at its floating spot")
+
+      P.step("open the mailbox again: the toast moves to the dock, with the saved offset")
+      P.mail.open()
+      near(f:GetLeft(), gold:GetLeft() + settings.mailToastDock.x, "it moved to the dock with its offset (left)")
+      near(f:GetTop(), gold:GetBottom() - 3 + settings.mailToastDock.y, "it moved to the dock with its offset (top)")
+      P.mail.close()
+
+      P.step("reset puts both spots back")
+      MT.ResetPosition()
+      P.expect(settings.mailToastDock == nil and settings.mailToastPos == nil, "reset clears both spots")
+    end,
+  },
+  {
     name = "mail-gold-open",
     title = "With no gold in the mail, Take gold is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
     covers = { "fal-351-gold-open" },
