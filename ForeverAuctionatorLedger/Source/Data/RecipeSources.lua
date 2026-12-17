@@ -5,8 +5,10 @@
 --     tables Item, ItemSparse, ItemXItemEffect, ItemEffect, SpellEffect, SpellReagents, SkillLineAbility, Faction, UiMap, CurrencyTypes). Game data (c) Blizzard Entertainment.
 --   nexus-devs/wow-classic-items 8339771805564c6de7850ff9428be8e841f69622, data/json/data.json. MIT, Copyright (c) 2019 Nakroma.
 --   shagu/pfQuest 104f35678ca39ab1fb78b655f815cc7016f5e0c8, db/items.lua, db/units.lua, db/quests.lua, db/enUS/units.lua, db/enUS/zones.lua. MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu).
---   EG Link output ed9a5e5e5d873b602be3cbfc99d0892db0618c4c, data/wowf/<every build>/{vendors,loot,trainers,npcs,creature_details.enUS}.json: data from Efficient Games
---     (https://efficient.games), licensed under CC BY 4.0; reduced to recipe vendors, recipe drops and trainer fees.
+--   EG Link output (https://github.com/JIVESCORP/eg-link-output-wowf) ed9a5e5e5d873b602be3cbfc99d0892db0618c4c, data/wowf/<every build>/
+--     {vendors,loot,trainers,npcs,creature_details.enUS}.json: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to recipe vendors, recipe drops and trainer
+--     skills and fees, merged across builds and reshaped into this table's layout.
 -- Sources other than "new in Forever" are original Classic's, not checked in Forever, unless marked seen in Forever:
 -- Ledger/RecipeSources.lua labels them "Classic data" until the recipe is seen at a vendor in game.
 -- recipes[recipe itemID] = { profession (index into profs), skill to learn, kind (v vendor, d drop, q quest,

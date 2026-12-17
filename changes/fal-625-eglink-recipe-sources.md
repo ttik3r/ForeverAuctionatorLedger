@@ -1,7 +1,7 @@
 ---
 section: added
 ---
-- **Recipe sources know Forever's vendors and drops.** Where to learn a
+- **Recipe sources know Forever's vendors and drops (FAL-625).** Where to learn a
   recipe now comes with what players saw in WoW: Forever (data from Efficient
   Games' EG Link, CC BY 4.0): the vendors selling 546 recipes with their
   price or Merchant's Favor, the mobs seen dropping 181 recipes, and the

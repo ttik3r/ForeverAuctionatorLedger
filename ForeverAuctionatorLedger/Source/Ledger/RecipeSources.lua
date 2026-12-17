@@ -236,7 +236,7 @@ local function myFaction()
 end
 
 -- The name of what a shipped vendor asks besides gold (a currency id, or minus an item id): the client's own (its
--- language, as a merchant shows it), else the data's English one.
+-- language, as a merchant shows it), else the data's English one; second, true when it is the client's.
 local function currencyName(D, id)
   local ok, name = false, nil
   if id > 0 then
@@ -245,13 +245,15 @@ local function currencyName(D, id)
   elseif GetItemInfo then
     ok, name = pcall(GetItemInfo, -id)
   end
-  return ok and type(name) == "string" and name ~= "" and name or D.currencies[id]
+  if ok and type(name) == "string" and name ~= "" then return name, true end
+  return D.currencies[id], false
 end
 
 local shipped, shippedFac, shippedData = {}, nil, nil
 
 -- The vendors players saw selling a recipe item in Forever (the data's sold), as RS.Seen lists them with t = 0 and
--- shipped = true: the player's own side first, then both, then the other. One shared list per item and side.
+-- shipped = true: the player's own side first, then both, then the other. One shared list per item and side, kept
+-- only once every cost's name is the client's (an item the client has not cached yet reads English until it has).
 local function shippedSeen(itemID)
   local D = RS.Data()
   local raw = D and D.sold and D.sold[itemID]
@@ -261,13 +263,19 @@ local function shippedSeen(itemID)
   local out = shipped[itemID]
   if out then return out end
   out = {}
+  local keep = true
   for i, v in ipairs(raw) do
     local r = (v[7] == fac and 0) or ((v[7] == "" or fac == "") and 1) or 2
-    out[i] = { npc = v[1], name = v[2], zone = D.zones[v[3]], price = v[4], currency = v[5] and currencyName(D, v[5]),
-      amount = v[6], t = 0, shipped = true, r = r, i = i }
+    local cur, client
+    if v[5] then
+      cur, client = currencyName(D, v[5])
+      keep = keep and client
+    end
+    out[i] = { npc = v[1], name = v[2], zone = D.zones[v[3]], price = v[4], currency = cur, amount = v[6], t = 0,
+      shipped = true, r = r, i = i }
   end
   table.sort(out, function(a, b) if a.r ~= b.r then return a.r < b.r end return a.i < b.i end)
-  shipped[itemID] = out
+  if keep then shipped[itemID] = out end
   return out
 end
 
@@ -292,8 +300,9 @@ function RS.Seen(db, itemID)
 end
 
 -- The recipe item as the summary shows it: the static row with what was seen in game over it. seen (when a
--- vendor sold it) makes it a vendor recipe at the highest gold price seen (a reputation discount is not the price
--- everyone pays); confirmed = seen in game. nil when the item is neither in the data nor seen.
+-- vendor sold it) makes it a vendor recipe at the highest gold price the player saw, else the highest a Forever
+-- vendor asked (a reputation discount is not the price everyone pays, but a price the player saw is theirs);
+-- confirmed = seen in game. nil when the item is neither in the data nor seen.
 function RS.Get(db, itemID)
   local st, seen = RS.Static(itemID), RS.Seen(db, itemID)
   if not seen then return st end
@@ -301,9 +310,16 @@ function RS.Get(db, itemID)
   for k, v in pairs(st or { itemID = itemID }) do row[k] = v end
   row.kind, row.seen, row.confirmed, row.cost = "vendor", seen, true, nil
   row.mobs, row.mobCount, row.quest, row.vendors = nil, nil, nil, nil
+  local shippedCost
   for _, s in ipairs(seen) do
-    if type(s.price) == "number" and s.price > 0 and (not row.cost or s.price > row.cost) then row.cost = s.price end
+    local p = type(s.price) == "number" and s.price > 0 and s.price
+    if p and s.shipped then
+      if not shippedCost or p > shippedCost then shippedCost = p end
+    elseif p and (not row.cost or p > row.cost) then
+      row.cost = p
+    end
   end
+  row.cost = row.cost or shippedCost
   return row
 end
 

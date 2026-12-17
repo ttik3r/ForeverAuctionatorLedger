@@ -103,6 +103,20 @@ return function(A, eq, fresh, NOW)
   local totem = RS.Get(db, 249486) -- a Forever recipe sold for Carved Centaur Totems, an item
   eq(totem.kind == "vendor" and totem.cost == nil, true, "a Forever recipe sold for an item has no gold price")
   eq((RS.WhereText(totem)):find("for " .. D.sold[249486][1][6] .. " Carved Centaur Totem", 1, true) ~= nil, true, "it names the item and how many")
+  -- the client's name for the item replaces the English one once it has the item; the English one is never kept
+  local totemID, gii = -D.sold[249486][1][5], _G.GetItemInfo
+  _G.GetItemInfo = function(id) if id == totemID then return "Tótem de centauro tallado" end if gii then return gii(id) end end
+  eq((RS.WhereText(RS.Get(db, 249486))):find(D.sold[249486][1][6] .. " Tótem de centauro tallado", 1, true) ~= nil, true,
+    "a localised client names the item once it has it, though the English name was read before")
+  _G.GetItemInfo = gii
+  -- a gold price the player saw is the recipe's, over a higher one a Forever vendor asked
+  local ownDb = { recipeSeen = {} }
+  RS.RecordSeen(ownDb, 728, 99001, { name = "Discount Vendor", zone = "Goldshire", price = stewSold[4] - 30 }, 100)
+  local ownStew = RS.Get(ownDb, 728)
+  eq(ownStew.cost == stewSold[4] - 30 and ownStew.seen[1].npc == 99001 and ownStew.seen[2].shipped, true,
+    "the player's own price wins; the Forever vendor still follows it")
+  RS.RecordSeen(ownDb, 728, 99001, { name = "Discount Vendor", zone = "Goldshire", currency = "Merchant's Favor", amount = 5 }, 200)
+  eq(RS.Get(ownDb, 728).cost, stewSold[4], "with no gold price of the player's own, the Forever vendor's price stands")
   -- drops seen in Forever: a Classic drop whose mob was seen keeps its chances; mobs only Forever saw have no chance
   local foreverDrop, classicDrop
   for id in pairs(D.recipes) do

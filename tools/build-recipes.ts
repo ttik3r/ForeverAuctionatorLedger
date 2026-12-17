@@ -314,8 +314,10 @@ async function build() {
   L.push(`--     tables ${WAGO_TABLES.join(", ")}). Game data (c) Blizzard Entertainment.`);
   L.push(`--   nexus-devs/wow-classic-items ${NEXUS_SHA}, data/json/data.json. MIT, Copyright (c) 2019 Nakroma.`);
   L.push(`--   shagu/pfQuest ${PFQUEST_SHA}, db/${PF_FILES.join(", db/")}. MIT, Copyright (c) 2017-2021 Eric Mauser (Shagu).`);
-  L.push(`--   EG Link output ${EG_SHA}, data/wowf/<every build>/{${EG_DATASETS.join(",")}}.json: data from Efficient Games`);
-  L.push(`--     (https://efficient.games), licensed under CC BY 4.0; reduced to recipe vendors, recipe drops and trainer fees.`);
+  L.push(`--   EG Link output (https://github.com/JIVESCORP/eg-link-output-wowf) ${EG_SHA}, data/wowf/<every build>/`);
+  L.push(`--     {${EG_DATASETS.join(",")}}.json: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0`);
+  L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to recipe vendors, recipe drops and trainer`);
+  L.push(`--     skills and fees, merged across builds and reshaped into this table's layout.`);
   L.push(`-- Sources other than "new in Forever" are original Classic's, not checked in Forever, unless marked seen in Forever:`);
   L.push(`-- Ledger/RecipeSources.lua labels them "Classic data" until the recipe is seen at a vendor in game.`);
   L.push(`-- recipes[recipe itemID] = { profession (index into profs), skill to learn, kind (v vendor, d drop, q quest,`);
