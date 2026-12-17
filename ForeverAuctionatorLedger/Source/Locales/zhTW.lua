@@ -3639,6 +3639,6 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."] = "低於商人價的好價若利潤低於 %s 會被隱藏（設定 > 價格與好價 中的最低利潤）。"
   L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."] = "可以。設定中的每張卡片都有開關，可開關其頁面、工具、滑鼠提示行或提醒，不需重載。"
   L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."] = "是：先按日，再按週，用於市場圖表。\n保留多久在設定的「價格歷史」中設定。"
-  L["Your data: gold counting and debug messages"] = "你的資料：金幣計算和除錯訊息"
+  L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"] = "你的資料：金幣計算、除錯訊息，以及使用 SkillUp Forever 和 Polestar"
   L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"] = "還沒有人擁有 %s：從技能 1 開始的計畫需要配方來源（設定 > 製造）"
 end)

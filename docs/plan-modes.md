@@ -57,7 +57,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
   - Settings page and Options launcher: checkbox state through the page's `reg` refresh.
-- Switches: window title bar, Settings > General, AH panel header and `/fal pro on|off`. `/fal goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
+- Switches: window title bar, Settings > Everyday > Goblinomics, AH panel header and `/fal pro on|off`. `/fal goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
 
 ## 3. Scope buckets (TSM / Forever Profiteer workflows)
 

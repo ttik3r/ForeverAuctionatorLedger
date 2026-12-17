@@ -3639,6 +3639,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."] = "Сделки ниже цены торговца с прибылью меньше %s скрыты (Мин. прибыль в Настройки > Цены и сделки)."
   L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."] = "Да. У каждой карточки в настройках есть переключатель страницы, инструмента, строк подсказок или оповещения, без перезагрузки."
   L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."] = "Да: по дням, потом по неделям, для графика Рынка.\nСрок задаётся в «История цен» в настройках."
-  L["Your data: gold counting and debug messages"] = "Ваши данные: подсчёт золота и отладочные сообщения"
+  L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"] = "Ваши данные: подсчёт золота, отладочные сообщения и «Использовать SkillUp Forever» и «Polestar»"
   L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"] = "ни у кого пока нет %s: для плана с навыка 1 нужны «Источники рецептов» (Настройки > Ремесло)"
 end)

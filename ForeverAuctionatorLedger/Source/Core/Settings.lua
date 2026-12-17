@@ -74,7 +74,7 @@ SE.CARDS = {
     { key = "verdict", label = L["Sell verdict"] },
     { key = "sellguard", module = "sellguard" },
     { key = "scanspeed", module = "scanspeed" },
-    { key = "vendor", module = "vendor", pro = true },
+    { key = "vendor", module = "vendor" },
     { key = "disenchant", module = "disenchant" },
   },
   mail = {
@@ -475,7 +475,7 @@ local RESET_WHAT = {
   bags = L["Bags and loot: sell badges and drop cards"],
   market = L["Prices and deals: tooltips, price recording, deals, Sniper and price checks"],
   crafting = L["Crafting: crafts per list and min profit"],
-  yours = L["Your data: gold counting and debug messages"],
+  yours = L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"],
 }
 local MODULES = L["Feature switches: all back on"]
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]

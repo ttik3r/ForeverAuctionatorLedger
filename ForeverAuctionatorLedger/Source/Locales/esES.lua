@@ -3639,6 +3639,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."] = "Las ofertas bajo vendedor con menos de %s de beneficio se ocultan (Beneficio mín. en Ajustes > Precios y ofertas)."
   L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."] = "Sí. Cada tarjeta de Ajustes tiene un interruptor para su página, herramienta, líneas de la descripción emergente o alerta, sin recargar."
   L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."] = "Sí: diario y luego semanal, para el gráfico de Mercado.\nHistorial de precios en Ajustes fija cuánto tiempo."
-  L["Your data: gold counting and debug messages"] = "Tus datos: recuento de oro y mensajes de depuración"
+  L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"] = "Tus datos: recuento de oro, mensajes de depuración y Usar SkillUp Forever y Polestar"
   L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"] = "nadie tiene %s aún: un plan desde habilidad 1 necesita Fuentes de recetas (Ajustes > Fabricación)"
 end)

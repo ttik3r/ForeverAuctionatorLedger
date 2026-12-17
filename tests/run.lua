@@ -2743,15 +2743,18 @@ do -- settings logic: scale, text size, sections, reset, key strings
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
     eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
     -- a Goblinomics-only card is listed only in that mode; a link to it opens its section at the top in Ledger mode
-    for _, c in ipairs({ { "selling", "vendor" }, { "market", "safety" } }) do
+    for _, c in ipairs({ { "market", "safety" } }) do
       eq(SE.CardDef(c[1], c[2]).pro, true, c[1] .. "/" .. c[2] .. " is a Goblinomics card")
       eq(SE.CardShown(SE.CardDef(c[1], c[2])), false, c[1] .. "/" .. c[2] .. " is not listed in Ledger mode")
       local sec, card = SE.Target(c[1], c[2])
       eq(sec == c[1] and card == nil, true, "a link to " .. c[1] .. "/" .. c[2] .. " opens the section alone in Ledger mode")
     end
     eq(SE.CardShown(SE.CardDef("selling", "cards")), true, "a plain card is listed in Ledger mode")
+    -- Vendor drives Ledger surfaces (the Bags Vendor column, tooltips, the verdict): its switch shows in both modes
+    eq(SE.CardShown(SE.CardDef("selling", "vendor")), true, "the Vendor card is listed in Ledger mode")
+    eq(select(2, SE.Target(SE.ModuleCard("vendor"))), "vendor", "a link to the Vendor switch opens its card in Ledger mode")
     A.Mode.Set(true)
-    for _, c in ipairs({ { "selling", "vendor" }, { "market", "safety" } }) do
+    for _, c in ipairs({ { "market", "safety" } }) do
       eq(SE.CardShown(SE.CardDef(c[1], c[2])), true, c[1] .. "/" .. c[2] .. " is listed in Goblinomics mode")
       local sec, card = SE.Target(c[1], c[2])
       eq(sec == c[1] and card == c[2], true, "a link to " .. c[1] .. "/" .. c[2] .. " opens that card in Goblinomics mode")

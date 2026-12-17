@@ -12283,10 +12283,11 @@ do
     click(opens, "close Opens on"); tickSeconds(0.1)
     check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Services,Level up,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
-  for _, c in ipairs({ { "selling", "vendor" }, { "market", "safety" } }) do
-    click(sp.rows[c[1]], "settings " .. c[1]); tickSeconds(0.2)
-    check(not visible(sp.cards[c[2]].frame), "the Goblinomics-only card " .. c[2] .. " is listed in Ledger mode")
-  end
+  click(sp.rows.market, "settings market"); tickSeconds(0.2)
+  check(not visible(sp.cards.safety.frame), "the Goblinomics-only card safety is listed in Ledger mode")
+  -- Vendor drives the Bags Vendor column, tooltips and the verdict in Ledger mode too: its card and switch show
+  click(sp.rows.selling, "settings selling"); tickSeconds(0.2)
+  check(visible(sp.cards.vendor.frame) and visible(sp.cards.vendor.switch), "the Vendor card and its switch should show in Ledger mode")
 
   -- the switch on the Goblinomics card turns the mode on and the page stays on Settings
   click(sp.rows.everyday, "settings Everyday"); tickSeconds(0.2)
@@ -12340,10 +12341,10 @@ do
   -- an open card stays open after leaving the section
   click(sp.rows.everyday, "settings Everyday again"); click(sp.rows.selling, "settings Selling again"); tickSeconds(0.2)
   check(sp.cards.vendor.body.f:IsShown() and visibleTexts():lower():find("use-then-vendor margin", 1, true), "the open Vendor card was not kept")
-  -- turning the mode off while a Goblinomics-only card is open hides it and keeps the section
+  -- turning the mode off while the Vendor card is open keeps the card and its switch, and hides its Goblinomics settings
   A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("settings mode off")
   onSettings()
-  check(sp.section == "selling" and not visible(sp.cards.vendor.frame) and not visibleTexts():lower():find("use-then-vendor margin", 1, true), "the Vendor card should go with Goblinomics mode")
+  check(sp.section == "selling" and visible(sp.cards.vendor.frame) and not visibleTexts():lower():find("use-then-vendor margin", 1, true), "the Vendor card's deal settings should go with Goblinomics mode")
   check(listed() == allListed, "section list after switching off, got " .. listed())
   click(sp.rows.everyday, "settings Everyday"); tickSeconds(0.2)
   openCard(sp, "everyday", "window")

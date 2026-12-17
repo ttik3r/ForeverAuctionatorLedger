@@ -107,7 +107,7 @@ end
 -- box and control of a card lines up. Body:sub puts a small line under the last cell's label.
 
 local TWO_COL, COL_GAP = 600, 24 -- two cells a line from this body width; the gap between them
-local CTRL_W = 170 -- widest dropdown or text field; a cell keeps more than half its width for the label
+local CTRL_W = 170 -- dropdown or text field width; a dropdown grows past it to fit its widest choice, up to 60% of the cell
 local SLOT = 22 -- the help column at every cell's right edge, kept free on cells without a (?)
 local CARD_PAD, CARD_GAP, CARET_W = 10, 8, 18 -- a feature card's inner padding, the gap under it, its caret column
 
@@ -443,9 +443,23 @@ function Body:dropdown(text, items, get, set, fmt, enabled, wide)
       dd.frame:SetEnabled(on); dd.frame:SetAlpha(on and 1 or DIM); lbl:SetAlpha(on and 1 or DIM)
     end
   end)
+  -- the room the widest choice needs, chevron included, so no choice truncates in a longer locale or a bigger text size
+  local function need()
+    local fs, widest, keep = dd.frame.fs, 0, dd.frame.fs:GetText()
+    for _, it in ipairs(list()) do
+      if it.text then
+        fs:SetText(it.text)
+        widest = math.max(widest, (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()) or 0)
+      end
+    end
+    fs:SetText(keep)
+    return math.ceil(widest) + 2 * dd.frame.padSide + 2
+  end
   addCell(self, lbl, dd.frame, function(c, x, y, cw)
-    local w = ctlWidth(cw, wide and CTRL_W * 2 or CTRL_W)
+    local cap = wide and CTRL_W * 2 or CTRL_W
+    local w = ctlWidth(cw, cap)
     if wide then w = math.max(w, math.min(CTRL_W * 2, cw - 140)) end -- a long value keeps its room on a narrow page
+    w = math.max(w, math.min(need(), math.floor(cw * 0.6))) -- a long choice, or a narrow cell in a card: grow up to 60% to fit
     dd.frame:SetWidth(w)
     return placeCell(self, c, x, y, cw, w, dd.frame:GetHeight())
   end, wide)
@@ -1329,13 +1343,17 @@ local function buildSections(add, page)
     b:feature("sellguard")
     b:feature("scanspeed")
 
+    -- The switch shows in both modes (Vendor drives the Bags Vendor column, tooltips and the verdict); the vendor deals
+    -- list it tunes is Goblinomics only.
     b:feature("vendor", { fill = function(o)
-      local margins = {}
-      for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-      o:key("vendorMargin"):dropdown(L["Use-then-vendor margin"], margins, function() return A.VendorDeals.Margin() end,
-        function(v) st().vendorMargin = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
-      o:key("vendorGear"):check(L["List gear to use then vendor"], function() return A.VendorDeals.GearOn() end,
-        function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
+      o:pro(function(g)
+        local margins = {}
+        for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+        g:key("vendorMargin"):dropdown(L["Use-then-vendor margin"], margins, function() return A.VendorDeals.Margin() end,
+          function(v) st().vendorMargin = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
+        g:key("vendorGear"):check(L["List gear to use then vendor"], function() return A.VendorDeals.GearOn() end,
+          function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
+      end)
     end })
 
     b:feature("disenchant", { fill = function(o)
@@ -2205,6 +2223,7 @@ function UI.CreateSettingsPage(parent, ctx)
   local desc = S.Text(right, S.FONT_SMALL, "LEFT", C.muted)
   desc:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -34)
   desc:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
+  desc:SetWordWrap(true) -- a long one (esES at the smallest window) takes a second line; placeHead moves the rest down
   local rule = S.Divider(right, C.accent, 0.55)
   rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -54)
   rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -54)
@@ -2272,6 +2291,14 @@ function UI.CreateSettingsPage(parent, ctx)
   hits:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -62)
   hits:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD - 6, 8)
   hits:Hide()
+  -- The rule, the cards and the search hits sit under the description, one line or two.
+  local function placeHead()
+    local y = math.min(-54, -40 - math.ceil(desc:GetStringHeight() or 0))
+    rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, y)
+    rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, y)
+    scroll:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, y - 8)
+    hits:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, y - 8)
+  end
   hits.rows, hits.bars = {}, {}
   hits.more = S.Text(hits, S.FONT_SMALL, "LEFT", C.muted)
   hits.more:SetWordWrap(true)
@@ -2442,6 +2469,7 @@ function UI.CreateSettingsPage(parent, ctx)
   function page.layout()
     local sec = page.secs[page.section]
     if not sec then return end
+    placeHead()
     fitSearch()
     local w = math.floor(scroll:GetWidth() or 0)
     if w <= 0 then w = DEFAULT_W end
