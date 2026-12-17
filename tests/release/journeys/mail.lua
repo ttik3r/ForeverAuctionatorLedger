@@ -539,7 +539,7 @@ return {
       P.expect(listed:find("Brynna,Cassiel,Dunmar,Elowen", 1, true), "the menu lists this realm's alts by name", listed)
       P.expect(not listed:find("Aldric", 1, true), "the menu leaves out the character playing", listed)
       local raw
-      for _, e in ipairs(P.menu()) do if e.label == "Cassiel" then raw = e.row.txt:GetText() end end
+      for _, e in ipairs(P.menu()) do if e.label == "Cassiel" then raw = P.menuRow(e.i).txt:GetText() end end
       local c = RAID_CLASS_COLORS.MAGE
       P.expect(raw and raw:find("|c" .. (c.colorStr or ""), 1, true), "Cassiel shows in the mage colour", raw)
       P.look("To: alt menu", { SendMailFrame, PG.menu })

@@ -94,7 +94,7 @@ function Actions.run(P, d)
     local m = P.menu()
     local e = m[d.i]
     if not e then return false end
-    P.click(e.row)
+    P.click(P.menuRow(e.i))
   elseif k == "click" then
     local f = resolve(P, d)
     if not f then return false end
