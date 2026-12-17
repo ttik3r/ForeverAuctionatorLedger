@@ -21,7 +21,9 @@
 -- you paid for it (no "crafted" cost basis), else market value. Resale credit (FAL-561) = the product's market value
 -- x LU.AH_HAIRCUT (prices may drop before yours sell) after the AH cut, for at most LU.SHARE_OF_WEEK of the units the AH
 -- takes a week, over the whole plan; units above that count at the vendor sell price (0 without one). Without volume data:
--- that AH value x your own sell chance (0 when you have never posted it). An enchant makes no item: no credit (FAL-572).
+-- that AH value x your own sell chance (0 when you have never posted it). A product the sell verdict (SellAdvisor.Evaluate,
+-- the Bags and tooltip one) sends to a vendor goes there whole, at the vendor price (FAL-606). An enchant makes no item: no
+-- credit (FAL-572).
 -- Net = gross - credit.
 -- Each skill point takes the recipe with the lowest expected net cost per point; consecutive points on the
 -- same recipe make one step.
@@ -239,13 +241,14 @@ end
 
 -- One craft: { gross, credit, net, fromCost (reagents priced at your cost basis), market, chance, q (units made), unitAH
 -- (one unit's AH credit: market x LU.AH_HAIRCUT after the cut), cap (units of the product the whole plan may count at the AH:
--- LU.SHARE_OF_WEEK of a week's volume; nil without volume data), vendor (one unit's vendor price, when cap) }, or nil when a
--- reagent has no price. credit is the craft's before the cap: q x unitAH with volume data, else q x unitAH x your own sell
--- chance (0 without one); LU.Plan applies the cap. A recipe with no product (rec.o nil: an enchant) has no market and no
+-- LU.SHARE_OF_WEEK of a week's volume; 0 when the sell verdict says vendor; nil without volume data), vendor (one unit's
+-- vendor price, when cap) }, or nil when a reagent has no price. credit is the craft's before the cap: q x the vendor price
+-- when the verdict says vendor, else q x unitAH with volume data, else q x unitAH x your own sell chance (0 without one);
+-- LU.Plan applies the cap. A recipe with no product (rec.o nil: an enchant) has no market and no
 -- credit: net = gross. src: { costOf(id, bought) (bought = true: only a cost you paid, no
 -- "crafted" one), marketOf(id), chanceOf(id) (own sell chance 0..1 or nil), volumeOf(id) (units the AH takes a week, or
--- nil), vendorOf(id) (vendor sell price or nil), cut, bought (itemID -> true: reagents asked with bought, the products of
--- cooldown crafts) }.
+-- nil), vendorOf(id) (vendor sell price or nil), verdictOf(id) (the sell verdict of one unit: { best, net } or nil), cut,
+-- bought (itemID -> true: reagents asked with bought, the products of cooldown crafts) }.
 function LU.CraftValue(rec, src)
   local gross, fromCost = 0, 0
   local bought = src.bought
@@ -261,20 +264,31 @@ function LU.CraftValue(rec, src)
   local chance = price(src.chanceOf, rec.o)
   local week = price(src.volumeOf, rec.o)
   local unitAH = market and market * LU.AH_HAIRCUT * (1 - (src.cut or A.Util.Cut())) or 0
-  local credit, cap = 0, nil
-  if market and week then
+  local verdict
+  if src.verdictOf and rec.o ~= nil then
+    local ok, r = pcall(src.verdictOf, rec.o)
+    verdict = ok and type(r) == "table" and r or nil
+  end
+  local credit, cap, vendor = 0, nil, 0
+  if verdict and verdict.best == "vendor" and (verdict.net or 0) > 0 then
+    -- the sell verdict sends it to a vendor: every unit goes there, no AH share (FAL-606)
+    cap, vendor = 0, verdict.net
+    credit = math.floor(vendor * q + 0.5)
+  elseif market and week then
     cap = math.floor(week * LU.SHARE_OF_WEEK)
     credit = math.floor(unitAH * q + 0.5)
+    vendor = price(src.vendorOf, rec.o) or 0
   elseif market and chance then
     credit = math.floor(unitAH * q * math.min(chance, 1) + 0.5)
   end
   return { gross = gross, credit = credit, net = gross - credit, fromCost = fromCost, market = market, chance = chance,
-    q = q, unitAH = unitAH, cap = cap, vendor = cap and price(src.vendorOf, rec.o) or 0 }
+    q = q, unitAH = unitAH, cap = cap, vendor = vendor }
 end
 
 -- The real sources: cost basis (asked with bought: none from your crafts), market value (Auctionator through
 -- Market.FairPrice), own sell chance (none for items you have never posted), units the AH takes a week (DealMath.Demand of
--- the market's pace and yours, x 7; nil without data), vendor sell price, the faction AH cut.
+-- the market's pace and yours, x 7; nil without data), vendor sell price, the sell verdict of one unit (the Bags and
+-- tooltip one: SellAdvisor.Evaluate), the faction AH cut.
 function LU.Sources(db, now)
   now = now or time()
   local own = {} -- SellChance per item, read once for the chance and the pace
@@ -287,6 +301,7 @@ function LU.Sources(db, now)
     end
     return r or nil
   end
+  local verdicts, ctx = {}, nil -- SellAdvisor.Evaluate per item, from one context
   return {
     costOf = function(id, bought)
       local c, how = A.Cost.Basis(db, { itemID = id })
@@ -305,6 +320,15 @@ function LU.Sources(db, now)
       return d and d * 7
     end,
     vendorOf = function(id) return A.History.VendorPrice(id) end,
+    verdictOf = function(id)
+      local r = verdicts[id]
+      if r == nil then
+        ctx = ctx or A.SellAdvisor.Context(db, now)
+        r = A.SellAdvisor.Evaluate({ itemID = id }, ctx) or false
+        verdicts[id] = r
+      end
+      return r or nil
+    end,
     cut = A.Util.Cut(),
   }
 end
@@ -384,7 +408,7 @@ end
 -- of the recipe for a skill point looks at the craft only, not at the fee.
 -- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
--- costOf, marketOf, chanceOf, volumeOf, vendorOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
+-- costOf, marketOf, chanceOf, volumeOf, vendorOf, verdictOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
 -- the climb from `current` to each skill s it reaches, curve.est[s] whether that climb has an estimate step and curve.fee[s]
 -- the recipe fees in it, so one plan to the highest target prices every lower one: the same net as a plan to s),
 -- kept (FAL-568: a saved route, { { id, from, to } } by from: at each skill a kept step covers, its recipe is crafted
@@ -415,7 +439,7 @@ function LU.Plan(db, opts)
   local def = opts.costOf and opts.marketOf and opts.chanceOf and opts.cut and opts or LU.Sources(db, now)
   local src = { costOf = opts.costOf or def.costOf, marketOf = opts.marketOf or def.marketOf,
     chanceOf = opts.chanceOf or def.chanceOf, volumeOf = opts.volumeOf or def.volumeOf,
-    vendorOf = opts.vendorOf or def.vendorOf, cut = opts.cut or def.cut, bought = {} }
+    vendorOf = opts.vendorOf or def.vendorOf, verdictOf = opts.verdictOf or def.verdictOf, cut = opts.cut or def.cut, bought = {} }
   -- the products of cooldown crafts, of every profession (a transmute's bar is a smith's reagent): bought, never made
   local RS = A.RecipeSources
   if RS and A.Modules.On("recipes") then
