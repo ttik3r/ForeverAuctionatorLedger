@@ -534,13 +534,17 @@ local function modePass(ctx, cell, pro, opts)
       dp:Refresh()
       ctx.tick(1)
     end
-    -- Cooldowns (FAL-442): each cooldown with its profit per craft and per day, over the Crafts list
+    -- Transmutes (FAL-442, FAL-615): All and My timers, over the Crafts list
     if A.Modules.On("cooldowns") then
       dp.cdOpen = true
-      dp:Refresh()
-      ctx.tick(1)
-      if not dp.cooldowns.frame:IsVisible() then ctx.fail(mode .. " cooldowns", "the Cooldowns list did not open") end
-      state("cooldowns")
+      for _, v in ipairs({ "all", "timers" }) do
+        dp.cooldowns:SetView(v)
+        dp:Refresh()
+        ctx.tick(1)
+        if not dp.cooldowns.list.frame:IsVisible() then ctx.fail(mode .. " transmutes " .. v, "the Transmutes list did not open") end
+        state("transmutes " .. v)
+      end
+      dp.cooldowns:SetView("all")
       dp.cdOpen = nil
       dp:Refresh()
       ctx.tick(1)
@@ -571,31 +575,29 @@ local function modePass(ctx, cell, pro, opts)
   state("what's new", { FALWhatsNew })
   FALWhatsNew:Hide()
 
-  -- Settings: every section (the cog) with its cards shut, each card opened alone, then every card of the section
-  -- open at once, then back
+  -- Settings: every group on every tab (Essentials too; the cards are always open), the card with the Tooltip Editor,
+  -- each group scrolled to the end, the Changed view with a change and with none, then the search
   A.UI.ToggleSettings(view)
   ctx.tick(1)
   if view.page ~= "settings" then
     ctx.fail(mode .. " settings", "the cog did not open Settings")
   else
     local sp = view.pages.settings
-    local function shutCards() for k in pairs(sp.cardOpen) do sp.cardOpen[k] = nil end end
-    local function cardsOf(s)
-      local list = {}
-      for _, c in ipairs(A.Settings.CARDS[s.key] or {}) do
-        if A.Settings.CardShown(c) then list[#list + 1] = c end
-      end
-      return list
-    end
     for _, s in ipairs(A.Settings.SECTIONS) do
-      shutCards()
-      sp:Select(s.key)
-      state("settings " .. s.key)
-      for _, c in ipairs(cardsOf(s)) do
-        shutCards()
-        sp:Open(s.key, c.key)
-        state("settings " .. s.key .. " " .. c.key)
-        if s.key == "market" and c.key == "tooltip" then
+      local tabs = A.Settings.Tabs(s.key)
+      if #tabs == 0 then
+        sp:Select(s.key)
+        state("settings " .. s.key)
+      end
+      for _, t in ipairs(tabs) do
+        sp:Select(s.key, false, t.key)
+        state("settings " .. s.key .. " " .. t.key)
+        local range = sp.scroll:GetVerticalScrollRange() or 0
+        if range > 0 then
+          sp.scroll:SetVerticalScroll(range)
+          state("settings " .. s.key .. " " .. t.key .. " scrolled to the end")
+        end
+        if s.key == "market" and sp.tipEditorBtn and sp.tipEditorBtn:IsVisible() then
           -- the Tooltip Editor from the card's button: at its default size and its smallest, in the edit and the
           -- player view, on an item and on the mob sample
           sp.tipEditorBtn:Click()
@@ -618,19 +620,24 @@ local function modePass(ctx, cell, pro, opts)
           end
         end
       end
-      -- every card of the section open at once, the longest page it can be, under the footer
-      shutCards()
-      for _, c in ipairs(cardsOf(s)) do sp.cardOpen[c.key] = true end
-      sp:Select(s.key)
-      state("settings " .. s.key .. " all cards open")
-      local range = sp.scroll:GetVerticalScrollRange() or 0
-      if range > 0 then
-        sp.scroll:SetVerticalScroll(range)
-        state("settings " .. s.key .. " all cards open, scrolled to the end")
-      end
     end
-    shutCards()
-    sp:Select(A.Settings.DEFAULT_SECTION)
+    -- the Changed view: one change (in the first key the page owns that has a default to leave), then none
+    local SE = A.Settings
+    local st = A.UI.Settings()
+    local keyOf = "defaultTab"
+    local kept = st[keyOf]
+    st[keyOf] = (kept == "plan") and "ledger" or "plan"
+    sp:Select(SE.DEFAULT_SECTION)
+    sp:Refresh()
+    sp:ShowChanged(true)
+    state("settings changed view, one change")
+    sp:ShowChanged(false)
+    st[keyOf] = kept
+    sp:Refresh()
+    sp:ShowChanged(true)
+    state("settings changed view, none")
+    sp:ShowChanged(false)
+    sp:Select(SE.DEFAULT_SECTION)
     -- a search with hits grouped under several places covering the controls, then none
     sp.search:SetText("s")
     state("settings search")

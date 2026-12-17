@@ -181,7 +181,7 @@ local function handler(msg)
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())
     if #lines == 0 then
-      if #A.Cooldowns.List(A.DB.Get(), time()) > 0 then return A.Print(L["no profession cooldown is running (Crafts > Cooldowns lists them all)"]) end
+      if #A.Cooldowns.List(A.DB.Get(), time()) > 0 then return A.Print(L["no profession cooldown is running (Crafts > Transmutes lists them all)"]) end
       return A.Print(L["no profession cooldowns recorded (open a profession window to record them)"])
     end
     for _, line in ipairs(lines) do A.Print(line) end

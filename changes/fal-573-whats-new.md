@@ -9,4 +9,4 @@ section: added
   - **Full notes:** opens Help > What's new.
   - /fal new opens the window again.
   - Tick Don't show after updates to get the chat line instead.
-  - You can also switch it off in Settings > Everyday > Help and what's new.
+  - You can also switch it off in Settings > General > Help > Help and what's new.

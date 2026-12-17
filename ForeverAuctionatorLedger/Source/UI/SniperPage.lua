@@ -28,7 +28,8 @@
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 --     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
---     row click lists that recipe's materials with their break-even prices, the button the top recipes'.
+--     row click lists that recipe's materials with their break-even prices, the button the top recipes'. Min profit and
+--     Max price boxes beside the section chips (settings.vendorMinProfit, vendorMaxPrice) filter both sections.
 --   * Crates (WoW: Forever): Waylaid Crates by gold per Merchant's Favor and Craftsman's Writs by gold per reputation
 --     (Ledger/Favor.lua, UI/CratesList.lua); a row click lists its fill or items, the button the ones you hold.
 --   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)
@@ -216,9 +217,9 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   learnBtn:Hide()
   page.learnButton = learnBtn
-  -- Crafts only (Profession cooldown alerts module): Cooldowns opens each cooldown's profit per craft and per day
-  -- (UI/CooldownsList.lua).
-  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, "compact", function()
+  -- Crafts only (Profession cooldown alerts module): Transmutes opens every cooldown recipe's profit per craft and per day,
+  -- and your characters' timers (UI/CooldownsList.lua).
+  local cdBtn = S.FitWidth(S.Button(bar, L["Transmutes"], 90, "compact", function()
     page.cdOpen = not page.cdOpen
     if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
     page:Refresh()
@@ -393,7 +394,8 @@ function UI.CreateSniperPage(parent, ctx)
         if r.unlearned then return S.Color("-", "dim") end -- no character can craft it
         return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim")
       end },
-    { key = "saleRate", title = L["Sale rate"], width = 100, kind = "bar", value = function(r) return r.saleRate end },
+    { key = "saleRate", title = L["Sale rate"], width = 60, align = "RIGHT",
+      text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or S.Color("-", "dim") end },
     { key = "perDay", title = L["/day"], width = 50, align = "RIGHT", text = perDay },
   }
   local clist = UI.CreateList(f, ccols, { id = "sniper.crafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
@@ -1622,13 +1624,16 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "vendor" then
-      UI.Settings().vendorView = nil -- the deals section, where the row is
+      local s = UI.Settings()
+      -- the deals section, with the page's own filters off: the row the plan names may be under Min profit or over Max price
+      s.vendorView, s.vendorMinProfit, s.vendorMaxPrice = nil, nil, nil
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "cooldown" then
-      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Cooldowns list of Crafts
+      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Transmutes list of Crafts, at My timers
+      UI.Settings().transmutesView = "timers"
       self:SetMode("crafts")
-      cooldowns.list:ScrollTo(function(r) return r.kind == "known" and r.char == t.char and r.name == t.name end)
+      cooldowns.lists.timers:ScrollTo(function(r) return r.char == t.char and r.name == t.name end)
     elseif t.kind == "crate" then
       UI.Settings().cratesView = nil -- the crates section, where the row is
       self:SetMode("crates")

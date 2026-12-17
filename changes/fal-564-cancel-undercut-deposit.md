@@ -10,7 +10,8 @@ section: added
       and the new one.
   - **Skipping**
     - **Leave it up:** skip that row until the next scan.
-    - Settings > Selling > AH panel > Cancel undercut skips ones better left
-      up makes the Cancel undercut button pass over them.
+    - Settings > Selling > At the Auction House > AH panel > Cancel undercut
+      skips ones better left up makes the Cancel undercut button pass over
+      them.
   - It is off by default.
   - Every cancel is still one press.

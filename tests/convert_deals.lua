@@ -170,6 +170,15 @@ return function(A, eq, fresh, NOW)
   eq(#VD.CraftCompute({}), 1, "page CraftCompute: min deal profit 101 drops the bolt without a data change")
   db.settings.dealMinProfit = nil
   eq(#VD.CraftCompute({}), 2, "page CraftCompute: minimum off again, the bolt is back")
+  -- the Vendor page's own filters (FAL-609): Max price on the materials of one craft, Min profit per craft
+  db.settings.vendorMaxPrice = 499
+  local cheap = VD.CraftCompute({})
+  eq(#cheap == 1 and cheap[1].recipeID == 1, true, "page Max price 499: the pair (materials 500) goes, the bolt (400) stays")
+  db.settings.vendorMaxPrice, db.settings.vendorMinProfit = nil, 101
+  local rich = VD.CraftCompute({})
+  eq(#rich == 1 and rich[1].recipeID == 3, true, "page Min profit 101: the bolt (profit 100) goes")
+  db.settings.vendorMinProfit = nil
+  eq(#VD.CraftCompute({}), 2, "page filters off: both crafts again")
   A.Crafting.AllRecipes, A.Crafting.Chains, VD.ItemInfo = savedAll, savedChains, savedInfo
   VD.ResetCache()
 

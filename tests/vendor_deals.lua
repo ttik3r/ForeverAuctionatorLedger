@@ -76,6 +76,33 @@ return function(A, eq, fresh, NOW)
   eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), true, "gear read from settings")
   db.settings.vendorMargin, db.settings.vendorGear = nil, nil
 
+  -- ## The page's own filters (FAL-609): Min profit, Max price, and the higher of Min profit and the minimum deal profit
+  local s = {}
+  eq(VD.MinProfit(s), nil, "Min profit unset: nil"); eq(VD.MaxPrice(s), nil, "Max price unset: nil")
+  s.vendorMinProfit, s.vendorMaxPrice = 0, 0
+  eq(VD.MinProfit(s), nil, "Min profit 0: unset"); eq(VD.MaxPrice(s), nil, "Max price 0: unset")
+  s.vendorMinProfit, s.vendorMaxPrice = 250.7, 900.2
+  eq(VD.MinProfit(s), 250, "Min profit read in whole copper"); eq(VD.MaxPrice(s), 900, "Max price read in whole copper")
+  s.vendorMinProfit, s.vendorMaxPrice = 2e12, 2e12
+  eq(VD.MinProfit(s), nil, "Min profit past 1e12: unset"); eq(VD.MaxPrice(s), nil, "Max price past 1e12: unset")
+  s.vendorMinProfit, s.dealMinProfit = 250, 100
+  local f, own = VD.Floor(s); eq(f == 250 and own, true, "Floor: the box over the minimum deal profit wins")
+  s.dealMinProfit = 400
+  f, own = VD.Floor(s); eq(f == 400 and not own, true, "Floor: a higher minimum deal profit still applies")
+  s.vendorMinProfit = nil
+  f, own = VD.Floor(s); eq(f == 400 and not own, true, "Floor: an empty box leaves the minimum deal profit")
+  -- the page's call (opts.page) prices them into the rows; the other callers' rows keep only the minimum deal profit
+  db.settings.vendorMaxPrice = 50
+  rows, by, st = run({ page = true })
+  eq(by[200] == nil and by[202] == nil and by[204] ~= nil and st.under == 1, true,
+    "page Max price 50: the rows priced 60 and 110 (a use row too) go, the one priced 40 stays")
+  eq(#run(), 3, "Max price leaves the rows of a call that is not the page's")
+  db.settings.vendorMaxPrice, db.settings.vendorMinProfit = nil, 50
+  rows, by = run({ page = true })
+  eq(by[200] == nil and by[204] ~= nil and by[202] ~= nil, true, "page Min profit 50: the 40 profit row goes, the use row stays")
+  eq(#run(), 3, "Min profit leaves the rows of a call that is not the page's")
+  db.settings.vendorMinProfit = nil
+
   -- ## A listing older than DD.LISTING_DAYS is gone (an auction runs 24 h at most): counted (st.stale), never a row
   -- (FAL-344: most under rows were listings last seen days ago)
   ages["200"] = DD.LISTING_DAYS
@@ -154,6 +181,33 @@ return function(A, eq, fresh, NOW)
   eq(#VD.Compute({}), 0, "page Compute: an ignored item is no vendor deal")
   A.IgnoredItems.Set(A.DB.Get(), 500, false)
   eq(#VD.Compute({}), 1, "page Compute: the item let go is a vendor deal again")
+  -- the page's filters (FAL-609) walk into a memo of their own: the shared rows (Plan, the AH panel) stay, and clearing
+  -- the filters goes back to them without a walk
+  db.settings.vendorMaxPrice = rows3[1].price - 1
+  eq(#VD.Compute({ page = true }), 0, "page Compute: Max price 1c under the row's price hides it")
+  local walked = walks
+  eq(#VD.Compute({}), 1, "the shared Compute keeps the row"); eq(walks, walked, "and walks no key for it")
+  db.settings.vendorMaxPrice = nil
+  eq(#VD.Compute({ page = true }), 1, "page Compute without its filters: the shared rows"); eq(walks, walked, "without a walk")
+  -- in game the page's own walk spreads over frames: its wait is the page's, never Plan's (DEDeals.Pending)
+  do
+    local queue, ms, savedCT, savedDPS, savedGT = {}, 0, C_Timer, debugprofilestop, GetTime
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() ms = ms + 10; return ms end -- each key one frame's worth
+    GetTime = nil
+    local function drain() while #queue > 0 do local q = queue; queue = {}; for _, fn in ipairs(q) do fn() end end end
+    db.settings.vendorMaxPrice = rows3[1].price + 1
+    local r, s = VD.Compute({ page = true })
+    eq(#r == 0 and s.pending == true, true, "frames: the page's Max price walk is pending")
+    eq(DD.Pending(), false, "frames: Plan and the AH panel are not told the page's walk runs")
+    eq(DD.Pending(true), true, "frames: the page's own wait shows with page")
+    eq(#VD.Compute({}) == 1 and DD.Pending() == false, true, "frames: Plan's own call meanwhile has its rows, and no wait")
+    drain()
+    r, s = VD.Compute({ page = true })
+    eq(#r == 1 and not s.pending and DD.Pending(true) == false, true, "frames: the page's walk done, its row shows and nothing waits")
+    db.settings.vendorMaxPrice = nil
+    C_Timer, debugprofilestop, GetTime = savedCT, savedDPS, savedGT
+  end
   -- a walk that keeps failing is given up (FAL-265), by the vendor's own count: the Disenchant walk still starts
   do
     local N, fault, calls, savedLog = A.DEDeals.MAX_FAILS, true, 0, A.UI.LogOnce

@@ -24,6 +24,7 @@ UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)
 UI.PAPER_PLANE = "Interface\\AddOns\\" .. A.name .. "\\Media\\PaperPlane" -- white, tinted: the Mail helper's To: button (scripts/paper_plane.lua)
+UI.RESET = "Interface\\AddOns\\" .. A.name .. "\\Media\\Reset" -- a settings row's reset arrow (scripts/reset_arrow.lua)
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -441,12 +442,36 @@ function Tip:Help(spec)
   return self
 end
 
+-- GameTooltip's own fill is see-through, so the list under an addon tooltip shows through its text. While the addon
+-- owns the tooltip a solid fill in the tooltip's colour sits under the client's; the next SetOwner (a tooltip of the
+-- game or another addon) hides it, so those keep the client's look.
+local tipBacking
+local function backTip(gt)
+  if not tipBacking then
+    local ns = gt.NineSlice
+    tipBacking = (ns or gt):CreateTexture(nil, "BACKGROUND", nil, -8)
+    if ns and ns.Center then
+      tipBacking:SetAllPoints(ns.Center)
+    else
+      tipBacking:SetPoint("TOPLEFT", gt, "TOPLEFT", 4, -4)
+      tipBacking:SetPoint("BOTTOMRIGHT", gt, "BOTTOMRIGHT", -4, 4)
+    end
+    local c = TOOLTIP_DEFAULT_BACKGROUND_COLOR or { r = 0.09, g = 0.09, b = 0.19 }
+    tipBacking:SetColorTexture(c.r, c.g, c.b, 1)
+    hooksecurefunc(gt, "SetOwner", function() tipBacking:Hide() end)
+    S.tipBacking = tipBacking
+  end
+  tipBacking:Show()
+end
+
 -- A tooltip helper over an owned GameTooltip (a list row's onTooltip gets one already owned).
 function S.TipOn(gt) return setmetatable({ gt = gt }, Tip) end
--- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied. Nil without GameTooltip.
+-- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied, on a solid
+-- fill. Nil without GameTooltip. Every addon tooltip on GameTooltip takes its owner here.
 function S.Tip(owner, anchor)
   if not GameTooltip then return nil end
   GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+  backTip(GameTooltip)
   return S.TipOn(GameTooltip)
 end
 
@@ -1728,27 +1753,31 @@ end
 -- width follows the label through text size and skin changes; font defaults to S.Fonts.base. wrapW: the button is
 -- that wide and the label wraps inside it (the height follows the lines); b:SetWrapWidth(w, pad) changes it, pad
 -- keeping that much room free left of the box. boxRight (with wrapW): a settings row, the label on the left in the
--- text colour and the box at the right edge.
-function S.Check(parent, text, onClick, font, wrapW, boxRight)
+-- text colour and the box at the right edge. pill: the box is a switch instead, a track with a knob that sits right
+-- (gold) while checked and left (dim) while not.
+function S.Check(parent, text, onClick, font, wrapW, boxRight, pill)
   local b = CreateFrame("Button", nil, parent)
   b._ahlOwnText = true
   font = font or S.Fonts.base
   b.fs = S.ButtonText(b, font, text)
   b.box = CreateFrame("Frame", nil, b)
-  b.box:SetSize(14, 14)
+  b.box:SetSize(pill and 26 or 14, 14)
   b.box:SetPoint("LEFT", b, "LEFT", 3, 0)
   b.box.bg = b.box:CreateTexture(nil, "BACKGROUND")
   b.box.bg:SetAllPoints()
   S.SetColor(b.box.bg, C.field)
   b.box.edge = S.Border(b.box, C.fieldEdge)
   b.tick = b.box:CreateTexture(nil, "ARTWORK")
-  b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
-  b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  if pill then b.tick:SetSize(8, 8) else
+    b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
+    b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  end
   S.SetColor(b.tick, C.gold)
+  b.pill = pill and true or nil
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
   b.fs:SetJustifyH("LEFT")
-  local padR = 0
+  local padR, boxW = 0, pill and 26 or 14
   if wrapW then
     b.box:ClearAllPoints()
     b.fs:ClearAllPoints()
@@ -1759,16 +1788,25 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
       b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
       b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
     end
-    b.fs:SetWidth(wrapW - 26)
+    b.fs:SetWidth(wrapW - 12 - boxW)
     b.fs:SetWordWrap(true)
   end
   lit(b)
   local function look()
     local on = b:IsEnabled()
-    b.tick:SetShown(b.checked and true or false)
     local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    if pill then
+      b.tick:Show()
+      b.tick:ClearAllPoints()
+      b.tick:SetPoint(b.checked and "RIGHT" or "LEFT", b.box, b.checked and "RIGHT" or "LEFT", b.checked and -3 or 3, 0)
+      if b.checked then S.SetColor(b.box.bg, C.gold, on and 0.35 or 0.15) else S.SetColor(b.box.bg, C.field) end
+      if b.checked and on then c = C.gold end
+      S.SetColor(b.tick, on and (b.checked and C.gold or C.muted) or C.dim)
+    else
+      b.tick:SetShown(b.checked and true or false)
+      S.SetColor(b.tick, on and C.gold or C.dim)
+    end
     b.box.edge.SetColor(c)
-    S.SetColor(b.tick, on and C.gold or C.dim)
     c = on and ((b.checked or boxRight) and C.text or C.muted) or C.dim
     b.fs:SetTextColor(c[1], c[2], c[3])
     local hl = b:GetHighlightTexture()
@@ -1780,12 +1818,12 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight)
     local fs = b.fs
     if wrapW then
       b:SetWidth(wrapW)
-      b.fs:SetWidth(wrapW - 26 - padR)
+      b.fs:SetWidth(wrapW - 12 - boxW - padR)
       b:SetHeight(math.max(S.theme.btnH, math.ceil(fs:GetStringHeight() or 0) + 8))
       return
     end
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
-    b:SetWidth(3 + 14 + 5 + math.ceil(w or 0) + 6)
+    b:SetWidth(3 + boxW + 5 + math.ceil(w or 0) + 6)
   end
   function b:SetChecked(on) self.checked = on and true or false; look() end
   function b:GetChecked() return self.checked and true or false end

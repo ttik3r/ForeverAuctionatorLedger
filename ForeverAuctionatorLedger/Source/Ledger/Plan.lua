@@ -36,7 +36,8 @@
 --            group's best recipe) of a recipe a character knows whose craft makes money (FAL-455): one craft of the
 --            product, priced and sold like a craft (its market, craft loop and sell chance), labelled with the
 --            character it is on; a cooldown that is not ready is no action, and an item a shown craft action makes
---            already gets none
+--            already gets none. A ready cooldown is the plan's first step, ahead of every other action whatever
+--            its net (it still obeys the filters and Min profit)
 --   crates   Waylaid Crates (Favor.Crates, FAL-455): filling n crates for their Merchant's Favor, worth what that Favor
 --            buys: the recipes a vendor sells for Favor (RecipeSources.FavorSinks) that a character can learn and that
 --            make money, at the gold they cost without Favor, the Favor in hand buying the first ones. n is the number
@@ -63,7 +64,8 @@
 -- is judged on their sum. An action expected to return under P.MIN_RETURN is dropped (P.Pays): a thinner margin is
 -- price noise. An action whose expected net is under the player's minimum (settings.planMinProfit, P.MinProfit: 1g unless set, 0 = none) is
 -- left out too. What is left out is counted by reason (P.Finish).
--- Rank: actions that need no gold first, then by net per trade, ties by return. Fill: in rank
+-- Rank: ready profession cooldowns first (a transmute is claimed before anything else, whatever its net), then
+-- actions that need no gold, then by net per trade, ties by return. Fill: in rank
 -- order within the amount (settings.planInvest, else all the gold on hand), at most P.MAX_SHARE of it on
 -- one item, and the free bag slots (unknown = no cap); an action that does not fit is skipped and a cheaper one after
 -- it may still fill.
@@ -824,10 +826,13 @@ end
 
 -- ## Rank and fill --------------------------------------------------------------------------------------------
 
--- Sorts actions in place: no gold needed first, then by expected net per trade (each action is one trade, its net
--- already after the per-trade cost: a pile of pennies costs a click each), ties by return, kind order, item id.
+-- Sorts actions in place: the ready cooldowns first (by net among themselves; only ready ones are actions), then the
+-- ones that need no gold, then by expected net per trade (each action is one trade, its net already after the
+-- per-trade cost: a pile of pennies costs a click each), ties by return, kind order, item id.
 function P.Rank(actions)
   table.sort(actions, function(a, b)
+    if (a.kind == "cooldown") ~= (b.kind == "cooldown") then return a.kind == "cooldown" end
+    if a.kind == "cooldown" and a.net ~= b.net then return a.net > b.net end
     if (a.gold == 0) ~= (b.gold == 0) then return a.gold == 0 end
     if a.net ~= b.net then return a.net > b.net end
     if (a.ret or 0) ~= (b.ret or 0) then return (a.ret or 0) > (b.ret or 0) end

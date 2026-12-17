@@ -360,8 +360,11 @@ local function onTake(what, index)
   end
 end
 
-local lastSend, lastSendT
+-- lastSend: the records of the latest send, booked at SendMail. awaiting: a send to a stranger taken back until the
+-- secure-transfer dialog's Accept sends it (FAL-577): its Cancel only hides the dialog, with no MAIL_FAILED.
+local lastSend, lastSendT, awaiting
 local function onSendMail(recipient, subject)
+  awaiting = nil -- a send cancelled at the dialog is dropped by the next SendMail, even one that books nothing
   if not A.DB.ready then return end
   local money = safe(GetSendMailMoney) or 0
   local cod = safe(GetSendMailCOD) or 0
@@ -375,18 +378,20 @@ local function onSendMail(recipient, subject)
   -- the client's price can count the gold attached in: Other.SendPostage keeps the postage alone
   local postage = O.SendPostage(safe(GetSendMailPrice) or 0, money, items)
   local recs = O.MailSend(recipient, subject, money, cod, postage)
-  if #recs == 0 then return end
+  -- a send that books nothing (an item with no readable postage) must not leave the letter before it as lastSend, or a
+  -- confirm would take that one back; the dedupe return below keeps it: it is this send's twin hook (global, C_Mail)
+  if #recs == 0 then lastSend = nil; return end
   local key = table.concat({ recipient or "", subject or "", money, cod, postage }, "|")
   if sendSeen:Seen(key, now()) then return end
   lastSend, lastSendT = {}, now()
   for _, rec in ipairs(recs) do lastSend[#lastSend + 1] = R.Add(rec) end
 end
 
--- MAIL_FAILED: the send did not go through; take its records back.
-local function onMailFailed()
+-- Takes the latest send's records back, with their claims; returns them, or nil when there is no recent send.
+local function takeBackSend()
   if not (lastSend and lastSendT and now() - lastSendT < O.WINDOW) then return end
-  local list = A.DB.Get().other
-  for _, rec in ipairs(lastSend) do
+  local list, recs = A.DB.Get().other, lastSend
+  for _, rec in ipairs(recs) do
     for i = #list, 1, -1 do
       if list[i] == rec then table.remove(list, i); break end
     end
@@ -395,6 +400,35 @@ local function onMailFailed()
   end
   lastSend = nil
   A.Data.OtherChanged()
+  return recs
+end
+
+-- MAIL_FAILED: the send did not go through, before or after the secure-transfer dialog.
+local function onMailFailed()
+  takeBackSend()
+  awaiting = nil
+end
+
+-- SECURE_TRANSFER_CONFIRM_SEND_MAIL: the client asks to confirm a send to a stranger; nothing has moved yet. The event
+-- is synchronous and can come inside the SendMail call, before its hook books the send, so the take-back runs a tick
+-- later, when lastSend is this send in either order.
+-- The take-back also clears the send dedupe, so a resend within its second after a Cancel still books (the twin hook
+-- calls of this send ran before the tick).
+local function holdForConfirm()
+  awaiting = takeBackSend()
+  sendSeen:Clear()
+end
+local function onConfirmSend()
+  if C_Timer and C_Timer.After then C_Timer.After(0, holdForConfirm) else holdForConfirm() end
+end
+
+-- MAIL_SEND_SUCCESS: the mail went out. A send that waited on the dialog books now; its money change, before or
+-- after this event, meets its claims.
+local function onSendSuccess()
+  if not awaiting then return end
+  local recs = awaiting
+  awaiting = nil
+  for _, rec in ipairs(recs) do R.Add(rec) end
 end
 
 -- ## Vendors, taxis, trainers --------------------------------------------------------------
@@ -836,6 +870,8 @@ for _, e in ipairs({ "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "LEA
   A.Events.Register(e, onTalentsChanged)
 end
 A.Events.Register("MAIL_FAILED", onMailFailed)
+A.Events.Register("SECURE_TRANSFER_CONFIRM_SEND_MAIL", onConfirmSend)
+A.Events.Register("MAIL_SEND_SUCCESS", onSendSuccess)
 A.Events.Register("MERCHANT_SHOW", onMerchantShow)
 A.Events.Register("MERCHANT_UPDATE", readRepairCost)
 A.Events.Register("MERCHANT_CLOSED", function() vendor:Close(now()) end)

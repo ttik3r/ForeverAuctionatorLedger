@@ -25,29 +25,77 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 -- EllesmereUI is loaded.
 SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", label = "EllesmereUI" } }
 
--- Sections of the Settings page (FAL-597), in list order: seven groups by what they are for, then About. Icon file
--- and the one-line description under the title. Every section shows in both modes; a card or a block inside one can be
--- Goblinomics only.
+-- Groups of the Settings page (FAL-605), in sidebar order: seven by what they are for, then About at the foot. Icon
+-- file and the one-line description under the title. tabs: the group's places, in order: the sidebar lists them under
+-- the open group and the page shows them as folder tabs; each holds feature cards (SE.CARDS keys). essentials: the
+-- settings keys of the starred Essentials tab that opens first, each a live copy of its home row. Every group shows in
+-- both modes; a card or a block inside one can be Goblinomics only.
 SE.SECTIONS = {
-  { key = "everyday", label = L["Everyday"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = L["How the window opens and looks, its keys, and help."] },
+  { key = "everyday", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    desc = L["How the window opens and looks, its keys, and help."],
+    tabs = {
+      { key = "window", label = L["Window"], cards = { "mode", "window" } },
+      { key = "look", label = L["Look"], cards = { "look" } },
+      { key = "keys", label = L["Minimap and keys"], cards = { "minimap", "keys" } },
+      { key = "help", label = L["Help"], cards = { "help" } },
+    },
+    essentials = { "defaultTab", "range", "skin", "scale", "textSize", "fadeMoving", "whatsNewPopup" } },
   { key = "selling", label = L["Selling"], icon = "Interface\\Icons\\INV_Misc_Coin_02",
-    desc = L["The cards when things sell, undercuts, the sell verdict, vendor and disenchant."] },
+    desc = L["The cards when things sell, undercuts, the sell verdict, vendor and disenchant."],
+    tabs = {
+      { key = "ah", label = L["At the Auction House"], cards = { "cards", "ahpanel", "sellguard", "scanspeed" } },
+      { key = "verdict", label = L["Sell verdict"], cards = { "verdict", "vendor", "disenchant" } },
+    },
+    essentials = { "alertSold", "alertUndercut", "alertSound", "verdictMargin", "verdictPriceNow", "verdictJunk",
+      "deAfterMail" } },
   { key = "mail", label = L["Mail"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = L["Expiring mail, the summary and the mail helper."] },
+    desc = L["Expiring mail, the summary and the mail helper."],
+    tabs = {
+      { key = "mailbox", label = L["Mailbox"], cards = { "mailexpiry", "summary", "awayreport" } },
+      { key = "mailhelper", cards = { "mailhelper" } },
+    } },
   { key = "bags", label = L["Bags and loot"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = L["The Bags page, sell badges, drops and the shopping list."] },
+    desc = L["The Bags page, sell badges, drops and the shopping list."],
+    tabs = {
+      { key = "bags", cards = { "bags" } },
+      { key = "farming", cards = { "farming" } },
+      { key = "shopping", cards = { "shopping" } },
+    } },
   { key = "market", label = L["Prices and deals"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = L["Tooltips, the Market page, price history, deals and price checks."] },
+    desc = L["Tooltips, the Market page, price history, deals and price checks."],
+    tabs = {
+      { key = "tooltip", cards = { "tooltip" } },
+      { key = "market", label = L["Market and price history"], cards = { "market", "history" } },
+      { key = "sniper", label = L["Deals and the Sniper"], cards = { "sniper", "safety" } },
+      { key = "pc", label = L["Price checks"], cards = { "pc" } },
+    },
+    essentials = { "recordAllPrices", "dealMinProfit", "dealChime", "sniperDefaultPct", "sniperBudget", "sniperAsk" } },
   { key = "crafting", label = L["Crafting"], icon = "Interface\\Icons\\Trade_BlackSmithing",
-    desc = L["Crafts, recipes, cooldowns, crates and services."] },
+    desc = L["Crafts, recipes, cooldowns, crates and services."],
+    tabs = {
+      { key = "crafts", cards = { "crafts" } },
+      { key = "recipes", cards = { "recipes" } },
+      { key = "cooldowns", cards = { "cooldowns" } },
+      { key = "crates", cards = { "crates" } },
+      { key = "helpers", cards = { "helpers" } },
+    } },
   { key = "yours", label = L["Your data"], icon = "Interface\\Icons\\INV_Misc_Note_02",
-    desc = L["Characters, lists, gold counting, profiles, backups and the addons around it."] },
+    desc = L["Characters, lists, gold counting, profiles, backups and the addons around it."],
+    tabs = {
+      { key = "chars", label = L["Characters and lists"], cards = { "chars", "lists" } },
+      { key = "gold", label = L["Gold and Stats"], cards = { "gold", "stats" } },
+      { key = "profiles", label = L["Profiles"], cards = { "profiles" } },
+      { key = "backup", label = L["Backups"], cards = { "backup" } },
+      { key = "integrations", label = L["Integrations"], cards = { "integrations", "debug" } },
+      { key = "danger", label = L["Danger"], cards = { "danger" } },
+    },
+    essentials = { "includeTransfers", "flipsSameChar", "useSkillUp", "usePolestar" } },
   { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
     desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
 
 SE.DEFAULT_SECTION = "everyday"
+SE.ESSENTIALS = "essentials" -- the key of a group's Essentials tab
 
 -- Section keys an older version stored in settings.settingsSection, and the group that holds most of it now.
 SE.SECTION_ALIAS = { general = "everyday", look = "everyday", home = "everyday", modules = "everyday", keys = "everyday",
@@ -55,95 +103,142 @@ SE.SECTION_ALIAS = { general = "everyday", look = "everyday", home = "everyday",
   people = "yours", characters = "yours", tags = "yours", data = "yours", recorder = "yours", integrations = "yours",
   profiles = "yours" }
 
--- The feature cards of each section, in order. A card is one feature: a header with its title, a line on what it does
--- now and an on/off switch, and its settings under it (a click on the header opens them). module: the module
--- (A.Modules) the switch turns on and off; the card's key is the module's and its title the module's label. sw: the
--- settings key the switch stands for, on a card that is no module. pro: listed only in Goblinomics mode.
-SE.CARDS = {
-  everyday = {
-    { key = "mode", label = L["Goblinomics"], sw = "goblinomics" },
-    { key = "window", label = L["Window"] },
-    { key = "look", label = L["Look"] },
-    { key = "minimap", module = "minimap" },
-    { key = "keys", label = L["Key bindings"] },
-    { key = "help", label = L["Help and what's new"] },
-  },
-  selling = {
-    { key = "cards", label = L["Auction cards"] },
-    { key = "ahpanel", module = "ahpanel" },
-    { key = "verdict", label = L["Sell verdict"] },
-    { key = "sellguard", module = "sellguard" },
-    { key = "scanspeed", module = "scanspeed" },
-    { key = "vendor", module = "vendor" },
-    { key = "disenchant", module = "disenchant" },
-  },
-  mail = {
-    { key = "mailexpiry", module = "mailexpiry" },
-    { key = "summary", label = L["Summary after collecting mail"], sw = "mailSummary" },
-    { key = "awayreport", module = "awayreport" },
-    { key = "mailhelper", module = "mailhelper" },
-  },
-  bags = {
-    { key = "bags", module = "bags" },
-    { key = "farming", module = "farming" },
-    { key = "shopping", module = "shopping" },
-  },
-  market = {
-    { key = "tooltip", module = "tooltip" },
-    { key = "market", module = "market" },
-    { key = "history", label = L["Price history"], sw = "recordPrices" },
-    { key = "sniper", label = L["Deals and the Sniper"], module = "sniper" },
-    { key = "safety", label = L["Buy safety"], pro = true },
-    { key = "pc", label = L["Price checks"], sw = "priceCheck" },
-  },
-  crafting = {
-    { key = "crafts", module = "crafts" },
-    { key = "recipes", module = "recipes" },
-    { key = "cooldowns", module = "cooldowns" },
-    { key = "crates", module = "crates" },
-    { key = "helpers", module = "helpers" },
-  },
-  yours = {
-    { key = "chars", label = L["Characters"] },
-    { key = "gold", label = L["Gold counting"] },
-    { key = "lists", label = L["Tags, groups, kept and ignored"] },
-    { key = "stats", module = "stats" },
-    { key = "profiles", label = L["Profiles"] },
-    { key = "backup", label = L["Export, import and backups"] },
-    { key = "integrations", label = L["Integrations"] },
-    { key = "debug", label = L["Debug messages"], sw = "debug" },
-    { key = "danger", label = L["Danger"] },
-  },
+-- Every feature card, by key. A card is one feature: a header with its title, a line on what it does now and an on/off
+-- switch, and its settings under it. module: the module (A.Modules) the switch turns on and off; the card's key is the
+-- module's and its title the module's label. sw: the settings key the switch stands for, on a card that is no module.
+-- pro: shown only in Goblinomics mode. SE.CARDS[section] lists a group's cards in tab order; each def knows its
+-- section and tab (filled below from SE.SECTIONS).
+local CARD_DEFS = {
+  mode = { label = L["Goblinomics"], sw = "goblinomics" },
+  window = { label = L["Window"] },
+  look = { label = L["Look"] },
+  minimap = { module = "minimap" },
+  keys = { label = L["Key bindings"] },
+  help = { label = L["Help and what's new"] },
+  cards = { label = L["Auction cards"] },
+  ahpanel = { module = "ahpanel" },
+  sellguard = { module = "sellguard" },
+  scanspeed = { module = "scanspeed" },
+  verdict = { label = L["Sell verdict"] },
+  vendor = { module = "vendor" },
+  disenchant = { module = "disenchant" },
+  mailexpiry = { module = "mailexpiry" },
+  summary = { label = L["Summary after collecting mail"], sw = "mailSummary" },
+  awayreport = { module = "awayreport" },
+  mailhelper = { module = "mailhelper" },
+  bags = { module = "bags" },
+  farming = { module = "farming" },
+  shopping = { module = "shopping" },
+  tooltip = { module = "tooltip" },
+  market = { module = "market" },
+  history = { label = L["Price history"], sw = "recordPrices" },
+  sniper = { label = L["Deals and the Sniper"], module = "sniper" },
+  safety = { label = L["Buy safety"], pro = true },
+  pc = { label = L["Price checks"], sw = "priceCheck" },
+  crafts = { module = "crafts" },
+  recipes = { module = "recipes" },
+  cooldowns = { module = "cooldowns" },
+  crates = { module = "crates" },
+  helpers = { module = "helpers" },
+  chars = { label = L["Characters"] },
+  lists = { label = L["Tags, groups, kept and ignored"] },
+  gold = { label = L["Gold counting"] },
+  stats = { module = "stats" },
+  profiles = { label = L["Profiles"] },
+  backup = { label = L["Export, import and backups"] },
+  integrations = { label = L["Integrations"] },
+  debug = { label = L["Debug messages"], sw = "debug" },
+  danger = { label = L["Danger"] },
 }
+
+SE.CARDS = {}
+for _, d in ipairs(SE.SECTIONS) do
+  local list = {}
+  for _, t in ipairs(d.tabs or {}) do
+    for _, k in ipairs(t.cards) do
+      local def = CARD_DEFS[k]
+      def.key, def.section, def.tab = k, d.key, t.key
+      list[#list + 1] = def
+    end
+  end
+  if d.tabs then SE.CARDS[d.key] = list end
+end
 
 -- The card of section named key, or nil.
 function SE.CardDef(section, key)
-  for _, c in ipairs(SE.CARDS[section] or {}) do if c.key == key then return c end end
+  local def = CARD_DEFS[key]
+  return def and def.section == section and def or nil
 end
 
 -- A card's title: its own label, else its module's.
 function SE.CardLabel(def) return def.label or A.Modules.Label(def.module) end
 
--- Whether a card is listed now: a Goblinomics-only one only while that mode is on.
+-- Whether a card is shown now: a Goblinomics-only one only while that mode is on.
 function SE.CardShown(def) return not def.pro or (A.Mode and A.Mode.Pro()) or false end
 
 -- The section and card that hold a module's switch, or nil.
 function SE.ModuleCard(mod)
-  for _, d in ipairs(SE.SECTIONS) do
-    for _, c in ipairs(SE.CARDS[d.key] or {}) do if c.module == mod then return d.key, c.key end end
-  end
+  for k, def in pairs(CARD_DEFS) do if def.module == mod then return def.section, k end end
+end
+
+-- The group named key, or nil.
+function SE.SectionDef(key)
+  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return d end end
 end
 
 local function sectionLabel(key)
-  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return d.label end end
-  return key
+  local d = SE.SectionDef(key)
+  return d and d.label or key
 end
 
--- Where a card is, as a player reads it: "Section > Card" ("Section" without a card).
+-- A tab's name: its own label, else its first card's title.
+function SE.TabLabel(t)
+  if t.key == SE.ESSENTIALS then return L["Essentials"] end
+  return t.label or SE.CardLabel(CARD_DEFS[t.cards[1]])
+end
+
+-- Whether a tab is shown now: it holds a card shown now (Essentials always is).
+local function tabShown(t)
+  if t.key == SE.ESSENTIALS then return true end
+  for _, k in ipairs(t.cards) do if SE.CardShown(CARD_DEFS[k]) then return true end end
+  return false
+end
+
+-- The tabs of a group shown now, in order: Essentials first when the group has some, then its own. Empty for About.
+function SE.Tabs(section)
+  local d = SE.SectionDef(section)
+  local out = {}
+  if not (d and d.tabs) then return out end
+  if d.essentials then out[1] = { key = SE.ESSENTIALS } end
+  for _, t in ipairs(d.tabs) do if tabShown(t) then out[#out + 1] = t end end
+  return out
+end
+
+-- A group's tab named key (Essentials too), or nil.
+function SE.TabDef(section, key)
+  local d = SE.SectionDef(section)
+  if not (d and d.tabs) then return end
+  if key == SE.ESSENTIALS then return d.essentials and { key = SE.ESSENTIALS } or nil end
+  for _, t in ipairs(d.tabs) do if t.key == key then return t end end
+end
+
+-- The tab a group opens on: a valid tab shown now, else its first.
+function SE.TabKey(section, key)
+  local tabs = SE.Tabs(section)
+  for _, t in ipairs(tabs) do if t.key == key then return key end end
+  return tabs[1] and tabs[1].key or nil
+end
+
+-- Where a card is, as a player reads it: "Group > Tab", and the card after it when the tab holds others before it
+-- ("Group" alone without a card).
 function SE.Place(section, card)
   local def = card and SE.CardDef(section, card)
   if not def then return sectionLabel(section) end
-  return L["%s > %s"]:format(sectionLabel(section), SE.CardLabel(def))
+  local t = SE.TabDef(section, def.tab)
+  local place = L["%s > %s"]:format(sectionLabel(section), SE.TabLabel(t))
+  local title = SE.CardLabel(def)
+  if title ~= SE.TabLabel(t) then place = L["%s > %s"]:format(place, title) end
+  return place
 end
 
 -- Where the player changes every settings key the addon reads: { section, card }. The Settings page tags the
@@ -192,7 +287,8 @@ SE.WHERE = {
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
 -- something edited where it is used.
 SE.NO_CONTROL = {
-  settingsSection = "the Settings page's own selection",
+  settingsSection = "the Settings page's own selection (the group)",
+  settingsTab = "the Settings page's own selection (the open group's tab)",
   settingsGoblinTab = "the old Settings page's Goblinomics tab: Mode.Used reads it as a sign Goblinomics was used",
   goblinHintSeen = "first-run pointer flag",
   watchKindsV = "one-time migration mark (DB.MigrateSettings): groups made by Watch these carry their kind",
@@ -200,8 +296,16 @@ SE.NO_CONTROL = {
   sniperView = "the Sniper page's own view switch",
   vendorView = "the Vendor list's own view switch",
   cratesView = "the Crates list's own view switch",
+  transmutesView = "the Transmutes list's own view switch (All, My timers)",
   learnScope = "the Can learn list's own scope switch (Can learn now, All recipes)",
   learnProf = "the Can learn list's own profession filter",
+  learnSkillMin = "the Skill boxes of the Can learn list's filter bar",
+  learnSkillMax = "the Skill boxes of the Can learn list's filter bar",
+  learnMaxCost = "the Max craft cost box of the Can learn list's filter bar",
+  learnMaxPrice = "the Max recipe price box of the Can learn list's filter bar",
+  learnMinProfit = "the Min profit box of the Can learn list's filter bar",
+  learnPayback = "the Pays back box of the Can learn list's filter bar",
+  learnSource = "the source menu of the Can learn list's filter bar",
   craftUnlearned = "the Crafts list's own Known recipes only switch (on unless true)",
   activityView = "the Activity page's own view switch",
   farmingView = "the Farming page's own view switch",
@@ -222,6 +326,8 @@ SE.NO_CONTROL = {
   planRisk = "the confidence menu of the Plan page's filter row",
   sniperMinProfit = "the Min profit box on the Sniper tab, Recommended view (profit per unit after the AH cut)",
   sniperMaxPrice = "the Max price box on the Sniper tab, Recommended view (price now per unit)",
+  vendorMinProfit = "the Min profit box on the Vendor tab (profit per item, per craft for Craft for vendor)",
+  vendorMaxPrice = "the Max price box on the Vendor tab (AH price per item, materials per craft for Craft for vendor)",
   marketInd = "the Market chart's own toggles",
   marketGroup = "the Market page's own view state",
   marketCat = "the Market page's own view state",
@@ -241,8 +347,8 @@ SE.NO_CONTROL = {
   marketSort = "the Market page's own view state",
   marketSortAsc = "the Market page's own view state",
   marketAH = "the AH switch at the top of the Market list (faction AH or Blackwater)",
-  window = "window position (Everyday > Window > Reset window)",
-  windowSize = "window size (Everyday > Window > Reset window)",
+  window = "window position (General > Window > Reset window)",
+  windowSize = "window size (General > Window > Reset window)",
   minimap = "minimap button position (drag it)",
   phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
   raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
@@ -409,7 +515,7 @@ function SE.SectionKey(key)
 end
 
 -- Page state that survives both resets and a profile switch, and the first-run pointer's flag (Mode.Used).
-SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
+SE.KEEP = { settingsSection = true, settingsTab = true, settingsGoblinTab = true, goblinHintSeen = true }
 
 -- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
 -- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
@@ -473,7 +579,7 @@ SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags,
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), the module switches, a place on
 -- screen, or what a page remembers (SE.NO_CONTROL).
 local RESET_WHAT = {
-  everyday = L["Everyday: what opens first, time range, window, look"],
+  everyday = L["General: what opens first, time range, window, look"],
   selling = L["Selling: auction cards, undercuts, sell verdict, vendor and disenchant"],
   mail = L["Mail: warning, summary and the mail helper"],
   bags = L["Bags and loot: sell badges and drop cards"],
@@ -603,6 +709,37 @@ function SE.ResetSectionNow(section)
   d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
   SE.ResetSection(d.settings, section)
   for _, mod in ipairs(SE.SectionModules(section)) do A.Modules.Set(mod, true) end
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
+end
+
+-- The keys a card's own reset (its header's Reset, a row's reset arrow) can clear: those SE.WHERE puts on the card,
+-- less what Reset settings keeps.
+function SE.CardResetKeys(section, card)
+  local out = {}
+  for k, w in pairs(SE.WHERE) do
+    if w[1] == section and w[2] == card and not SE.ResetKeeps(k, false) then out[#out + 1] = k end
+  end
+  table.sort(out)
+  return out
+end
+
+-- The settings as they are right after a reset: a fresh table the migration filled. The Settings page reads a
+-- control's default through it (what get() shows with these settings).
+function SE.Defaults()
+  local s = {}
+  A.DB.MigrateSettings(s)
+  return s
+end
+
+-- Back to defaults for a few keys (a row's reset, a card's), live, the given modules back on. No undo copy: that
+-- stays the one of the last section or full reset.
+function SE.ResetKeysNow(keys, mods)
+  local s = A.DB.Get().settings
+  for _, k in ipairs(keys) do s[k] = nil end
+  A.DB.MigrateSettings(s)
+  for _, mod in ipairs(mods or {}) do A.Modules.Set(mod, true) end
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
