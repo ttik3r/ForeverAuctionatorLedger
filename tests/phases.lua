@@ -50,7 +50,16 @@ return function(A, eq, fresh, NOW)
   local thin = { [97] = { c = 100, n = 2 }, [98] = { c = 100, n = 2 }, [99] = { c = 100, n = 2 },
     [100] = { c = 50, n = 1 }, [101] = { c = 50, n = 1 }, [102] = { c = 50, n = 1 } }
   R = P.CompareDays(thin, 100)
-  eq(R.ok, true, "3 days a side is enough"); near(R.closePct, -50, "close -50%"); near(R.volumePct, -50, "volume falls back to n")
+  eq(R.ok, true, "3 days a side is enough"); near(R.closePct, -50, "close -50%"); eq(R.volumePct, nil, "no listed quantity, no volume: the scan count n is not volume")
+  -- FAL-628: a side with the listed quantity on fewer than MIN_DAYS days has no volume, however many scans it had
+  local mixed = candles(93, 99, function() return 1000 end, function() return 200 end)
+  for d = 100, 106 do mixed[d] = { c = 1000, n = 4 } end
+  R = P.CompareDays(mixed, 100)
+  eq(R.ok, true, "mixed: the closes compare"); eq(R.after.volume, nil, "mixed: the scan-only side has no volume"); eq(R.volumePct, nil, "mixed: no -98% from n=4 against a=200")
+  mixed[100], mixed[101] = { c = 1000, n = 4, a = 100 }, { c = 1000, n = 4, a = 100 }
+  eq(P.CompareDays(mixed, 100).volumePct, nil, "mixed: 2 days with a are not enough")
+  mixed[102] = { c = 1000, n = 4, a = 100 }
+  near(P.CompareDays(mixed, 100).volumePct, -50, "mixed: 3 days with a on each side give the volume")
   thin[102] = nil
   R = P.CompareDays(thin, 100)
   eq(R.ok, false, "2 days after is not enough"); eq(R.reason, "not enough data", "reason")

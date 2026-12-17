@@ -2268,6 +2268,41 @@ do
     A.UI.state.char = nil
     sp:Refresh(); tickSeconds(0.2)
   end
+  do -- FAL-628: the numbers of the Stats list and header are the ones their own page shows
+    local db = A.DB.Get()
+    local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    click(sp.rows.overview, "stats Overview for the agreeing numbers"); tickSeconds(0.2)
+    local seen = visibleTexts()
+    check(seen:find("AH NET / DAY", 1, true) or seen:find("AH net / day", 1, true), "Overview names its per-day net cell AH net / day")
+    local gf = A.StatsMore.GoldFlow(db, A.UI.Range(), A.UI.state.char, time(), A.UI.Extra())
+    local want = gf.total.net > 0 and "+" .. A.Util.CoinsShort(gf.total.net) or gf.total.net < 0 and A.Util.CoinsShort(gf.total.net) or "0"
+    check(plain(sp.rows.money.headText) == want, "Money's list figure " .. plain(sp.rows.money.headText) .. " should be the all-gold total " .. want)
+    click(sp.rows.money, "stats Money for the agreeing numbers"); tickSeconds(0.2)
+    seen = visibleTexts()
+    check(seen:find("Deposits (refunded - paid)", 1, true), "the Money waterfall labels its deposits row refunded - paid")
+    local worst = sp.stats.money.worstDay
+    check(not worst or seen:find(worst.date, 1, true), "Money's Best / worst day shows the worst day's date")
+    click(sp.rows.listings, "stats Postings for the agreeing numbers"); tickSeconds(0.2)
+    seen = visibleTexts()
+    check(not seen:lower():find("expiry rate", 1, true), "Postings no longer shows the Expiry rate bar, only the complement of the sale rate")
+    check(seen:find("Sale rate = sold / (sold + expired)", 1, true), "Postings explains its sale rate")
+    click(sp.rows.items, "stats By item for the agreeing numbers"); tickSeconds(0.2)
+    local n = #sp:ItemRows()
+    check(plain(sp.rows.items.headText) == tostring(n), "By item's list figure " .. plain(sp.rows.items.headText) .. " should be its " .. n .. " table rows")
+    check(visibleTexts():find(n .. (n == 1 and " item" or " items"), 1, true), "By item's header and count count the table's rows")
+    local pick
+    for _, c in ipairs(A.Query.Chars(db, A.Util.Ruleset())) do
+      if #A.Wallet.PerChar(db, c, time()) == 1 then pick = c; break end
+    end
+    if pick then
+      A.UI.state.char = pick
+      sp:Refresh(); tickSeconds(0.2)
+      local w = A.Wallet.PerChar(db, pick, time())[1].value
+      check(plain(sp.rows.chars.headText) == A.Util.CoinsShort(w), "Characters' list figure " .. plain(sp.rows.chars.headText) .. " should follow the character picked: " .. A.Util.CoinsShort(w))
+      A.UI.state.char = nil
+      sp:Refresh(); tickSeconds(0.2)
+    end
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")

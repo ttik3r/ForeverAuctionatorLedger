@@ -407,7 +407,7 @@ function SM.Categories(db, range, char, now, extra, classOf)
   classOf = classOf or SM.ClassOf
   local classes, byKey = {}, {}
   local total = 0
-  for _, it in ipairs(Q.Items(db, range, char, now, extra)) do
+  for _, it in ipairs(A.Market.FillItemIDs(db, now, Q.Items(db, range, char, now, extra))) do
     local ok, cid, sid = pcall(classOf, it.itemID)
     if not ok or type(cid) ~= "number" then cid, sid = nil, nil end
     local key = cid or "?"

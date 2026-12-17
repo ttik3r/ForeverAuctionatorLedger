@@ -1,0 +1,24 @@
+---
+section: fixed
+---
+- **Stats numbers match the pages they open (FAL-628).** The list, the header and the
+  page of a Stats section now show the same figure.
+  - **Money**
+    - The list shows the all-gold total the page leads with.
+    - Overview's net cells are named AH net and AH net / day.
+    - The Deposits row reads refunded - paid and shows its sign.
+    - Best / worst day shows the worst day's date.
+  - **Postings**
+    - The Expiry rate bar is gone, it was 100% minus the sale rate.
+    - The cancel bar is named Cancelled / closed.
+    - A note under the bars gives the sale rate formula.
+  - **By item**
+    - The list and header count the rows of the table.
+  - **Characters**
+    - The list's net worth follows the character you pick.
+    - The section shows in a range with no AH record.
+  - **Categories**
+    - A sale taken from the mail counts in its item's category, not Unknown.
+  - **Phases**
+    - Volume % compares listed units only, never the scan count.
+    - It stays empty when a side has fewer than 3 days with a listed quantity.

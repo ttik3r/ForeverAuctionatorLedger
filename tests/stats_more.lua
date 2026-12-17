@@ -183,6 +183,15 @@ return function(A, eq, fresh, NOW)
   eq(cats.classes[3].name, "Unknown", "unknown category"); eq(cats.classes[3].spent, 100, "unknown spent")
   eq(SM.Categories(db, "all", "A-R", NOW, nil, function() error("no item info") end).classes[1].name, "Unknown", "category pcall guard")
   eq(#SM.Categories(db, "all", nil, NOW, tagB, classOf).classes, 1, "categories tag filter")
+  -- FAL-628: a sale with only a name (a mail sale has no item id) takes the category of the item id seen under that name
+  do
+    local qt = d0 + 4 * DAY
+    local qp = post("A-R", 400, "Qux", qt - 3600, 1, 700, "sold") -- the posting that knows the id, outside the range below
+    sale("A-R", nil, "Qux", qt, 1, 700, 35, nil)
+    local qcats = SM.Categories(db, { start = qt - 60, stop = qt + 60 }, "A-R", NOW, nil, function(id) if id == 400 then return 7, 5 end end)
+    eq(#qcats.classes, 1, "name-only sale: one category"); eq(qcats.classes[1].name, "Class7", "name-only sale: the category of its item id, not Unknown")
+    db.sales[#db.sales] = nil; db.postings[qp] = nil
+  end
   GetItemInfoInstant = function(id) return id, "t", "s", "e", 1, 2, 1 end
   SM.ResetCache()
   local c1, s1 = SM.ClassOf(100)

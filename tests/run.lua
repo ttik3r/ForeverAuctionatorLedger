@@ -2658,6 +2658,10 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(R.busiestDay.date, os.date("%Y-%m-%d", at(12, 12)), "stats most active day"); eq(R.busiestDay.events, 6, "stats most active day events")
   eq(R.streak, 3, "stats longest sale streak"); eq(R.streakEnd, os.date("%Y-%m-%d", at(12, 12)), "stats streak end")
   eq(R.distinctItems, 3, "stats distinct items"); eq(R.activeChars, 2, "stats characters active")
+  -- FAL-628: By item lists every item with a record (an expired-only item too), so its count is the table's, not the traded one
+  eq(R.itemRows, #A.Query.Items(db, "all", nil, NOW, nil), "stats item rows are By item's rows")
+  eq(R.itemRows > R.distinctItems, true, "an item that only expired is a row of By item but not a traded item")
+  eq((A.Stats.Headline("items", st)), tostring(R.itemRows), "the items headline counts the table's rows")
 
   eq(#st.weekday, 7, "stats weekday buckets"); eq(#st.hour, 24, "stats hour buckets")
   eq(st.weekday[1].label, "Mon", "stats weekday starts Monday")
@@ -2704,6 +2708,9 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
     for _, d in ipairs(A.Wallet.PerChar(g, nil, time())) do sum = sum + d.value end
     eq(sum >= 42000, true, "net worth covers both characters")
     local t2, c2 = head("chars"); eq(t2, A.Util.CoinsShort(sum), "characters headline is the net worth total"); eq(c2, "gold", "characters headline colour")
+    -- FAL-628: the headline follows the character picked, as the pane does
+    eq((A.Stats.Headline("chars", st, "Beta-R")), A.Util.CoinsShort(A.Wallet.PerChar(g, "Beta-R", time())[1].value), "characters headline follows the character filter")
+    eq(A.Stats.Shows("chars", { empty = true }), true, "Characters shows its net worth in an empty range")
   end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
