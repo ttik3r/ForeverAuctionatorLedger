@@ -394,7 +394,8 @@ function UI.CreateSniperPage(parent, ctx)
         if r.unlearned then return S.Color("-", "dim") end -- no character can craft it
         return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim")
       end },
-    { key = "saleRate", title = L["Sale rate"], width = 100, kind = "bar", value = function(r) return r.saleRate end },
+    { key = "saleRate", title = L["Sale rate"], width = 60, align = "RIGHT",
+      text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or S.Color("-", "dim") end },
     { key = "perDay", title = L["/day"], width = 50, align = "RIGHT", text = perDay },
   }
   local clist = UI.CreateList(f, ccols, { id = "sniper.crafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,

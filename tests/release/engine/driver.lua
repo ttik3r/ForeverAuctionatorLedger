@@ -425,25 +425,24 @@ function Driver.new(ctx)
       P.slash("/fal " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
     end
   end
-  -- A card of the open Settings page, clicked open as a player does: its section's row, the card's header unless the
-  -- card is already open, the page scrolled so the header is at the top and the card's settings are under it.
-  -- Returns the card ({ head, body, ... }), or nil with a missing-control failure.
+  -- A card of the Settings page, reached as a player does: its group's row, the card's tab, the page scrolled so the
+  -- card is at the top and its settings are under it (cards are always open). Returns the card ({ frame, body, ... }),
+  -- or nil with a missing-control failure.
   function P.settingsCard(section, card)
     local page = P.view().pages.settings
+    local def = A.Settings.CardDef(section, card)
+    if page.changedOnly then P.click(page.allBtn) end
     P.click(page.rows[section])
+    local tr = def and page.tabRows[section] and page.tabRows[section][def.tab]
+    if tr and page.tab ~= def.tab then P.click(tr) end
     local c = page.cards[card]
     if not (c and c.frame:IsVisible()) then
       P.emit("missing-control", "fail", "settings card " .. section .. "/" .. card, "the " .. tostring(page.section) .. " section has no card " .. card)
       return nil
     end
-    local function scrollTo(y)
-      local list = page.scroll
-      local to = math.max(0, math.min(list:GetVerticalScrollRange() or 0, (list:GetVerticalScroll() or 0) + y))
-      if to ~= (list:GetVerticalScroll() or 0) then P.press("scroll Settings to the " .. card .. " card", list.SetVerticalScroll, list, to) end
-    end
-    local function toTop() local _, y = c.head:GetCenter(); scrollTo(page.scroll:GetTop() - 20 - y) end
-    toTop()
-    if not c.body.f:IsShown() then P.click(c.head); toTop() end
+    local list = page.scroll
+    local to = math.max(0, math.min(list:GetVerticalScrollRange() or 0, (list:GetVerticalScroll() or 0) + list:GetTop() - 10 - (c.frame:GetTop() or 0)))
+    if to ~= (list:GetVerticalScroll() or 0) then P.press("scroll Settings to the " .. card .. " card", list.SetVerticalScroll, list, to) end
     return c
   end
   -- Wheels the Settings page (page.scroll) until the control is on screen where a click reaches it, as a player does.

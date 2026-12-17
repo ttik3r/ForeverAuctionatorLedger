@@ -17,6 +17,15 @@ Intro text.
 ### Added
 
 - **Prices say "fresh".** C:\AddOns paths show; 100% of [the docs](docs/x.md) and `code`.
+- **A tooltip entry.** Its intro
+  goes on.
+  - A row with no heading.
+  - **Clicks**
+    - **Shift-click:** link it
+    - A row that goes on
+      to the next line.
+  - `a = b / c`
+  - *(thanks @tom)*
 
 ### Fixed
 
@@ -79,7 +88,7 @@ local notes = generate()
 eq(#notes, 3, "the contributors-only release is left out")
 eq(notes[1].version, "0.4.0", "newest first")
 eq(notes[1].date, "2027-02-01", "the date")
-local one, two = notes[1].items[1], notes[1].items[2]
+local one, two = notes[1].items[1], notes[1].items[3]
 eq(one.subject, 'Prices say "fresh".', "the bold start is the subject, its quotes kept")
 eq(one.text, 'C:\\AddOns paths show; 100% of the docs and code.',
   "a backslash and % survive in the rest; link targets and backticks go")
@@ -87,7 +96,19 @@ eq(one.group, "added", "an entry knows its group")
 eq(two.subject, "A wrapped item", "a subject whose sentence goes on")
 eq(two.text, "that goes on to the next line.", "a wrapped item in another group is one line")
 eq(two.group, "fixed", "a Fixed entry is a fix")
-eq(#notes[1].items, 2, "contributor entries are not player entries")
+eq(#notes[1].items, 3, "contributor entries are not player entries")
+local tipped = notes[1].items[2]
+eq(tipped.text, "Its intro goes on.", "the first item's rest is the intro, its lines joined")
+local secs = tipped.sections or {}
+eq(#secs, 3, "a headless row, a headed section, then a headless section after it")
+eq(secs[1].heading, nil, "rows before any heading have none")
+eq(secs[1].rows[1], "A row with no heading.", "a nested item is a row")
+eq(secs[2].heading, "Clicks", "a bold item alone heads the items under it")
+eq(secs[2].rows[1].term .. "|" .. secs[2].rows[1].text, "Shift-click|link it", "**Term:** text is a term row")
+eq(secs[2].rows[2], "A row that goes on to the next line.", "a row's wrapped lines are joined")
+eq(secs[3].rows[1].formula, "a = b / c", "a code span alone is a formula")
+eq(tipped.foot, "(thanks @tom)", "an italic last item is the foot")
+eq(one.sections, nil, "a prose entry has no sections")
 eq(notes[2].version, "0.2.0", "the next release with player entries follows")
 eq(notes[2].items[1].subject .. "|" .. notes[2].items[1].group, "Second release.|removed", "a Removed entry is a player entry")
 eq(notes[2].items[2].subject .. "|" .. notes[2].items[2].text, "An entry with no bold subject.|",
@@ -99,8 +120,10 @@ eq(#notes, 2, "the cap counts releases with player entries only")
 eq(notes[2].version, "0.2.0", "the contributors-only release does not use up the cap")
 
 local release = run("notes 0.4.0")
-eq(release:sub(1, #"<details><summary>All 3 changes</summary>\n\n### 🌱 Added\n"),
-  "<details><summary>All 3 changes</summary>\n\n### 🌱 Added\n", "the notes are one collapsed block counting every entry")
+eq(release:sub(1, #"<details><summary>All 4 changes</summary>\n\n### 🌱 Added\n"),
+  "<details><summary>All 4 changes</summary>\n\n### 🌱 Added\n", "the notes are one collapsed block counting every entry")
+eq(release:find("- **A tooltip entry.**\n", 1, true) ~= nil, true, "an entry with nested items is cut to its subject")
+eq(release:find("Shift-click", 1, true), nil, "its nested items stay out")
 eq(release:find("### 🐛 Fixed", 1, true) ~= nil, true, "Fixed gets its emoji heading")
 eq(release:find("### 🔧 For contributors", 1, true) ~= nil, true, "For contributors gets its emoji heading")
 eq(release:find("### Fixed", 1, true), nil, "no plain group heading is left")

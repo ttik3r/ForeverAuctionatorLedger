@@ -208,7 +208,7 @@ return {
         P.see(s.desc, "the section's description is drawn")
         P.look("settings " .. s.key)
       end
-      H.section(P, page, "market")
+      H.card(P, page, "market", "sniper")
       P.expect(not page.cards.safety.frame:IsVisible() and page.cards.sniper.frame:IsVisible(),
         "Ledger mode hides the Goblinomics-only card and keeps the rest")
 
@@ -224,7 +224,7 @@ return {
       P.expect(hit ~= nil, "the search finds the Text size setting")
       if hit then
         P.click(hit)
-        P.expect(page.section == "everyday" and page.cardOpen.look, "a click on the hit opens its card")
+        P.expect(page.section == "everyday" and page.tab == "look" and page.cards.look.frame:IsVisible(), "a click on the hit opens its card")
         P.expect(H.inScroll(page, H.ctl(page, "textSize")), "the click on the hit lands on the Text size setting")
         P.expect(not page.hits:IsShown(), "the hit list closes")
         P.eq(page.search:GetText(), "", "the search box is cleared")
@@ -251,7 +251,7 @@ return {
         for _, c in ipairs(SE.CARDS[d.key] or {}) do
           if c.pro then
             H.card(P, page, d.key, c.key)
-            P.expect(page.cards[c.key].frame:IsVisible() and page.cardOpen[c.key], "the Goblinomics card " .. c.key .. " appears and opens")
+            P.expect(page.cards[c.key].frame:IsVisible(), "the Goblinomics card " .. c.key .. " appears")
             P.look("settings " .. d.key .. " " .. c.key)
           end
         end
@@ -261,7 +261,7 @@ return {
       H.card(P, page, "everyday", "mode")
       H.clickCtl(P, page, page.cards.mode.switch)
       P.eq(P.pro(), false, "the switch turns it off again")
-      H.section(P, page, "market")
+      H.card(P, page, "market", "sniper")
       P.expect(not page.cards.safety.frame:IsVisible(), "the Goblinomics cards leave the page")
 
       P.step("module switches turn pages off and on")
@@ -276,8 +276,7 @@ return {
       P.eq(A.Modules.On("bags"), true, "the Bags module switches back on")
       P.expect(P.view().tabs.bags:IsVisible(), "the Bags tab returns")
       local mapSec, mapCard = SE.ModuleCard("minimap")
-      H.section(P, page, mapSec)
-      local minimap = page.cards[mapCard]
+      local minimap = H.card(P, page, mapSec, mapCard)
       H.clickCtl(P, page, minimap.switch)
       P.expect(not FALMinimapButton:IsShown(), "the minimap button hides when its module is off")
       H.clickCtl(P, page, minimap.switch)
@@ -377,13 +376,13 @@ return {
           P.eq(table.concat(golden, ","), (label:gsub(" ", ",")), where .. ": the matching words are drawn in gold")
           P.look("search hits " .. where)
           P.click(row)
-          P.expect(page.section == "yours" and page.cardOpen.backup, where .. ": a click on the row opens its card")
+          P.expect(page.section == "yours" and page.tab == "backup" and page.cards.backup.frame:IsVisible(), where .. ": a click on the row opens its card")
           P.expect(H.inScroll(page, page.undoButton), where .. ": and shows the " .. label .. " button on screen")
           P.expect(not page.hits:IsShown(), where .. ": the hit list closes")
         end
         P.type(page.search.edit, label)
         P.click(page.hits.bars[1])
-        P.expect(page.section == "yours" and page.cardOpen.backup and not page.hits:IsShown() and H.inScroll(page, page.cards.backup.head),
+        P.expect(page.section == "yours" and page.tab == "backup" and page.cards.backup.frame:IsVisible() and not page.hits:IsShown() and H.inScroll(page, page.cards.backup.name),
           where .. ": a click on the bar opens its card in view")
 
         -- several places: each row under the bar of its own place, the bars in sidebar order
@@ -416,16 +415,16 @@ return {
           P.type(page.search.edit, q)
           local full = {}
           for _, rec in ipairs((SE.Search(page.index, q, 100000))) do
-            local k = SE.SearchPlace(rec)
+            local k = SE.SearchPlaceKey(rec) -- two cards can read alike ("General > Window"): count by the place itself
             full[k] = (full[k] or 0) + 1
           end
           for _, b in ipairs(page.hits.bars) do
             if b:IsShown() then
-              P.eq(b.count:GetText(), tostring(full[b.place.place]), where .. ": the bar " .. b.place.place .. " counts all its matches")
+              P.eq(b.count:GetText(), tostring(full[SE.SearchPlaceKey(b.place)]), where .. ": the bar " .. b.place.place .. " counts all its matches")
             end
           end
           for _, p in ipairs(SE.SearchPlaces(page.hitList, page.hitCounts)) do
-            if full[p.place] > #p.rows + (p.sec and 1 or 0) then beyond = true end
+            if full[SE.SearchPlaceKey(p)] > #p.rows + (p.sec and 1 or 0) then beyond = true end
           end
           if beyond then break end
         end
@@ -481,7 +480,7 @@ return {
         for _, h in ipairs(page.hits.rows) do if h:IsShown() and h.rec == pick then r = h end end
         if P.expect(r, "searching \"" .. pick.text .. "\" shows its hit") then
           P.click(r)
-          P.expect(page.section == pick.section and page.cardOpen[pick.tab], "the Goblinomics hit opens its card")
+          P.expect(page.section == pick.section and page.cards[pick.tab].frame:IsVisible(), "the Goblinomics hit opens its card")
           P.see(pick.text, "the setting is on screen after the click")
         end
       end
@@ -657,7 +656,7 @@ return {
     covers = { "fal-336-check-wrap" },
     features = { "Setup, profiles and settings", "Alerts and chat" },
     boot = { pro = false, size = "960x588" },
-    -- One phase per skin, each in a fresh client (a /reload between): a section is built once, on its first visit,
+    -- One phase per skin, each in a fresh client (a /reload between): a section is laid out first on its first visit,
     -- and the bug was in that first measurement.
     phases = (function()
       local out = {}
@@ -680,7 +679,6 @@ return {
           P.eq(A.UI.Skin.theme.name, key, "the window draws the " .. key .. " skin")
           P.eq(P.window():GetWidth(), 960, "the window is 960 wide")
           P.expect(P.window():GetHeight() >= 586 and P.window():GetHeight() <= 588, "the window is 960x588, not " .. P.window():GetHeight() .. " high")
-          P.expect(rawget(page.secs, "selling") == nil and rawget(page.secs, "mail") == nil, "Selling and Mail are not built before this visit")
 
           P.step("open Selling and Mail for the first time in the " .. key .. " skin")
           local wrapped, total = 0, 0
@@ -690,26 +688,38 @@ return {
             P.look("settings " .. sec .. " first visit " .. key)
             -- Each check's row holds its whole label (two lines or more), and the next check starts below the label, in
             -- every card of the section.
+            local walked = {}
+            local function audit(checks)
+              table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
+              total = total + #checks
+              for i, f in ipairs(checks) do
+                local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
+                local name = P.Ids.plain(f.fs:GetText())
+                if #lay.lines > 1 then wrapped = wrapped + 1 end
+                P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
+                local nx -- the next check down the same column (rows may sit in two columns)
+                for j = i + 1, #checks do
+                  if math.abs(checks[j]:GetLeft() - f:GetLeft()) < 1 then nx = checks[j]; break end
+                end
+                if nx then
+                  P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
+                    key .. ": the check under \"" .. name .. "\" starts below its last line")
+                end
+              end
+            end
             for _, c in ipairs(A.Settings.CARDS[sec]) do
-              if page.cards[c.key] and page.cards[c.key].frame:IsVisible() then H.card(P, page, sec, c.key) end
-            end
-            local checks = {}
-            local function walk(f)
-              if f.box and f.fs and f:IsVisible() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
-              for _, c in ipairs({ f:GetChildren() }) do walk(c) end
-            end
-            walk(rawget(page.secs, sec).body)
-            table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
-            total = total + #checks
-            for i, f in ipairs(checks) do
-              local lay = P.PG.textLayout(f.fs, f.fs:GetWidth())
-              local name = P.Ids.plain(f.fs:GetText())
-              if #lay.lines > 1 then wrapped = wrapped + 1 end
-              P.expect(f:GetHeight() >= lay.h, key .. ": the row of \"" .. name .. "\" holds its " .. #lay.lines .. " lines (" .. f:GetHeight() .. " high, needs " .. lay.h .. ")")
-              local nx = checks[i + 1]
-              if nx and nx:GetLeft() < f:GetRight() then
-                P.expect(f.fs:GetTop() - lay.h >= nx:GetTop() - 0.5,
-                  key .. ": the check under \"" .. name .. "\" starts below its last line")
+              if A.Settings.CardShown(c) then
+                H.card(P, page, sec, c.key)
+                if not walked[c.tab] then
+                  walked[c.tab] = true
+                  local checks = {} -- one tab at a time: every tab's view starts at the top of the page
+                  local function walk(f)
+                    if f.box and f.fs and f:IsVisible() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
+                    for _, ch in ipairs({ f:GetChildren() }) do walk(ch) end
+                  end
+                  walk(rawget(page.secs, sec).views[c.tab].body)
+                  audit(checks)
+                end
               end
             end
           end
@@ -785,7 +795,7 @@ return {
         P.eq(A.Settings.TextSize(A.DB.Get().settings).key, "large", "the selected size is still Large")
         P.expect(A.UI.Skin.textOffset > 0, "the window paints the larger text")
         local page = H.settings(P)
-        H.section(P, page, "market")
+        H.card(P, page, "market", "sniper")
         P.expect(page.cards.safety.frame:IsVisible(), "Goblinomics settings are still listed")
         H.card(P, page, "everyday", "look")
         P.eq(P.Ids.text(H.ctl(page, "skin")), A.UI.Themes.classicdark.label, "the skin picker still shows Classic dark")
@@ -1011,14 +1021,10 @@ return {
       end
       P.look("settings prices and deals small")
 
-      P.step("a card's header opens and shuts its rows")
+      P.step("a card is always open: its rows show, with no caret")
       P.size(1280, 800)
       local card = H.card(P, page, "mail", "mailhelper")
-      P.expect(page.cardOpen.mailhelper and H.reach(P, page, H.ctl(page, "mailGold")), "the open Mail helper card shows the mail gold row")
-      P.click(card.head)
-      P.expect(not page.cardOpen.mailhelper and not H.ctl(page, "mailGold"):IsVisible(), "a click on the header shuts the card and hides its rows")
-      P.click(card.head)
-      P.expect(page.cardOpen.mailhelper and H.reach(P, page, H.ctl(page, "mailGold")), "a second click opens it again")
+      P.expect(card and card.caret == nil and H.reach(P, page, H.ctl(page, "mailGold")), "the Mail helper card shows the mail gold row with no caret")
       P.look("settings mail helper card")
     end,
   },
@@ -1152,6 +1158,66 @@ return {
       P.eq(A.Modules.On("tooltip"), true, "the switch turns Item tooltip lines back on")
       P.expect(row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card is lit again")
       P.expect(hoverLinen():find("Ledger", 1, true), "the item tooltip has its Ledger block again")
+    end,
+  },
+  {
+    name = "settings-tabs-changed",
+    title = "A player finds a setting on its tab, sees it counted as changed, resets it with its arrow and from the Changed list",
+    covers = {},
+    features = { "Setup, profiles and settings" },
+    boot = { pro = false },
+    run = function(P)
+      local A = P.A
+      local SE = A.Settings
+      local st = function() return A.DB.Get().settings end
+      local page = H.settings(P)
+
+      P.step("a group opens on its first tab and its other tabs are one click away")
+      H.section(P, page, "market")
+      P.eq(page.tab, SE.TabKey("market", page.tab), "the group shows one of its tabs")
+      local tabs = SE.Tabs("market")
+      P.expect(#tabs >= 3 and tabs[1].key == SE.ESSENTIALS, "Prices and deals lists Essentials first and its other tabs")
+      P.click(page.tabRows.market[tabs[#tabs].key])
+      P.eq(page.tab, tabs[#tabs].key, "a click on a tab opens it")
+      P.eq(st().settingsTab, tabs[#tabs].key, "the open tab is remembered")
+      P.eq(page.cards.pc.frame:IsVisible(), true, "the tab shows its card, always open")
+
+      P.step("a changed setting is counted and its reset arrow puts it back")
+      H.card(P, page, "everyday", "window")
+      local ctl = H.ctl(page, "fadeMoving")
+      P.expect(ctl and ctl.pill, "a check is a pill switch")
+      P.eq(page.isChanged("fadeMoving"), false, "the setting starts at its default")
+      P.eq(page.changedBtn:GetText() and P.Ids.plain(page.changedBtn:GetText()), A.L["Changed %d"]:format(0), "the Changed chip counts none")
+      H.clickCtl(P, page, ctl)
+      P.eq(page.isChanged("fadeMoving"), true, "a click changes it")
+      P.eq(P.Ids.plain(page.changedBtn:GetText()), A.L["Changed %d"]:format(1), "the Changed chip counts it")
+      local arrow
+      for _, ch in ipairs({ ctl:GetParent():GetChildren() }) do
+        if ch:IsVisible() and ch._cname == "Button" and ch:GetRight() <= ctl:GetLeft() and math.abs(ch:GetTop() - ctl:GetTop()) < 14 then arrow = ch end
+      end
+      if P.expect(arrow, "the changed row shows a reset arrow beside it") then
+        P.click(arrow)
+        P.eq(page.isChanged("fadeMoving"), false, "the arrow puts it back to its default")
+        P.expect(not arrow:IsVisible(), "and the arrow goes")
+      end
+
+      P.step("the Changed list names the card and resets it")
+      H.clickCtl(P, page, ctl)
+      P.click(page.changedBtn)
+      P.eq(page.changedOnly, true, "the Changed chip shows the changed list")
+      local row = page.changedView.rows[1]
+      P.expect(row and row:IsShown(), "a row names the changed card")
+      if row then
+        P.eq(P.Ids.plain(row.text:GetText()), SE.Place("everyday", "window"), "the row reads Group > Tab > Card")
+        P.click(row)
+        P.expect(page.changedOnly == false and page.section == "everyday" and page.tab == "window" and page.cards.window.frame:IsVisible(), "a click on the row opens the card")
+      end
+      H.clickCtl(P, page, ctl)
+      P.eq(page.isChanged("fadeMoving"), false, "toggled back")
+      P.click(page.changedBtn)
+      P.expect(page.changedView.empty:IsShown(), "with nothing changed the list says every setting is at its default")
+      P.click(page.allBtn)
+      P.eq(page.changedOnly, false, "All returns to the tabs")
     end,
   },
 }
