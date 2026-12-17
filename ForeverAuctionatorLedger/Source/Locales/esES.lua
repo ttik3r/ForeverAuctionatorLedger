@@ -1511,6 +1511,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Resale: 80% of the AH price, at most a quarter of a week's sales · cooldown crafts never planned"] = "Reventa: 80% del precio de la casa de subastas, como mucho un cuarto de las ventas de una semana · fabricaciones con reutilización nunca planificadas"
   L["Route"] = "Ruta"
   L["Step"] = "Paso"
+  L["Steps"] = "Pasos"
   L["The plan needs %d"] = "El plan necesita %d"
   L["The route is kept for %s."] = "La ruta se mantiene para %s."
   L["This step"] = "Este paso"

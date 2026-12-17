@@ -1511,6 +1511,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Resale: 80% of the AH price, at most a quarter of a week's sales · cooldown crafts never planned"] = "Перепродажа: 80% цены на АН, не больше четверти недельных продаж · крафты с перезарядкой не планируются"
   L["Route"] = "Маршрут"
   L["Step"] = "Шаг"
+  L["Steps"] = "Шаги"
   L["The plan needs %d"] = "Плану нужно %d"
   L["The route is kept for %s."] = "Маршрут сохранён для %s."
   L["This step"] = "Этот шаг"

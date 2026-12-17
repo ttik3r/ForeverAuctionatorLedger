@@ -154,6 +154,7 @@ return {
     P.expect(visible(lp.replanButton), "Replan shows for a kept route")
 
     P.step("Elowen's Tailoring plans after Aldric's route went on the list: Have leaves out what that route counts")
+    for _ = 1, 10 do P.wheel(lp.railColumn, -1) end -- Elowen is at the rail's end, over Not learned
     P.click(rows(function(r) return r.sel.char == ELOWEN and r.sel.key == "Tailoring" end)[1])
     P.type(lp.targetBox.edit, "80", { enter = true })
     sum = P.Ids.plain(lp.summaryFS:GetText() or "")

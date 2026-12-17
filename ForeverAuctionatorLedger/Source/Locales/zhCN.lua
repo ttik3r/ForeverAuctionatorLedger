@@ -1511,6 +1511,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Resale: 80% of the AH price, at most a quarter of a week's sales · cooldown crafts never planned"] = "转售：拍卖行价格的 80%，最多为一周销量的四分之一 · 从不规划有冷却的制造"
   L["Route"] = "路线"
   L["Step"] = "步骤"
+  L["Steps"] = "步骤"
   L["The plan needs %d"] = "计划需要 %d"
   L["The route is kept for %s."] = "已为 %s 保留路线。"
   L["This step"] = "本步"

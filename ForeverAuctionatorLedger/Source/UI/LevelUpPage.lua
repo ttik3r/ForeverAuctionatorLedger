@@ -1,7 +1,8 @@
 -- The Level up page (FAL-587): the plan of Ledger/LevelUp.lua for one character's profession, in three columns. On the
--- left a rail of every character's professions (LU.Roster) and a picker for one this character has not learned (planned
--- from skill 1); in the middle the route: a skill bar of the steps (one colour per step, the same as its row's tick;
--- hover a part for the step, click it to pick the step) over one row per step; on the right the picked step's materials
+-- left a rail of every character's professions (LU.Roster) over a section with a picker for one this character has not
+-- learned (planned from skill 1); in the middle the route in three sections (FAL-638): a skill bar of the steps (one
+-- colour per step, the same as its row's tick; hover a part for the step, click it to pick the step), one row per step,
+-- and the recipes the route learns; on the right the picked step's materials
 -- or the whole plan's (need, have, buy, cost). Over them the target (the cap buttons or a typed skill), the summary and
 -- the plan's notes. Too narrow for the three (a small window, large text): the rail becomes a dropdown at the
 -- left of the header and Route / Materials share one pane under two tabs. Put on (FAL) Level up puts the materials on the
@@ -20,6 +21,7 @@ local WIDE_W = 760 -- the least page width (at the normal text size) for the rai
 local GAP = 8
 local PAD = 6
 local BAR_H = 12
+local LINE_SHARE, LEARN_SHARE = 0.1, 1 / 3 -- the route line's share of the route column; To learn's share of the rest
 local PIN_HEAD = 6 -- the square head of a train pin, over the bar
 local STATUS_TEX = "Interface\\TargetingFrame\\UI-StatusBar" -- the client's status bar fill, tinted per step
 -- a step's colour on the skill bar and its row's tick: the skin's category colours in turn
@@ -278,8 +280,9 @@ function UI.CreateLevelUpPage(parent, ctx)
     fs:SetWordWrap(true)
     return fs
   end)
-  local railRows = pool(function()
-    local r = CreateFrame("Button", nil, rc)
+  -- a profession's row: its name, skill and a bar of it to its cap; click to plan it
+  local function railRow(parent)
+    local r = CreateFrame("Button", nil, parent)
     r.fill = r:CreateTexture(nil, "BACKGROUND")
     r.fill:SetAllPoints()
     S.SelectFill(r.fill)
@@ -296,14 +299,20 @@ function UI.CreateLevelUpPage(parent, ctx)
     r.bar:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -4, 4)
     r:SetScript("OnClick", function(self) obj:Select(self.sel) end)
     return r
-  end)
+  end
+  local railRows = pool(function() return railRow(rc) end)
   obj.railRows = railRows
-  local nlHead = S.Text(rc, S.FONT, "LEFT", C.head)
-  nlHead:SetText(L["Not learned"])
   local railEmpty = S.Text(rc, S.FONT_SMALL, "LEFT", C.muted)
   railEmpty:SetWordWrap(true)
   railEmpty:SetText(L["No skill seen yet: open a profession window once."])
-  local nlDrop = S.Dropdown(rc, { width = 120,
+  -- Not learned, its own section under the rail (FAL-638): the picker, then the picked one's row while it is not a
+  -- profession in the rail
+  local nlCol = column(f)
+  local nlTitle = S.Heading(nlCol.head, L["Not learned"], "section", { rule = false })
+  nlTitle:SetPoint("TOPLEFT", nlCol.head, "TOPLEFT", 0, 0)
+  local nlRow = railRow(nlCol.body)
+  obj.notLearnedRow = nlRow
+  local nlDrop = S.Dropdown(nlCol.body, { width = 120,
     items = function()
       local out = { { value = "", text = L["Zero to Hero"] } }
       for _, p in ipairs(obj.notLearned) do out[#out + 1] = { value = p.key, text = p.key } end
@@ -323,14 +332,17 @@ function UI.CreateLevelUpPage(parent, ctx)
     end })
   obj.notLearnedDrop = nlDrop
 
-  -- ## Route
+  -- ## Route, in three sections (FAL-638): the route line (its heading and the skill bar), the steps, To learn
   local route = column(f)
   local routeTitle = S.Heading(route.head, L["Route"], "section", { rule = false })
   routeTitle:SetPoint("TOPLEFT", route.head, "TOPLEFT", 0, 0)
   local routeCrafts = S.Text(route.head, S.FONT_SMALL, "RIGHT", C.muted)
   routeCrafts:SetPoint("TOPRIGHT", route.head, "TOPRIGHT", 0, -2)
-  local routeSF = scroller(route)
-  routeSF:SetAllPoints(route.body)
+  local steps = column(f)
+  local stepsHead = S.Label(steps.head, L["Steps"])
+  stepsHead:SetPoint("LEFT", steps.head, "LEFT", 0, 0)
+  local routeSF = scroller(steps)
+  routeSF:SetAllPoints(steps.body)
   local roc = routeSF.content
   local function stepTip(owner, st, anchor)
     local tip = S.Tip(owner, anchor or "ANCHOR_RIGHT")
@@ -469,7 +481,8 @@ function UI.CreateLevelUpPage(parent, ctx)
   obj.trainPins = pins
   local ranks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.gold) end)
 
-  -- ## To learn, under the route (FAL-608): each recipe the route learns, where to get it and its price
+  -- ## To learn, the route column's last section (FAL-608, FAL-638): each recipe the route learns, where to get it and
+  -- its price, scrolling on its own
   local function whereOf(lr, full)
     local RS = A.RecipeSources
     if lr.how == "trainer" then return L["Taught by a profession trainer"] end
@@ -478,10 +491,17 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not row then return L["Sold by %s"]:format(L["a vendor"]) end
     return (full and RS.WhereText or RS.SourceText)(row)
   end
-  local learnHead = S.Label(roc, "")
-  local learnTotal = S.Text(roc, S.FONT_SMALL, "RIGHT", C.muted)
+  local learnCol = column(f)
+  local learnHead = S.Label(learnCol.head, "")
+  learnHead:SetPoint("LEFT", learnCol.head, "LEFT", 0, 0)
+  local learnTotal = S.Text(learnCol.head, S.FONT_SMALL, "RIGHT", C.muted)
+  learnTotal:SetPoint("RIGHT", learnCol.head, "RIGHT", 0, 0)
+  learnHead:SetPoint("RIGHT", learnTotal, "LEFT", -6, 0)
+  local learnSF = scroller(learnCol)
+  learnSF:SetAllPoints(learnCol.body)
+  local loc = learnSF.content
   local learnRows = pool(function()
-    local r = CreateFrame("Button", nil, roc)
+    local r = CreateFrame("Button", nil, loc)
     r.lit = r:CreateTexture(nil, "HIGHLIGHT")
     r.lit:SetAllPoints()
     r.lit:SetColorTexture(1, 1, 1, 0.05)
@@ -511,30 +531,23 @@ function UI.CreateLevelUpPage(parent, ctx)
     return r
   end)
   obj.learnRows = learnRows
-  -- the To learn list from y down, w wide; returns the y under it
-  local function paintLearn(w, res, y)
+  -- the To learn rows, w wide, and the section's heading and total
+  local function paintLearn(w, res)
     learnRows:Reset()
+    loc:SetWidth(w)
     local list = res.learn or {}
-    learnHead:SetShown(#list > 0)
-    learnTotal:SetShown(#list > 0)
-    if #list == 0 then return y end
     local fh, fs = fontH(S.Fonts.base), fontH(S.Fonts.small)
-    y = y + 8
-    learnHead:ClearAllPoints()
-    learnHead:SetPoint("TOPLEFT", roc, "TOPLEFT", 4, -y)
     learnHead:SetText(((#list == 1 and L["To learn, %d recipe"]) or L["To learn, %d recipes"]):format(#list):upper())
     local total = 0
     local unknown = false
     for _, lr in ipairs(list) do total = total + (lr.cost or 0); unknown = unknown or not lr.cost end
-    learnTotal:ClearAllPoints()
-    learnTotal:SetPoint("TOPRIGHT", roc, "TOPRIGHT", -4, -y)
     learnTotal:SetText((total > 0 or not unknown) and coins(total) .. (unknown and " + ?" or "") or "?")
-    y = y + fs + 6
+    local y = 0
     local rh = fh + fs + 14
     for _, lr in ipairs(list) do
       local r = learnRows:Get()
       r.lr = lr
-      r:SetPoint("TOPLEFT", roc, "TOPLEFT", 0, -y)
+      r:SetPoint("TOPLEFT", loc, "TOPLEFT", 0, -y)
       r:SetSize(w, rh)
       if lr.recipeItem then r.icon:Set(lr.recipeItem) elseif lr.itemID then r.icon:Set(lr.itemID) else r.icon:SetPath(spellIcon(lr.recipeID)) end
       r.name:SetText(lr.name or "")
@@ -542,12 +555,14 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.sub:SetText(L["skill %d · %s"]:format(lr.at, whereOf(lr)))
       y = y + rh + 1
     end
-    return y
+    loc:SetHeight(math.max(1, y))
   end
   obj.rungs = rungs
+  obj.railColumn, obj.notLearnedColumn, obj.routeSections = rail, nlCol, { route, steps, learnCol }
 
   -- ## Detail: This step / Whole plan
   local detail = column(f)
+  obj.detailColumn = detail
   local stepBtn = S.FitWidth(S.Button(detail.head, L["This step"], 70, "compact", function() obj.scope = "step"; obj:Paint() end), 70)
   stepBtn:SetPoint("TOPLEFT", detail.head, "TOPLEFT", 0, 0)
   local planBtn = S.FitWidth(S.Button(detail.head, L["Whole plan"], 70, "compact", function() obj.scope = "plan"; obj:Paint() end), 70)
@@ -908,16 +923,20 @@ function UI.CreateLevelUpPage(parent, ctx)
     return rowH
   end
 
-  local function placeColumn(p, x, y, w, bottom)
+  local function headH() return math.max(S.Compact("btnH"), fontH(S.Fonts.normal) + 4) end
+  -- a column from y down, w wide: to bottom px over the page's foot, or h tall
+  local function placeColumn(p, x, y, w, bottom, h)
     p:ClearAllPoints()
     p:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
-    p:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, bottom)
+    if h then p:SetHeight(h) else p:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, bottom) end
     p:SetWidth(w)
-    p.head:SetHeight(math.max(S.Compact("btnH"), fontH(S.Fonts.normal) + 4))
+    p.head:SetHeight(headH())
     p:Show()
   end
 
-  local function paintRail(w)
+  -- the rail from top down, rw wide, over the Not learned section when that has a picker or a row (FAL-638)
+  local function paintRail(top, rw, bottom)
+    local w = rw - 2 * PAD
     railHeads:Reset(); railRows:Reset(); railCaps:Reset()
     rc:SetWidth(w)
     local fh = fontH(S.Fonts.base)
@@ -971,35 +990,39 @@ function UI.CreateLevelUpPage(parent, ctx)
       railEmpty:SetWidth(w - 4)
       y = y + math.ceil(railEmpty:GetStringHeight() or fh) + 8
     end
-    local showNL = #obj.notLearned > 0 or (obj.sel and obj.sel.fromOne and not inRoster)
-    nlHead:SetShown(showNL and true or false)
-    nlDrop.frame:SetShown(#obj.notLearned > 0)
-    if showNL then
-      nlHead:ClearAllPoints()
-      nlHead:SetPoint("TOPLEFT", rc, "TOPLEFT", 2, -y)
-      nlHead:SetWidth(w - 4)
-      y = y + fh + 6
-    end
-    if #obj.notLearned > 0 then
-      nlDrop.frame:ClearAllPoints()
-      nlDrop.frame:SetPoint("TOPLEFT", rc, "TOPLEFT", 0, -y)
-      nlDrop.frame:SetWidth(w)
-      nlDrop.Update()
-      y = y + nlDrop.frame:GetHeight() + 4
-    end
-    if obj.sel and obj.sel.fromOne and obj.sel.char == me and not inRoster then
-      local r = railRows:Get()
-      r.sel = obj.sel
-      r:SetPoint("TOPLEFT", rc, "TOPLEFT", 0, -y)
-      r:SetSize(w, rowH)
-      r.name:SetText(obj.sel.key)
-      r.stat:SetText(L["from 1"])
-      r.bar:Hide()
-      r.fill:Show()
-      selTop, selBot = y, y + rowH
-      y = y + rowH + 2
-    end
     rc:SetHeight(math.max(1, y))
+    local hasDrop = #obj.notLearned > 0
+    local fromOne = obj.sel and obj.sel.fromOne and obj.sel.char == me and not inRoster
+    nlDrop.frame:SetShown(hasDrop)
+    nlRow:SetShown(fromOne and true or false)
+    local nlH = 0
+    if hasDrop or fromOne then
+      local ny = 0
+      if hasDrop then
+        nlDrop.frame:ClearAllPoints()
+        nlDrop.frame:SetPoint("TOPLEFT", nlCol.body, "TOPLEFT", 0, 0)
+        nlDrop.frame:SetWidth(w)
+        nlDrop.Update()
+        ny = nlDrop.frame:GetHeight()
+      end
+      if fromOne then
+        if ny > 0 then ny = ny + 4 end
+        nlRow.sel = obj.sel
+        nlRow:ClearAllPoints()
+        nlRow:SetPoint("TOPLEFT", nlCol.body, "TOPLEFT", 0, -ny)
+        nlRow:SetSize(w, rowH)
+        nlRow.name:SetText(obj.sel.key)
+        nlRow.stat:SetText(L["from 1"])
+        nlRow.bar:Hide()
+        nlRow.fill:Show()
+        ny = ny + rowH
+      end
+      nlH = 4 + headH() + 4 + ny + PAD
+      placeColumn(nlCol, 0, f:GetHeight() - bottom - nlH, rw, nil, nlH)
+    else
+      nlCol:Hide()
+    end
+    placeColumn(rail, 0, top, rw, bottom + (nlH > 0 and nlH + PAD or 0))
     -- a new selection, or a rail that grew shorter (notes over it, a smaller window), scrolls the selection into view
     local view = railSF:GetHeight() or 0
     if (obj.revealSel or view ~= obj.railView) and selTop and view > 0 then
@@ -1071,17 +1094,17 @@ function UI.CreateLevelUpPage(parent, ctx)
       e.name:SetText(L["Target"])
     end
     y = y + fh + 12
-    y = paintLearn(w, res, y)
     roc:SetHeight(math.max(1, y))
     routeTitle:SetText(L["Route"])
     routeTitle:SetCount((#res.steps == 1 and L["%d step"] or L["%d steps"]):format(#res.steps))
     routeCrafts:SetText(craftsText(crafts))
   end
 
-  -- The skill bar over the route's rows, w wide: from the plan's start to its end, one part per step in its colour (kept
-  -- steps dimmer under a gold edge), a pin at each skill the route trains a rank at (the rank over it, the player's cap in
-  -- red), the train skills, the start, the end and the step ends with room marked under it. Skins with textures fill the
-  -- parts with the client's status bar texture; the flat skins with flat colour.
+  -- The skill bar under the route line's heading, w wide: from the plan's start to its end, one part per step in its
+  -- colour (kept steps dimmer under a gold edge), a pin at each skill the route trains a rank at (the rank over it, the
+  -- player's cap in red), the train skills, the start, the end and the step ends with room marked under it. Skins with
+  -- textures fill the parts with the client's status bar texture; the flat skins with flat colour. Returns the height
+  -- the route line's section needs for it.
   local function paintBar(w, res)
     segs:Reset(); ticks:Reset(); pins:Reset(); ranks:Reset()
     local th = fontH(S.Fonts.small)
@@ -1148,10 +1171,35 @@ function UI.CreateLevelUpPage(parent, ctx)
     for _, st in ipairs(res.steps) do
       if st.to < stop and not trainAt[st.to] then label(under, ticks:Get(), st.to, nil, tostring(st.to)) end
     end
-    route.body:ClearAllPoints()
-    route.body:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -(4 + topH + BAR_H + 2 + th + 6))
-    route.body:SetPoint("BOTTOMRIGHT", route, "BOTTOMRIGHT", -PAD, PAD)
+    return 4 + headH() + 4 + topH + BAR_H + 2 + th + PAD
   end
+
+  -- The route column from y down, w wide, in three sections (FAL-638): the route line (a tenth of the column, at least
+  -- its bar's height), then the steps and To learn sharing the rest 2:1, each scrolling on its own; with nothing to learn
+  -- the steps take it all.
+  local function paintRouteColumn(x, y, w, bottom, res)
+    local iw = w - 2 * PAD
+    local colH = f:GetHeight() - y - bottom
+    local lineH = math.max(paintBar(iw, res), math.floor(colH * LINE_SHARE))
+    local learning = res.learn and #res.learn > 0
+    placeColumn(route, x, y, w, nil, lineH)
+    local sy = y + lineH + PAD
+    if learning then
+      -- each of the two keeps room for its heading and one row while the column has it
+      local rest = colH - lineH - 2 * PAD
+      local minH = 4 + headH() + 4 + fontH(S.Fonts.base) + fontH(S.Fonts.small) + 14 + PAD
+      local learnH = math.min(math.max(math.floor(rest * LEARN_SHARE), minH), math.max(0, rest - minH))
+      placeColumn(steps, x, sy, w, bottom + learnH + PAD)
+      placeColumn(learnCol, x, f:GetHeight() - bottom - learnH, w, nil, learnH)
+      paintLearn(iw, res)
+    else
+      placeColumn(steps, x, sy, w, bottom)
+      learnCol:Hide()
+      learnRows:Reset()
+    end
+    paintRoute(iw, res)
+  end
+  local function hideRouteColumn() route:Hide(); steps:Hide(); learnCol:Hide() end
 
   local function paintDetail(w, res)
     local now = time()
@@ -1307,10 +1355,10 @@ function UI.CreateLevelUpPage(parent, ctx)
     -- columns
     local x = 0
     rail:SetShown(not narrow)
+    if narrow then nlCol:Hide() end
     if not narrow then
       local rw = math.max(math.floor(RAIL_W * scale), math.floor(W * RAIL_SHARE))
-      placeColumn(rail, 0, y, rw, bottom)
-      paintRail(rw - 2 * PAD)
+      paintRail(y, rw, bottom)
       x = rw + GAP
     end
     local rest = W - x
@@ -1318,7 +1366,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     emptyArea:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
     emptyArea:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, bottom)
     if none then
-      route:Hide(); detail:Hide()
+      hideRouteColumn(); detail:Hide()
       local line
       if not self.sel then line = L["No skill seen yet: open a profession window once."]
       else
@@ -1333,20 +1381,17 @@ function UI.CreateLevelUpPage(parent, ctx)
     empty:Hide()
     if narrow then
       if self.pane == "route" then
-        placeColumn(route, x, y, rest, bottom); detail:Hide()
-        paintBar(rest - 2 * PAD, res)
-        paintRoute(rest - 2 * PAD, res)
+        detail:Hide()
+        paintRouteColumn(x, y, rest, bottom, res)
       else
-        placeColumn(detail, x, y, rest, bottom); route:Hide()
+        placeColumn(detail, x, y, rest, bottom); hideRouteColumn()
         paintDetail(rest - 2 * PAD, res)
       end
     else
       local dw = math.max(math.floor(DETAIL_W * scale), math.floor(W * DETAIL_SHARE))
       local mw = rest - dw - GAP
-      placeColumn(route, x, y, mw, bottom)
       placeColumn(detail, x + mw + GAP, y, dw, bottom)
-      paintBar(mw - 2 * PAD, res)
-      paintRoute(mw - 2 * PAD, res)
+      paintRouteColumn(x, y, mw, bottom, res)
       paintDetail(dw - 2 * PAD, res)
     end
   end
