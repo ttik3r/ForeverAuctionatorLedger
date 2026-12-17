@@ -84,9 +84,10 @@ function GAL_text(label, nth)   -- the nth fontstring on screen showing label (a
   end
   return "none"
 end
+local function px(v) return math.floor(v + .5) end   -- frames sit on half pixels, and %d in Lua 5.4 takes integers only
 function GAL_rect(f)   -- left top width height, UI pixels
   local s = f:GetEffectiveScale()
-  return string.format("%d %d %d %d", f:GetLeft() * s, PG.SH - f:GetTop() * s, f:GetWidth() * s, f:GetHeight() * s)
+  return string.format("%d %d %d %d", px(f:GetLeft() * s), px(PG.SH - f:GetTop() * s), px(f:GetWidth() * s), px(f:GetHeight() * s))
 end
 -- geq alpha test (2x pixels, origin ox oy) covering the frame and its shown children: the AH panel, its side tabs
 -- (padded for their tab frame art) and the Open Ledger button, so the stage around them goes transparent
@@ -95,8 +96,8 @@ function GAL_mask(f, ox, oy)
   local function add(r, pad)
     local s = r:GetEffectiveScale()
     local l, t = r:GetLeft() * s, PG.SH - r:GetTop() * s
-    out[#out + 1] = string.format("between(X,%d,%d)*between(Y,%d,%d)", (l - pad) * 2 - ox,
-      (l + r:GetWidth() * s + pad) * 2 - ox, (t - pad) * 2 - oy, (t + r:GetHeight() * s + pad) * 2 - oy)
+    out[#out + 1] = string.format("between(X,%d,%d)*between(Y,%d,%d)", px((l - pad) * 2 - ox),
+      px((l + r:GetWidth() * s + pad) * 2 - ox), px((t - pad) * 2 - oy), px((t + r:GetHeight() * s + pad) * 2 - oy))
   end
   add(f, 0)
   for _, c in ipairs({ f:GetChildren() }) do if c:IsShown() and c:GetLeft() then add(c, c.key and 4 or 0) end end
@@ -145,7 +146,9 @@ capture() {
   boot ""; $P resize 2984 1700 >/dev/null; sleep 4
   click $LOGO                                                            # Ledger mode
   if want ledger; then win ledger; fi
-  if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data
+  if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data;
+    # EllesmereUI hands over an empty facade first (its default accent and panel tone), as without it its skin draws as Stone
+    lua "FAL.Ellesmere.Attach({}); return 1" >/dev/null
     for k in stone blizzard terminal ellesmere; do
       lua "AHLEDGER_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
     done
@@ -191,7 +194,7 @@ capture() {
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
       # right-click > Add to shopping list on panel rows, then the ribbon right of the X
-      for it in "Black Lotus" "Arcane Crystal" Icecap "Truesilver Bar" "Mithril Ore"; do tap "$it" 1 2; tap "Add to shopping list"; done
+      for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Major Healing Potion"; do tap "$it" 1 2; tap "Add to Ledger Shopping List"; done
       at "FAL.UI.AHPanelFrame().shopTab"
       # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
       raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(FAL.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
