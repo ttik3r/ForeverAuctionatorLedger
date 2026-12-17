@@ -16,11 +16,18 @@ Setup.LABEL = { mode = L["Mode"], alts = L["Alts"], addons = L["Add-ons"], data 
 
 local function settings() return A.DB.Get().settings end
 
--- Something the Data step can import: Journalator, Auctionator posts not imported yet, or TSM installed (its
--- Accounting CSV can be pasted).
+-- Something the Data step can import: Journalator, Forever Profiteer, Auctionator posts not imported yet, or TSM
+-- installed (its Accounting CSV can be pasted).
 function Setup.HasImportSource()
-  return (A.JImport.Available()) and true or (Setup.PostingCount() or 0) > 0
-    or A.Settings.AddonStatus("TradeSkillMaster") ~= "missing"
+  return (A.JImport.Available()) and true or (A.ProfiteerImport.Available()) and true
+    or (Setup.PostingCount() or 0) > 0 or A.Settings.AddonStatus("TradeSkillMaster") ~= "missing"
+end
+
+-- The add-on the Data step's history tile offers: Journalator, or Forever Profiteer when only it is there (with both,
+-- Profiteer's import stays in Settings > Your data).
+function Setup.HistorySource()
+  if not A.JImport.Available() and A.ProfiteerImport.Available() then return "profiteer" end
+  return "journalator"
 end
 
 -- The step keys for this profile, in order. Alts is left out when the ledger knows no other character on the realm,
@@ -43,7 +50,7 @@ function Setup.NewState()
   return {
     answered = { mode = settings().goblinomics ~= nil, MH.Alt(1) ~= nil, MH.Alt(2) ~= nil },
     seen = {},
-    imports = { journalator = false, posting = false },
+    imports = { journalator = false, posting = false, profiteer = false },
   }
 end
 
@@ -60,14 +67,15 @@ function Setup.PostingCount()
   return ok and plan.stats.postings or nil
 end
 
--- The Data step's switches as first offered: on for each import that has something to add (Journalator's count
--- comes later, from J.Preview).
+-- The Data step's switches as first offered: on for each import that has something to add (the Journalator and
+-- Profiteer counts come later, from their previews).
 function Setup.ImportDefaults(state)
   state.imports.journalator = (A.JImport.Available()) and true or false
   state.imports.posting = (Setup.PostingCount() or 0) > 0
+  state.imports.profiteer = Setup.HistorySource() == "profiteer"
 end
 
--- Records a Journalator plan (J.Map / J.Preview stats) adds.
+-- Records a Journalator or Profiteer plan (J.Map / J.Preview / P.Map stats) adds.
 function Setup.NewRecords(st)
   local n = (st.sales or 0) + (st.purchases or 0) + (st.postings or 0) + (st.failures or 0)
   for _, v in pairs(st.other or {}) do n = n + v end
@@ -76,18 +84,24 @@ end
 
 local function count(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
+local function historySummary(st)
+  return L["%s, %s, %s, %s added"]:format(count(st.sales, L["sale"], L["sales"]), count(st.purchases, L["purchase"], L["purchases"]),
+    count(st.postings, L["posting"], L["postings"]), count(st.failures, L["failed posting"], L["failed postings"]))
+end
+
 local IMPORTS = {
   { key = "journalator", label = "Journalator",
     available = function() return (A.JImport.Available()) and not A.JImport.running end,
     run = function(done) A.JImport.Run(done) end,
-    summary = function(st)
-      return L["%s, %s, %s, %s added"]:format(count(st.sales, L["sale"], L["sales"]), count(st.purchases, L["purchase"], L["purchases"]),
-        count(st.postings, L["posting"], L["postings"]), count(st.failures, L["failed posting"], L["failed postings"]))
-    end },
+    summary = historySummary },
   { key = "posting", label = L["Posting history"],
     available = function() return (A.AuctionatorPosts.Available()) and not A.AuctionatorPosts.running end,
     run = function(done) A.AuctionatorPosts.Run(done) end,
     summary = function(st) return L["%s added"]:format(count(st.postings, L["posting"], L["postings"])) end },
+  { key = "profiteer", label = "Forever Profiteer",
+    available = function() return (A.ProfiteerImport.Available()) and not A.ProfiteerImport.running end,
+    run = function(done) A.ProfiteerImport.Run(done) end,
+    summary = historySummary },
 }
 Setup.IMPORTS = IMPORTS
 

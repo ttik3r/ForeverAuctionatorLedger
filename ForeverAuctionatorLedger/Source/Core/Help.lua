@@ -76,7 +76,7 @@ H.TOPICS = {
   } },
   { key = "data", title = L["Import and backups"], q = {
     { q = L["Can I bring in my old history?"],
-      a = L["Yes: from Journalator, Auctionator and TSM. Undo last import removes what an import added."],
+      a = L["Yes: from Journalator, Forever Profiteer, Auctionator and TSM. Undo last import removes what an import added."],
       link = { settings = "yours", tab = "backup" } },
     { q = L["Are my records backed up?"],
       a = L["Two copies: one from login, and a safety copy before a reset, erase, import or restore.\nRestore them in Export, import and backups."] },

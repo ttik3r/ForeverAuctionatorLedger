@@ -111,11 +111,12 @@ end
 -- and the claim step.
 J.NativeIndex, J.ClaimNative = nativeIndex, claimNative
 
--- Our own other-activity records (no src) by char|kind|amount; each absorbs one imported record.
-local function otherIndex(db)
+-- Our own other-activity records (no src; includeImported = also earlier imports) by char|kind|amount; each absorbs
+-- one imported record.
+local function otherIndex(db, includeImported)
   local idx = {}
   for _, r in ipairs(A.Archive.OtherList(db)) do
-    if not r.src and r.kind and r.amount then
+    if (includeImported or not r.src) and r.kind and r.amount then
       local k = tostring(r.char) .. "|" .. r.kind .. "|" .. r.amount
       idx[k] = idx[k] or {}
       table.insert(idx[k], { r = r })
@@ -133,6 +134,9 @@ local function claimOther(idx, char, kind, amount, t)
   if best then best.used = true; return true end
   return false
 end
+
+-- Shared with the Forever Profiteer import.
+J.OtherIndex, J.ClaimOther = otherIndex, claimOther
 
 -- One Journalator entry -> list of { kind, amount, source, itemCount?, itemID? } (A.Other mapping rules).
 local function otherRecords(list, r)
