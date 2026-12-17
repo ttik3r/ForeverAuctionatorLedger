@@ -16581,14 +16581,31 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   local wn = _G.FALWhatsNew
   check(visible(wn), "/fal new did not open the What's new window")
   check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
-  -- FAL-576: the addon's logo at the top right, no row's text under it, and no scroll bar while the release fits
-  check(wn and visible(wn.logo), "the What's new window has no logo")
-  for _, r in ipairs(wn and wn.rows or {}) do
-    if r.fs:GetTop() > wn.logo:GetBottom() and r.fs:GetRight() > wn.logo:GetLeft() then
-      check(false, "the What's new line '" .. tostring(r.fs:GetText()) .. "' runs under the logo")
+  -- FAL-584: in every theme the window wears its frame (the title on the plaque or the flat title bar) with the logo
+  -- as its top-left corner piece, no row's text under the logo, and no scroll bar while the release fits
+  do
+    local S, skin0 = A.UI.Skin, A.UI.Skin.theme.name
+    for _, name in ipairs(A.DB.SKIN_KEYS) do
+      S.Apply(name); tickSeconds(0.1)
+      local logo = wn.logo
+      check(visible(logo), name .. ": the What's new window has no logo")
+      local bar = (wn.plaque and wn.plaque:IsShown() and wn.plaque.text) or (wn.flatTitle and wn.flatTitle:IsShown() and wn.flatTitle)
+      local title = bar and bar:GetText()
+      check(title == A.L["What's new"], name .. ": the What's new window's title bar does not say What's new")
+      local x, y = logo:GetCenter()
+      check(x and x - wn:GetLeft() < 40 and wn:GetTop() - y < 40,
+        name .. ": the What's new logo is not in the window's top-left corner")
+      for _, r in ipairs(wn.rows) do
+        local fs = r.fs
+        if fs:GetTop() > logo:GetBottom() and fs:GetBottom() < logo:GetTop()
+          and fs:GetLeft() < logo:GetRight() and fs:GetRight() > logo:GetLeft() then
+          check(false, name .. ": the What's new line '" .. tostring(fs:GetText()) .. "' runs under the logo")
+        end
+      end
+      check((wn.scroll:GetVerticalScrollRange() or 0) == 0, name .. ": one release that fits should not scroll")
     end
+    S.Apply(skin0); tickSeconds(0.1)
   end
-  check(wn and (wn.scroll:GetVerticalScrollRange() or 0) == 0, "one release that fits should not scroll")
   local newest, entry = A.WhatsNew[1], nil
   for _, r in ipairs(wn and wn.rows or {}) do if r.kind == "item" and r.data.item.text ~= "" and not entry then entry = r end end
   check(entry, "the window lists no entry of the newest release")
@@ -16598,7 +16615,11 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(not visibleTexts():find(item.text:sub(1, 40), 1, true), "the window shows the entry's whole text; its line is the subject only")
     local x, y = entry:GetCenter()
     PG.mouseMove(x, PG.SH - y); tickSeconds(0.25)
-    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 40), 1, true), "hovering an entry did not show it whole")
+    -- FAL-584: the entry as a help tooltip: its intro, then its nested items as rows (wrapped, so short prefixes)
+    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 20), 1, true), "hovering an entry did not show its intro")
+    local first = item.sections and item.sections[1].rows[1]
+    first = type(first) == "table" and (first.text or first.formula) or first
+    check(not first or tipText():find(first:sub(1, 16), 1, true), "hovering an entry did not show its rows")
     GameTooltip:Hide()
   end
   click(wn and wn.fullNotes, "Full notes"); tickSeconds(0.3)
