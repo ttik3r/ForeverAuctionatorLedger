@@ -24,6 +24,7 @@ TEXTURES = [  # what texStyle in wow/render.lua draws as "slate", the nav's Shop
     "DialogFrame\\UI-DialogBox-Background-Dark",
     "MINIMAP\\TRACKING\\Auctioneer",
     "SPELLBOOK\\SpellBook-SkillLineTab",
+    "Glues\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
 ]
 TEX_URL = "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/{}.PNG"
 ICON_URL = "https://wow.zamimg.com/images/wow/icons/large/{}.jpg"

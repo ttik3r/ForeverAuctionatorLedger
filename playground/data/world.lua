@@ -22,6 +22,7 @@ local BAG_ITEMS = {
   { 13466, 4 }, { 13467, 3 }, { 12359, 15 }, { 3858, 18 }, { 6037, 6 }, { 13452, 4 }, { 13446, 7 }, { 14342, 1 },
   { 12363, 2 }, { 13468, 1 }, { 2836, 20 }, { 2838, 30 }, { 7912, 12 }, { 2934, 25 }, { 15118, 1 }, { 15210, 1 },
   { 15127, 1 }, { 15503, 1 }, { 15610, 1 }, { 15690, 1 }, { 15877, 1 }, { 15380, 1 }, { 15760, 1 },
+  { 12365, 4 }, -- FAL-583 mockup fixture: the Dense Stone the Owned block shows
   { 6731, 1, bound = true }, { 12640, 1, bound = true },
 }
 local BAG_SIZES = { [0] = 16, [1] = 14, [2] = 14, [3] = 12 }
@@ -659,6 +660,26 @@ function D.extend(db, c)
       end
     end
     db.owned[ch] = { t = NOW - 30 * 60, list = list }
+  end
+
+  -- FAL-583 mockup fixture: Dense Stone held by three characters across the bags, the bank, the mail and the AH, and their
+  -- classes (names in class colours, class icons).
+  db.classes = { [MAIN[1]] = "DRUID", [MAIN[2]] = "MAGE", [ALTS[1]] = "PRIEST", [ALTS[2]] = "WARRIOR", [ALTS[3]] = "ROGUE" }
+  do
+    local it = byId[12365]
+    local function hold(ch, bags, bank, mail)
+      local inv = db.inv[ch]
+      inv.bags[it.id], inv.bank[it.id], inv.mail[it.id] = bags > 0 and bags or nil, bank > 0 and bank or nil, mail > 0 and mail or nil
+    end
+    local function post(ch, qty)
+      local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = qty, unit = it.base, duration = 2,
+        deposit = 1, state = "open", remaining = qty, char = ch, auctionID = 900000 + qty, mkt = it.base, ah = "faction" },
+        NOW - 2 * HOUR, "Normal-Alliance")
+      db.postings[p.id] = p
+    end
+    hold(MAIN[1], 4, 2, 1); post(MAIN[1], 3)
+    hold(MAIN[2], 2, 11, 3)
+    hold(ALTS[1], 0, 5, 0); post(ALTS[1], 6)
   end
 
   -- ### settings the pages read

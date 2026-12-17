@@ -600,7 +600,93 @@ function T.OwnedText(o, allChars)
   return row(L["Owned"], o.total .. ": " .. table.concat(parts, ", "))
 end
 
-function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
+-- FAL-583 mockup: three shapes of the Owned block in the Disenchant style (a grey header with the total, indented rows).
+-- T.OWNED_VARIANT picks one: "a" per character (class icon, name, the split by place), "b" per place (icon, who), "c"
+-- compact per character (class icon, name, small place icons with counts); anything else keeps the one row of T.OwnedText.
+T.OWNED_VARIANT = "a"
+T.OWNED_WHO = 3 -- variant b: characters named on a place's row before "+N more"
+local OWNED_PLACES = { "bags", "bank", "mail", "ah" }
+local OWNED_PLACE_ICON = { bags = "Interface\\Icons\\INV_Misc_Bag_08", bank = "Interface\\Icons\\INV_Box_01",
+  mail = "Interface\\Icons\\INV_Letter_15", ah = "Interface\\Minimap\\Tracking\\Auctioneer" }
+local OWNED_PLACE_WORD = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"], ah = L["On the AH"] }
+local CLASS_ATLAS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+
+-- The character's class icon (the character-creation atlas, cropped by the client's CLASS_ICON_TCOORDS), "" when its
+-- class is not recorded (db.classes) or the client has no coordinates for it.
+local function classIcon(char)
+  local db = A.DB.Get()
+  local file = db and type(db.classes) == "table" and db.classes[char]
+  local tc = file and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[file]
+  if not tc then return "" end
+  local function px(v) return math.floor(v * 256 + 0.5) end
+  return string.format("|T%s:0:0:0:0:256:256:%d:%d:%d:%d|t ", CLASS_ATLAS, px(tc[1]), px(tc[2]), px(tc[3]), px(tc[4]))
+end
+local function placeIcon(loc) return "|T" .. OWNED_PLACE_ICON[loc] .. ":0|t" end
+-- The class icon, then the short name in its class colour (white when the class is unknown).
+local function ownedName(e, allChars)
+  return classIcon(e.char) .. (A.MailHelper.ClassColor(e.char) or C_WHITE) .. A.Inventory.ShortName(e.char, allChars) .. C_END
+end
+-- The rows of a per-character variant: the header, then at most T.OWNED_CHARS characters (detail(e) is the dim or icon text
+-- after the name), then "+N more" with the units of the rest.
+local function ownedPerChar(o, allChars, detail)
+  local out = { { text = lbl(L["Owned"]), right = tostring(o.total) } }
+  for i, e in ipairs(o.chars) do
+    if i > T.OWNED_CHARS then
+      local rest = 0
+      for j = i, #o.chars do rest = rest + o.chars[j].total end
+      out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#o.chars - T.OWNED_CHARS)), right = lbl(tostring(rest)) }
+      break
+    end
+    out[#out + 1] = { text = T.DE_INDENT .. ownedName(e, allChars) .. " " .. detail(e), right = tostring(e.total) }
+  end
+  return out
+end
+local OWNED_VARIANTS = {
+  a = function(o, allChars) -- "Aldric  bags 4 · bank 2 · mail 1 · AH 3 | 10"
+    return ownedPerChar(o, allChars, function(e)
+      local parts = {}
+      for _, loc in ipairs(OWNED_PLACES) do
+        if (e[loc] or 0) > 0 then parts[#parts + 1] = A.Inventory.LOC_LABEL[loc] .. " " .. e[loc] end
+      end
+      return lbl(table.concat(parts, " · "))
+    end)
+  end,
+  b = function(o, allChars) -- "[bag] Bags  Aldric 4, Brynna 2 | 6"
+    local out = { { text = lbl(L["Owned"]), right = tostring(o.total) } }
+    for _, loc in ipairs(OWNED_PLACES) do
+      local who, sum = {}, 0
+      for _, e in ipairs(o.chars) do
+        local n = e[loc] or 0
+        if n > 0 then
+          sum = sum + n
+          if #who < T.OWNED_WHO then who[#who + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. n else who.more = (who.more or 0) + 1 end
+        end
+      end
+      if sum > 0 then
+        if who.more then who[#who + 1] = L["+%s more"]:format(who.more) end
+        out[#out + 1] = { text = T.DE_INDENT .. placeIcon(loc) .. " " .. C_WHITE .. OWNED_PLACE_WORD[loc] .. C_END .. " "
+          .. lbl(table.concat(who, ", ")), right = tostring(sum) }
+      end
+    end
+    return out
+  end,
+  c = function(o, allChars) -- "Aldric  [bag]4 [bank]2 [mail]1 | 7"
+    return ownedPerChar(o, allChars, function(e)
+      local parts = {}
+      for _, loc in ipairs(OWNED_PLACES) do
+        if (e[loc] or 0) > 0 then parts[#parts + 1] = placeIcon(loc) .. lbl(tostring(e[loc])) end
+      end
+      return table.concat(parts, " ")
+    end)
+  end,
+}
+
+function builders.owned(S)
+  local variant = OWNED_VARIANTS[T.OWNED_VARIANT]
+  if not variant then return T.OwnedText(S.owned, S.ownedChars) end
+  if not S.owned or S.owned.total <= 0 then return nil end
+  return variant(S.owned, S.ownedChars)
+end
 
 -- "Bag | 16 slots · 15s a slot · Cheaper: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
 -- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
@@ -1190,7 +1276,8 @@ function T.Sample(now)
     perDay = 1.7, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
-    owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
+    owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6, bags = 4, bank = 2, mail = 0, ah = 0 },
+      { char = "Brynna-Realm", total = 8, bags = 1, bank = 4, mail = 1, ah = 2 } } },
     verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200, chance = 0.8, hours = 24 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } },
