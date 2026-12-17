@@ -1,5 +1,5 @@
 -- Help page: topics on the left (A.Help.TOPICS, Core/Help.lua), their questions and answers on the right, each with
--- an optional button to the place it talks about. Opened by the ? beside the cog, Settings > Everyday > Help and /fal help;
+-- an optional button to the place it talks about. Opened by the ? beside the cog, Settings > General > Help and /fal help;
 -- /fal new opens it on What's new. Every frame is made once; a text size or skin change only places them again.
 local A = FAL
 local L = A.L

@@ -333,6 +333,17 @@ function drawStyled(p) {
       tri(TIP, KEEL, TAIL);
       ctx.fillStyle = 'rgba(0,0,0,.38)'; tri(TIP, KEEL, TAIL); break;
     }
+    case 'reset': { // Media/Reset.tga tinted by the vertex colour: the ring and head of scripts/reset_arrow.lua (y up)
+      const pt = (u, v) => [x + u * w, y + (1 - v) * h];
+      const R = 0.32, T = 0.13, g0 = 20 * Math.PI / 180, g1 = 80 * Math.PI / 180, steps = 40;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) { const a = g1 + (2 * Math.PI - (g1 - g0)) * i / steps; ctx.lineTo(...pt(0.5 + Math.cos(a) * (R + T / 2), 0.5 + Math.sin(a) * (R + T / 2))); }
+      for (let i = steps; i >= 0; i--) { const a = g1 + (2 * Math.PI - (g1 - g0)) * i / steps; ctx.lineTo(...pt(0.5 + Math.cos(a) * (R - T / 2), 0.5 + Math.sin(a) * (R - T / 2))); }
+      ctx.closePath(); ctx.fill();
+      const ux = Math.cos(g0), uy = Math.sin(g0), tx = -uy, ty = ux, bx = 0.5 + ux * R, by = 0.5 + uy * R;
+      ctx.beginPath(); ctx.moveTo(...pt(bx + ux * 0.17, by + uy * 0.17)); ctx.lineTo(...pt(bx - ux * 0.17, by - uy * 0.17));
+      ctx.lineTo(...pt(bx + tx * 0.22, by + ty * 0.22)); ctx.closePath(); ctx.fill(); break;
+    }
     case 'slate': drawSlate(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
     case 'ringframe': ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1.5, 0, 7); ctx.stroke(); break; // portrait ring: hollow

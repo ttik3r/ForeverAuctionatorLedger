@@ -248,6 +248,7 @@ local function texStyle(t)
   if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
   if fl:find("media\\goblinring", 1, true) then return "goblinring" end
   if fl:find("media\\paperplane", 1, true) then return "paperplane" end
+  if fl:find("media\\reset", 1, true) then return "reset" end
   if fl:find("ui%-chaticon%-scrolldown") then return "arrowdown" end
   if fl:find("tempportraitalphamask", 1, true) then return "disc" end
   if fl:find("minimap\\tracking\\", 1, true) then return "tracking" end

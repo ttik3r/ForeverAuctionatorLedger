@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   eq(#hits, 2, "the hits are capped")
   eq(n, 4, "the count is not")
   eq(select(2, SE.Search(index, "t.s")), 0, "the query is plain text, not a pattern")
-  eq(SE.SearchPlace(index[1]), "Everyday > Look", "a row's place is its section and card")
+  eq(SE.SearchPlace(index[1]), "General > Look", "a row's place is its section and card")
   eq(SE.SearchPlace(index[4]), "Prices and deals > Deals and the Sniper", "a Goblinomics row's place names its card")
   eq(SE.SearchPlace({ section = "about", text = "x" }), "About", "a row of a section with no card is placed by the section")
 
@@ -37,7 +37,7 @@ return function(A, eq, fresh, NOW)
   local places = SE.SearchPlaces({ index[1], index[3], index[5], index[2], index[4] })
   eq(#places, 3, "three places")
   eq(places[1].place .. "|" .. #places[1].rows .. "|" .. tostring(places[1].sec == index[5]),
-    "Everyday > Look|2|true", "Look gathers its two rows and its own record, wherever they came in the hits")
+    "General > Look|2|true", "Look gathers its two rows and its own record, wherever they came in the hits")
   eq(places[1].rows[2], index[2], "rows keep their order")
   eq(places[2].section .. "|" .. places[2].tab, "everyday|minimap", "the minimap card is a place of its own")
   eq(places[3].place .. "|" .. places[3].tab, "Prices and deals > Deals and the Sniper|sniper", "a Goblinomics card is a place of its own")
@@ -132,6 +132,10 @@ return function(A, eq, fresh, NOW)
   eq(H.Full(notes[1].items[2]), "A1. More.", "the whole entry: subject, then the rest")
   eq(H.Full(notes[1].items[3]), "C1.", "an entry that is only a subject")
   eq(H.Full({ subject = "Mail", text = ", too." }), "Mail, too.", "a rest that goes on with punctuation: no space before it")
+  eq(H.Full({ subject = "S.", text = "Intro.", sections = { { rows = { "Row." } },
+    { heading = "Clicks", rows = { { term = "Shift-click", text = "link it" }, { formula = "a = b" } } } }, foot = "(thanks @tom)" }),
+    "S. Intro.\n  - Row.\n  Clicks\n  - Shift-click: link it\n  - a = b\n  (thanks @tom)",
+    "an entry's tooltip rows follow, one per line, under their headings")
   local rowText = function(rows)
     local t = {}
     for i, r in ipairs(rows) do t[i] = r.kind .. ":" .. (r.item and r.item.subject or r.text) end

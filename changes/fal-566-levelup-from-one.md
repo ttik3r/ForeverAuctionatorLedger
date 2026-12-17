@@ -2,10 +2,14 @@
 section: added
 ---
 - **Plan a profession nobody has yet: /fal levelup <profession> (FAL-566).**
-  /fal levelup now takes a profession name ("tail" is enough for Tailoring)
-  and an optional target, in English or in your client's own profession
-  names. When your character doesn't have it, the plan starts from the best
-  skill another of your characters has in it; when none of them has it, it
-  starts at skill 1 and goes to 75 unless you give a target, on the recipes
-  you learn with the profession and the trainer's. Can learn climbs from
-  skill 1 now count those starting recipes too. Needs Recipe sources.
+  /fal levelup takes a profession name and an optional target.
+  - **Names**
+    - "tail" is enough for Tailoring.
+    - English or your client's own profession names work.
+  - **Where the plan starts**
+    - Your character has it: from its skill.
+    - Another character has it: from the best skill among them.
+    - Nobody has it: from skill 1 to 75, unless you give a target.
+  - A new profession uses the recipes you learn with it and the trainer's.
+  - Can learn climbs from skill 1 count those starting recipes too.
+  - Needs Recipe sources.
