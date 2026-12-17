@@ -20,7 +20,7 @@ V.DEPOSIT_RATE = A.Util.DEPOSIT_RATE
 V.DURATION_MULT = A.Util.DEPOSIT_MULT -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
-V.DEFAULT_MIN_GAIN = 100 -- 1s a unit: the AH trip is not worth less
+V.DEFAULT_MIN_GAIN = 0 -- off: the AH wins whenever it nets more (FAL-596)
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
 
 -- The min gain per unit (copper) the AH needs over the vendor: settings.verdictMinGain, nil = the default, 0 = none.

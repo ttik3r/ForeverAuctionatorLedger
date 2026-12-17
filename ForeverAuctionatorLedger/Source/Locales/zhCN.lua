@@ -3570,5 +3570,5 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["AH would net %s, but you never sold one"] = "拍卖行可得%s，但你从未卖出过"
   L["AH would net %s, under your min gain"] = "拍卖行可得%s，低于你的最低差额"
   L["AH must beat vendor by"] = "拍卖行至少比商人多"
-  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear you never sold on the AH always say vendor."] = "按单件计，扣除拍卖行手续费和保证金后：拍卖行所得须比商人收购价多出这个数，否则建议卖给商人。输入 50s 或 2s；0 关闭，留空恢复为 1s。你从未在拍卖行卖出过的灰色物品和白色装备总是建议卖给商人。"
+  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. At 0, the default, the AH wins whenever it nets more. Type 50s or 2s to raise it. Grey items and white gear you never sold on the AH always say vendor."] = "按单件计，扣除拍卖行手续费和保证金后：拍卖行所得须比商人收购价多出这个数，否则建议卖给商人。默认为 0：只要拍卖行所得更多就建议拍卖行。输入 50s 或 2s 可提高门槛。你从未在拍卖行卖出过的灰色物品和白色装备总是建议卖给商人。"
 end)

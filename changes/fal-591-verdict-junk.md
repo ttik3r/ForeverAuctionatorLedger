@@ -7,7 +7,8 @@ section: changed
     - Their AH price is only what sellers ask.
     - The AH scans count an expired listing as one that sold.
   - **Other items**
-    - They need to make at least 1s a unit more on the AH than a vendor pays.
-    - Set the amount in Settings > General > Sell verdict (0 turns it off).
+    - The AH wins whenever it nets more than a vendor pays.
+    - Settings > General > Sell verdict can make it beat the vendor by a set
+      amount a unit; it is off by default.
   - The runner-up row and the My Bags hover say what the AH would make and
     why it lost.

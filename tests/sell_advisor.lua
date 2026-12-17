@@ -78,8 +78,10 @@ return function(A, eq, fresh, NOW)
   eq(V.WaitMark(wv, 1300, 0.05) ~= nil, true, "usual AH 2s 85c over: marked")
   eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, junk = true }), 5000, 0.05), nil,
     "junk: no wait mark")
-  -- the setting: nil is the 1s default, 0 is off
-  eq(V.MinGain(nil), 100, "no settings: 1s"); eq(V.MinGain({}), 100, "unset: 1s")
+  -- the setting: off (0) unset (FAL-596: when in doubt the AH wins), a set amount holds
+  eq(V.MinGain(nil), 0, "no settings: off"); eq(V.MinGain({}), 0, "unset: off")
+  eq(V.Compute({ chance = 0.9, market = 87, cut = 0.05, deposit = 1, vendor = 20, minGain = V.MinGain({}) }).best, "ah",
+    "a reagent at 87c against a 20c vendor, no setting: AH")
   eq(V.MinGain({ verdictMinGain = 0 }), 0, "0: off"); eq(V.MinGain({ verdictMinGain = 2500 }), 2500, "a set amount")
 
   -- ## Disenchant: picked only when a character is known to disenchant. The DE value (gross mat prices)
@@ -421,7 +423,7 @@ return function(A, eq, fresh, NOW)
   eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
   A.DEDeals.Skill = oldSkill
   db.canDE = nil
-  -- FAL-591: junk with no sale evidence says vendor, the rest needs the min gain (settings.verdictMinGain, 1s unset)
+  -- FAL-591: junk with no sale evidence says vendor, the rest needs the min gain (settings.verdictMinGain, off unset)
   local JQ, plainGI, plainPrice = 0, GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID
   GetItemInfo = function(id)
     if (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return "Rag", nil, JQ, 5, 1, "", "", 1, "", 0, 10 end
