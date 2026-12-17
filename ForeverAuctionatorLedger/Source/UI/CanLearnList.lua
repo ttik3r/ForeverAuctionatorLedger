@@ -2,7 +2,8 @@
 -- how to get them (a word in the list, the whole line in the row's tooltip), what one craft makes and after how many
 -- crafts the recipe has paid for itself. Two scopes: Can learn now (a character has the profession at the skill) and
 -- All recipes (any profession, also those no character has, and the trainer's recipes: those whose skill is an estimate
--- stay out of Can learn now), and a profession filter (settings.learnScope, settings.learnProf). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
+-- stay out of Can learn now), a profession filter (settings.learnScope, settings.learnProf), and the filter bar under them
+-- (FAL-611). Opened over the Crafts list by the bar's "Can learn" button. Read-only: a click on a row peeks at the
 -- recipe item (UI.PeekItem); its right-click menu adds Guide me to its source while Polestar can guide (FAL-500).
 local A = FAL
 local L = A.L
@@ -64,8 +65,9 @@ function UI.CreateCanLearnList(parent, anchor)
     UI.OpenMenu(self, function(_, root)
       local n, names = {}, {}
       local all = allScope()
+      local s = UI.Settings()
       for _, r in ipairs(obj.all) do
-        if all or canNow(r) then
+        if (all or canNow(r)) and obj.Passes(r, s) then
           if not n[r.prof] then n[r.prof] = 0; names[#names + 1] = r.prof end
           n[r.prof] = n[r.prof] + 1
         end
@@ -81,6 +83,152 @@ function UI.CreateCanLearnList(parent, anchor)
   end), 120)
   profBtn:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   obj.nowChip, obj.allChip, obj.profButton = nowChip, allChip, profBtn
+
+  -- The filter bar (FAL-611): Skill at least / at most, Max craft cost (one craft's materials, r.cost), Max recipe price,
+  -- Min profit (per craft; 0 = any profit), Pays back at most (crafts), Source, and Clear filters. Saved in settings
+  -- (FILTERS). A set filter hides a recipe with no known amount for it. The groups wrap onto more lines in a narrow window.
+  local FILTERS = { "learnSkillMin", "learnSkillMax", "learnMaxCost", "learnMaxPrice", "learnMinProfit", "learnPayback", "learnSource" }
+  function obj.Passes(r, s)
+    if s.learnSkillMin and r.skill < s.learnSkillMin then return false end
+    if s.learnSkillMax and r.skill > s.learnSkillMax then return false end
+    if s.learnMaxCost and not (r.cost and r.cost <= s.learnMaxCost) then return false end
+    if s.learnMaxPrice and not (r.price and r.price <= s.learnMaxPrice) then return false end
+    if s.learnMinProfit and not (r.profit and r.profit >= s.learnMinProfit) then return false end
+    if s.learnPayback and not (r.payback and r.payback <= s.learnPayback) then return false end
+    local src = s.learnSource
+    if src and not (src == "ah" and r.ah or r.srcKind == src) then return false end
+    return true
+  end
+  local function filtersOn(s)
+    for _, k in ipairs(FILTERS) do if s[k] ~= nil then return true end end
+    return false
+  end
+  local filterBar = CreateFrame("Frame", nil, frame)
+  filterBar:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
+  filterBar:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -S.Compact("gap"))
+  filterBar:SetHeight(26)
+  local groups = {}
+  local function group(label)
+    local g = CreateFrame("Frame", nil, filterBar)
+    g.label = label and S.Label(g, label)
+    g.parts = {}
+    groups[#groups + 1] = g
+    return g
+  end
+  local function hint(box, title)
+    box.edit:HookScript("OnEnter", function(self)
+      local tip = S.Tip(self, "ANCHOR_BOTTOM")
+      if not tip then return end
+      tip:Title(title, "gold"):Line(L["A recipe with no known amount is hidden while this is set."], "white", true):Show()
+    end)
+    box.edit:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+  -- a whole number: empty or 0 = no filter
+  local function numberBox(g, key, placeholder)
+    local b = S.SearchBox(g, placeholder, function(t)
+      local v = tonumber(t)
+      v = v and v > 0 and v or nil
+      if UI.Settings()[key] == v then return end
+      UI.Settings()[key] = v; apply()
+    end, 0.4)
+    b.edit:SetNumeric(true)
+    b.edit:SetMaxLetters(4)
+    b.key = key
+    g.parts[#g.parts + 1] = b
+    return b
+  end
+  -- an amount (UI.MoneyBox): empty = no filter; 0 counts for Min profit alone (any profit)
+  local function moneyBox(g, key)
+    local b = UI.MoneyBox(g, L["empty = %s"]:format(L["no limit"]), function(v)
+      UI.Settings()[key] = v and (v > 0 or key == "learnMinProfit") and math.min(v, 1e12) or nil
+      apply()
+    end, true)
+    b.key, b.money = key, true
+    g.parts[#g.parts + 1] = b
+    return b
+  end
+  local skillG = group(L["Skill"])
+  local boxes = { skillMin = numberBox(skillG, "learnSkillMin", L["At least"]), skillMax = numberBox(skillG, "learnSkillMax", L["At most"]) }
+  local costG = group(L["Max craft cost"])
+  boxes.maxCost = moneyBox(costG, "learnMaxCost")
+  local priceG = group(L["Max recipe price"])
+  boxes.maxPrice = moneyBox(priceG, "learnMaxPrice")
+  local profitG = group(L["Min profit"])
+  boxes.minProfit = moneyBox(profitG, "learnMinProfit")
+  local paybackG = group(L["Pays back"])
+  boxes.payback = numberBox(paybackG, "learnPayback", L["At most"])
+  hint(boxes.maxCost, L["Max craft cost"]); hint(boxes.maxPrice, L["Max recipe price"])
+  hint(boxes.minProfit, L["Min profit"]); hint(boxes.payback, L["Pays back"])
+  local srcG = group(nil)
+  local srcDD = S.Dropdown(srcG, {
+    width = 100, fit = true,
+    items = function()
+      return { { value = false, text = L["Any source"] }, { value = "ah", text = L["AH"] }, { value = "vendor", text = L["Vendor"] },
+        { value = "drop", text = L["Drop"] }, { value = "quest", text = L["Quest"] }, { value = "trainer", text = L["Trainer"] } }
+    end,
+    get = function() return UI.Settings().learnSource or false end,
+    set = function(v) UI.Settings().learnSource = v or nil; apply() end,
+  })
+  srcG.parts[1] = srcDD.frame
+  local clearG = group(nil)
+  local clearBtn = S.FitWidth(S.Button(clearG, L["Clear filters"], 80, "compact", function()
+    local s = UI.Settings()
+    for _, k in ipairs(FILTERS) do s[k] = nil end
+    for _, b in pairs(boxes) do b.edit:ClearFocus() end
+    apply()
+  end), 80)
+  clearG.parts[1] = clearBtn
+  obj.filterBoxes, obj.sourceButton, obj.clearButton, obj.filterBar = boxes, srcDD.frame, clearBtn, filterBar
+  local flow = S.Flow(filterBar, { gap = 14, rowGap = 4, wrap = true })
+  local flowItems = {}
+  for _, g in ipairs(groups) do flowItems[#flowItems + 1] = { b = g } end
+  flow:Set(flowItems)
+  local measure = S.Text(filterBar, S.FONT)
+  measure:Hide()
+  -- Each group's label then its controls in a line; the groups flow over the bar's width, the bar takes their height.
+  local function layoutFilters()
+    for _, g in ipairs(groups) do
+      local x, h = 0, 1
+      if g.label then
+        g.label:ClearAllPoints()
+        g.label:SetPoint("LEFT", g, "LEFT", 0, 0)
+        x = math.ceil(g.label:GetUnboundedStringWidth()) + 6
+      end
+      for _, p in ipairs(g.parts) do
+        if p.money then UI.FitMoneyBox(p, 70)
+        elseif p.edit then -- a number box: room for its placeholder or 4 digits
+          local w = 0
+          for _, t in ipairs({ "9999", p.edit.placeholder:GetText() or "" }) do
+            measure:SetText(t)
+            w = math.max(w, measure:GetUnboundedStringWidth())
+          end
+          local l, r = p.edit:GetTextInsets()
+          p:SetWidth(math.max(40, math.ceil(w) + 16 + (l or 0) + (r or 0) + 2))
+        end
+        p:ClearAllPoints()
+        p:SetPoint("LEFT", g, "LEFT", x, 0)
+        x = x + p:GetWidth() + 4
+        h = math.max(h, p:GetHeight())
+      end
+      g:SetSize(math.max(1, x - 4), h)
+    end
+    filterBar:SetHeight(math.max(1, flow:Fit(filterBar:GetWidth())))
+  end
+  obj.LayoutFilters = layoutFilters
+  frame:HookScript("OnSizeChanged", layoutFilters)
+  S.OnTextSize(function()
+    layoutFilters()
+    if C_Timer and C_Timer.After then C_Timer.After(0, layoutFilters) end -- the font may measure short until it is ready
+  end)
+  -- The saved filters into the boxes; a box being typed in keeps its text.
+  local function fillBoxes(s)
+    for _, b in pairs(boxes) do
+      local v = s[b.key]
+      local text = v and (b.money and U.PlainMoney(v) or tostring(v)) or ""
+      if b.money then b.shown = text end
+      if not b.edit:HasFocus() and b:GetText() ~= text then b:SetText(text) end
+    end
+  end
 
   -- The Climb column is All recipes only, and only at the stock text size. col.drop is not enough: it hides a column
   -- only when the fixed columns outgrow the list, and grown text squeezes the Who cell (flexible) long before that;
@@ -148,12 +296,13 @@ function UI.CreateCanLearnList(parent, anchor)
         end
       end
       if r.skillEst then tip:Line(L["The skill is an estimate: the game data has no trainer skill or price."], "dim", true) end
+      if r.cost then tip:Line(L["Craft cost: %s"]:format(U.Coins(r.cost, true))) end
       if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
       if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
       if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
     end,
     emptyText = EMPTY })
-  list.frame:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
+  list.frame:SetPoint("TOPLEFT", filterBar, "BOTTOMLEFT", 0, -S.Compact("gap"))
   list.frame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
   obj.list = list
 
@@ -206,8 +355,9 @@ function UI.CreateCanLearnList(parent, anchor)
     local all, prof = allScope(), s.learnProf
     local rows, nNow, nAll = {}, 0, 0
     self.loading = false
-    if all and not self.climbed then
-      -- the climbs cost a planner run per profession: only the scope that shows them, once per refresh of the rows
+    if (all or s.learnPayback) and not self.climbed then
+      -- the climbs cost a planner run per profession: only the scope that shows them (or a Pays back filter, which counts
+      -- them in the All recipes chip), once per refresh of the rows
       local db = A.DB.Get()
       local src = A.LevelUp.Sources(db)
       src.memo = true
@@ -215,7 +365,7 @@ function UI.CreateCanLearnList(parent, anchor)
       self.climbed = true
     end
     for _, r in ipairs(self.all) do
-      if not prof or r.prof == prof then
+      if (not prof or r.prof == prof) and obj.Passes(r, s) then
         nAll = nAll + 1
         if canNow(r) then nNow = nNow + 1 end
         if all or canNow(r) then
@@ -235,8 +385,14 @@ function UI.CreateCanLearnList(parent, anchor)
     allChip:SetSelected(all)
     profBtn:SetLabel(prof or L["All professions"])
     profBtn:SetSelected(prof ~= nil)
+    local on = filtersOn(s)
+    fillBoxes(s)
+    srcDD.Update()
+    srcDD.frame:SetSelected(s.learnSource ~= nil)
+    clearBtn:SetEnabled(on)
+    layoutFilters()
     list:Reflow()
-    list:SetEmptyText(prof and L["No %s recipes here."]:format(prof) or EMPTY)
+    list:SetEmptyText(on and L["Nothing matches the filters"] or prof and L["No %s recipes here."]:format(prof) or EMPTY)
     self:Sort()
     local spec
     if all then

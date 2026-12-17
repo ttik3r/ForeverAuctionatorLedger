@@ -5755,6 +5755,19 @@ do
       check(ar and pr and not overlaps(ar, pr), "can learn " .. where .. ": All recipes overlaps the profession button")
       local hr = rect(ll.list.frame)
       check(hr and nr and hr[4] <= nr[2] + 1, "can learn " .. where .. ": the rows start over the scope chips")
+      -- FAL-611: every filter control inside the list, none over another, the rows under the filter bar
+      local fcs = { ll.filterBoxes.skillMin, ll.filterBoxes.skillMax, ll.filterBoxes.maxCost, ll.filterBoxes.maxPrice,
+        ll.filterBoxes.minProfit, ll.filterBoxes.payback, ll.sourceButton, ll.clearButton }
+      for i, f in ipairs(fcs) do
+        local fr = rect(f)
+        check(visible(f) and fr and inside(fr, lr), "can learn " .. where .. ": filter control " .. i .. " is hidden or leaves the list")
+        check(fr and nr and fr[4] <= nr[2] + 1, "can learn " .. where .. ": filter control " .. i .. " sits over the scope chips")
+        check(fr and hr and fr[2] >= hr[4] - 1, "can learn " .. where .. ": the rows start over filter control " .. i)
+        for j = i + 1, #fcs do
+          local gr = rect(fcs[j])
+          check(not (fr and gr and overlaps(fr, gr)), "can learn " .. where .. ": filter control " .. i .. " overlaps " .. j)
+        end
+      end
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
@@ -5957,6 +5970,74 @@ do
     "Can learn now in a profession nobody has: no rows, and the empty text names it")
   click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
+  do -- FAL-611: the filter bar narrows both scopes by skill, craft cost, recipe price, profit, payback and source
+    local s, fb = A.UI.Settings(), ll.filterBoxes
+    local function typeIn(box, text)
+      click(box.edit, "can learn filter box")
+      box.edit:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      PG.key("Enter")
+      tickSeconds(0.6); checkNoErrors("can learn filter " .. text)
+    end
+    local function every(pred) for _, r in ipairs(ll.rows) do if not pred(r) then return false end end return #ll.rows > 0 end
+    local function chipCounts() return textOf(ll.allChip) == A.L["All recipes (%d)"]:format(#ll.rows) end
+    local function median(field)
+      local t = {}
+      for _, r in ipairs(ll.rows) do if r[field] then t[#t + 1] = r[field] end end
+      table.sort(t)
+      return t[math.floor(#t / 2) + 1], #t
+    end
+    click(ll.allChip, "All recipes for the filters"); tickSeconds(0.2)
+    local base, nVendor, nAH = #ll.rows, 0, 0
+    for _, r in ipairs(ll.rows) do
+      if r.srcKind == "vendor" then nVendor = nVendor + 1 end
+      if r.ah then nAH = nAH + 1 end
+    end
+    check(visible(fb.skillMin) and visible(fb.maxCost) and visible(ll.sourceButton) and not ll.clearButton:IsEnabled()
+      and visibleTexts():find("MAX CRAFT COST", 1, true) and visibleTexts():find("MAX RECIPE PRICE", 1, true),
+      "Can learn: the filter bar should show its boxes, with Clear filters off")
+    local mid = median("skill")
+    typeIn(fb.skillMin, tostring(mid))
+    check(s.learnSkillMin == mid and #ll.rows < base and every(function(r) return r.skill >= mid end) and chipCounts()
+      and ll.clearButton:IsEnabled(), "Skill at least " .. tostring(mid) .. ": recipes at that skill or above, counted on the chip")
+    typeIn(fb.skillMax, tostring(mid))
+    check(s.learnSkillMax == mid and every(function(r) return r.skill == mid end), "Skill " .. tostring(mid) .. " to " .. tostring(mid) .. ": that skill only")
+    typeIn(fb.skillMin, ""); typeIn(fb.skillMax, "")
+    check(s.learnSkillMin == nil and s.learnSkillMax == nil and #ll.rows == base and not ll.clearButton:IsEnabled(), "empty Skill boxes: every recipe again")
+    for _, f in ipairs({ { "cost", fb.maxCost, "learnMaxCost" }, { "price", fb.maxPrice, "learnMaxPrice" } }) do
+      local v, n = median(f[1])
+      check(v ~= nil and n < base, "the test data should have recipes with and without a " .. f[1])
+      if v then
+        typeIn(f[2], A.Util.PlainMoney(v))
+        local cap = s[f[3]]
+        check(cap and #ll.rows < base and every(function(r) return r[f[1]] and r[f[1]] <= cap end),
+          "Max " .. f[1] .. " " .. A.Util.PlainMoney(v) .. ": recipes with a known " .. f[1] .. " at or under it only")
+        typeIn(f[2], "")
+        check(s[f[3]] == nil and #ll.rows == base, "an empty Max " .. f[1] .. " box: every recipe again")
+      end
+    end
+    typeIn(fb.minProfit, "0")
+    check(s.learnMinProfit == 0 and #ll.rows < base and every(function(r) return r.profit and r.profit >= 0 end), "Min profit 0: recipes with a known profit only")
+    local pb = median("payback")
+    typeIn(fb.payback, tostring(pb))
+    check(s.learnPayback == pb and every(function(r) return r.payback and r.payback <= pb end), "Pays back at most " .. tostring(pb) .. " crafts")
+    click(ll.clearButton, "Clear filters"); tickSeconds(0.2)
+    check(s.learnMinProfit == nil and s.learnPayback == nil and #ll.rows == base and fb.minProfit:GetText() == "" and fb.payback:GetText() == "",
+      "Clear filters: every recipe again, the boxes empty")
+    click(menuEntry(openMenu(ll.sourceButton, "source filter"), "Vendor"), "Vendor"); tickSeconds(0.2)
+    check(s.learnSource == "vendor" and textOf(ll.sourceButton) == "Vendor" and nVendor > 0 and #ll.rows == nVendor
+      and every(function(r) return r.srcKind == "vendor" end), "Source Vendor: the " .. nVendor .. " vendor recipes only, got " .. #ll.rows)
+    click(menuEntry(openMenu(ll.sourceButton, "source filter again"), "AH"), "AH"); tickSeconds(0.2)
+    check(s.learnSource == "ah" and #ll.rows == nAH, "Source AH: the " .. nAH .. " recipes with an AH price only, got " .. #ll.rows)
+    typeIn(fb.skillMin, "9999")
+    check(#ll.rows == 0 and visibleTexts():find("Nothing matches the filters", 1, true) ~= nil, "no recipe left: the empty text names the filters")
+    dp:Refresh(); tickSeconds(0.2) -- the filters are settings: a refresh keeps them and the boxes show them
+    check(s.learnSkillMin == 9999 and fb.skillMin:GetText() == "9999" and #ll.rows == 0, "the filters should survive a refresh")
+    click(ll.clearButton, "Clear filters again"); tickSeconds(0.2)
+    check(s.learnSource == nil and s.learnSkillMin == nil and #ll.rows == base and textOf(ll.sourceButton) == "Any source", "Clear filters: the source too")
+    click(ll.nowChip, "Can learn now after the filters"); tickSeconds(0.2)
+    check(#ll.rows == nNow, "Can learn now should be back to its own list")
+  end
   do -- FAL-557: under each recipe, the item one craft makes, tabbed once; every sort keeps the pair together
     local ROBE, ROBE_OUT, OIL, OIL_OUT, ENCH = 2598, 2572, 6068, 3824, 11038
     local MADE = { [ROBE_OUT] = { "Red Linen Robe", 2 }, [OIL_OUT] = { "Shadow Oil of the Northern Mists", 1 } }
