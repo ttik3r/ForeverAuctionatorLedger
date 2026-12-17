@@ -1,145 +1,211 @@
--- Stats > Phases: your markers and the before/after price compare around the chosen marker for the watched
--- items. Numbers come from Ledger/Phases.lua.
+-- Stats > Before & after: did prices move after a date? The watched items' 7 days after a marker (your dated markers
+-- and the game's events) against the 7 days before. Numbers come from Ledger/Phases.lua.
 -- UI.BuildPhases(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = FAL
 local L = A.L
 local UI = A.UI
 local S = UI.Skin
+local C = S.C
 local U = A.Util
 
-local MAX_WATCHED = 15
-local MAX_MARKER_LINES = 7 -- marker lines shown around the chosen one; the rest are counted, so the compare list keeps its room
-
 if StaticPopupDialogs then
-  local function value(self)
-    local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
-    return box and box:GetText() or ""
-  end
-  local function done(ok, why)
-    if ok then A.Data.Changed() else A.Print(why) end
-  end
-  StaticPopupDialogs.FAL_ADD_MARKER = {
-    text = L["Enter the date and name, for example: 2026-12-05 Raid release"],
-    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
-    OnAccept = function(self)
-      local day, name = value(self):match("^%s*(%S+)%s+(.-)%s*$")
-      done(A.Phases.Add(A.DB.Get().settings, day, name))
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
   StaticPopupDialogs.FAL_REMOVE_MARKER = {
-    text = L["Remove the phase marker %s?"],
+    text = L["Remove the date %s?"],
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
-    OnAccept = function(_, id) done(A.Phases.Remove(A.DB.Get().settings, id)) end,
+    OnAccept = function(_, id)
+      local ok, why = A.Phases.Remove(A.DB.Get().settings, id)
+      if ok then A.Data.Changed() else A.Print(why) end
+    end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 end
 
+-- The Add a date dialog: one line holding a date and a name in either order (Phases.ParseEntry). A mistake keeps the
+-- dialog open with the text and says what to fix.
+local addDialog
+local function buildAddDialog()
+  local d = S.Dialog("FALAddDateFrame", 380, 168, L["Add a date"])
+  d.help = S.Text(d, S.FONT_SMALL, "LEFT", C.muted)
+  d.help:SetWordWrap(true)
+  d.help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -38)
+  d.help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -38)
+  d.help:SetText(L["A date and a name, in either order. For example: 2026-12-05 Raid release"])
+  d.box = S.SearchBox(d, "2026-12-05 Raid release")
+  d.box:SetPoint("TOPLEFT", d.help, "BOTTOMLEFT", 0, -8)
+  d.box:SetPoint("TOPRIGHT", d.help, "BOTTOMRIGHT", 0, -8)
+  d.status = S.Text(d, S.FONT_SMALL, "LEFT", C.red)
+  d.status:SetWordWrap(true)
+  d.status:SetPoint("TOPLEFT", d.box, "BOTTOMLEFT", 0, -6)
+  d.status:SetPoint("TOPRIGHT", d.box, "BOTTOMRIGHT", 0, -6)
+  d.ok = S.ActionButton(d, L["Add"], 90, nil, function() d:Submit() end)
+  d.ok:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
+  d.cancel = S.Button(d, L["Cancel"], 90, nil, function() d:Hide() end)
+  d.cancel:SetPoint("RIGHT", d.ok, "LEFT", -6, 0)
+  d.box.edit:HookScript("OnEnterPressed", function() d:Submit() end)
+  function d:Submit()
+    local day, t, label = A.Phases.ParseEntry(self.box:GetText())
+    if not day then self.status:SetText(t); return end
+    local mk = A.Phases.Add(A.DB.Get().settings, day, label)
+    self:Hide()
+    if self.onAdded then self.onAdded(mk) end
+    A.Data.Changed()
+  end
+  return d
+end
+
+-- Opens the Add a date dialog empty; onAdded(marker) runs after a marker is added.
+function UI.ShowAddDate(onAdded)
+  if not A.DB.ready then return end
+  addDialog = addDialog or buildAddDialog()
+  addDialog.onAdded = onAdded
+  addDialog.box:SetText("")
+  addDialog.status:SetText("")
+  addDialog:Show()
+  addDialog.box.edit:SetFocus()
+end
+
 function UI.BuildPhases(page, ctx, section, H)
-  local P, M = A.Phases, A.Market
+  local P = A.Phases
   local ph = section("phases")
-  local chosenId -- chosen marker's id (page-local, defaults to the latest marker that has started); an id, not an
-  -- index, so event markers entering or leaving the list don't switch the compare
-  local function indexOf(ms, id) for i, m in ipairs(ms) do if m.id == id then return i end end end
-
   local function settings() return A.DB.Get().settings end
+  local function dayText(t) return date("%Y-%m-%d", t) end
+  local function shortDay(t) return date("%m/%d", t) end
 
-  -- ## Markers and the chosen one
-  H.subheading(ph, L["Markers"], 0, 0)
-  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, nil, function(self)
-    UI.OpenMenu(self, function(_, root)
-      for _, marker in ipairs(P.Markers(settings())) do
-        root:CreateButton(marker.label, function() StaticPopup_Show("FAL_REMOVE_MARKER", marker.label, nil, marker.id) end)
-      end
-    end)
-  end), 130)
-  removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
-  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, nil, function()
-    StaticPopup_Show("FAL_ADD_MARKER")
-  end), 110)
-  addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
-  local markerFS = H.textBlock(ph, S.FONT, nil, 8)
-  markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
-  markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
-  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, nil, function()
+  -- The marker compared around: page.phasesMarker (an id, page-local; an id rather than an index, so event markers
+  -- entering or leaving the list don't switch it), else Phases.Default. Returns the list and the marker.
+  local function current(now)
+    local ms = P.All(settings(), now)
+    for _, m in ipairs(ms) do if m.id == page.phasesMarker then return ms, m end end
+    local m = P.Default(ms, now)
+    page.phasesMarker = m and m.id
+    return ms, m
+  end
+
+  -- The biggest price move around the marker, for the section list and the header: { row, marker } or nil. Kept in
+  -- page.cache (dropped with the data) per marker.
+  function page:PhasesTop()
+    local c = self.cache or {}
+    local now = time()
+    local _, marker = current(now)
+    if not marker then return nil end
+    if not (c.PhasesTop and c.PhasesTop.id == marker.id) then
+      local db = A.DB.Get()
+      local r = P.Rows(db, db.settings, now, marker)[1]
+      c.PhasesTop = { id = marker.id, top = r and r.R.ok and r.R.closePct and { row = r, marker = marker } or false }
+    end
+    return c.PhasesTop.top or nil
+  end
+
+  -- ## What it does, and the date picked
+  local intro = H.textBlock(ph, S.FONT, nil, 8)
+  intro:SetText(L["Did prices move after a date? Compares your watched items in the 7 days after a date with the 7 days before."])
+  local bar = CreateFrame("Frame", nil, ph)
+  bar:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, 0)
+  bar:SetPoint("TOPRIGHT", intro, "BOTTOMRIGHT", 0, 0)
+  bar:SetHeight(S.theme.btnH)
+  local removeBtn = S.FitWidth(S.Button(bar, L["Remove"], 80, nil, function()
+    local _, m = current(time())
+    if m and not m.event then StaticPopup_Show("FAL_REMOVE_MARKER", m.label, nil, m.id) end
+  end), 80)
+  removeBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+  local addBtn = S.FitWidth(S.Button(bar, L["Add date..."], 100, nil, function()
+    UI.ShowAddDate(function(mk) page.phasesMarker = mk.id end)
+  end), 100)
+  addBtn:SetPoint("RIGHT", removeBtn, "LEFT", -6, 0)
+  -- newest first, yours and the game's under their own headings
+  local function items()
+    local mine, events = {}, {}
     local ms = P.All(settings(), time())
-    local nextM = ms[((indexOf(ms, chosenId) or 1) % math.max(1, #ms)) + 1]
-    chosenId = nextM and nextM.id
-    page.sections.phases.Refresh()
-  end), 270)
-  cycle:SetPoint("TOPLEFT", markerFS, "BOTTOMLEFT", 0, 0)
-  local cmpNote = S.Text(ph, S.FONT_DISABLE_SMALL, "LEFT")
-  cmpNote:SetPoint("LEFT", cycle, "RIGHT", 8, 0)
-  cmpNote:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
-  -- ## Before / after for the watched items
+    for i = #ms, 1, -1 do
+      local m = ms[i]
+      local list = m.event and events or mine
+      list[#list + 1] = { value = m.id, text = dayText(m.t) .. "  ·  " .. m.label }
+    end
+    local out = {}
+    if #mine > 0 then out[#out + 1] = { title = L["Your dates"] } end
+    for _, it in ipairs(mine) do out[#out + 1] = it end
+    if #events > 0 then out[#out + 1] = { title = L["Game events"] } end
+    for _, it in ipairs(events) do out[#out + 1] = it end
+    return out
+  end
+  local picker = S.Dropdown(bar, { width = 200, items = items,
+    get = function() local _, m = current(time()); return m and m.id end,
+    set = function(id) page.phasesMarker = id; page:Select("phases") end })
+  picker.frame:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+  picker.frame:SetPoint("RIGHT", addBtn, "LEFT", -8, 0)
+  local window = H.textBlock(ph, S.FONT, bar, 4)
+  window:ClearAllPoints()
+  window:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
+  window:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -8)
+  local source = H.textBlock(ph, S.FONT_DISABLE_SMALL, window, 8)
+
+  -- ## The watched items, before and after
   local cbox = CreateFrame("Frame", nil, ph)
-  cbox:SetPoint("TOPLEFT", cycle, "BOTTOMLEFT", 0, -10) -- under the marker list, however many markers it holds
-  cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 30)
-  H.subheading(cbox, L["Before and after (7 days each side)"], 0, 0)
+  cbox:SetPoint("TOPLEFT", source, "BOTTOMLEFT", 0, 0)
+  cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 0)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end
   local clist = UI.CreateList(cbox, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
-    { key = "price", title = L["Price"], width = 140, align = "RIGHT", nosort = true,
-      text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color(L["not enough data"], "dim") end },
-    { key = "vol", drop = 1, title = L["Volume"], width = 58, align = "RIGHT", nosort = true,
+    { key = "price", title = L["Price change"], width = 110, align = "RIGHT", nosort = true,
+      text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color(L["too few scans"], "dim") end },
+    { key = "vol", drop = 1, title = L["Listed change"], width = 110, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
-  }, { id = "phases.compare", minFlex = 180, sortKey = "none", rowH = 26, onClick = function(d) H.openMarket(d) end,
-    emptyText = L["No watched items. Pin items on the Market page."],
+  }, { id = "phases.compare", minFlex = 160, sortKey = "none", rowH = 26, onClick = function(d) H.openMarket(d) end,
+    emptyText = L["Add a date to compare around."],
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       if r.R.ok then
-        tip:Line(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
+        tip:Line(L["Median price: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
         if r.R.before.volume and r.R.after.volume then
-          tip:Line(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
+          tip:Line(L["Median listed: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
         end
       else
-        tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
+        tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded price."]:format(
           r.R.before.days, r.R.after.days, P.MIN_DAYS), nil, true)
       end
     end })
-  clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, -24)
+  clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, 0)
   clist.frame:SetPoint("BOTTOMRIGHT", cbox, "BOTTOMRIGHT", 0, 0)
+  ph.picker, ph.add, ph.remove, ph.window, ph.source, ph.list = picker, addBtn, removeBtn, window, source, clist
+
   function ph.Refresh()
     local db, now = A.DB.Get(), time()
-    local st = db.settings
-    local ms = P.All(st, now)
-    removeMarker:SetEnabled(st.phaseMarkers and next(st.phaseMarkers) ~= nil)
-    local idx = indexOf(ms, chosenId)
-    if not idx then
-      for i, m in ipairs(ms) do if m.t <= now then idx = i end end
-      idx = idx or 1
-      chosenId = ms[idx] and ms[idx].id
+    local _, marker = current(now)
+    picker.Update()
+    picker.frame:SetEnabled(marker ~= nil)
+    if not marker then picker.frame:SetText(L["No dates yet"]) end
+    removeBtn:SetEnabled(marker ~= nil and not marker.event)
+    if not marker then
+      window:SetText("")
+      source:SetText("")
+      clist:SetEmptyText(L["Add a date to compare around."])
+      clist:SetRows({})
+      return
     end
-    local marker = ms[idx]
-    -- markers: a window of MAX_MARKER_LINES around the chosen one
-    local first = math.max(1, math.min(idx - math.floor(MAX_MARKER_LINES / 2), #ms - MAX_MARKER_LINES + 1))
-    local last = math.min(#ms, first + MAX_MARKER_LINES - 1)
-    local lines = {}
-    for i = first, last do
-      local m = ms[i]
-      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and L["(event)"] or "(" .. m.id .. ")", "dim"))
+    local w = P.Window(marker, now)
+    local span = L["Before %s - %s  ·  After %s - %s"]:format(shortDay(w.beforeFrom), shortDay(w.beforeTo),
+      shortDay(w.afterFrom), shortDay(w.afterTo))
+    local note
+    if w.startsIn > 0 then
+      note = S.Color((w.startsIn == 1 and L["Starts tomorrow: nothing to compare yet."]
+        or L["Starts in %d days: nothing to compare yet."]:format(w.startsIn)), "orange")
+    elseif w.days < P.MIN_DAYS then
+      note = S.Color(L["Too soon: each side needs %d days of scans."]:format(P.MIN_DAYS), "orange")
+    elseif w.days < P.DAYS then
+      note = S.Color(L["%d of %d days so far"]:format(w.days, P.DAYS), "dim")
     end
-    local hidden = {}
-    if first > 1 then hidden[#hidden + 1] = L["%s earlier"]:format(first - 1) end
-    if last < #ms then hidden[#hidden + 1] = L["%s later"]:format(#ms - last) end
-    if #hidden > 0 then
-      lines[#lines + 1] = S.Color(L["%s: Compare around steps through them"]:format(table.concat(hidden, ", ")), "dim")
-    end
-    markerFS:SetText(table.concat(lines, "\n"))
-    cycle:SetLabel(marker and L["Compare around: %s"]:format(P.Short(marker)) or L["No markers"])
-    cycle:SetEnabled(marker ~= nil)
-    cmpNote:SetText(not marker and L["Add one with Add marker..."]
-      or marker.t > now and L["Not started yet: the after side fills from that day."] or "")
-    if cmpNote:GetUnboundedStringWidth() > (cmpNote:GetWidth() or 0) then cmpNote:SetText(L["Not started yet"]) end
-    -- compare rows for the watched items
-    local list = M.Watchlist(st, db, now)
-    local rows = {}
-    for _, key in ipairs(list) do
-      local d = M.ParseKey(key)
-      if marker and d.kind == "item" and #rows < MAX_WATCHED then
-        rows[#rows + 1] = { itemName = M.NameOf(d.itemID) or L["Item %s"]:format(d.itemID), itemID = d.itemID,
-          R = P.Compare(key, marker, P.DAYS, db) }
-      end
+    window:SetText(note and (span .. "\n" .. note) or span)
+    local rows, src = P.Rows(db, db.settings, now, marker)
+    clist:SetEmptyText(L["No watched items. Pin items on the Market page."])
+    if src.total == 0 then
+      source:SetText("")
+    elseif src.pinned then
+      source:SetText(src.total > #rows and L["Your Market watchlist: %d items, the first %d shown."]:format(src.total, #rows)
+        or src.total == 1 and L["Your Market watchlist: 1 item."]
+        or L["Your Market watchlist: %d items."]:format(src.total))
+    else
+      source:SetText(src.total == 1 and L["Your best seller. Pin items on the Market page to choose your own."]
+        or L["Your %d best sellers. Pin items on the Market page to choose your own."]:format(src.total))
     end
     clist:SetRows(rows)
   end

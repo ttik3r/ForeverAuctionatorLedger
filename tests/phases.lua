@@ -82,4 +82,63 @@ return function(A, eq, fresh, NOW)
   R = P.Compare(13457, marker, nil, db)
   eq(R.ok, true, "Compare reads db.candles"); near(R.closePct, 50, "Compare change")
   eq(P.Compare("999", marker, 7, db).ok, false, "unknown item has not enough data")
+
+  -- ## FAL-631: a marker typed in either order, with an error that says what to fix
+  local d1, t1, n1 = P.ParseEntry("2026-12-05 Raid release")
+  eq(d1, "2026-12-05", "date first: the day"); eq(t1, P.Midnight(2026, 12, 5), "date first: its midnight"); eq(n1, "Raid release", "date first: the name")
+  local d2, _, n2 = P.ParseEntry("  Raid release   2026-12-5 ")
+  eq(d2, "2026-12-05", "date last: the day, normalised"); eq(n2, "Raid release", "date last: the name, trimmed")
+  eq(select(3, P.ParseEntry("Faire - 2026-12-07")), "Faire", "a dash between name and date is not part of the name")
+  eq(select(3, P.ParseEntry("Raid 2026-12-05 opens")), "Raid opens", "a date in the middle leaves the words around it")
+  eq(select(2, P.ParseEntry("Raid release 12/05/2026")), "No date found: write it as 2026-12-05", "another date format: no date found")
+  eq(select(2, P.ParseEntry("Raid release")), "No date found: write it as 2026-12-05", "no date at all")
+  eq(select(2, P.ParseEntry("2026-02-30 Raid")), "2026-02-30 is not a real date", "an impossible date is named")
+  eq(select(2, P.ParseEntry("2026-13-01 Raid")), "2026-13-01 is not a real date", "month 13 is named")
+  eq(select(2, P.ParseEntry(" 2026-12-05  ")), "Add a name for the date", "a date without a name")
+  eq(P.ParseEntry("120261-12-05 x"), nil, "five digits are no year")
+
+  -- ## FAL-631: the default marker, the days begun and the window
+  local today = A.Util.DayStart(NOW)
+  local function mk(id, daysAgo) return { id = id, t = A.Util.DayStart(today, -daysAgo), label = id } end
+  eq(P.DaysIn(mk("t", 0), NOW), 1, "a marker today: its first day has begun")
+  eq(P.DaysIn(mk("p", 2), NOW), 3, "two days ago: three days begun")
+  eq(P.DaysIn(mk("old", 30), NOW), P.DAYS, "an old marker: capped at the window")
+  eq(P.DaysIn(mk("f", -3), NOW), 0, "a future marker: no day begun")
+  local old, ready, fresh2, future = mk("old", 20), mk("ready", 2), mk("fresh", 1), mk("future", -4)
+  eq(P.Default({ old, ready, fresh2, future }, NOW).id, "ready", "the latest marker with 3 days after it, not the newest")
+  eq(P.Default({ fresh2, future }, NOW).id, "fresh", "none has 3 days: the latest begun")
+  eq(P.Default({ future }, NOW).id, "future", "only a future marker: it")
+  eq(P.Default({}, NOW), nil, "no marker: none")
+  local w = P.Window(mk("w", 4), NOW)
+  eq(w.beforeFrom, A.Util.DayStart(today, -11), "before starts 7 days before the marker")
+  eq(w.beforeTo, A.Util.DayStart(today, -5), "before ends the day before the marker")
+  eq(w.afterFrom, A.Util.DayStart(today, -4), "after starts on the marker day")
+  eq(w.afterTo, A.Util.DayStart(today, 2), "after ends on its 7th day")
+  eq(w.days, 5, "5 of 7 days begun"); eq(w.startsIn, 0, "begun: starts in 0")
+  eq(P.Window(mk("f", -3), NOW).startsIn, 3, "a marker in 3 days starts in 3")
+
+  -- ## FAL-631: the rows, biggest price move first, and where the items come from
+  fresh()
+  db = A.DB.Get()
+  local m0 = mk("m0", 10)
+  local md0 = A.Market.DayOf(m0.t)
+  db.candles = {}
+  local function series(id, before, after)
+    local c = {}
+    for d = md0 - 7, md0 + 6 do c[d] = { c = d < md0 and before or after, n = 2, a = 10 } end
+    db.candles[tostring(id)] = c
+  end
+  series(2589, 100, 110)  -- +10%
+  series(4306, 100, 60)   -- -40%
+  series(2592, 100, 125)  -- +25%
+  for _, id in ipairs({ 2589, 4306, 2592, 14047 }) do A.Market.TogglePin(db.settings, tostring(id), db, NOW) end
+  local rows, src = P.Rows(db, db.settings, NOW, m0)
+  local ids = {}
+  for _, r in ipairs(rows) do ids[#ids + 1] = r.itemID end
+  eq(src.pinned, true, "pinned items: the source is your watchlist")
+  eq(table.concat(ids, ","), "4306,2592,2589,14047", "biggest move first, whatever its sign; no data last")
+  eq(rows[4].R.ok, false, "the item without candles has not enough data")
+  for i = 1, 20 do A.Market.TogglePin(db.settings, tostring(30000 + i), db, NOW) end
+  rows, src = P.Rows(db, db.settings, NOW, m0)
+  eq(#rows, P.MAX_ITEMS, "the first 15 watched items are compared"); eq(src.total, 24, "the source counts every watched item")
 end

@@ -301,7 +301,7 @@ ST.SECTIONS = {
   { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_17" },
   { key = "crafts", pro = true, label = A.L["Crafts"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Hammer_20" },
   { key = "blackwater", pro = true, label = A.L["Blackwater"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", pro = true, label = A.L["Phases"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "phases", pro = true, label = A.L["Before & after"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06" },
   { key = "market", label = A.L["Vs market"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = A.L["Categories"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = A.L["Characters"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },

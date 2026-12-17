@@ -1,5 +1,5 @@
 -- Phases: your dated markers and a before/after price compare around a marker. Pure Lua; the UI lives in
--- Stats > Phases and the Market chart.
+-- Stats > Before & after (UI/PhasesPanel.lua) and the Market chart.
 --   settings.phaseMarkers = { { id = "u1", t = <local midnight>, label = "...", short = "..." }, ... }
 local A = FAL
 local L = A.L
@@ -8,6 +8,7 @@ A.Phases = P
 
 P.DAYS = 7          -- days compared on each side of a marker
 P.MIN_DAYS = 3      -- days with a close needed on each side
+P.MAX_ITEMS = 15    -- watched items compared (the first of the watchlist)
 
 -- Local midnight of a calendar date. WoW has no os table; time(table) does the same there.
 function P.Midnight(y, m, d)
@@ -24,6 +25,21 @@ function P.ParseDay(text)
   local t = P.Midnight(y, m, d)
   if not t or date("%Y-%m-%d", t) ~= day then return nil, L["not a real date"] end
   return day, t
+end
+
+-- A marker as the player types it: a "YYYY-MM-DD" date and a name, in either order ("2026-12-05 Raid release" or
+-- "Raid release 2026-12-05"). Returns the day, its local midnight and the name, or nil and what to fix.
+function P.ParseEntry(text)
+  text = tostring(text or "")
+  local s, e = text:find("%f[%d]%d%d%d%d%-%d%d?%-%d%d?%f[%D]")
+  if not s then return nil, L["No date found: write it as 2026-12-05"] end
+  local token = text:sub(s, e)
+  local day, t = P.ParseDay(token)
+  if not day then return nil, L["%s is not a real date"]:format(token) end
+  local label = (text:sub(1, s - 1) .. " " .. text:sub(e + 1)):gsub("%s+", " ")
+  label = label:match("^[%s%-:,]*(.-)[%s%-:,]*$")
+  if label == "" then return nil, L["Add a name for the date"] end
+  return day, t, label
 end
 
 -- Short chart label of a marker.
@@ -55,6 +71,33 @@ function P.All(settings, now)
   end
   table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
   return out
+end
+
+-- Days of the marker's after side that have begun by now (the marker day is the first), 0..P.DAYS; 0 for a marker
+-- in the future.
+function P.DaysIn(marker, now)
+  local n = A.Market.DayOf(now) - A.Market.DayOf(marker.t) + 1
+  return math.max(0, math.min(P.DAYS, n))
+end
+
+-- The marker a first look compares around, from P.All's list: the latest whose after side has P.MIN_DAYS days, else
+-- the latest that has started, else the first.
+function P.Default(ms, now)
+  local ready, started
+  for _, m in ipairs(ms) do
+    if P.DaysIn(m, now) >= P.MIN_DAYS then ready = m end
+    if m.t <= now then started = m end
+  end
+  return ready or started or ms[1]
+end
+
+-- The days a compare around marker covers: { beforeFrom, beforeTo, afterFrom, afterTo } (local midnights), days (of the
+-- after side begun, P.DaysIn) and startsIn (days until the marker day, 0 once it has begun).
+function P.Window(marker, now)
+  local U = A.Util
+  return { beforeFrom = U.DayStart(marker.t, -P.DAYS), beforeTo = U.DayStart(marker.t, -1), afterFrom = marker.t,
+    afterTo = U.DayStart(marker.t, P.DAYS - 1), days = P.DaysIn(marker, now),
+    startsIn = math.max(0, A.Market.DayOf(marker.t) - A.Market.DayOf(now)) }
 end
 
 -- Add a marker from "YYYY-MM-DD" and a label (short: its chart label, optional). Returns the marker, or nil and a
@@ -141,4 +184,30 @@ function P.Compare(key, marker, days, db, day0)
   db = db or A.DB.Get()
   return P.CompareDays((db.candles or {})[tostring(key)], A.Market.DayOf(marker.t, day0), days,
     (db.weeks or {})[tostring(key)])
+end
+
+-- The compare rows around marker for the watched items: the first P.MAX_ITEMS items of the Market watchlist (your
+-- pinned items, else your best sellers), the biggest price move first and the ones without enough data last.
+-- Returns rows ({ itemName, itemID, R = P.Compare }) and the source: { pinned (the list is yours), total (items in it) }.
+function P.Rows(db, settings, now, marker)
+  local M = A.Market
+  local list, default = M.Watchlist(settings, db, now)
+  local rows, total = {}, 0
+  for _, key in ipairs(list) do
+    local d = M.ParseKey(key)
+    if d.kind == "item" then
+      total = total + 1
+      if #rows < P.MAX_ITEMS then
+        rows[#rows + 1] = { itemName = M.NameOf(d.itemID) or L["Item %s"]:format(d.itemID), itemID = d.itemID,
+          R = P.Compare(key, marker, P.DAYS, db) }
+      end
+    end
+  end
+  local function move(r) return r.R.ok and r.R.closePct and math.abs(r.R.closePct) or -1 end
+  table.sort(rows, function(a, b)
+    local ma, mb = move(a), move(b)
+    if ma ~= mb then return ma > mb end
+    return a.itemID < b.itemID
+  end)
+  return rows, { pinned = not default, total = total }
 end

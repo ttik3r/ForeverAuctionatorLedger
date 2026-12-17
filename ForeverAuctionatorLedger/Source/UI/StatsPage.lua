@@ -1172,7 +1172,7 @@ function UI.CreateStatsPage(parent, ctx)
     local text, color = ST.Headline(key, st, UI.state.char)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
-    if st.empty and (key == "phases" or not ST.Shows(key, st)) then text, color = "-", "dim" end
+    if st.empty and not ST.Shows(key, st) then text, color = "-", "dim" end
     page.rows[key].headText = tint(text, color)
     page:PaintRows()
   end
