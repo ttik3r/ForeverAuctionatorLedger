@@ -1,5 +1,5 @@
 -- Tests for Ledger/ListNames.lua (FAL-536): the names of the Auctionator lists the Ledger writes, and the one-time move
--- of a player's lists from the old names ("Ledger Plan", ...) to the "(FAL) ..." ones. Loaded by tests/run.lua.
+-- of a player's lists from the old names ("Ledger Plan", ...) to the "(FAL) ..." ones, and the one-time deletion of the lists of removed features. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local N, H = A.ListNames, A.History
   local function lower(s) return s:lower() end
@@ -90,6 +90,27 @@ return function(A, eq, fresh, NOW)
   N.Migrate()
   InCombatLockdown = realCombat
   eq(lists["Ledger Plan"] ~= nil and lists["(FAL) Plan"] == nil, true, "in combat the lists are left as they are")
+
+  -- ## the lists of a removed feature (Targets, FAL-621) are deleted once per save, quietly; the AH open holds them back
+  setup()
+  N.toldGone = false
+  put("(FAL) Targets", { "Linen" }); put("AHLedger Crafts", { "Iron" }); put("Mine", { "Keep me" })
+  AuctionHouseFrame = { IsShown = function() return true end }
+  eq(N.DropGone(), false, "removed lists, AH open: waits")
+  eq(lists["(FAL) Targets"] ~= nil and A.DB.Get().listsDropped == nil, true, "nothing deleted, not marked")
+  AuctionHouseFrame = realShown
+  eq(N.DropGone(), true, "AH closed: done")
+  eq(lists["(FAL) Targets"] == nil and lists["AHLedger Crafts"] == nil, true, "the Targets lists are gone")
+  eq(table.concat(lists["Mine"] or {}, ","), "Keep me", "a list of the player's own stays")
+  eq(#printed, 0, "nothing said"); eq(A.DB.Get().listsDropped, true, "marked done")
+  put("(FAL) Targets", { "Late" }); N.DropGone()
+  eq(lists["(FAL) Targets"] ~= nil, true, "once per save: a later list of that name is left alone")
+  setup(newAPI(), deadMgr)
+  N.toldGone = false
+  put("(FAL) Targets", { "Linen" }); put("Ledger Targets", { "Cloth" })
+  eq(N.DropGone(), true, "a delete Auctionator refuses is not tried again")
+  eq(lists["(FAL) Targets"] ~= nil and lists["Ledger Targets"] ~= nil, true, "the lists stay for the player to delete")
+  eq(#printed, 1, "the player is told once, for every list")
 
   -- ## the same list twice in Auctionator (FAL-536): one is left, holding every entry, and using the Vendor action
   -- again and again keeps it one. Auctionator's API replaces only the first list of a name, so a second one stays for good.

@@ -1155,7 +1155,7 @@ return {
         if not P.expect(help:IsVisible(), label .. ": the toolbar shows the (?)") then return end
         helpSeen = helpSeen + 1
         local hr, shown = rect(help), 0
-        for _, b in ipairs({ dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton, dp.deHelperButton, dp.createButton }) do
+        for _, b in ipairs({ dp.minProfitButton, dp.learnButton, dp.riskyButton, dp.deHelperButton, dp.createButton }) do
           if b:IsVisible() then
             shown = shown + 1
             local br = rect(b)
@@ -1163,7 +1163,7 @@ return {
               P.Ids.label(b), br[1], br[3], hr[1], hr[3]))
           end
         end
-        P.expect(shown > 1, label .. ": the bar shows its buttons")
+        P.expect(shown >= 1, label .. ": the bar shows its buttons")
         P.look(label)
       end
 
@@ -1289,7 +1289,7 @@ return {
   },
   {
     name = "goblinomics-crafts",
-    title = "A crafter reads recipe profits and material prices, then opens Targets and Can learn",
+    title = "A crafter reads recipe profits and material prices, then opens Can learn",
     covers = { "fal-257-crafts-memo", "fal-313-drop-mastercraft" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
@@ -1323,11 +1323,7 @@ return {
       P.eq(rows, 0, "opening and closing detail does not reprice every recipe")
       A.Crafting.Rows, time = priceRows, realTime
 
-      P.step("Targets and Can learn")
-      P.click(dp.targetsButton)
-      P.see("All targets")
-      P.see("(FAL) Targets")
-      P.look("targets")
+      P.step("Can learn")
       P.click(dp.learnButton)
       canLearnListed(P, "Can learn")
       P.see("PAYS BACK")
@@ -1760,7 +1756,7 @@ return {
       -- the server's side of the shopping lists: every list write, whether a press made it, the AH searches and
       -- Auctionator's exact Shopping searches
       local writes, searches, exact = {}, 0, {}
-      -- Auctionator's list writes to one list (the add-on also keeps its "(FAL) Targets" list up to date by itself)
+      -- Auctionator's list writes to one list
       local function writesTo(name)
         local n = 0
         for _, w in ipairs(writes) do if w.name == name then n = n + 1 end end

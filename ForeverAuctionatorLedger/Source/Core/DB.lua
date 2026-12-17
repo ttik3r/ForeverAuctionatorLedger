@@ -5,8 +5,8 @@ A.DB = DB
 
 local VERSION = 5
 DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots;
--- 4 added profiles (Core/Profiles.lua) and marked existing saves as set up; 5 moved craft stocks, raid prep and the
--- Sniper's stock cap into one Targets store (DB.MigrateTargets)
+-- 4 added profiles (Core/Profiles.lua) and marked existing saves as set up; 5 wrote the raid unlock phase marker the
+-- code held into the save (DB.AddLegacyMarker)
 
 local function defaults()
   return {
@@ -53,7 +53,6 @@ local function defaults()
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
-    targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     ignoredItems = {}, -- [itemID] = t: items left out of every list, see Ledger/IgnoredItems
@@ -270,7 +269,7 @@ function DB.MigrateSettings(s)
   if s.homeLedger ~= "simple" and s.homeLedger ~= "detailed" then s.homeLedger = nil end
   if s.homeGob ~= "simple" and s.homeGob ~= "detailed" then s.homeGob = nil end
   if s.homeSame ~= true or s.homeLedger == nil or s.homeLedger ~= s.homeGob then s.homeSame = nil end
-  s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
+  s.raidTargets, s.sniperStockCap = nil, nil -- keys of Targets (raid prep, the Sniper's stock cap), gone with it
   s.useMastercraft = nil -- Mastercraft is no longer read
   s.priceAdvice = nil -- the AH panel's price points are gone with the per-item header
   if s.settingsGoblinTab == "ah" then s.settingsGoblinTab = "sniper" end -- and the AH panel settings tab with them
@@ -894,84 +893,23 @@ local function migrateSeenMail(db)
   end
 end
 
--- What the code held before v5, written into the save once by DB.MigrateTargets: the built-in raid prep list
--- Ledger/Phases.lua had, with its default counts, and the raid unlock phase marker.
-local LEGACY_RAID = { id = "raid", name = "Raid", day = "2026-12-09", items = {
-  [13457] = 20, [6049] = 10, [13510] = 2, [13511] = 2, [13512] = 2, [13452] = 10, [13454] = 10, [9264] = 10,
-  [13442] = 10, [13446] = 20, [13444] = 20, [13468] = 2, [7068] = 10, [13463] = 20, [4402] = 10 } }
+-- The raid unlock phase marker the code held before v5, written into the save once (DB.AddLegacyMarker).
 local LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" }
 
--- v5 (AHL-177): d is a db or an export string's data. d.craftStock becomes d.targets.items (an item that already
--- has a row keeps it). Raid prep becomes the set "Raid" dated 9 Dec 2026, only for a save that used it (raid
--- counts set in some profile, or the "Raid prep" watch group): the built-in counts when builtin, the active
--- profile's counts over them and the larger count of any other profile (0 was "no target"). Its rows only fill
--- items with no row (a craft row keeps its keep) and are stamped now when builtin, else 0, so a merged old export
--- never beats a row you have. settings.sniperStockCap of the active profile becomes the targets' cap. builtin
--- also turns the built-in phase marker into a marker of the active settings and of every profile. A save whose
--- targets are marked migrated (a v5 build ran on it, then an older one wrote version 4 back) only takes the craft
--- rows. The old keys are dropped from every profile, so it runs once.
-local RAID_WATCH_GROUP = "Raid prep"
-function DB.MigrateTargets(d, builtin)
-  local s = type(d.settings) == "table" and d.settings or {}
-  local profiles = {}
-  for _, p in pairs(type(d.profiles) == "table" and d.profiles or {}) do
-    if type(p) == "table" and p ~= s then profiles[#profiles + 1] = p end
-  end
-  local tg = type(d.targets) == "table" and d.targets or {}
-  d.targets = tg
-  tg.items = type(tg.items) == "table" and tg.items or {}
-  tg.sets = type(tg.sets) == "table" and tg.sets or {}
-  local moved = tg.migrated == true
-  for id, e in pairs(type(d.craftStock) == "table" and d.craftStock or {}) do
-    if type(e) == "table" and tg.items[id] == nil then tg.items[id] = e end
-  end
-  d.craftStock = nil
-  local function counts(st)
-    local out = {}
-    for id, n in pairs(type(st.raidTargets) == "table" and st.raidTargets or {}) do
-      if type(id) == "number" and type(n) == "number" then out[id] = math.floor(n) end
-    end
-    return out
-  end
-  local function usedRaidPrep(st)
-    if type(st.raidTargets) == "table" then return true end
-    for _, g in ipairs(type(st.watchGroups) == "table" and st.watchGroups or {}) do
-      if type(g) == "table" and g.name == RAID_WATCH_GROUP then return true end
-    end
-    return false
-  end
-  local used = usedRaidPrep(s)
-  for _, p in ipairs(profiles) do used = used or usedRaidPrep(p) end
-  if not moved then
-    local cap = s.sniperStockCap
-    if type(cap) == "number" and cap >= 0 then tg.cap = math.floor(cap) end
-  end
-  if used and not moved then
-    local keep = {}
-    if builtin then for id, n in pairs(LEGACY_RAID.items) do keep[id] = n end end
-    for id, n in pairs(counts(s)) do keep[id] = n end
-    for _, p in ipairs(profiles) do
-      for id, n in pairs(counts(p)) do keep[id] = math.max(keep[id] or 0, n) end
-    end
-    local stamp = builtin and time() or 0
-    for id, n in pairs(keep) do
-      if n >= 1 and tg.items[id] == nil then
-        tg.items[id] = { keep = n, set = LEGACY_RAID.id, t = stamp }
-        tg.sets[LEGACY_RAID.id] = tg.sets[LEGACY_RAID.id] or { name = LEGACY_RAID.name, day = LEGACY_RAID.day }
-      end
-    end
-  end
-  s.raidTargets, s.sniperStockCap = nil, nil
-  for _, p in ipairs(profiles) do p.raidTargets, p.sniperStockCap = nil, nil end
-  if not builtin or moved then return end
+-- v5 (AHL-177): the built-in phase marker becomes a marker of the active settings and of every profile (one with that
+-- label already is left alone).
+function DB.AddLegacyMarker(d)
+  local s = type(d.settings) == "table" and d.settings or nil
   local function addMarker(st)
     for _, m in ipairs(type(st.phaseMarkers) == "table" and st.phaseMarkers or {}) do
       if type(m) == "table" and m.label == LEGACY_MARKER.label then return end
     end
     A.Phases.Add(st, LEGACY_MARKER.day, LEGACY_MARKER.label, LEGACY_MARKER.short)
   end
-  if type(d.settings) == "table" then addMarker(d.settings) end
-  for _, p in ipairs(profiles) do addMarker(p) end
+  if s then addMarker(s) end
+  for _, p in pairs(type(d.profiles) == "table" and d.profiles or {}) do
+    if type(p) == "table" and p ~= s then addMarker(p) end
+  end
 end
 
 -- repairs got their own Other kind (were vendor lines with source "Repair"), live and archived
@@ -1188,8 +1126,8 @@ local function migrate(db, from, init)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
   if from < 4 then db.settings.setupDone = true end -- v4: saves from before the setup page never see it
-  if from < 5 then DB.MigrateTargets(db, true) end -- v5: once, by version (a step would run again after a merge)
-  db.targets.migrated = true -- a v5 build ran: an older build's version 4 write-back is not migrated again
+  if from < 5 then DB.AddLegacyMarker(db) end -- v5: once, by version (a step would run again after a merge)
+  db.targets, db.craftStock = nil, nil -- Targets is gone (FAL-621): its store, and the craft stocks before it
   -- settings are small and their rules grow without a version bump, so they migrate on every login
   DB.MigrateSettings(db.settings)
   for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
@@ -1236,11 +1174,9 @@ end
 -- the migration copy stays 7 days (keepUntil, or its t for a copy from before keepUntil), then a login drops it.
 -- Backups hold the record lists and settings, not price candles, inventory, gold or recipe caches. Each adds about
 -- the size of the records.
--- craftStock is the pre-v5 name of targets: the login and "before migration" copies of a v4 save are taken before
--- DB.MigrateTargets runs, and a restore migrates them again.
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "shopping", "craftStock",
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "kept", "ignoredItems", "shopping",
   "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "restrictedGoldFixed", "twinsFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
@@ -1362,7 +1298,7 @@ function DB.ApplyData(data)
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
   for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
-    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed" }) do
+    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed", "listsDropped" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -1526,7 +1462,6 @@ function DB.EraseRecords()
   AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
-  AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.ignoredItems = old.ignoredItems or AHLEDGER_DB.ignoredItems
   AHLEDGER_DB.shopping = old.shopping or AHLEDGER_DB.shopping
@@ -1535,6 +1470,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.shoppingLists = old.shoppingLists
   AHLEDGER_DB.shoppingSent = old.shoppingSent
   AHLEDGER_DB.listsRenamed = old.listsRenamed
+  AHLEDGER_DB.listsDropped = old.listsDropped
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart

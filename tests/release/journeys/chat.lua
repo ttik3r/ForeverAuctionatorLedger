@@ -1,13 +1,5 @@
--- Chat and shopping-list journeys for FAL-384: what !pc says in chat, and the (FAL) Targets list when Auctionator
--- will not make the bigger list the add-on asks for.
-local TARGETS = "(FAL) Targets"
+-- Chat journeys for FAL-384: what !pc says in chat.
 local SWORD = 15210 -- Raider Shortsword: has an Auctionator price in the playground world
-
-local function copy(list)
-  local out = {}
-  for i, v in ipairs(list or {}) do out[i] = v end
-  return out
-end
 
 -- The game's SendChatMessage (the mock has none): every line the add-on sends is kept.
 local function chatSent(P)
@@ -99,67 +91,6 @@ return {
         P.expect(not s.msg:find("gold", 1, true) and not s.msg:find("example", 1, true),
           "reply " .. i .. " repeats nothing the asker typed", s.msg)
       end
-    end,
-  },
-  {
-    name = "shopping-list-kept",
-    title = "A player adds a target while Auctionator refuses the bigger list; the (FAL) Targets list keeps its entries",
-    covers = { "fal-384-shopping-restore" },
-    features = { "Goblinomics tools" },
-    boot = { pro = true },
-    run = function(P)
-      local PG = P.PG
-      local lists = PG.data.shoppingLists -- Auctionator's side
-      local refuse, refused = false, 0
-
-      P.step("the Targets list is on Auctionator")
-      P.wait(3)
-      local old = copy(lists[TARGETS])
-      if not P.expect(#old > 0, "Auctionator holds a \"" .. TARGETS .. "\" list with entries") then return end
-
-      P.game("Auctionator will not make a list bigger than the one it had", function()
-        local api = Auctionator.API.v1
-        local create = api.CreateShoppingList
-        api.CreateShoppingList = function(caller, listName, strings)
-          if refuse and listName == TARGETS and #strings > #old then
-            refused = refused + 1
-            error("Auctionator keeps lists to " .. #old .. " entries", 0)
-          end
-          return create(caller, listName, strings)
-        end
-      end)
-
-      P.step("the player keeps another item")
-      refuse = true
-      local mark = #PG.chat
-      P.slash("/fal target Linen Cloth 5000")
-      P.wait(3) -- the list is brought up to date a moment after the change
-      P.expect(refused > 0, "the add-on asked Auctionator for the bigger list and was refused")
-      local now = lists[TARGETS]
-      if P.expect(now ~= nil, "Auctionator still has the \"" .. TARGETS .. "\" list") then
-        P.eq(table.concat(now, "\n"), table.concat(old, "\n"), "with the entries it had")
-      end
-
-      P.step("the player pushes the list by hand")
-      local pushes = refused
-      P.slash("/fal craftlist")
-      P.expect(refused > pushes, "the push asked again and was refused again")
-      local said = table.concat(PG.chat, "\n", mark + 1)
-      P.expect(said:find("Auctionator List not updated: Auctionator keeps lists to " .. #old .. " entries", 1, true),
-        "chat gives Auctionator's reason", said)
-      now = lists[TARGETS]
-      if P.expect(now ~= nil, "the list is still there after the second refusal") then
-        P.eq(table.concat(now, "\n"), table.concat(old, "\n"), "with the same entries")
-      end
-
-      P.step("Auctionator accepts the list")
-      refuse = false
-      P.slash("/fal craftlist")
-      now = lists[TARGETS] or {}
-      P.expect(#now > #old, "the list now has more entries than before")
-      local hasLinen = false
-      for _, e in ipairs(now) do if e:find("Linen Cloth", 1, true) then hasLinen = true end end
-      P.expect(hasLinen, "and one for Linen Cloth")
     end,
   },
 }

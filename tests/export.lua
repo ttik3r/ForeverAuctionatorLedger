@@ -147,7 +147,7 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(DB.Get().sales[1].itemName, "Keep", "safety copy restores the replaced ledger")
 
-  -- targets and AH visits travel in the string: replace keeps them, merge combines them
+  -- AH visits travel in the string: replace keeps them, merge combines them; Targets (removed, FAL-621) does not travel
   fresh()
   local d = DB.Get()
   d.targets = { items = { [100] = { keep = 5, recipe = 500, t = NOW - 100 }, [200] = { keep = 2, t = NOW - 50 } }, sets = {} }
@@ -155,15 +155,13 @@ return function(A, eq, fresh, NOW)
   local s2 = X.Build(d, NOW)
   fresh()
   X.Import(s2, "replace")
-  eq((DB.Get().targets.items[100] or {}).recipe, 500, "replace import keeps targets")
+  eq(DB.Get().targets, nil, "replace import brings no targets")
   eq(#DB.Get().ahVisits, 2, "replace import keeps AH visits")
   fresh()
   d = DB.Get()
-  d.targets = { items = { [100] = { keep = 9, t = NOW - 10 }, [200] = { keep = 7, t = NOW - 500 } }, sets = {} }
   d.ahVisits = { { t = NOW - 100, stop = NOW - 90, char = "Ann-Realm" }, { t = NOW - 100, stop = NOW - 95, char = "Bob-Realm" } }
   res = X.Import(s2, "merge")
-  eq(d.targets.items[100].keep, 9, "merge keeps my newer target")
-  eq(d.targets.items[200].keep, 2, "merge takes the newer imported target")
+  eq(d.targets, nil, "merge adds no targets")
   eq(#d.ahVisits, 3, "AH visits merged by start and character, the duplicate skipped")
   eq(d.ahVisits[1].t, NOW - 300, "merged visits in time order"); eq(res.added.ahVisits, 1, "one visit added")
   local oldKeep = A.AHVisits.MAX_KEEP
@@ -221,14 +219,14 @@ return function(A, eq, fresh, NOW)
     local str = X.Build(db, NOW)
     db.destroys = { here }
     db.owned = { ["Ann-Realm"] = { { itemID = 1 } } }; db.cooldowns = { ["Ann-Realm"] = { [1] = NOW } }
-    db.shoppingLists = { ["(FAL) Targets"] = true }; db.shoppingSent = { ["(FAL) Targets"] = "x" }
-    db.shoppingPending = { ["(FAL) Targets"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
+    db.shoppingLists = { ["(FAL) Vendor"] = true }; db.shoppingSent = { ["(FAL) Vendor"] = "x" }
+    db.shoppingPending = { ["(FAL) Vendor"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
     X.Import(str, "replace")
     db = DB.Get()
     eq(#db.destroys, 2, "replace import: the destroy results measured here stay and the string's are added")
     eq(db.destroys[1].srcItemID .. "," .. db.destroys[2].srcItemID, "2770,765", "replace import: destroy results oldest first")
-    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["(FAL) Targets"] and db.shoppingSent["(FAL) Targets"]
-      and db.shoppingPending["(FAL) Targets"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
+    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["(FAL) Vendor"] and db.shoppingSent["(FAL) Vendor"]
+      and db.shoppingPending["(FAL) Vendor"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
     db.destroys = {}
     local res = X.Import(str, "merge")
     eq(#DB.Get().destroys, 1, "merge: the string's destroy results are added")

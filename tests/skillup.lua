@@ -696,7 +696,7 @@ return function(A, eq, fresh, NOW)
   -- the bag advice: units held back up to what a route needs, outside the totals
   fresh()
   db = AHLEDGER_DB
-  local SA, TG = A.SellAdvisor, A.Targets
+  local SA = A.SellAdvisor
   local ah = { best = "ah", net = 100 }
   local function track(r) fake.routes = r; quietly(fire) end
   local function bags(n) return { { itemID = 100, count = n, verdict = ah } } end
@@ -711,12 +711,6 @@ return function(A, eq, fresh, NOW)
   eq(list[2].holdWhy, "SkillUp route: Tailoring to 150", "with the route as the reason")
   list, G = result(3)
   eq(G.total, 0, "fewer than the route needs: all kept"); eq(SA.KeepGroup(G).count, 3, "3 kept"); eq(list[1].held and list[1].holdWhy, "SkillUp route: Tailoring to 150", "the whole stack carries the reason")
-  -- Targets holds more: its own reason (none) stays
-  db.inv = { [A.Util.Char()] = { bags = { [100] = 6 }, bank = {}, mail = {} } }
-  TG.SetKeep(db, 100, 5)
-  list, G = result(6)
-  eq(SA.KeepGroup(G).count, 5, "Targets' keep of 5 beats the route's 4"); eq(list[#list].holdWhy, nil, "and the reason is Targets'")
-  TG.SetKeep(db, 100, nil)
   -- an item the route does not need
   track({ { profession = "Tailoring", target = 150, items = { { itemID = 101, need = 4 } } } })
   list, G = result(6)

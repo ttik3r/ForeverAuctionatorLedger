@@ -540,15 +540,6 @@ local function modePass(ctx, cell, pro, opts)
       dp:Refresh()
       ctx.tick(1)
     end
-    -- Targets (AHL-177): the keep-N table the bar's Targets (n) button opens over the Crafts list
-    dp.targetsOpen = true
-    dp:Refresh()
-    ctx.tick(1)
-    if not dp.targets.frame:IsVisible() then ctx.fail(mode .. " targets", "the Targets table did not open") end
-    state("targets")
-    dp.targetsOpen = nil
-    dp:Refresh()
-    ctx.tick(1)
     -- Can learn (AHL-220): the recipes your characters can learn, over the Crafts list
     if A.Modules.On("recipes") then
       dp.learnOpen = true

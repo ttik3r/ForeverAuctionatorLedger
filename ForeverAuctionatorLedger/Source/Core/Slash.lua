@@ -69,10 +69,8 @@ local USAGE = {
   L["/fal help: questions and answers"],
   L["/fal new: what changed"],
   L["/fal shopping: open the Ledger Shopping List"],
-  L["/fal target [<item> <n|clear>]: Targets"],
   L["/fal kept [<item>|clear]: items never suggested for sale"],
   L["/fal ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
-  L["/fal craftlist [<item> <crafts>|clear]: crafts' materials on the Auctionator List"],
   L["/fal levelup [<profession>] [<target skill>] [list|replan]: leveling plan"],
   L["/fal craft [scan|probe]: cached recipes"],
   L["/fal cost <item> <gold|clear>: set an item's cost"],
@@ -241,9 +239,6 @@ local function handler(msg)
     else
       A.Print(L["%d recipes cached. /fal craft scan (profession window open)"]:format(A.Crafting.Count(A.DB.Get())))
     end
-  elseif cmd == "target" or cmd == "keep" then -- "keep" is the old name of target, still typed
-    if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end
-    A.Targets.SlashKeep(arg)
   elseif cmd == "kept" then
     A.Kept.Slash(arg)
   elseif cmd == "ignore" or cmd == "unignore" then
@@ -251,9 +246,9 @@ local function handler(msg)
   elseif cmd == "shopping" then
     if not A.Modules.On("shopping") then return A.Modules.Tell("shopping") end
     A.Shopping.Slash()
-  elseif cmd == "craftlist" or cmd == "levelup" then
+  elseif cmd == "levelup" then
     if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
-    if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end
+    A.LevelUp.Slash(arg)
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print(L["/fal cost <item link or name> <gold, e.g. 12g 5s | clear>"]) end
@@ -285,7 +280,7 @@ local function handler(msg)
       if ok then A.Data.Changed(); A.Print(L["marker %s removed"]:format(rest)) else A.Print(L["/fal phase del <id>: %s"]:format(err)) end
     else
       for _, m in ipairs(P.Markers(st)) do A.Print(string.format("%s  %s  [%s]", date("%Y-%m-%d", m.t), m.label, m.id)) end
-      A.Print(L["/fal phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets"])
+      A.Print(L["/fal phase add <YYYY-MM-DD> <label> | del <id>"])
     end
   elseif cmd == "group" then
     local W, st = A.Watch, A.DB.Get().settings

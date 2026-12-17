@@ -1,6 +1,6 @@
 -- Sniper wheel buying (off until the player turns it on), and the Plan fixes: the AH panel's Plan tab and the Plan
--- export show the Plan page's own profit, an ended target set keeps its rows, the Plan leaves out what the Sniper
--- searched today after the AH closes, and the Enchanting skill is found in any game language.
+-- export show the Plan page's own profit, the Plan leaves out what the Sniper searched today after the AH
+-- closes, and the Enchanting skill is found in any game language.
 
 -- ------------------------------------------------------------------------------------------------- helpers
 local function sniperPage(P) return P.view().pages.goldmaking end
@@ -297,55 +297,6 @@ return {
         P.eq(tonumber(line[6]), net, "the export's Profit is the plan's net")
         P.eq(line[7], r.d.ret and string.format("%.0f", r.d.ret * 100) or "", "the export's Return % is the plan's return")
       end
-    end,
-  },
-
-  -- ------------------------------------------------------------------------------------ ended target sets
-  {
-    name = "targets-ended-set-keep",
-    title = "A row of an ended target set keeps its set when its keep changes, and a keep of 0 removes it",
-    covers = { "fal-382-plan-fixes" },
-    features = { "Goblinomics tools" },
-    boot = { pro = true },
-    run = function(P)
-      local A = P.A
-      local T, db = A.Targets, A.DB.Get()
-      local ITEM = 4501
-      local set
-      P.game("last week's raid set is saved with an item kept in it", function()
-        set = T.AddSet(db, "Raid", "2000-01-01")
-        T.SetKeep(db, ITEM, 3, { set = set })
-      end)
-      P.step("open Targets and pick the ended set")
-      P.open("snipe")
-      local dp = sniperPage(P)
-      P.click(dp.targetsButton)
-      local tp = dp.targets
-      P.expect(tp.frame:IsVisible(), "Targets opens")
-      local label
-      for _, s in ipairs(T.Sets(db, time())) do if s.id == set then label = s.label end end
-      P.choose(tp.picker, label .. " (ended)")
-      local row = rowOf(P, tp.list, function(d) return d.itemID == ITEM end)
-      if not P.expect(row ~= nil, "the ended set's row is listed") then return end
-
-      P.step("a new keep stays in the ended set")
-      local popups = catchPopups(P)
-      P.click(row)
-      P.eq(popups.last and popups.last.which, "FAL_TARGET_KEEP", "a click on the row asks for its keep")
-      popups.accept("5", "keep 5")
-      local e = T.Items(db)[ITEM]
-      P.expect(e and e.keep == 5, "the keep is 5")
-      P.eq(e and e.set, set, "the row is still in the ended set, not moved out to the live targets")
-      P.expect(rowOf(P, tp.list, function(d) return d.itemID == ITEM and d.keep == 5 end) ~= nil, "the set's list shows the new keep")
-
-      P.step("a keep of 0 removes it")
-      row = rowOf(P, tp.list, function(d) return d.itemID == ITEM end)
-      P.click(row)
-      popups.accept("0", "keep 0")
-      P.eq(T.Items(db)[ITEM], nil, "a keep of 0 removes the row")
-      P.expect(rowOf(P, tp.list, function(d) return d.itemID == ITEM end) == nil, "the row leaves the set's list")
-      popups.restore()
-      P.look("targets after removing", { P.window() })
     end,
   },
 

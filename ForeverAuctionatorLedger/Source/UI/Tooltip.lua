@@ -1231,8 +1231,8 @@ function T.Gather(item, dbKey, cfg, now)
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
   local db = A.DB.Get()
-  -- a kept item, or one you hold no more than a Targets keep row asks for: read outside the stats cache, a mark shows at once
-  local kept = item.itemID and (A.Kept.Is(db, item.itemID) or A.Targets.AtKeep(db, item.itemID, now))
+  -- a kept item: read outside the stats cache, a mark shows at once
+  local kept = item.itemID and A.Kept.Is(db, item.itemID)
   if kept then
     if lines.verdict ~= "off" then extra.verdict = T.KEPT end -- no runner-up or convert hint: nothing to sell
   else

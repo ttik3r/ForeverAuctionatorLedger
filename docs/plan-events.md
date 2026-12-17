@@ -5,7 +5,7 @@ Findings: [research-events.md](research-events.md). Tasks: FAL-244 (events in Pl
 ## Today
 
 - Plan (`Ledger/Plan.lua`) prices every action at today's price over a 48 h or 7 day horizon. It has no idea an event is coming, running or ending.
-- The only event knowledge is code: `LEGACY_RAID` and `LEGACY_MARKER` in `Core/DB.lua` (one raid list and one 9 Dec marker, written once by the v5 migration). Everything after that is manual: phase markers (`/fal phase add`), dated target sets (Targets), watch groups.
+- The only event knowledge is code: `LEGACY_MARKER` in `Core/DB.lua` (one 9 Dec marker, written once by the v5 migration). Everything after that is manual: phase markers (`/fal phase add`), watch groups.
 - Adding the January Faire or the next raid reset means a code change or the player typing it in.
 
 ## Goal

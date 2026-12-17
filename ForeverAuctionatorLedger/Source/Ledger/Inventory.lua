@@ -215,6 +215,38 @@ function I.ListedByChar(db, now, withVersions)
   return out
 end
 
+-- Units per item: inv = bags, bank and mail of every character not ignored; listed = units on open postings.
+function I.Holdings(db, now)
+  local inv, listed = {}, {}
+  local Q = A.Query
+  for char, t in pairs(db.inv or {}) do
+    if not Q.IsIgnored(char) then
+      for _, loc in ipairs(I.LOCS) do
+        for id, n in pairs(t[loc] or {}) do inv[id] = (inv[id] or 0) + n end
+      end
+    end
+  end
+  for char, m in pairs(I.ListedByChar(db, now)) do
+    if not Q.IsIgnored(char) then
+      for id, n in pairs(m) do listed[id] = (listed[id] or 0) + n end
+    end
+  end
+  return inv, listed
+end
+
+-- Units on hand per item (I.Holdings: held plus listed), cached per data version, inventory stamp and hour
+-- (postings expire). Shared and read-only.
+function I.Have(db, now)
+  now = now or time()
+  return A.Data.Memo(db, "have|" .. I.Stamp() .. "|" .. math.floor(now / 3600), function()
+    local inv, listed = I.Holdings(db, now)
+    local out = {}
+    for id, n in pairs(inv) do out[id] = n end
+    for id, n in pairs(listed) do out[id] = (out[id] or 0) + n end
+    return out
+  end)
+end
+
 -- Who owns an item: { total, chars = { { char, bags, bank, mail, ah, total } } }, current character
 -- first (cur), then the most units; ignored characters left out. Nil when nobody owns it. vk: a random-suffix
 -- version's units only, an item of its own (FAL-540); nil: the units at the item id (I.Split), no version's.

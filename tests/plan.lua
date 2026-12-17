@@ -52,8 +52,8 @@ return function(A, eq, fresh, NOW)
   eq(buys[2].qty, 2, "a single auction is bought whole"); eq(buys[2].gold, 2 * G, "single auction cost = buyout")
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
-  local capped = P.FromBuys({ { itemID = 201, unitPrice = G, qty = 5, units = 0, commodity = true, score = 30, capped = true } }, ctx)
-  eq(#capped, 0, "a buy the stock cap gave no units is not funded")
+  local none = P.FromBuys({ { itemID = 201, unitPrice = G, qty = 5, units = 0, commodity = true, score = 30 } }, ctx)
+  eq(#none, 0, "a buy with no units is not funded")
   mk[208] = market({ flooded = true })
   eq(#P.FromBuys({ { itemID = 208, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, ctx), 0,
     "a dip in a flood of new listings is no buy")
@@ -108,27 +108,6 @@ return function(A, eq, fresh, NOW)
   }, cctx)) do known[a.itemID] = true end
   eq(known[403], nil, "a recipe the character does not know: left out"); eq(known[406], true, "a known recipe stays")
   cctx.knows = nil
-  -- Targets: an item with a row is crafted only up to its shortage (units per craft from the recipe)
-  local roomOf = { [403] = 3, [406] = 0, [407] = 10 }
-  cctx.room = function(id) return roomOf[id] end
-  local toTarget = {}
-  for _, a in ipairs(P.FromCrafts({
-    { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 9, recipe = { q = 2 } },
-    { recipeID = 6, itemID = 406, itemName = "Stocked", cost = G, canCraft = 9 },
-    { recipeID = 7, itemID = 407, itemName = "Deep", cost = G, canCraft = 0 },
-    { recipeID = 8, itemID = 408, itemName = "Free", cost = G, canCraft = 0 },
-  }, cctx)) do toTarget[a.itemID] = a end
-  eq(toTarget[403] and toTarget[403].qty, 2, "3 short at 2 a craft: 2 crafts")
-  eq(toTarget[403].why:find("3 short of your target", 1, true) ~= nil, true, "why names the shortage")
-  eq(toTarget[406], nil, "stocked target: no craft")
-  eq(toTarget[407] and toTarget[407].qty, 4, "short more than a batch: the batch")
-  eq(toTarget[408] and toTarget[408].qty, 4, "no target: the batch")
-  cctx.room = nil
-  -- the room reaches the crafts through P.Build too (P.Slow's context), not only through FromCrafts
-  local built = P.Build({ now = NOW, gold = 1e9, slots = 99, batch = 5, marketOf = function() return deep end,
-    room = function(id) return id == 403 and 0 or nil end,
-    crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = G, canCraft = 0, recipe = { q = 1 } } } })
-  eq(#built.actions, 0, "P.Build: a stocked target crafts nothing")
   local plan = P.Build({ now = NOW, gold = 1e9, slots = 99, ignoredItems = { [403] = NOW }, marketOf = function() return deep end,
     crafts = { { recipeID = 3, itemID = 403, cost = G }, { recipeID = 4, itemID = 404, cost = G } } })
   eq(#plan.actions == 1 and plan.actions[1].itemID == 404, true, "Plan funds only the non-ignored product")
@@ -156,9 +135,7 @@ return function(A, eq, fresh, NOW)
   eq(sizedOf()[411].qty, 1, "one in your bags takes the market's first place: 1 craft")
   have[411] = 2
   eq(sizedOf()[411], nil, "two in your bags fill what the market takes: no craft")
-  cctx.room = function(id) return id == 413 and 2 or nil end
-  eq(sizedOf()[413].qty, 2, "a Targets row still caps the crafts")
-  cctx.marketOf, cctx.haveOf, cctx.room = nil, nil, nil
+  cctx.marketOf, cctx.haveOf = nil, nil
 
   -- ## Buy to disenchant (Disenchant deals within the Enchanting skill)
   local DD = A.DEDeals
@@ -875,14 +852,6 @@ return function(A, eq, fresh, NOW)
   db.settings.planRisk = nil
   local pback = plan({})
   eq(#pback.actions, 1, "filters cleared: the craft is back"); eq(pback.actions[1].net, netUnfiltered, "at the same expected net")
-
-  -- ## Targets in P.Refresh: a target caps the craft, and a bag change (inventory stamp) rebuilds the cached plan
-  A.Targets.SetKeep(db, 301, 1)
-  local function crafts301(R) local n = 0; for _, x in ipairs(R.actions) do if x.itemID == 301 then n = n + x.qty end end; return n end
-  eq(crafts301(plan({})), 1, "a target of 1 with none held: 1 craft")
-  A.Inventory.Set(db, char, "bags", { [301] = 1 }, NOW)
-  eq(crafts301(plan({})), 0, "the bags now hold it: the cached plan is rebuilt and crafts none")
-  A.Targets.SetKeep(db, 301, nil); A.Inventory.Set(db, char, "bags", {}, NOW)
 
   -- ## Inputs: the market's pace, else your own over SellChance's window; your own deposit prices the risk
   for i = 1, 3 do

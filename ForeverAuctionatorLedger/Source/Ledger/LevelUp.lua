@@ -392,8 +392,8 @@ function LU.RecipeName(id, rec)
 end
 
 local function heldMap(db, now)
-  if A.CraftStock and A.CraftStock.Holdings then
-    local ok, inv = pcall(A.CraftStock.Holdings, db, now)
+  if A.Inventory and A.Inventory.Holdings then
+    local ok, inv = pcall(A.Inventory.Holdings, db, now)
     if ok and type(inv) == "table" then return inv end
   end
   return {}
@@ -937,7 +937,7 @@ end
 -- routes take their reagents in list order (when each went on the list): each its own character's units first, then the
 -- others' by name. A plan counts what the routes listed before it left.
 
--- Units per character not ignored, of its bags, bank and mail: { [char] = { [itemID] = n } } (CraftStock.Holdings by character).
+-- Units per character not ignored, of its bags, bank and mail: { [char] = { [itemID] = n } } (Inventory.Holdings by character).
 function LU.HeldByChar(db)
   local out, Q = {}, A.Query
   for char, t in pairs(type(db.inv) == "table" and db.inv or {}) do

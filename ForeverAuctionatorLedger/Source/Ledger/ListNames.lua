@@ -11,7 +11,6 @@ A.ListNames = N
 
 N.PLAN = "(FAL) Plan"
 N.SNIPER = "(FAL) Sniper"
-N.TARGETS = "(FAL) Targets"
 N.CRAFTS = "(FAL) Crafts"
 N.DISENCHANT = "(FAL) Disenchant"
 N.CRATES = "(FAL) Crates"
@@ -29,7 +28,6 @@ N.SEARCH = "(FAL) Search"
 N.RENAMES = {
   { "Ledger Plan", N.PLAN },
   { "Ledger Sniper", N.SNIPER },
-  { "Ledger Targets", N.TARGETS },
   { "Ledger Crafts", N.CRAFTS },
   { "Ledger Disenchant", N.DISENCHANT },
   { "Ledger Crates", N.CRATES },
@@ -103,7 +101,33 @@ function N.Tidy()
   end
 end
 
-local function retry() N.Migrate(); N.Tidy() end
+-- Lists of features the Ledger no longer has: Targets (FAL-621), with its earlier names. Deleted from Auctionator once
+-- per save: AHLEDGER_DB.listsDropped is set when no list is left to try. A deletion the Auction House being open holds
+-- back is tried again when the AH closes or at the next login; one Auctionator refuses is not tried again: the player
+-- is told once to delete it by hand.
+N.GONE = { "(FAL) Targets", "Ledger Targets", "AHLedger Crafts" }
+N.toldGone = false
+function N.DropGone()
+  if not (A.DB and A.DB.ready) then return end
+  local db, H = A.DB.Get(), A.History
+  if db.listsDropped then return true end
+  if InCombatLockdown and InCombatLockdown() then return end
+  if not (H and H.CanCreateShoppingList()) then return end
+  local pending = false
+  for _, name in ipairs(N.GONE) do
+    local ok, why = H.DeleteShoppingList(name, { background = true })
+    if ok == nil and why == H.WAIT_AH then
+      pending = true
+    elseif ok == nil and not N.toldGone then
+      N.toldGone = true
+      A.Print(L["The old \"%s\" Auctionator List could not be removed; delete it on Auctionator's Shopping tab."]:format(name))
+    end
+  end
+  if not pending then db.listsDropped = true end
+  return not pending
+end
+
+local function retry() N.Migrate(); N.DropGone(); N.Tidy() end
 A.Events.Register("AUCTION_HOUSE_CLOSED", function()
   if C_Timer and C_Timer.After then C_Timer.After(0, retry) else retry() end
 end)

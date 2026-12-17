@@ -1,33 +1,31 @@
 -- Sniper recommendations (AHL-160, FAL-343): items worth a live Sniper search, found in Auctionator's price data for
 -- every item without scanning. An item is recommended when Auctionator saw it today at or below the Sniper's buy share
 -- of its usual price (DealMath.Quality: the recency-weighted median of the daily lows, at least 3 days of data, steady
--- enough to trust), it is listed in volume, the profit per unit after the AH cut at the risk-discounted resale price
--- (DealMath's safe price, docs/deal-math.md) is worth the trouble and you hold fewer than its target
--- (Targets.SniperKeep: the item's Targets row, else the stock cap). Pure Lua; reads Auctionator through A.History,
--- A.Market and A.DealMath, the records through A.Flips and A.Inventory.
+-- enough to trust), it is listed in volume and the profit per unit after the AH cut at the risk-discounted resale
+-- price (DealMath's safe price, docs/deal-math.md) is worth the trouble. Pure Lua; reads Auctionator through
+-- A.History, A.Market and A.DealMath, the records through A.Flips and A.Inventory.
 --
 -- API
 --   Compute(opts)   rows, st. rows: { itemID, key, current, value (usual price), safe (resale price the profit
 --                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit, held,
---                   over, picked }; settled: cheap, but the previous scan's low was already that low (a price that fell
---                   and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows before
---                   the limit.
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit,
+--                   over, picked }; settled: cheap, but the previous scan's low was already that low (a price that
+--                   fell and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows
+--                   before the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
---                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, keepOf(itemID) -> units to hold or nil
---                   (no limit), cut, pct, minVolume, minProfit,
+--                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit,
 --                   limit, maxPrice (copper per unit; rows priced above it go before the limit) }. Called without
 --                   opts, or with maxPrice alone, the result is memoised in two parts. The walk over every
 --                   Auctionator item (the price side, ~0.5 s on real saves) runs in the background, P.FRAME_MS of
 --                   profiler time per frame; until it is done Compute returns the last walk's result (st.pending
 --                   and no rows when there is none yet). A walk starts at once when the settings or the AH change;
 --                   when Auctionator's data (History.Stamp) or the hour change, only after P.TTL seconds. Records
---                   never walk it again: the targets and flip ROI of its candidates follow the records, your
---                   stock, the targets and the minute at once.
+--                   never walk it again: the flip ROI and held units of its candidates follow the records, your
+--                   stock and the minute at once.
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
@@ -146,12 +144,10 @@ local function candidate(key, c)
     volume = q.volume, days = q.days }
 end
 
--- Record side of a candidate: its target and the flip ROI. Returns a new row, or nil, "held".
+-- Record side of a candidate: the units held and the flip ROI. Returns a new row.
 local function pick(cand, c)
   local id = cand.itemID
   local held = c.heldOf(id) or 0
-  local keep = c.keepOf(id)
-  if keep and held >= keep then return nil, "held" end
   local roi = c.roiOf(id)
   local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
   local score = cand.profit
@@ -253,7 +249,7 @@ end
 function P.Compute(opts)
   opts = opts or {}
   local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
-    lowProfit = 0, held = 0, over = 0, picked = 0 }
+    lowProfit = 0, over = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
   local maxP = opts.maxPrice
   local shared = next(opts) == nil or next(opts) == "maxPrice" and next(opts, "maxPrice") == nil
@@ -262,7 +258,6 @@ function P.Compute(opts)
   local ah = opts.ah or A.Sniper.ResaleAH()
   local c = { now = now, cut = opts.cut or A.Sniper.Cut(ah), pct = opts.pct or A.Sniper.DefaultPct(),
     minVolume = opts.minVolume or P.MinVolume(s), minProfit = opts.minProfit or P.MinProfit(s),
-    keepOf = opts.keepOf or function(id) return A.Targets.SniperKeep(db, id, now) end,
     qualityOf = opts.qualityOf or function(key, t) return A.DealMath.Quality(key, t, ah) end,
     currentOf = opts.currentOf or currentAt(ah), ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
@@ -295,8 +290,7 @@ function P.Compute(opts)
     if A.IgnoredItems.Is(db, cand.itemID) then -- an ignored item (Ledger/IgnoredItems.lua) is no pick
     elseif maxP and cand.current > maxP then st.over = st.over + 1
     else
-      local r = pick(cand, c)
-      if r then rows[#rows + 1] = r else st.held = st.held + 1 end
+      rows[#rows + 1] = pick(cand, c)
     end
   end
   st.picked = #rows
