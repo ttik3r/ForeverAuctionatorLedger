@@ -3651,6 +3651,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Two copies: one from login, and a safety copy before a reset, erase, import or restore.\nRestore them in Export, import and backups."] = "两份副本：登录时一份，重置、清除、导入或恢复前一份安全副本。\n在导出、导入与备份中恢复。"
   L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."] = "低于商人价的好价若利润低于 %s 会被隐藏（设置 > 价格与好价 中的最低利润）。"
   L["Under-vendor deals under %s profit are hidden (%s)."] = "低于商人价的好价若利润低于 %s 已隐藏（%s）。"
+  L["Deals priced over %s are hidden (%s)."] = "价格高于 %s 的好价已隐藏（%s）。"
+  L["Recipes whose materials cost over %s per craft are hidden (%s)."] = "每次制造材料成本高于 %s 的配方已隐藏（%s）。"
   L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."] = "可以。设置中的每张卡片都有开关，可开关其页面、工具、鼠标提示行或提醒，无需重载。"
   L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."] = "是：先按日，再按周，用于市场图表。\n保留多久在设置的“价格历史”中设定。"
   L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"] = "你的数据：金币统计、调试信息，以及使用 SkillUp Forever 和 Polestar"

@@ -28,8 +28,8 @@
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 --     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
---     row click lists that recipe's materials with their break-even prices, the button the top recipes'. A Min profit
---     box beside the section chips (settings.vendorMinProfit) hides the rows of both sections under it.
+--     row click lists that recipe's materials with their break-even prices, the button the top recipes'. Min profit and
+--     Max price boxes beside the section chips (settings.vendorMinProfit, vendorMaxPrice) filter both sections.
 --   * Crates (WoW: Forever): Waylaid Crates by gold per Merchant's Favor and Craftsman's Writs by gold per reputation
 --     (Ledger/Favor.lua, UI/CratesList.lua); a row click lists its fill or items, the button the ones you hold.
 --   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)

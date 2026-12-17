@@ -20,11 +20,13 @@ local U, Q = A.Util, A.Query
 -- section up), Refresh() -> help spec, bar line, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
 local EMPTY = L["No vendor deals yet.\nScan the AH so Auctionator has prices."]
--- The extra line of an empty list: the Min profit per deal that may be hiding its rows (none when it is off): the
--- page's own box or the minimum deal profit, the higher one (VendorDeals.Floor).
+-- The extra lines of an empty list: the filters that may be hiding its rows (none when they are off): Min profit (the
+-- page's own box or the minimum deal profit, the higher one: VendorDeals.Floor) and the page's Max price.
 local function minHint()
-  local min = A.VendorDeals.Floor(UI.Settings())
-  return min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or ""
+  local s = UI.Settings()
+  local min, max = A.VendorDeals.Floor(s), A.VendorDeals.MaxPrice(s)
+  return (min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or "")
+    .. (max and "\n" .. L["Current Max price: %s"]:format(U.CoinsShort(max)) or "")
 end
 local PENDING = L["Looking through Auctionator's prices for deals..."] -- the first walk runs (DEDeals.SharedRows)
 local CRAFT_EMPTY = L["No craft pays off at a vendor.\nOpen your profession windows and scan the AH."]
@@ -112,22 +114,25 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   -- The section chips on top; the lists fill the rest of the box.
   local chips = {}
   local function layout()
-    local h = math.max(chips.deals:GetHeight(), chips.minBox:GetHeight())
+    local h = math.max(chips.deals:GetHeight(), chips.minBox:GetHeight(), chips.maxBox:GetHeight())
     for _, l in ipairs({ list, clist }) do
       l.frame:ClearAllPoints()
       l.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(h + 6))
       l.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     end
   end
-  -- The Min profit box: what it shows (the saved amount, unless it is being edited), its placeholder (the minimum deal
-  -- profit an empty box leaves) and its width at the text size.
-  local function fillMin()
-    local s, b = UI.Settings(), chips.minBox
-    local own, deal = VD.MinProfit(s), A.Market.MinDealProfit(s)
-    b.shown = own and U.PlainMoney(own) or ""
-    if not b.edit:HasFocus() then b.edit:SetText(b.shown) end
+  -- The Min profit and Max price boxes: what they show (the saved amount, unless being edited), their placeholders (an
+  -- empty Min profit leaves the minimum deal profit, an empty Max price no limit) and their widths at the text size.
+  local function fillBoxes()
+    local s, b, m = UI.Settings(), chips.minBox, chips.maxBox
+    local own, deal, max = VD.MinProfit(s), A.Market.MinDealProfit(s), VD.MaxPrice(s)
+    b.shown, m.shown = own and U.PlainMoney(own) or "", max and U.PlainMoney(max) or ""
+    for _, x in ipairs({ b, m }) do
+      if not x.edit:HasFocus() then x.edit:SetText(x.shown) end
+    end
     b.edit.placeholder:SetText(L["empty = %s"]:format(deal > 0 and U.PlainMoney(deal) or L["any"]))
     UI.FitMoneyBox(b, 70)
+    UI.FitMoneyBox(m, 70)
   end
   local function showSection()
     local craft = craftOn()
@@ -136,7 +141,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     chips.craft:SetSelected(craft)
     chips.minLabel:ClearAllPoints()
     chips.minLabel:SetPoint("LEFT", chips.craft:IsShown() and chips.craft or chips.deals, "RIGHT", 12, 0)
-    fillMin()
+    fillBoxes()
     list.frame:SetShown(not craft)
     clist.frame:SetShown(craft)
     layout()
@@ -145,17 +150,26 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, "compact", function() obj:SetSection("craft") end), 110)
   chips.deals:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.craft:SetPoint("LEFT", chips.deals, "RIGHT", 6, 0)
-  -- Min profit (FAL-609, as the Sniper's Deals view): settings.vendorMinProfit (VendorDeals.MinProfit), per item for an
-  -- under-vendor row and per craft for a Craft for vendor row; the rows under it leave the list as you type. The minimum
-  -- deal profit (Settings > Prices and deals) still applies when it is higher; empty or 0 = that minimum alone.
+  -- Min profit and Max price (FAL-609, as the Sniper's Deals view): settings.vendorMinProfit and vendorMaxPrice
+  -- (VendorDeals.MinProfit, MaxPrice). Min profit is per item for an under-vendor row and per craft for a Craft for vendor
+  -- row; Max price is the AH price per item and the materials per craft. The list follows them as you type (VD.Compute
+  -- walks for the best rows that pass them). The minimum deal profit (Settings > Prices and deals) still applies when it
+  -- is higher than Min profit; empty or 0 = that minimum alone. Empty Max price = no limit.
+  local function saveFilter(key)
+    return function(v)
+      UI.Settings()[key] = v and v >= 1 and math.min(v, 1e12) or nil
+      fillBoxes() -- the widths first: the page lays the chips row out again with them
+      if obj.onSection then obj.onSection() end
+    end
+  end
   chips.minLabel = S.Label(box, L["Min profit"])
-  chips.minBox = UI.MoneyBox(box, "", function(v)
-    UI.Settings().vendorMinProfit = v and v >= 1 and math.min(v, 1e12) or nil
-    fillMin() -- its width first: the page lays the chips row out again with it
-    if obj.onSection then obj.onSection() end
-  end, true)
+  chips.minBox = UI.MoneyBox(box, "", saveFilter("vendorMinProfit"), true)
   chips.minBox:SetPoint("LEFT", chips.minLabel, "RIGHT", 8, 0)
-  obj.minProfitBox = chips.minBox
+  chips.maxLabel = S.Label(box, L["Max price"])
+  chips.maxLabel:SetPoint("LEFT", chips.minBox, "RIGHT", 12, 0)
+  chips.maxBox = UI.MoneyBox(box, L["empty = %s"]:format(L["no limit"]), saveFilter("vendorMaxPrice"), true)
+  chips.maxBox:SetPoint("LEFT", chips.maxLabel, "RIGHT", 8, 0)
+  obj.minProfitBox, obj.maxPriceBox = chips.minBox, chips.maxBox
   obj.chips = chips
   box:SetScript("OnShow", showSection)
 
@@ -217,14 +231,14 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
   function obj:Refresh()
     if craftOn() then return self:RefreshCraft() end
-    local rows, st = VD.Compute({})
-    local min, own = VD.Floor(UI.Settings())
-    local shown = own and VD.AtLeast(rows, min) or rows
-    self.rows, self.stats, self.infoVersion = shown, st, VD.InfoVersion()
+    local rows, st = VD.Compute({ page = true })
+    local s = UI.Settings()
+    local min, own = VD.Floor(s)
+    local max = VD.MaxPrice(s)
+    self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
-    fillMin()
-    -- the box cuts from the bottom of the best-first rows: when it hides any, every row over it is listed
-    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", #shown == #rows and st.under + st.use or nil) or nil
+    fillBoxes()
+    self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
     list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local filters, status = {}, {}
     if VD.GearOn() then
@@ -232,6 +246,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     end
     if own then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (%s)."]:format(U.CoinsShort(min), L["Min profit"])
     elseif min > 0 then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
+    if max then filters[#filters + 1] = L["Deals priced over %s are hidden (%s)."]:format(U.CoinsShort(max), L["Max price"]) end
     if (st.stale or 0) > 0 then
       status[#status + 1] = L["%d need a scan"]:format(st.stale)
     end
@@ -264,15 +279,18 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
 
   function obj:RefreshCraft()
     local rows, st = VD.CraftCompute({})
-    local min, own = VD.Floor(UI.Settings())
-    self.craftRows, self.craftStats, self.infoVersion = own and VD.AtLeast(rows, min) or rows, st, VD.InfoVersion()
+    local s = UI.Settings()
+    local min, own = VD.Floor(s)
+    local max = VD.MaxPrice(s)
+    self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
     self:SortCraft()
-    fillMin()
+    fillBoxes()
     self.footerStats = UI.ToolFooterStats(self.craftRows, "profit", st.seen)
     clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local filters, status = {}, {}
     if own then filters[1] = L["Recipes under %s profit per craft are hidden (%s)."]:format(U.CoinsShort(min), L["Min profit"])
     elseif min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
+    if max then filters[#filters + 1] = L["Recipes whose materials cost over %s per craft are hidden (%s)."]:format(U.CoinsShort(max), L["Max price"]) end
     if (st.noData or 0) > 0 then
       status[#status + 1] = L["%d need a scan"]:format(st.noData)
     end
