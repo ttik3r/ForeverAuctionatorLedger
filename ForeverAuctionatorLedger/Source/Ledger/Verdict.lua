@@ -9,7 +9,7 @@
 -- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for the duration.
 -- Equal nets: vendor, then AH, then DE.
 -- AH held back (FAL-591): the AH beats the vendor only by the min gain per unit (V.MinGain) or more, and never for junk
--- (grey items, and white gear, with no sale evidence: their AH price is what sellers ask, not what buyers pay).
+-- (grey items, and white gear, you never sold: their AH price is what sellers ask, not what buyers pay).
 local A = FAL
 local V = {}
 A.Verdict = V

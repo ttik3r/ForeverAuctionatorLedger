@@ -104,10 +104,8 @@ T.LINES = {
     help = L["More of the mob's drops, and the coin a kill gave."], def = "shift" },
   { key = "mobSkin", group = "mobs", unit = "mob", label = L["Mobs: what skinning gives"],
     help = L["On a mob you skinned: what skinning a corpse gave on average, and the skins worth the most."], def = "always" },
-  { key = "nodeHerb", group = "mobs", unit = "node", label = L["Herb nodes: what a gather gives"],
-    help = L["On a herb node you gathered: what a gather gave on average, and the items worth the most."], def = "always" },
-  { key = "nodeOre", group = "mobs", unit = "node", label = L["Mining nodes: what a gather gives"],
-    help = L["On an ore node you mined: what a gather gave on average, and the items worth the most."], def = "always" },
+  { key = "node", group = "mobs", unit = "node", label = L["Nodes: what a gather gives"],
+    help = L["On a herb or ore node you gathered: what a gather gave on average, and the items worth the most."], def = "always" },
 }
 -- Which AH prices the Disenchant materials: where you are (your faction's AH away from the AH), Blackwater, or each material at
 -- the one that nets more (settings.tooltip.deAH).
@@ -239,7 +237,7 @@ T.CHIP_LABEL = {
   bagSlot = L["Bag price"], droppedBy = L["Dropped by"],
   recipeWhere = L["Where to learn"], recipeWho = L["Who knows it"], recipeProfit = L["Recipe profit"], crate = L["Crates and writs"],
   mobWorth = L["Kill worth and best drops"], mobMore = L["More drops and coin"], mobSkin = L["Skinning"],
-  nodeHerb = L["Herb nodes"], nodeOre = L["Mining nodes"],
+  node = L["Nodes"],
 }
 
 -- The modes of each preset, one row per set of lines: { lines, minimal, trader, full }.
@@ -712,16 +710,16 @@ local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de =
 
 -- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
 -- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591) says what it would net and why it
--- lost instead, its gain over the vendor right.
+-- lost, its gain over the vendor right: its own row, or a second one under the runner-up when disenchant beat the vendor.
 function T.RunnerUpText(v)
-  local h = v and v.ahHeld
-  if h then
-    return { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but no sales seen"]
-      or L["AH would net %s, under your min gain"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
-  end
-  if not (v and v.runner) then return nil end
-  return { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
+  local runner = v and v.runner and { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
+  local h = v and v.ahHeld
+  if not h then return runner end
+  local held = { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but you never sold one"]
+    or L["AH would net %s, under your min gain"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
+  if runner then return { runner, held } end
+  return held
 end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
@@ -1009,9 +1007,9 @@ function T.NodeText(n)
   for i = 1, math.min(#best, T.MOB_DROPS_SHOWN) do out[#out + 1] = dropRow(best[i].id, best[i].d, n.gathers) end
   return out
 end
--- Canned data for the Tooltip Editor's Mob, Ore node and Herb node samples (kind "mob" | "ore" | "herb"), in the shape
--- Farming.OwnMob and Farming.OwnNode return (what the unit builders read). Returns the data, the unit T.BuildLines takes
--- ("mob" | "node") and the line under the name on the unit's tooltip.
+-- Canned data for the Tooltip Editor's Mob and Node samples (kind "mob" | "node"), in the shape Farming.OwnMob and
+-- Farming.OwnNode return (what the unit builders read). Returns the data, the unit T.BuildLines takes ("mob" | "node") and
+-- the line under the name on the unit's tooltip.
 local function drops(per, rows, count)
   local out = {}
   for _, r in ipairs(rows) do out[r[1]] = { qty = r[2], [count] = r[2], value = r[3] * per } end
@@ -1023,21 +1021,16 @@ function T.SampleUnit(kind)
     return { name = L["Timber Wolf"], kills = kills, coin = 1100 * kills, perKill = 4700, value = 3500 * kills,
       looted = drops(kills, { { 750, 8, 2100 }, { 2589, 9, 900 }, { 2934, 15, 500 }, { 2672, 6, 200 }, { 4865, 3, 100 } }, "kills"),
       skinned = skinned, skins = drops(skinned, { { 2318, 10, 2700 }, { 783, 2, 500 } }, "kills") }, "mob", L["Level 7 Beast"]
-  elseif kind == "ore" then
+  elseif kind == "node" then
     local n = 14
     return { name = L["Copper Vein"], kind = "ore", gathers = n, perGather = 11200, value = 11200 * n,
       items = drops(n, { { 2770, 14, 3800 }, { 2835, 10, 4100 }, { 818, 1, 3300 } }, "gathers") }, "node", L["Mining"]
-  elseif kind == "herb" then
-    local n = 31
-    return { name = L["Peacebloom"], kind = "herb", gathers = n, perGather = 4600, value = 4600 * n,
-      items = drops(n, { { 2447, 31, 4000 }, { 765, 4, 600 } }, "gathers") }, "node", L["Herbalism"]
   end
 end
 function unitBuilders.mobWorth(m) return T.MobWorthText(m) end
 function unitBuilders.mobMore(m) return T.MobMoreText(m) end
 function unitBuilders.mobSkin(m) return T.MobSkinText(m) end
-function unitBuilders.nodeHerb(n) return n.kind == "herb" and T.NodeText(n) or nil end
-function unitBuilders.nodeOre(n) return n.kind == "ore" and T.NodeText(n) or nil end
+function unitBuilders.node(n) return T.NodeText(n) end
 
 -- Is a line with this mode shown with these modifiers held? mods: { shift, alt } (true alone: Shift).
 function T.Visible(mode, mods)
@@ -1096,8 +1089,14 @@ function T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
             out.header = { key = key, text = text }
             if all then out.header.mode, out.header.group, out.header.first, out.header.dim = mode, g.key, true, not shown or nil end
           elseif shown then
-            if key == "verdict" and runner then text = { text = text.text, right = runner.text .. "  " .. runner.right } end
-            pushRows(out, key, text)
+            if key == "verdict" and runner then
+              -- the runner-up's first row goes in the verdict row's right column, a held AH row below it
+              local first = runner.text and runner or runner[1]
+              pushRows(out, key, { text = text.text, right = first.text .. "  " .. first.right })
+              for i = 2, #runner do pushRows(out, key, runner[i]) end
+            else
+              pushRows(out, key, text)
+            end
           else
             pushRows(out, key, text)
             local more = #out - from1

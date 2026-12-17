@@ -131,14 +131,37 @@ local TOOLTIP_V2 = {
   bagSlot = { "shift", "off" }, recipeWhere = { "always", "alt" }, recipeWho = { "always", "alt" },
   recipeProfit = { "shift", "alt" }, crate = { "always", "alt" },
 }
-DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
+DB.TOOLTIP_LINES_V = 3 -- the mark a fresh settings.tooltip gets (T.Config): it holds the newest defaults
+-- v3 (FAL-592): the Trader and Full presets turned Convert first from Shift to On. A save that is one of them but for a
+-- Convert first still at Shift had the preset applied before: it takes On, so the editor names its preset again.
+local function migrateConvertPreset(t)
+  local T = A.Tooltip
+  if not (T and T.PresetOf) or t.lines.convert ~= "shift" then return end
+  t.lines.convert = "always"
+  local p = T.PresetOf(t)
+  if p ~= "trader" and p ~= "full" then t.lines.convert = "shift" end
+end
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
-  if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
+  if type(t.lines) == "table" then
+    t.lines.exact = nil -- the removed "price from another version" line (FAL-539)
+    -- the herb and ore node lines became one (FAL-590): the one the player changed from On, Herbs first
+    local l = t.lines
+    local function changed(m) return m == "shift" or m == "alt" or m == "off" end
+    if l.node == nil and (l.nodeHerb ~= nil or l.nodeOre ~= nil) then
+      l.node = changed(l.nodeHerb) and l.nodeHerb or changed(l.nodeOre) and l.nodeOre or l.nodeHerb or l.nodeOre
+    end
+    l.nodeHerb, l.nodeOre = nil, nil
+  end
+  if type(t.order) == "table" and type(t.order.mobs) == "table" then -- the merged line keeps the herb line's place
+    for i, k in ipairs(t.order.mobs) do if k == "nodeHerb" then t.order.mobs[i] = "node" end end
+  end
   if t.linesV == DB.TOOLTIP_LINES_V then return end
+  local v = type(t.linesV) == "number" and t.linesV or 0
+  t.linesV = DB.TOOLTIP_LINES_V
   local lines = type(t.lines) == "table" and t.lines or nil
-  if not t.linesV and lines then
+  if v < 1 and lines then
     for key, d in pairs(TOOLTIP_V1.keys) do
       if lines[key] == d.old then lines[key] = d.new end
     end
@@ -150,15 +173,18 @@ local function migrateTooltipLines(s)
     end
     lines.ahLowest = nil
   end
-  t.linesV = DB.TOOLTIP_LINES_V
-  if t.lastTrades == true then t.lastTrades = false end
-  if not lines then return end
-  for key, mode in pairs(lines) do
-    if mode == "ctrl" then lines[key] = "alt" end
+  if v < 2 then
+    if t.lastTrades == true then t.lastTrades = false end
+    if lines then
+      for key, mode in pairs(lines) do
+        if mode == "ctrl" then lines[key] = "alt" end
+      end
+      for key, d in pairs(TOOLTIP_V2) do
+        if lines[key] == d[1] then lines[key] = d[2] end
+      end
+    end
   end
-  for key, d in pairs(TOOLTIP_V2) do
-    if lines[key] == d[1] then lines[key] = d[2] end
-  end
+  if lines then migrateConvertPreset(t) end
 end
 
 local function migrateWatch(s)
