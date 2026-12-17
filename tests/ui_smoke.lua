@@ -531,6 +531,25 @@ do
   lp.targetBox.edit:SetFocus(); lp.targetBox:SetText("130"); lp.targetBox.edit:ClearFocus()
   PG.tick(0.05)
   check(plain(lp.summaryFS:GetText()):find("Tailoring 120 to 130", 1, true), "Level up: the typed target should replan")
+  -- FAL-618: a target past the cap (150) plans on, a pin and the step say where to train, every higher cap is offered
+  lp.targetBox.edit:SetFocus(); lp.targetBox:SetText("200"); lp.targetBox.edit:ClearFocus()
+  PG.tick(0.05); checkNoErrors("Level up past the cap")
+  check(plain(lp.summaryFS:GetText()):find("Tailoring 120 to 200", 1, true), "Level up: a target past the cap should plan to it, got "
+    .. plain(lp.summaryFS:GetText()))
+  local pin = lp.trainPins.items[1]
+  check(visible(pin) and pin.skill == 150, "Level up: the bar should pin the cap the route trains at")
+  texts = plain(visibleTexts())
+  check(texts:find("150 = your cap", 1, true) and texts:find("Expert", 1, true) and texts:find("train Expert at 150", 1, true)
+    and texts:find("Train at 150 on the way", 1, true), "Level up: the bar, the step and the note should say to train Expert at 150")
+  if pin then
+    pin:GetScript("OnEnter")(pin)
+    check(tipText():find("train Expert at 150", 1, true), "Level up: the pin's tooltip should say what to train, got " .. tipText())
+    pin:GetScript("OnLeave")(pin)
+  end
+  local pastCaps = {}
+  for _, b in ipairs(lp.capButtons) do if visible(b) then pastCaps[#pastCaps + 1] = plain(b:GetText()) end end
+  check(table.concat(pastCaps, ",") == "150,225,300", "Level up: every cap from the start should be offered, got "
+    .. table.concat(pastCaps, ","))
 
   -- Not learned: plan from skill 1
   local cook
