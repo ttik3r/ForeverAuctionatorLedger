@@ -3566,4 +3566,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Don't show after updates"] = "更新後不再顯示"
   L["Show what's new after an update"] = "更新後顯示更新內容"
   L["A short list of what changed, once after each update. Off: one chat line says so instead (/fal new opens it)."] = "每次更新後顯示一次簡短的變更列表。關閉時改為在聊天框提示一行（/fal new 可開啟）。"
+  L["AH would net %s, but no sales seen"] = "拍賣場可得 %s，但未見成交"
+  L["AH would net %s, under your min gain"] = "拍賣場可得 %s，低於你的最低差額"
+  L["AH must beat vendor by"] = "拍賣場至少比商人多"
+  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."] = "按單件計，扣除拍賣場手續費和保證金後：拍賣場所得須比商人收購價多出這個數，否則建議賣給商人。輸入 50s 或 2s；0 關閉，留空恢復為 1s。沒有成交紀錄的灰色物品和白色裝備總是建議賣給商人。"
 end)

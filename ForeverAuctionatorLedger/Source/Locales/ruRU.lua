@@ -3566,4 +3566,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Don't show after updates"] = "Не показывать после обновлений"
   L["Show what's new after an update"] = "Показывать, что нового, после обновления"
   L["A short list of what changed, once after each update. Off: one chat line says so instead (/fal new opens it)."] = "Короткий список изменений, один раз после каждого обновления. Выкл.: вместо него одна строка в чате (/fal new открывает список)."
+  L["AH would net %s, but no sales seen"] = "Аукцион дал бы %s, но продаж не видно"
+  L["AH would net %s, under your min gain"] = "Аукцион дал бы %s, ниже вашего мин. выигрыша"
+  L["AH must beat vendor by"] = "Аукцион должен превышать торговца на"
+  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."] = "За штуку, после комиссии и залога аукциона: аукцион должен давать на столько больше, чем платит торговец, иначе вердикт — торговец. Введите 50s или 2s; 0 отключает, пусто возвращает 1s. Серые вещи и белое снаряжение без видимых продаж всегда идут торговцу."
 end)

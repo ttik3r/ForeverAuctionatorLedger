@@ -32,6 +32,7 @@ return function(A, eq, fresh, NOW)
   eq(T.PRESETS.trader.lines.rate .. T.PRESETS.trader.lines.sold .. T.PRESETS.trader.lines.owned .. T.PRESETS.trader.lines.sparks,
     "alwaysshiftaltoff", "trader: spot checks")
   eq(T.PRESETS.full.lines.sparks .. T.PRESETS.full.lines.droppedBy, "shiftalt", "full: spot checks")
+  eq(T.PRESETS.trader.lines.convert .. T.PRESETS.full.lines.convert, "alwaysalways", "FAL-591: trader and full show Convert first with no key held")
 
   -- ## PresetOf and ApplyPreset
   fresh()

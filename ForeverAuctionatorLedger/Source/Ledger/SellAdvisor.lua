@@ -355,7 +355,7 @@ function SA.Context(db, now, ah)
   local selfDE = SA.KnowsDisenchant()
   if selfDE == nil then selfDE = (db.canDE or {})[U.Char()] == true end
   return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits,
-    waitMark = (db.settings or {}).bagsWaitMark == true }
+    waitMark = (db.settings or {}).bagsWaitMark == true, minGain = V.MinGain(db.settings) }
 end
 
 -- GetItemInfo of an item (link or id), every value; nothing when the call fails.
@@ -375,14 +375,25 @@ end
 
 SA.SkillTooLow = skillTooLow -- the Disenchant helper skips what this character cannot disenchant
 
+-- Junk when nothing shows it selling (FAL-591): a grey item, or white gear (weapon or armor). item = { itemID, link, classID }.
+local GREY, WHITE, WEAPON, ARMOR = 0, 1, 2, 4
+function SA.IsJunk(item)
+  local _, _, quality = itemInfo(item)
+  if quality == GREY then return true end
+  if quality ~= WHITE then return false end
+  local classID = item.classID or classOf(item.itemID)
+  return classID == WEAPON or classID == ARMOR
+end
+
 -- Items priced before the client had loaded them (GetItemInfo came back empty and asked the server; no sell price
 -- yet, so no vendor way). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
 SA.waiting = {}
 
--- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
+-- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf, classID } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, and `bound` = true under noAH), or nil. A random-suffix version is priced
--- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way.
+-- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way. The AH beats the vendor only
+-- by ctx.minGain a unit, and never for junk (SA.IsJunk) with no sale evidence (SellChance's noData).
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
   local id = item.itemID
@@ -407,7 +418,8 @@ function SA.Evaluate(item, ctx)
   if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
   local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
-    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut })
+    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut, minGain = ctx.minGain,
+    junk = c.noData and SA.IsJunk(item) or nil })
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end

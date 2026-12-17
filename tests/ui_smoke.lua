@@ -8457,6 +8457,21 @@ do
     enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
   end
 
+  -- FAL-591: Settings > General > Sell verdict: AH must beat vendor by, 1s by default, 0 turns it off, empty is the default
+  do
+    open("general", "general")
+    check(visibleTexts():find("AH must beat vendor by", 1, true), "General has no AH must beat vendor by field")
+    local e = sp.keys.verdictMinGain.control.edit
+    check(e:GetText() == "1s", "AH must beat vendor by does not show the 1s default: " .. tostring(e:GetText()))
+    local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
+    enter("5s"); check(sset.verdictMinGain == 500 and A.Verdict.MinGain(sset) == 500, "min gain: 5s is not 500 copper")
+    enter("lots"); tickSeconds(0.2)
+    check(sset.verdictMinGain == 500 and e:GetText() == "5s", "min gain: junk changed the saved value or the field")
+    enter("0"); check(sset.verdictMinGain == 0 and A.Verdict.MinGain(sset) == 0, "min gain: 0 does not turn it off")
+    enter(""); check(sset.verdictMinGain == nil and e:GetText() == "1s", "min gain: empty does not go back to the 1s default")
+    checkNoErrors("verdict min gain setting")
+  end
+
   -- FAL-564: Cancel undercut skips ones better left up: off, a click turns it on, a second turns it off
   do
     open("chat", "alerts")
@@ -10644,8 +10659,10 @@ end
 do
   local panel = A.UI.AHPanelFrame()
   -- no character disenchants here: the demo gear has a disenchant value, and these checks are about the AH and vendor
-  local oldCanDE, oldKnows = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant
-  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = nil, function() return false end
+  -- groups. No min gain either (FAL-591): Linen Cloth (55c, vendor 10c) stays the AH row these checks click
+  local bset = A.DB.Get().settings
+  local oldCanDE, oldKnows, oldGain = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain = nil, function() return false end, 0
   local oldC, oldV = C_Container, Auctionator.API.v1.GetVendorPriceByItemID
   local slots = {
     { itemID = 2589, stackCount = 20, hyperlink = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" },
@@ -11356,7 +11373,7 @@ do
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
-  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = oldCanDE, oldKnows
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain = oldCanDE, oldKnows, oldGain
 end
 
 -- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price
