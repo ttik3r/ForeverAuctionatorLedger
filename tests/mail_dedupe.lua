@@ -48,9 +48,10 @@ return function(A, eq, fresh, NOW)
     local S = { kind = kind }
     local function at(sec) clock = math.max(clock, T0 + sec) end
     -- mail n arrives (the clock moves on to just after its send time); front: the newest at the top of the inbox
-    function S.arrive(n, front)
-      at(SENT[n] + 1)
-      local m = k.mail(T0 + SENT[n]); m.n = n
+    function S.arrive(n, front, shift)
+      shift = shift or 0 -- the mail's send time reads this many seconds later than it did
+      at(SENT[n] + shift + 1)
+      local m = k.mail(T0 + SENT[n] + shift); m.n = n
       if front then table.insert(box, 1, m) else box[#box + 1] = m end
     end
     function S.arriveAll(first, last, front) for n = first, last do S.arrive(n, front) end end
@@ -105,10 +106,14 @@ return function(A, eq, fresh, NOW)
     end)
     eq(S.recorded(), 6, name("gone found by a scan, no take hook: six recorded"))
 
-    -- one at a time, a scan after each arrival and each take
+    -- one at a time, a scan after each arrival and each take (mails sent a second apart reach the inbox together)
     S = scenario(kind, "", function(S)
       S.show()
-      for n = 1, 6 do S.arrive(n); S.update(); S.take(n); S.update() end
+      for _, group in ipairs({ { 1 }, { 2 }, { 3, 4 }, { 5 }, { 6 } }) do
+        for _, n in ipairs(group) do S.arrive(n) end
+        S.update()
+        for _, n in ipairs(group) do S.take(n); S.update() end
+      end
     end)
     eq(S.recorded(), 6, name("one at a time: six recorded"))
 
@@ -182,7 +187,7 @@ return function(A, eq, fresh, NOW)
       S.arriveAll(1, 3); S.show(); S.takeBurst(1, 2, 3)
       S.update() -- the server did not remove them: they are still there
       S.wait(30); S.update(); S.removed(1, 2, 3); S.update()
-      S.arrive(4); S.update()
+      S.arrive(5); S.update()
     end)
     eq(S.recorded(), 4, "a failed take: the mails stay recorded once, the next mail is recorded")
   end
@@ -202,6 +207,42 @@ return function(A, eq, fresh, NOW)
       A.Mail.Scan(); A.Mail.Scan()
       eq(#A.DB.Get().failures, 6, "...and not again")
     end
+  end
+
+  -- the gone marks are saved: taken, a reload, and the new mail is the first thing the mailbox shows
+  for _, kind in ipairs({ "purchase", "sale", "expiry" }) do
+    local S = scenario(kind, "", function(S)
+      S.arriveAll(1, 4); S.show(); S.take(1, 2, 3, 4); S.update(); S.close()
+      A.Mail.Reset() -- a reload
+      S.arriveAll(5, 6); S.show(); S.take(5, 6); S.update()
+    end)
+    eq(S.recorded(), 6, kind .. ": taken, a reload, then the first scan sees two new mails: six recorded")
+  end
+
+  -- a mail that left and shows again reads a second or so off (a fresh client moves its estimate by a second between
+  -- reads): the same mail, recorded once; a mail sent seconds later is another
+  for _, shift in ipairs({ -1, 1 }) do
+    local S = scenario("purchase", "", function(S)
+      S.arrive(1); S.show(); S.take(1); S.update()
+      S.arrive(1, false, shift); S.update(); S.update()
+    end)
+    eq(S.recorded(), 1, "a gone mail read again " .. shift .. " s off: still one record")
+  end
+  do
+    local S = scenario("purchase", "", function(S)
+      S.arrive(1); S.show(); S.take(1); S.update()
+      S.arrive(1, false, 3); S.update()
+    end)
+    eq(S.recorded(), 2, "a mail sent 3 s after a gone one is another mail")
+  end
+
+  -- an unread mail that left and shows again reads seconds off: the same row; one sent much later is another
+  for _, shift in ipairs({ 1, 3, -3 }) do
+    local S = scenario("unread", "", function(S)
+      S.arrive(2); S.show(); S.take(2); S.update()
+      S.arrive(2, false, shift); S.update(); S.take(2); S.update()
+    end)
+    eq(S.recorded(), 1, "the same unread sale read again " .. shift .. " s off, taken again: one row")
   end
 
   time, GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetTime = saved.time, saved.n, saved.h, saved.i, saved.g
