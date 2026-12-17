@@ -139,8 +139,9 @@ local function migrateTooltipLines(s)
     t.lines.exact = nil -- the removed "price from another version" line (FAL-539)
     -- the herb and ore node lines became one (FAL-590): the one the player changed from On, Herbs first
     local l = t.lines
+    local function changed(m) return m == "shift" or m == "alt" or m == "off" end
     if l.node == nil and (l.nodeHerb ~= nil or l.nodeOre ~= nil) then
-      l.node = l.nodeHerb ~= "always" and l.nodeHerb or l.nodeOre or l.nodeHerb
+      l.node = changed(l.nodeHerb) and l.nodeHerb or changed(l.nodeOre) and l.nodeOre or l.nodeHerb or l.nodeOre
     end
     l.nodeHerb, l.nodeOre = nil, nil
   end

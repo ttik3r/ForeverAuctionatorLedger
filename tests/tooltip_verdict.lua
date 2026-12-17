@@ -332,6 +332,7 @@ return function(A, eq, fresh, NOW)
     eq(merged("always", "off").lines.node, "off", "Herbs left On, Mining changed: Mining's mode")
     eq(merged(nil, "alt").lines.node, "alt", "only Mining saved: its mode")
     eq(merged(nil, nil).lines.node, nil, "neither saved: T.Config fills the default")
+    eq(merged("bogus", "off").lines.node, "off", "a corrupt Herbs mode loses to a changed Mining one")
     t = merged("always", "always", { mobs = { "nodeOre", "mobSkin", "nodeHerb", "mobWorth", "mobMore" } })
     eq(table.concat(T.Config({ tooltip = t }).order.mobs, ","), "mobSkin,node,mobWorth,mobMore", "the node line takes the Herbs line's place")
     t = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { node = "off", nodeHerb = "always" } } }

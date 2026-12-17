@@ -109,8 +109,9 @@ local function scanBags()
       if okI and type(info) == "table" and info.itemID and info.hyperlink then
         local classID, _, bindType = itemInfo(info.hyperlink)
         local entry = { bag = bag, slot = slotN, id = info.itemID, link = info.hyperlink }
-        if info.isBound and (classID == WEAPON_CLASS or classID == ARMOR_CLASS) then found.gear = found.gear or entry end
-        if not info.isBound and bindType == BIND_ON_EQUIP then found.boe = found.boe or entry end
+        local gear = classID == WEAPON_CLASS or classID == ARMOR_CLASS -- Gear and BoE: weapons and armour only, so no
+        if gear and info.isBound then found.gear = found.gear or entry end -- item fills two samples
+        if gear and not info.isBound and bindType == BIND_ON_EQUIP then found.boe = found.boe or entry end
         if classID == TRADE_CLASS then found.trade = found.trade or entry end
         if classID == CONSUMABLE_CLASS then found.consumable = found.consumable or entry end
         if classID == RECIPE_CLASS then found.recipe = found.recipe or entry end
@@ -173,6 +174,9 @@ local function itemOf(s, data)
   local it = { itemID = s.id, link = s.link, name = U.NameFromLink(s.link or "") or nameOf(s.id) }
   it.flags = A.SellAdvisor.TooltipFlags(data or {})
   it.held = T.HeldAt(data, s.id)
+  -- the fixed gear's link reads "Binds when picked up" until it is looted: preview it as the soulbound copy in your bags
+  -- it stands for (SellAdvisor.ForItem gives a bound item a verdict only there)
+  if s.key == "gear" and s.fixed then it.flags.bound, it.flags.soul, it.held = true, true, "bags" end
   it.stack = T.StackOf(data)
   return it
 end

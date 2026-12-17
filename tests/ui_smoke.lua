@@ -7994,6 +7994,19 @@ do
       if sampleButton(i) then selectSample(i) else fail("sample button " .. i .. " is not on screen") end
       check(TE.Tooltip():IsShown() and TE.Tooltip():NumLines() > 0, "sample " .. i .. " drew nothing")
     end
+    -- the fixed gear (no bound gear in the bags) reads as soulbound: its link says Binds when picked up, yet the verdict
+    -- still picks a way that is not the AH
+    do
+      local s = TE.Samples()
+      local was = s[1]
+      s[1] = { key = "gear", label = was.label, id = TE.FIXED.gear, link = "|cff0070dd|Hitem:5191::::::::|h[Cruel Barb]|h|r", fixed = true }
+      TE.Select(1); tickSeconds(0.2)
+      local text = {}
+      for _, l in ipairs(TE.Tooltip()._lines or {}) do text[#text + 1] = (l.text or "") .. " " .. (l.right or "") end
+      local t = plain(table.concat(text, "\n"))
+      check(t:find("VENDOR", 1, true) or t:find("DISENCHANT", 1, true), "the fixed gear is not previewed as soulbound: " .. t)
+      s[1] = was; TE.Select(1); tickSeconds(0.2)
+    end
     local mob
     for i = 1, #TE.Samples() do if nameOf(i) == "mob" then mob = i end end
     selectSample(mob or 5, "mob sample")
