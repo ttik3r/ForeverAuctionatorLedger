@@ -84,7 +84,9 @@ local function buttonLook(b)
   b._nfont = "GameFontNormal"
   b.Text = b:_ensureFS()
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-  b:GetHighlightTexture():SetVertexColor(1, 0.9, 0.5, 0.18)
+  -- the client's highlight art is faint in its own pixels, so SetAlpha(1) on it (a skin showing the stock look) keeps it
+  -- faint: a colour texture keeps its alpha apart from SetAlpha, as a tint would not
+  b:GetHighlightTexture():SetColorTexture(1, 0.9, 0.5, 0.18)
   b:SetSize(40, 22)
 end
 T("UIPanelButtonTemplate", buttonLook)
