@@ -255,6 +255,22 @@ return function(A, eq, fresh, NOW)
   hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); A.Events.Dispatch("MAIL_FAILED")
   A.Events.Dispatch("MAIL_SEND_SUCCESS"); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(lines(), "", "a stranger send the server refused after the dialog books nothing")
+  -- a Cancel, then the same send again within the dedupe's second: the resend still books (review of #578)
+  reset()
+  hooks.SendMail("Bob", "Gift"); hooks.SendMail("Bob", "Gift") -- the global and C_Mail hooks of one send
+  A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(0.1)
+  hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(3)
+  A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-10 * GOLD - 30); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), sent, "a resend within a second of a Cancel books once it goes out")
+  -- a stranger send that books nothing leaves the letter before it alone (review of #578)
+  reset()
+  GetSendMailMoney = function() return 0 end
+  hooks.SendMail("Alt", "Hi"); pm(-30); advance(5)
+  GetSendMailPrice = function() return 0 end
+  hooks.SendMail("Bob", "Pattern")
+  eq(#db.other, 1, "an item send with no readable postage books nothing")
+  A.Events.Dispatch("SECURE_TRANSFER_CONFIRM_SEND_MAIL"); advance(O.UNATTRIBUTED_HOLD + 0.2)
+  eq(lines(), "mail:Postage to Alt:-30:nil", "its confirm does not take back the letter before it")
   GetSendMailMoney, GetSendMailCOD, GetSendMailPrice = rawMoney, rawCOD, rawPrice
   hooksecurefunc, GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, SendMail = rawHook, rawHeader, rawInvoice, rawTake, rawSend
 

@@ -378,7 +378,9 @@ local function onSendMail(recipient, subject)
   -- the client's price can count the gold attached in: Other.SendPostage keeps the postage alone
   local postage = O.SendPostage(safe(GetSendMailPrice) or 0, money, items)
   local recs = O.MailSend(recipient, subject, money, cod, postage)
-  if #recs == 0 then return end
+  -- a send that books nothing (an item with no readable postage) must not leave the letter before it as lastSend, or a
+  -- confirm would take that one back; the dedupe return below keeps it: it is this send's twin hook (global, C_Mail)
+  if #recs == 0 then lastSend = nil; return end
   local key = table.concat({ recipient or "", subject or "", money, cod, postage }, "|")
   if sendSeen:Seen(key, now()) then return end
   lastSend, lastSendT = {}, now()
@@ -410,7 +412,12 @@ end
 -- SECURE_TRANSFER_CONFIRM_SEND_MAIL: the client asks to confirm a send to a stranger; nothing has moved yet. The event
 -- is synchronous and can come inside the SendMail call, before its hook books the send, so the take-back runs a tick
 -- later, when lastSend is this send in either order.
-local function holdForConfirm() awaiting = takeBackSend() end
+-- The take-back also clears the send dedupe, so a resend within its second after a Cancel still books (the twin hook
+-- calls of this send ran before the tick).
+local function holdForConfirm()
+  awaiting = takeBackSend()
+  sendSeen:Clear()
+end
 local function onConfirmSend()
   if C_Timer and C_Timer.After then C_Timer.After(0, holdForConfirm) else holdForConfirm() end
 end
