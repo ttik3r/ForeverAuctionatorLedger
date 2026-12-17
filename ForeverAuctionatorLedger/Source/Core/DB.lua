@@ -685,7 +685,7 @@ function DB.RenameSurnameKeys(db, copy)
   local seen, conflict = {}, {}
   eachRecordOf(db, function(_, r)
     if type(r.char) == "string" and cand[r.char] and type(r.house) == "string" then
-      local rs = A.Util.RulesetName(r.house:match("^(.-)%-") or "")
+      local rs = A.Util.RulesetName(r.house:match("^(.*)%-%a+$") or "") -- greedy: "RP-PvP-Alliance" is RP-PvP
       if rs then
         if seen[r.char] and seen[r.char] ~= rs then conflict[r.char] = true end
         seen[r.char] = seen[r.char] or rs
@@ -713,7 +713,11 @@ function DB.RenameSurnameKeys(db, copy)
       if ok then map[c] = to end
     end
   end
-  return applyKeyMap(db, map, later, copy)
+  local n = applyKeyMap(db, map, later, copy)
+  -- the houses of its records read "Surname-Alliance" until now, and the earlier steps skipped them (the character was
+  -- no full key yet): the key and ruleset repairs see them as "<ruleset>-<faction>" now
+  if n > 0 then DB.RepairKeys(db); DB.MigrateRuleset(db) end
+  return n
 end
 
 -- Ruleset names in keys. Character keys ("Name-Realm") and houses ("Realm-Faction") whose realm part is a

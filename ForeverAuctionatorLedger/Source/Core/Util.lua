@@ -198,6 +198,7 @@ function U.KnownRuleset()
       db.lastRuleset = found
       if type(db.applied) == "table" then
         db.applied.repairKeys, db.applied.ruleset, db.applied.relink, db.applied.saleLinks = nil, nil, nil, nil
+        db.applied.surnameRealmKeys = nil
       end
     end
     return found
@@ -231,6 +232,9 @@ function U.Refresh()
       -- Forever has no realm names: a realm string that is no ruleset is the surname of a character the client
       -- reports as first name plus surname-as-realm (FAL-593). Its key is "First Surname-<ruleset>", never
       -- "First-Surname". With no ruleset to read (no game rule, nothing saved) the answer stays as it is.
+      -- Not guarded: a game rule that reads all false (Normal) early at login and PvP later would key the character
+      -- "First Surname-Normal" first. Every house the recorders write takes the ruleset from the same read, so a guard
+      -- here alone would only split the character from its own records.
       local rs = U.KnownRuleset()
       if rs then name, realm = name .. " " .. realm, rs end
     end

@@ -146,4 +146,36 @@ return function(A, eq, fresh, NOW)
   eq(a, "transfer", "after: gold to \"First Surname\" is a transfer"); eq(b, "transfer", "after: from its first name too")
   eq(c, "mail", "after: another surname of that first name is a stranger"); eq(d, "mail", "after: postage stays mail")
   eq(A.Other.IsOwn("Corin Duskmane-Hardcore", A.Other.OwnSet(db)), true, "after: the key itself is one of yours")
+
+  -- ## Follow-up: houses, RP-PvP, the marks
+  db = save(); db.sales, db.postings, db.archive = {}, {}, {}
+  db.sales[1] = { char = "Corin-Duskmane", house = "Duskmane-Alliance" }
+  db.postings[1] = { id = 1, char = "Corin-Duskmane", house = "Duskmane-Horde" }
+  db.archive["2026-01"] = { sales = { { char = "Corin-Duskmane", house = "Duskmane-Alliance" } }, purchases = {}, failures = {}, postings = {} }
+  db.applied = { repairKeys = true, ruleset = true }
+  DB.RenameSurnameKeys(db)
+  eq(db.sales[1].char, "Corin Duskmane-PvP", "houses: the record moved")
+  eq(db.sales[1].house, "PvP-Alliance", "houses: \"Surname-Alliance\" becomes <ruleset>-<faction>, in this pass")
+  eq(db.postings[1].house, "PvP-Horde", "houses: a posting too")
+  eq(db.archive["2026-01"].sales[1].house, "PvP-Alliance", "houses: an archived month too")
+  eq(DB.RenameSurnameKeys(db), 0, "houses: second run changes nothing")
+
+  db = save(); db.lastRuleset = "Normal"
+  db.sales = { { char = "Corin-Duskmane", house = "RP-PvP-Alliance" }, { char = "Corin-Duskmane", house = "RPPvP-Alliance" } }
+  db.postings, db.archive = {}, {}
+  DB.RenameSurnameKeys(db)
+  eq(db.gold["Corin Duskmane-RPPvP"] ~= nil, true, "RP-PvP house: the ruleset is RPPvP, not RP")
+  eq(db.gold["Corin Duskmane-RP"], nil, "...and not RP")
+  eq(db.sales[1].char, "Corin Duskmane-RPPvP", "...its records follow")
+
+  do
+    local oRealm = GetRealmName
+    fresh(); U.ResetCharCache()
+    AHLEDGER_DB.lastRuleset, AHLEDGER_DB.applied = "Hardcore", { surnameRealmKeys = true }
+    GetRealmName = function() return "PvP" end
+    U.Ruleset()
+    eq(AHLEDGER_DB.applied.surnameRealmKeys, nil, "a ruleset change clears the surname-key mark with the others")
+    GetRealmName = oRealm
+    U.ResetCharCache()
+  end
 end
