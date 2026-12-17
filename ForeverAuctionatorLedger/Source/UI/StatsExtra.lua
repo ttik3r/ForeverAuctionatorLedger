@@ -146,10 +146,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- cell: { label, target section, fn(o) -> value, sub, short sub; tip(o) -> title, lines }
   local rowsDef = {
     { title = A.L["Money"], cells = {
-      { A.L["Net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end },
+      { A.L["AH net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end },
       { A.L["All gold net"], "money", function(o) return S.Signed(o.allNet), A.L["all sources"] end },
       { A.L["Gross"], "money", function(o) return inn(o.gross), o.cut > 0 and A.L["cut %s"]:format(U.CoinsShort(o.cut)) or nil end },
-      { A.L["Net / day"], "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
+      { A.L["AH net / day"], "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
       { A.L["Biggest sale"], "records", function(o)
           local b = o.biggestSale
           return b and inn(b.gross) or dash(), b and b.name or nil
@@ -223,7 +223,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local FULL = { [A.L["Time to sell"]] = A.L["Average time to sell"], [A.L["Exp / canc"]] = A.L["Expired / cancelled postings"],
     [A.L["Best item"]] = A.L["Best item per day"], [A.L["Worst item"]] = A.L["Worst item per day"], [A.L["Post hour"]] = A.L["Best hour to post"],
     [A.L["Post day"]] = A.L["Best weekday to post"], [A.L["Streak"]] = A.L["Longest sale streak"], [A.L["Top char"]] = A.L["Top character"],
-    [A.L["Net / day"]] = A.L["Average net per active day"], [A.L["Relists / sale"]] = A.L["Relists per sale"] }
+    [A.L["AH net / day"]] = A.L["Average AH net per active day"], [A.L["Relists / sale"]] = A.L["Relists per sale"] }
 
   ov.cells, ov.heads, ov.grids = {}, {}, {}
   for ri, rd in ipairs(rowsDef) do
@@ -1026,6 +1026,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     if key == "tts" then
       local m = st.listings.medianTimeToSell
       return m and duration(m) or "-", m and "text" or "dim"
+    elseif key == "money" then
+      return A.Stats.SignedCoins(data("GoldFlow").total.net) -- the all-gold total the page leads with, not the AH net
     elseif key == "fees" then
       local T = st.totals
       local t = T.cut + T.depositLost + T.cancelFees

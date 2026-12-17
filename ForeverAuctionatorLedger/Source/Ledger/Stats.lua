@@ -110,8 +110,8 @@ function ST.Compute(db, range, char, now, extra)
   -- ## Listings -------------------------------------------------------------
   local postUnits = 0
   for _, p in ipairs(posts) do postUnits = postUnits + (p.qty or 0) end
-  -- Sale rate = Rate.SaleRate (a cancel is no failure), expiry rate its complement, cancel rate the share of
-  -- closed units cancelled.
+  -- Sale rate = Rate.SaleRate (a cancel is no failure), expiry rate its complement (the page shows only the sale
+  -- rate), cancel rate the share of closed units cancelled.
   local closed = T.soldQty + T.expiredQty + T.cancelledQty
   local L = {
     posts = T.postCount, postUnits = postUnits,
@@ -161,7 +161,7 @@ function ST.Compute(db, range, char, now, extra)
   R.losses = { byDeposit = top(byDeposit, ST.TOP_N), byCancel = top(byCancel, ST.TOP_N) }
 
   -- ## Records --------------------------------------------------------------
-  local rec = { activeChars = 0, distinctItems = 0, soldItems = 0 }
+  local rec = { activeChars = 0, distinctItems = 0, itemRows = 0, soldItems = 0 }
   for _, s in ipairs(sales) do
     if not rec.biggestSale or (s.gross or 0) > rec.biggestSale.gross then
       rec.biggestSale = { name = s.itemName or "?", link = s.link, itemID = s.itemID or U.ItemIDFromLink(s.link),
@@ -201,6 +201,7 @@ function ST.Compute(db, range, char, now, extra)
   end
   rec.mostProfitable = mp
   rec.distinctItems = nTraded
+  rec.itemRows = #rows -- every item with a record in the range: the rows of By item
   rec.soldItems = nSold
   if busiest then rec.busiestDay = { date = busiest.date, events = busiest.events } end
 
@@ -350,23 +351,26 @@ local function signedCoins(v)
   if v < 0 then return U.CoinsShort(v), "red" end
   return "0", "muted"
 end
+ST.SignedCoins = signedCoins
 
 -- Does the Stats page show section key's numbers for st? Without an AH record in the range only the sections that run
--- on prices or the stock held now (markers, raid prep, Blackwater, Crafts, Results, Capital) do, and Money and
--- Overview when the range has other gold; the rest show "Nothing recorded".
-local SHOWN_EMPTY = { phases = true, blackwater = true, crafts = true, results = true, capital = true }
+-- on prices or the stock held now (markers, raid prep, Blackwater, Crafts, Results, Capital, Characters' net worth)
+-- do, and Money and Overview when the range has other gold; the rest show "Nothing recorded".
+local SHOWN_EMPTY = { phases = true, blackwater = true, crafts = true, results = true, capital = true, chars = true }
 function ST.Shows(key, st)
   if SHOWN_EMPTY[key] or not st.empty then return true end
   return st.otherGold == true and (key == "money" or key == "overview")
 end
 
--- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing.
-function ST.Headline(key, st)
+-- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing. char = the
+-- character picked (nil: all), which Characters' net worth follows. Money's list figure is the page's all-gold total
+-- (UI/StatsExtra.lua ExtraHead); the one here is the AH net only.
+function ST.Headline(key, st, char)
   local m, L, rec = st.money, st.listings, st.records
   if key == "overview" then return signedCoins(m.net)
   elseif key == "money" then return signedCoins(m.net)
   elseif key == "items" then
-    return tostring(rec.distinctItems), rec.distinctItems > 0 and "text" or "dim"
+    return tostring(rec.itemRows), rec.itemRows > 0 and "text" or "dim"
   elseif key == "listings" then
     if not L.saleRate then return "-", "dim" end
     local r = L.saleRate
@@ -385,7 +389,7 @@ function ST.Headline(key, st)
     local db = A.DB and A.DB.ready and A.DB.Get()
     local total, n = 0, 0
     if db and A.Wallet then
-      for _, d in ipairs(A.Wallet.PerChar(db, nil, time())) do total = total + (d.value or 0); n = n + 1 end
+      for _, d in ipairs(A.Wallet.PerChar(db, char, time())) do total = total + (d.value or 0); n = n + 1 end
     end
     if n == 0 then return "-", "dim" end
     return U.CoinsShort(total), "gold"
@@ -396,12 +400,13 @@ function ST.Headline(key, st)
 end
 
 -- Money waterfall: gross, then what is taken off, down to net. Steps add up to money.net exactly:
--- value is signed copper (negative = taken off), kind "up" | "down" | "total".
+-- value is signed copper (negative = taken off), kind "up" | "down" | "total". The deposits step is refunded - paid:
+-- positive when the refunds of the range exceed the deposits paid in it.
 function ST.Waterfall(m)
   return {
     { key = "gross", label = A.L["Gross sales"], value = m.gross, kind = "up" },
     { key = "cut", label = A.L["AH cut"], value = -m.cut, kind = "down" },
-    { key = "deposits", label = A.L["Deposits (paid - refunded)"], value = m.depositBack - m.depositPaid, kind = "down" },
+    { key = "deposits", label = A.L["Deposits (refunded - paid)"], value = m.depositBack - m.depositPaid, kind = "down" },
     { key = "spent", label = A.L["Purchases"], value = -m.spent, kind = "down" },
     { key = "fees", label = A.L["Cancel fees"], value = -(m.cancelFees or 0), kind = "down" },
     { key = "net", label = A.L["Net"], value = m.net, kind = "total" },

@@ -599,7 +599,7 @@ function UI.CreateStatsPage(parent, ctx)
       local a, z = pts[i][1], pts[i][2]
       local col = s.kind == "total" and (s.value >= 0 and "gold" or "red") or (s.value >= 0 and "green" or "red")
       r.bar:Set((math.min(a, z) - lo) / sp, (math.max(a, z) - lo) / sp, col)
-      r.value:SetText(s.kind == "total" and S.Signed(s.value) or (s.value >= 0 and inn(s.value) or out(-s.value)))
+      r.value:SetText(S.Signed(s.value))
     end
     mrows.gross.value:SetText(inn(m.gross))
     mrows.cut.value:SetText(out(m.cut))
@@ -611,7 +611,7 @@ function UI.CreateStatsPage(parent, ctx)
     drows.days.value:SetText(tostring(m.activeDays))
     drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
     drows.bw.value:SetText((m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
-      .. tint("   /   ", "dim") .. (m.worstDay and S.Signed(m.worstDay.net) or dash()))
+      .. tint("   /   ", "dim") .. (m.worstDay and (tint(m.worstDay.date .. "  ", "muted") .. S.Signed(m.worstDay.net)) or dash()))
     placeMoney()
   end
 
@@ -620,8 +620,7 @@ function UI.CreateStatsPage(parent, ctx)
   subheading(lst, A.L["What happens to your postings"], 0, 0)
   local RROW = 34
   local rbars = {}
-  for i, d in ipairs({ { "sale", A.L["Sale rate"], "green" }, { "cancel", A.L["Cancel rate"], "orange" },
-    { "expiry", A.L["Expiry rate"], "grey" } }) do
+  for i, d in ipairs({ { "sale", A.L["Sale rate"], "green" }, { "cancel", A.L["Cancelled / closed"], "orange" } }) do
     local r = CreateFrame("Frame", nil, lst)
     r:SetHeight(RROW)
     r:SetPoint("TOPLEFT", lst, "TOPLEFT", 0, -(24 + (i - 1) * RROW))
@@ -629,18 +628,23 @@ function UI.CreateStatsPage(parent, ctx)
     separator(r)
     r.label = S.Text(r, S.FONT, "LEFT", C.muted)
     r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.label:SetWidth(120)
+    r.label:SetWidth(150)
     r.label:SetText(d[2])
     r.value = S.Text(r, S.FONT_TITLE, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
     r.value:SetWidth(70)
     r.bar = span(r, 14)
-    r.bar:SetPoint("LEFT", r, "LEFT", 130, 0)
+    r.bar:SetPoint("LEFT", r, "LEFT", 160, 0)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
     r.color = d[3]
     rbars[d[1]] = r
   end
-  local ly = 24 + 3 * RROW + 20
+  local rnote = S.Text(lst, S.FONT_DISABLE_SMALL, "LEFT")
+  rnote:SetPoint("TOPLEFT", lst, "TOPLEFT", 2, -(24 + 2 * RROW + 4))
+  rnote:SetPoint("RIGHT", lst, "RIGHT", -2, 0)
+  rnote:SetWordWrap(true)
+  rnote:SetText(A.L["Sale rate = sold / (sold + expired); cancels don't count."])
+  local ly = 24 + 2 * RROW + 4 + 30
   local lleft = CreateFrame("Frame", nil, lst)
   lleft:SetPoint("TOPLEFT", lst, "TOPLEFT", 0, -ly)
   lleft:SetPoint("TOPRIGHT", lst, "TOP", -10, -ly)
@@ -658,7 +662,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   function lst.Refresh(st)
     local L = st.listings
-    local rates = { sale = L.saleRate, cancel = L.cancelRate, expiry = L.expiryRate }
+    local rates = { sale = L.saleRate, cancel = L.cancelRate }
     for k, r in pairs(rbars) do
       local v = rates[k]
       r.bar:Set(0, v or 0, k == "sale" and rateColor(v) or r.color)
@@ -1114,13 +1118,7 @@ function UI.CreateStatsPage(parent, ctx)
     local c = page.cache
     if not c.ItemRows then
       local db, now = A.DB.Get(), time()
-      local rows = Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra())
-      local nameToID = {}
-      for _, it in ipairs(select(2, M.OurItems(db, now))) do
-        if it.itemID and it.name then nameToID[it.name] = it.itemID end
-      end
-      for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
-      c.ItemRows = rows
+      c.ItemRows = M.FillItemIDs(db, now, Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra()))
     end
     return c.ItemRows
   end
@@ -1152,7 +1150,7 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "records" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"]))
     elseif key == "chars" then return plural(#st.chars, A.L["character"], A.L["characters"])
     elseif key == "tags" then return plural(#st.tags, A.L["tag"], A.L["tags"])
-    elseif key == "items" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"])) end
+    elseif key == "items" then return plural(R.itemRows, A.L["item"], A.L["items"]) end
     return page:ExtraDetail(key, st) or ""
   end
 
@@ -1171,7 +1169,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   -- The section list's headline for key: Stats.Headline, or the section's own (ExtraHead); "-" when there is nothing.
   local function headline(key, st)
-    local text, color = ST.Headline(key, st)
+    local text, color = ST.Headline(key, st, UI.state.char)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
     if st.empty and (key == "phases" or not ST.Shows(key, st)) then text, color = "-", "dim" end

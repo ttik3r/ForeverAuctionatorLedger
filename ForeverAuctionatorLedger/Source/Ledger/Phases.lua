@@ -102,7 +102,9 @@ end
 
 -- Median close and volume in the `days` days before the marker day versus the marker day and the
 -- days after it. byDay = candles[key] ({[day] = {c, n, a}}); markerDay = Market day number.
--- Volume per day is the listed quantity (a), else the sample count (n).
+-- Volume per day is the listed quantity (a) only: the scan count (n) measures how often it was scanned, not what was
+-- listed. A side's volume is the median of its days with an a, and nil with fewer than MIN_DAYS such days, so
+-- volumePct is nil unless both sides have it.
 -- Returns { ok, reason, before = {days, close, volume}, after = {...}, closePct, volumePct }.
 -- weeks (optional) = weeks[key]: a day with no daily candle falls back to its week's bucket, counted
 -- once per week (its close; volume only from the week's a).
@@ -112,18 +114,16 @@ function P.CompareDays(byDay, markerDay, days, weeks)
     local closes, vols, seen = {}, {}, {}
     for d = from, to do
       local c = byDay and byDay[d]
-      local weekly
       if not (c and c.c) and weeks then
         local ws = math.floor(d / 7) * 7
-        if not seen[ws] and weeks[ws] and weeks[ws].c then seen[ws] = true; c, weekly = weeks[ws], true end
+        if not seen[ws] and weeks[ws] and weeks[ws].c then seen[ws] = true; c = weeks[ws] end
       end
       if c and c.c then
         closes[#closes + 1] = c.c
-        local v = weekly and c.a or (not weekly and (c.a or c.n)) or nil
-        if v then vols[#vols + 1] = v end
+        if c.a then vols[#vols + 1] = c.a end
       end
     end
-    return { days = #closes, close = median(closes), volume = median(vols) }
+    return { days = #closes, close = median(closes), volume = #vols >= P.MIN_DAYS and median(vols) or nil }
   end
   local R = { before = side(markerDay - days, markerDay - 1), after = side(markerDay, markerDay + days - 1) }
   if R.before.days < P.MIN_DAYS or R.after.days < P.MIN_DAYS then

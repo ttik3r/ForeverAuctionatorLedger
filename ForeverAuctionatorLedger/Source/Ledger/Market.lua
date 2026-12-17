@@ -152,6 +152,24 @@ function M.OurItems(db, now)
   return ours.map, ours.order
 end
 
+-- Fills the itemID of item rows (Query.Items) that have none, by the name of an item we have records for: a sale taken
+-- from the mail has only a name (Recorder/Mail.lua). Stats > By item and Categories both use it, so they agree.
+function M.FillItemIDs(db, now, rows)
+  local byName
+  for _, r in ipairs(rows) do
+    if not r.itemID then
+      if not byName then
+        byName = {}
+        for _, it in ipairs(select(2, M.OurItems(db, now))) do
+          if it.itemID and it.name then byName[it.name] = it.itemID end
+        end
+      end
+      r.itemID = byName[r.itemName]
+    end
+  end
+  return rows
+end
+
 -- M.OurItems when it is cached (map, order), else nil: it never builds.
 function M.OurItemsReady(db, now)
   local c = ours
