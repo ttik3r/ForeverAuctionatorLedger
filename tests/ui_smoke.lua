@@ -3476,6 +3476,91 @@ do
     goTo("Activity", "activity")
     check(ap.view == "other", "Activity should come back on the Other view")
   end
+  do -- FAL-601: a vendor line reads as an auction row (icon, quality name, count; the question mark while its item is unknown); other lines stay text
+    local fdb, me = A.DB.Get(), A.Util.Char()
+    local function need(cond, msg) check(cond, msg); return cond end
+    local house
+    for _, r in ipairs(fdb.other) do if r.char == me then house = r.house end end
+    local now, who, mine = time(), "Soldy-" .. (me:match("%-(.*)$") or ""), {}
+    local function add(ago, char, kind, amount, source, itemID, itemCount)
+      local rec = { id = A.DB.NextId(), t = now - ago, char = char, house = house, kind = kind, amount = amount, source = source,
+        itemID = itemID, itemCount = itemCount }
+      fdb.other[#fdb.other + 1] = rec; mine[rec.id] = true
+    end
+    add(1, me, "vendor", -500, "Cruel Barb \195\151 2", 5191, 2) -- bought, with its item id and count
+    add(2, me, "vendor", -300, "Recipe: Goretusk Liver Pie") -- an older line: no id, the client knows the name
+    add(3, me, "vendor", -100, "Buyback: Forest Leather Bracers", 3202, 1)
+    add(4, me, "vendor", 40, "Zork Unknown Trinket \195\151 4") -- a name nobody knows
+    add(5, me, "quest", 700, "Cruel Barb") -- a quest line is no item line, whatever it is called
+    add(6, me, "trainer", -50, "Forest Leather Bracers")
+    for i = 1, 3 do add(10 + i, who, "vendor", 20 * i, "Forest Leather Bracers") end -- three sales fold into "Sold × 3"
+    table.sort(fdb.other, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    A.Data.Changed(); A.UI.ChangedNow(); tickSeconds(0.3); checkNoErrors("vendor items")
+    local function cellOf(row, key)
+      for i, c in ipairs(ap.other.list.columns) do if c.key == key then return row.cells[i] end end
+    end
+    local function otherRow(kind, source, char)
+      local found
+      ap.other.list.scrollBox:ForEachFrame(function(row)
+        local d = row.data
+        if d and d.kind == kind and (source == nil or d.source == source) and (char == nil or d.char == char) then found = row end
+      end)
+      return found
+    end
+    local function line(row, key) return plain(cellOf(row, key).fs:GetText()) end
+    -- the icon a row shows for item id: the item's, or the question mark when no id is known
+    local function iconFile(id) return id and "fileid:" .. C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark" end
+    local function itemLine(label, row, id, name, qty)
+      if not need(row, label .. ": no row in Activity > Other") then return end
+      local c = cellOf(row, "source")
+      check(visible(c.icon) and c.icon.tex:GetTexture() == iconFile(id), label .. ": the icon should be " .. (id and "the item's" or "the question mark"))
+      check(line(row, "source") == name, label .. ": the name should read " .. name .. ", not " .. line(row, "source"))
+      check(line(row, "qty") == tostring(qty), label .. ": the Qty cell should read " .. qty .. ", not " .. line(row, "qty"))
+      check(c.fs:GetLeft() > c.frame:GetLeft(), label .. ": the name should sit right of the icon")
+    end
+    local function textLine(label, row, text)
+      if not need(row, label .. ": no row in Activity > Other") then return end
+      local c = cellOf(row, "source")
+      check(not visible(c.icon), label .. ": a line with no item should have no icon")
+      check(line(row, "source") == text, label .. ": the text should read " .. text .. ", not " .. line(row, "source"))
+      check(line(row, "qty") == "", label .. ": the Qty cell should be empty")
+      check(c.fs:GetLeft() == c.frame:GetLeft(), label .. ": the text should start at the cell's left edge")
+    end
+    itemLine("bought", otherRow("vendor", "Cruel Barb \195\151 2"), 5191, "Cruel Barb", 2)
+    itemLine("old line by name", otherRow("vendor", "Recipe: Goretusk Liver Pie"), 2697, "Recipe: Goretusk Liver Pie", 1)
+    itemLine("buyback", otherRow("vendor", "Buyback: Forest Leather Bracers"), 3202, "Buyback: Forest Leather Bracers", 1)
+    itemLine("unknown name", otherRow("vendor", "Zork Unknown Trinket \195\151 4"), nil, "Zork Unknown Trinket", 4)
+    textLine("quest line", otherRow("quest", "Cruel Barb"), "Cruel Barb")
+    textLine("trainer line", otherRow("trainer", "Forest Leather Bracers"), "Forest Leather Bracers")
+    local folded = otherRow("vendor", nil, who)
+    if need(folded and folded.data.n == 3, "the three sales should fold into one row") then
+      textLine("folded sales", folded, "Sold \195\151 3")
+    end
+    goTo("Ledger", "ledger")
+    local function recentRow(text)
+      for _, r in ipairs(lp.recentRows) do if visible(r) and plain(r.name:GetText()) == text then return r end end
+    end
+    local function recentItem(label, text, id, qty)
+      local r = recentRow(text)
+      if not need(r, label .. ": no Recent activity row reading " .. text) then return end
+      check(visible(r.icon) and r.icon.tex:GetTexture() == iconFile(id), label .. ": the Recent icon should be " .. (id and "the item's" or "the question mark"))
+      check(plain(r.qty:GetText()) == "x" .. qty, label .. ": the Recent count should read x" .. qty .. ", not " .. plain(r.qty:GetText()))
+    end
+    local function recentText(label, text)
+      local r = recentRow(text)
+      if not need(r, label .. ": no Recent activity row reading " .. text) then return end
+      check(not visible(r.icon) and (r.qty:GetText() or "") == "", label .. ": a Recent line with no item should have no icon and no count")
+    end
+    recentItem("bought", "Cruel Barb", 5191, 2)
+    recentItem("old line by name", "Recipe: Goretusk Liver Pie", 2697, 1)
+    recentItem("buyback", "Buyback: Forest Leather Bracers", 3202, 1)
+    recentItem("unknown name", "Zork Unknown Trinket", nil, 4)
+    recentText("folded sales", "Sold \195\151 3")
+    for i = #fdb.other, 1, -1 do if mine[fdb.other[i].id] then table.remove(fdb.other, i) end end
+    A.Data.Changed(); A.UI.ChangedNow(); tickSeconds(0.3)
+    goTo("Activity", "activity")
+    check(ap.view == "other", "Activity should come back on the Other view")
+  end
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200
@@ -4185,7 +4270,12 @@ local function expectFooter(label, rows, field, risky, list, total, ft)
   check(left:match("(%d+) low%-trust hidden") == (risky and risky > 0 and tostring(risky) or nil),
     label .. ": low-trust hidden should read " .. tostring(risky) .. ": " .. left)
   local scan = A.History.LastScanTime()
-  check(right == (scan and "Your scan " .. A.Util.Ago(time() - scan) or "No scan yet"), label .. ": the scan age reads '" .. right .. "'")
+  -- the footer was drawn a tick or two before this check, so the minute may have turned since: allow the last two seconds
+  local aged = false
+  for lag = 0, 2 do
+    aged = aged or right == (scan and "Your scan " .. A.Util.Ago(time() - lag - scan) or "No scan yet")
+  end
+  check(aged, label .. ": the scan age reads '" .. right .. "'")
   check(ft.frame:GetWidth() > 0 and ft.frame:GetHeight() > 0 and ft.left:GetStringWidth() + ft.right:GetStringWidth() <= ft.frame:GetWidth(),
     label .. ": the footer text should fit its width")
   if list then check(list.frame:GetBottom() >= ft.frame:GetTop() - 0.5, label .. ": the list should end above the footer") end

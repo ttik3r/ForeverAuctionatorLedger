@@ -134,7 +134,7 @@ local function claimOther(idx, char, kind, amount, t)
   return false
 end
 
--- One Journalator entry -> list of { kind, amount, source, itemCount? } (A.Other mapping rules).
+-- One Journalator entry -> list of { kind, amount, source, itemCount?, itemID? } (A.Other mapping rules).
 local function otherRecords(list, r)
   local O = A.Other
   local function str(v) return type(v) == "string" and v or nil end
@@ -166,13 +166,18 @@ local function otherRecords(list, r)
     local name = str(r.itemName)
     local vt = r.vendorType
     if total <= 0 then return {} end
+    -- the item the line is about: its id from the link, and the count (the line's text keeps the name and count as before)
+    local id = name and A.Util.ItemIDFromLink(str(r.itemLink)) or nil
+    local function line(amount, source)
+      return { { kind = "vendor", amount = amount, source = source, itemID = id, itemCount = id and num(r.count, 1) or nil } }
+    end
     if vt == "sell" then
-      return { { kind = "vendor", amount = total, source = O.ItemSource(name, r.count) or "Vendor" } }
+      return line(total, O.ItemSource(name, r.count) or "Vendor")
     elseif vt == "purchase" then
-      return { { kind = "vendor", amount = -total, source = O.ItemSource(name, r.count) or "Vendor" } }
+      return line(-total, O.ItemSource(name, r.count) or "Vendor")
     elseif vt == "buyback" then
       local src = O.ItemSource(name, r.count)
-      return { { kind = "vendor", amount = -total, source = src and ("Buyback: " .. src) or "Buyback" } }
+      return line(-total, src and ("Buyback: " .. src) or "Buyback")
     end
     return {}
   elseif list == "TrainingCosts" then

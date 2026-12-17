@@ -594,6 +594,15 @@ function S.ItemName(name, itemID, link)
   return S.QualityColor(itemID, link) .. (name or "?") .. "|r"
 end
 
+-- The name of a vendor or mount line's item (Other.RowItem) as the auction rows show it, in the item's quality colour;
+-- a buyback or a mount keeps its label ("Buyback: <item>").
+function S.VendorItemName(name, itemID, prefix)
+  local text = S.ItemName(name, itemID)
+  if prefix == "Buyback" then return L["Buyback: %s"]:format(text) end
+  if prefix == "Mount" then return L["Mount: %s"]:format(text) end
+  return text
+end
+
 -- Icon texture for an item id or link; the question mark when unknown.
 -- Mail-derived records carry only an item name: map names to ids from our postings
 -- (recorded with item ids), rebuilt when a trade record changes (not for loot or other gold). A name the client does
@@ -622,6 +631,9 @@ local function idForName(name)
   if id then nameIDs[name] = id else nameMiss[name] = now end
   return id
 end
+
+-- The item id for a name: our trade history, else what the client has cached (idForName); nil when unknown.
+function S.IDForName(name) return (idForName(name)) end
 
 local function iconOf(x)
   if not x or not C_Item then return nil end

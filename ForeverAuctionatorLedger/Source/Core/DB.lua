@@ -39,7 +39,7 @@ local function defaults()
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
-    other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount }, see Recorder/OtherGold
+    other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount, itemID }, see Recorder/OtherGold
     loot = {},         -- { t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName }, see Ledger/Capture
     sessions = {},     -- { start, stop, seen, char, zones, played }, see Ledger/Capture
     crafts = {},       -- { t, char, recipeID, itemID, qty, reagents = {{itemID, qty}} }, see Ledger/Capture

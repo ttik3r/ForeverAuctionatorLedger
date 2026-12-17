@@ -115,11 +115,22 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     end
   end
 
+  -- A vendor or mount line (Other.RowItem) reads as an auction row: the item's icon (the question mark while its id is
+  -- unknown) and its name in the quality colour, the count in its own column. Any other line is its text, as before.
+  local function sourceText(r)
+    local name, _, prefix, id = O.RowItem(r, S.IDForName)
+    return (name and S.VendorItemName(name, id, prefix) or O.SourceText(r.source, r.kind)) .. S.Color(A.Manual.Mark(r), "muted")
+  end
+  local function qtyText(r)
+    local name, count = O.RowItem(r, S.IDForName)
+    return name and tostring(count) or ""
+  end
   local cols = {
     { key = "t", title = L["When"], width = 76, text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
     { key = "char", title = L["Character"], weight = 22, firstAsc = true, text = function(r) return S.Color(r.char or "", "muted") end },
     { key = "kind", title = L["Type"], width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
-    { key = "source", title = L["Source"], weight = 40, firstAsc = true, text = function(r) return O.SourceText(r.source, r.kind) .. S.Color(A.Manual.Mark(r), "muted") end },
+    { key = "source", title = L["Source"], weight = 40, firstAsc = true, kind = "item", flush = true, text = sourceText },
+    { key = "qty", title = L["Qty"], width = 50, nosort = true, drop = 1, text = qtyText },
     { key = "amount", title = L["Amount"], width = 124, text = function(r) return S.Signed(r.amount) end },
   }
   ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", ownMenu = true, onSort = function() page:Refresh() end,
@@ -217,7 +228,15 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       return
     end
     local rows, shown = self:Rows(page.group == "none")
-    if page.group == "none" then self.list:SetRows(shown) else page.groups:SetRows(self:GroupRows(rows)) end
+    if page.group == "none" then
+      for _, r in ipairs(shown) do -- the item id (found by name for an older line) and whether the row has an item icon
+        local name, _, _, id = O.RowItem(r, S.IDForName)
+        r.itemID, r.noIcon = id, name == nil
+      end
+      self.list:SetRows(shown)
+    else
+      page.groups:SetRows(self:GroupRows(rows))
+    end
     local t = O.Totals(rows)
     page:SetFooter(rows, L["%d events    In %s    Out %s    Net %s"]:format(t.count,
       S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))
