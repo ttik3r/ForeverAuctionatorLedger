@@ -6,8 +6,10 @@ section: changed
   - **Groups:** General, Selling, Mail, Bags and loot, Prices and deals,
     Crafting, Your data.
   - **Tabs**
-    - Each group starts on Essentials, the settings players change most.
-    - The other tabs hold its cards, one per feature.
+    - **Start tab:** General, Selling, Prices and deals and Your data open on
+      Essentials, the settings players change most; the other groups on their
+      first tab.
+    - The other tabs hold the group's cards, one per feature.
     - Most cards have their own on/off switch.
   - **Changed settings**
     - The Changed button lists every setting you moved off its default.
