@@ -12,7 +12,8 @@
 -- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AHLEDGER_DB), savedb=<file> (save it at
 -- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N,
 -- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it).
--- FAL_LOCALE picks the client locale.
+-- FAL_LOCALE picks the client locale. A journey's boot table can also set clock: the computer's date at the login, an
+-- os.time table ({ year =, month =, day =, hour =, min =, sec = }), or a list of them, one per phase.
 io.stdout:setvbuf("line")
 local out = io.stdout
 local function esc(s) return (tostring(s or ""):gsub("\\", "\\\\"):gsub("\t", "\\t"):gsub("\r?\n", "\\n")) end
@@ -84,6 +85,14 @@ function C.boot(spec)
   dofile("playground/wow/load.lua")
   local PG = PG
   C.PG = PG
+  local clock = spec.clock
+  if type(clock) == "table" and type(clock[1]) == "table" then clock = clock[tonumber(spec.phase) or 1] end
+  if clock ~= nil then
+    if type(clock) ~= "table" or not (clock.year and clock.month and clock.day) then
+      error("option clock needs { year =, month =, day = } (or one per phase)", 0)
+    end
+    PG.BASE = os.time(clock) -- time() and date() count on from it
+  end
   -- A violation while booting is a finding too (C.P does not exist yet).
   Guard.onViolation = function(msg) C.emit("protected", "fail", C.P and C.P.where(Guard.action) or (unitId .. " > boot"), msg) end
   if World and World.preload then World.preload(PG) end

@@ -5,7 +5,9 @@
 --     covers = { "fal-301-activity-toolbar" }, -- the changelog fragments (changes/<slug>.md) it tests
 --     features = { "Activity" },        -- the docs/features.md sections it walks
 --     boot = { pro = false, data = "generated", seed = 1, mode = "standalone", skin = "stone", size = "960x588",
---              text = "normal", combat = false }, -- the starting point; every key optional (combat: log in in a fight)
+--              text = "normal", combat = false, clock = { year = 2026, month = 12, day = 20 } },
+--              -- the starting point; every key optional (combat: log in in a fight; clock: the computer's date at
+--              -- the login, or a list of them, one per phase)
 --     run = function(P) ... end,        -- the player's actions (engine/driver.lua), or:
 --     phases = { function(P) ... end, function(P) ... end }, -- a /reload between phases (same saved data)
 --   }
