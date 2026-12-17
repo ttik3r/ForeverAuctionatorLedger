@@ -349,7 +349,7 @@ end
 
 local total, done, running, nextUnit = #units, 0, {}, 1
 print(string.format("release test: %d units, %d at once, %s, report in %s", total, JOBS, LUA, OUT))
-local lastShown = 0
+local lastShown, lastPoll = 0, os.time()
 while done < total do
   while #running < JOBS and nextUnit <= total do
     launch(nextUnit, units[nextUnit])
@@ -357,6 +357,13 @@ while done < total do
     nextUnit = nextUnit + 1
   end
   os.execute("sleep 0.2")
+  -- A Mac asleep freezes the units and this loop alike while the clock runs on: a gap far past one poll is that
+  -- sleep, and is not held against the running units' time limit.
+  local now = os.time()
+  if now - lastPoll > 60 then
+    for _, u in ipairs(running) do u.started = u.started + (now - lastPoll) end
+  end
+  lastPoll = now
   for i = #running, 1, -1 do
     local u = running[i]
     local finished = exists(u.base .. ".rc")
