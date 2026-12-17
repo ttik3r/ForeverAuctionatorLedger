@@ -7641,13 +7641,25 @@ do
   -- the search index covers every section, so reading it builds the ones the mode never showed
   check(#sp.index > 20, "the search index is too small")
   for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "reading the search index should build the section " .. d.key) end
-  -- integrations: only the addons that run alongside; every one-time import lives in Data & backups
+  -- integrations: every addon that runs alongside, with its state; every one-time import lives in Data & backups
+  local getInfo0 = C_AddOns.GetAddOnInfo
+  PG.loaded.Baganator = true
+  C_AddOns.GetAddOnInfo = function(name)
+    if name == "BetterBags" then return name, name, "", false, "DISABLED" end
+    return nil, nil, nil, false, "MISSING"
+  end
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
-    for _, w in ipairs({ "Auctionator", "Find one-time imports" }) do
+    for _, w in ipairs({ "Auctionator", "SkillUp Forever", "Polestar", "Baganator", "BetterBags", "Bagnon", "EllesmereUI",
+      "Find one-time imports" }) do
       check(t3:find(w, 1, true), "Integrations is missing " .. w)
     end
+    local function state(key) local a = sp.addons[key]; return a and a[2]:GetText() end
+    check(tostring(state("baganator")):find("^Loaded"), "a loaded Baganator should read Loaded, got " .. tostring(state("baganator")))
+    check(state("betterbags") == "Disabled", "a disabled BetterBags should read Disabled, got " .. tostring(state("betterbags")))
+    check(state("bagnon") == "Not installed", "a missing Bagnon should read Not installed, got " .. tostring(state("bagnon")))
+    check(not t3:find("Installed, not loaded", 1, true), "Integrations should say Disabled, not Installed, not loaded")
     for _, w in ipairs({ "Journalator history", "TSM Accounting", "Undo last import", "posting history" }) do
       check(not t3:find(w, 1, true), "Integrations should not hold the import " .. w)
     end
@@ -7666,6 +7678,7 @@ do
     A.Data.Changed(); PG.tick(0)
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
   end
+  C_AddOns.GetAddOnInfo, PG.loaded.Baganator = getInfo0, nil
   -- Settings > Tooltips (FAL-538, FAL-552): the section's button opens the Tooltip Editor, a window of its own with the
   -- lines and their On / Shift / Alt / Off buttons on the left and a live preview on the right
   click(sp.rows.tooltips, "settings Tooltips")
