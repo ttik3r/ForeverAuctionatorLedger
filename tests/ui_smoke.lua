@@ -446,6 +446,22 @@ do
     "Level up: First Aid at its cap should be in the rail's at-cap line")
   check(plain(lp.summaryFS:GetText()):find("for " .. A.Inventory.ShortName(me), 1, true), "Level up: it opens on my profession")
   check(visible(lp.rungs.items[1]) and plain(lp.rungs.items[1].name:GetText()):find("Smoke Bolt", 1, true), "Level up: the route shows the step")
+  -- the skill bar sits in the route, at its width; a part's hover names the step and lights its row
+  local seg1 = lp.skillSegs.items[1]
+  check(visible(lp.skillBar) and math.abs(lp.skillBar:GetWidth() - lp.rungs.items[1]:GetWidth()) < 1,
+    "Level up: the skill bar should be as wide as the route's rows")
+  check(visible(seg1), "Level up: the skill bar shows the step")
+  seg1:GetScript("OnEnter")(seg1)
+  check(tipText():find("Smoke Bolt", 1, true), "Level up: hovering a bar part should name its step, got " .. tipText())
+  seg1:GetScript("OnLeave")(seg1)
+  -- the pages keep a margin from the window's sides in a window wider than the default, and none at it
+  for _, case in ipairs({ { 1200, 8 }, { 960, 0 } }) do
+    win:SetSize(case[1], 588); PG.tick(0.05)
+    local inset = lp.frame:GetLeft() - view.frame:GetLeft()
+    local insetR = view.frame:GetRight() - lp.frame:GetRight()
+    check(math.abs(inset - case[2]) < 0.5 and math.abs(insetR - case[2]) < 0.5,
+      ("Level up: at %d px the page should be inset %d px each side, got %.1f and %.1f"):format(case[1], case[2], inset, insetR))
+  end
 
   click(altRow, "Level up: the alt's Tailoring row"); PG.tick(0.05); checkNoErrors("Level up alt row")
   local sum = plain(lp.summaryFS:GetText())

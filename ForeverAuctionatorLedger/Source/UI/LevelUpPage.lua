@@ -1,8 +1,9 @@
 -- The Level up page (FAL-587): the plan of Ledger/LevelUp.lua for one character's profession, in three columns. On the
 -- left a rail of every character's professions (LU.Roster) and a picker for one this character has not learned (planned
--- from skill 1); in the middle the route, one row per step; on the right the picked step's materials or the whole plan's
--- (need, have, buy, cost). Over them the target (the cap buttons or a typed skill), the summary with a skill bar of the
--- steps, and the plan's notes. Too narrow for the three (a small window, large text): the rail becomes a dropdown at the
+-- from skill 1); in the middle the route: a skill bar of the steps (one colour per step, the same as its row's tick;
+-- hover a part for the step, click it to pick the step) over one row per step; on the right the picked step's materials
+-- or the whole plan's (need, have, buy, cost). Over them the target (the cap buttons or a typed skill), the summary and
+-- the plan's notes. Too narrow for the three (a small window, large text): the rail becomes a dropdown at the
 -- left of the header and Route / Materials share one pane under two tabs. Put on (FAL) Level up puts the materials on the
 -- Auctionator list on the player's press and keeps the route (LU.ListPlan); Replan drops the kept route and plans again.
 -- Plans are cached per selection and target for one data version: a repaint never plans.
@@ -13,10 +14,15 @@ local S = UI.Skin
 local C = S.C
 local U = A.Util
 
-local RAIL_W, DETAIL_W = 176, 300 -- at the normal text size; they grow with the text
+-- the rail and the materials at the normal text size (they grow with the text), or this share of the page when wider
+local RAIL_W, DETAIL_W, RAIL_SHARE, DETAIL_SHARE = 200, 300, 0.22, 0.28
 local WIDE_W = 760 -- the least page width (at the normal text size) for the rail and the three columns
 local GAP = 8
 local PAD = 6
+local BAR_H = 8
+-- a step's colour on the skill bar and its row's tick: the skin's category colours in turn
+local STEP_KEYS = { "catAh", "catTrade", "catQuest", "catVendor", "catMail", "catLoot", "catSpend", "catOther" }
+local function stepColour(i) return C[STEP_KEYS[(i - 1) % #STEP_KEYS + 1]] or C.catOther end
 local CAPS = { 75, 150, 225, 300 }
 -- the game's own skill-up colours: they mean the same in every skin
 local SKILL = { orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.82, 0.1 }, green = { 0.25, 0.75, 0.25 }, grey = { 0.5, 0.5, 0.5 } }
@@ -182,23 +188,10 @@ function UI.CreateLevelUpPage(parent, ctx)
   replanBtn:HookScript("OnLeave", hideTip)
   obj.replanButton = replanBtn
 
-  -- ## Summary line, skill bar, notes
+  -- ## Summary line, notes
   local sumFS = S.Text(f, S.FONT, "LEFT")
   sumFS:SetWordWrap(true)
   obj.summaryFS = sumFS
-  local bar = CreateFrame("Frame", nil, f)
-  bar.track = bar:CreateTexture(nil, "BACKGROUND")
-  bar.track:SetAllPoints()
-  S.SetColor(bar.track, C.text, 0.09)
-  local segs = pool(function()
-    local t = bar:CreateTexture(nil, "ARTWORK")
-    t.top = bar:CreateTexture(nil, "OVERLAY")
-    t.top:SetHeight(2)
-    t.top:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
-    t.top:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
-    return t
-  end)
-  local ticks = pool(function() return S.Text(f, S.FONT_SMALL, "CENTER", C.muted) end)
   local notes = pool(function()
     local fs = S.Text(f, S.FONT_SMALL, "LEFT", C.text)
     fs:SetWordWrap(true)
@@ -278,8 +271,8 @@ function UI.CreateLevelUpPage(parent, ctx)
   local routeSF = scroller(route)
   routeSF:SetAllPoints(route.body)
   local roc = routeSF.content
-  local function stepTip(owner, st)
-    local tip = S.Tip(owner, "ANCHOR_RIGHT")
+  local function stepTip(owner, st, anchor)
+    local tip = S.Tip(owner, anchor or "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(st.name or "")
     tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from))
@@ -330,6 +323,43 @@ function UI.CreateLevelUpPage(parent, ctx)
     r:SetScript("OnLeave", hideTip)
     return r
   end)
+  -- the skill bar at the top of the route: one part per step, hover for the step, click to pick it (its row lights up)
+  local bar = CreateFrame("Frame", nil, route)
+  bar.track = bar:CreateTexture(nil, "BACKGROUND")
+  bar.track:SetAllPoints()
+  S.SetColor(bar.track, C.text, 0.09)
+  obj.skillBar = bar
+  local segs = pool(function()
+    local t = CreateFrame("Button", nil, bar)
+    t:SetHitRectInsets(0, 0, -4, -4)
+    t.fill = t:CreateTexture(nil, "ARTWORK")
+    t.fill:SetAllPoints()
+    t.top = t:CreateTexture(nil, "OVERLAY")
+    t.top:SetHeight(2)
+    t.top:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+    t.top:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+    t.lit = t:CreateTexture(nil, "HIGHLIGHT")
+    t.lit:SetAllPoints()
+    t.lit:SetColorTexture(1, 1, 1, 0.25)
+    t:SetScript("OnEnter", function(self)
+      if not self.st then return end
+      stepTip(self, self.st, "ANCHOR_BOTTOM")
+      local r = rungs.items[self.i]
+      if r and r:IsShown() then r:LockHighlight() end
+    end)
+    t:SetScript("OnLeave", function(self)
+      hideTip()
+      local r = rungs.items[self.i]
+      if r then r:UnlockHighlight() end
+    end)
+    t:SetScript("OnClick", function(self)
+      obj.step, obj.scope = self.i, "step"
+      obj:Paint()
+    end)
+    return t
+  end)
+  obj.skillSegs = segs
+  local ticks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.muted) end)
   obj.rungs = rungs
 
   -- ## Detail: This step / Whole plan
@@ -527,11 +557,6 @@ function UI.CreateLevelUpPage(parent, ctx)
   end
 
   -- ## Painting
-
-  local function resetSegs()
-    for _, t in ipairs(segs.items) do t.top:Hide() end
-    segs:Reset()
-  end
 
   local function noPlan(res)
     return not res or res.why ~= nil or res.reached or #res.steps == 0
@@ -792,8 +817,8 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.tick:ClearAllPoints()
       r.tick:SetPoint("TOPLEFT", r, "TOPLEFT", 4 + lvW, -4)
       r.tick:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 4 + lvW, 4)
-      local c = SKILL[st.colour] or SKILL.grey
-      r.tick:SetColorTexture(c[1], c[2], c[3], st.kept and 0.55 or 1)
+      local c = stepColour(i)
+      S.SetColor(r.tick, c, st.kept and 0.55 or 1)
       r.tick:Show()
       r.icon:ClearAllPoints()
       r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4 + lvW + 9, -5)
@@ -836,6 +861,50 @@ function UI.CreateLevelUpPage(parent, ctx)
     routeTitle:SetText(L["Route"])
     routeTitle:SetCount((#res.steps == 1 and L["%d step"] or L["%d steps"]):format(#res.steps))
     routeCrafts:SetText(craftsText(crafts))
+  end
+
+  -- The skill bar over the route's rows, w wide: from the plan's start to its end, one part per step in its colour (kept
+  -- steps dimmer under a gold edge), the start, the step ends with room and the end marked under it.
+  local function paintBar(w, res)
+    segs:Reset(); ticks:Reset()
+    local th = fontH(S.Fonts.small)
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -4)
+    bar:SetSize(w, BAR_H)
+    local start = res.from
+    local stop = math.max(res.to, res.target and math.min(res.target, res.capped or res.target) or res.to)
+    local span = math.max(1, stop - start)
+    local function px(v) return (v - start) / span * w end
+    for i, st in ipairs(res.steps) do
+      local t = segs:Get()
+      t.i, t.st = i, st
+      t:SetPoint("TOPLEFT", bar, "TOPLEFT", px(st.from), 0)
+      t:SetSize(math.max(1, px(st.to) - px(st.from) - 1), BAR_H)
+      S.SetColor(t.fill, stepColour(i), st.kept and 0.55 or 0.95)
+      t.top:SetShown(st.kept and true or false)
+      S.SetColor(t.top, C.gold, 1)
+    end
+    local lastR = -1000
+    local function tick(v, align)
+      local fs = ticks:Get()
+      fs:SetText(tostring(v))
+      local tw = math.ceil(fs:GetStringWidth() or 20)
+      local x = px(v)
+      local left = align == "LEFT" and x or align == "RIGHT" and x - tw or x - tw / 2
+      left = math.max(0, math.min(w - tw, left))
+      if left < lastR + 6 then fs:Hide(); return end
+      fs:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", left, -2)
+      fs:SetWidth(tw + 2)
+      lastR = left + tw
+    end
+    tick(start, "LEFT")
+    for _, st in ipairs(res.steps) do
+      if st.to < stop and px(stop) - px(st.to) > 30 then tick(st.to) end
+    end
+    tick(stop, "RIGHT")
+    route.body:ClearAllPoints()
+    route.body:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -(4 + BAR_H + 2 + th + 6))
+    route.body:SetPoint("BOTTOMRIGHT", route, "BOTTOMRIGHT", -PAD, PAD)
   end
 
   local function paintDetail(w, res)
@@ -941,54 +1010,16 @@ function UI.CreateLevelUpPage(parent, ctx)
     local none = noPlan(res)
     local y = paintHead(W, narrow, res) + GAP
 
-    -- summary and its skill bar
-    resetSegs(); ticks:Reset(); notes:Reset()
+    -- summary
+    notes:Reset()
     local showSum = res and not none
     sumFS:SetShown(showSum and true or false)
-    bar:SetShown(showSum and true or false)
     if showSum then
       sumFS:ClearAllPoints()
       sumFS:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -y)
       sumFS:SetWidth(W)
       sumFS:SetText(summaryText(res))
-      y = y + math.ceil(sumFS:GetStringHeight() or 14) + 4
-      bar:ClearAllPoints()
-      bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -y)
-      bar:SetSize(W, 8)
-      local start = res.from
-      local stop = math.max(res.to, res.target and math.min(res.target, res.capped or res.target) or res.to)
-      local span = math.max(1, stop - start)
-      local function px(v) return (v - start) / span * W end
-      for _, st in ipairs(res.steps) do
-        local t = segs:Get()
-        t:SetPoint("TOPLEFT", bar, "TOPLEFT", px(st.from), 0)
-        t:SetSize(math.max(1, px(st.to) - px(st.from) - 1), 8)
-        local c = SKILL[st.colour] or SKILL.grey
-        t:SetColorTexture(c[1], c[2], c[3], st.kept and 0.5 or 0.9)
-        t.top:SetShown(st.kept and true or false)
-        S.SetColor(t.top, C.gold, 1)
-      end
-      y = y + 8 + 2
-      local th = fontH(S.Fonts.small)
-      local lastR = -1000
-      local function tick(v, align)
-        local fs = ticks:Get()
-        fs:SetText(tostring(v))
-        local tw = math.ceil(fs:GetStringWidth() or 20)
-        local x = px(v)
-        local left = align == "LEFT" and x or align == "RIGHT" and x - tw or x - tw / 2
-        left = math.max(0, math.min(W - tw, left))
-        if left < lastR + 6 then fs:Hide(); return end
-        fs:SetPoint("TOPLEFT", f, "TOPLEFT", left, -y)
-        fs:SetWidth(tw + 2)
-        lastR = left + tw
-      end
-      tick(start, "LEFT")
-      for _, st in ipairs(res.steps) do
-        if st.to < stop and px(stop) - px(st.to) > 30 then tick(st.to) end
-      end
-      tick(stop, "RIGHT")
-      y = y + th + GAP / 2
+      y = y + math.ceil(sumFS:GetStringHeight() or 14) + GAP / 2
     end
     if res and not res.why then
       for _, text in ipairs(noteLines(res)) do
@@ -1028,7 +1059,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     local x = 0
     rail:SetShown(not narrow)
     if not narrow then
-      local rw = math.floor(RAIL_W * scale)
+      local rw = math.max(math.floor(RAIL_W * scale), math.floor(W * RAIL_SHARE))
       placeColumn(rail, 0, y, rw, bottom)
       paintRail(rw - 2 * PAD)
       x = rw + GAP
@@ -1054,16 +1085,18 @@ function UI.CreateLevelUpPage(parent, ctx)
     if narrow then
       if self.pane == "route" then
         placeColumn(route, x, y, rest, bottom); detail:Hide()
+        paintBar(rest - 2 * PAD, res)
         paintRoute(rest - 2 * PAD, res)
       else
         placeColumn(detail, x, y, rest, bottom); route:Hide()
         paintDetail(rest - 2 * PAD, res)
       end
     else
-      local dw = math.floor(DETAIL_W * scale)
+      local dw = math.max(math.floor(DETAIL_W * scale), math.floor(W * DETAIL_SHARE))
       local mw = rest - dw - GAP
       placeColumn(route, x, y, mw, bottom)
       placeColumn(detail, x + mw + GAP, y, dw, bottom)
+      paintBar(mw - 2 * PAD, res)
       paintRoute(mw - 2 * PAD, res)
       paintDetail(dw - 2 * PAD, res)
     end
