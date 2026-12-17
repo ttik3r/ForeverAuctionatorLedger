@@ -197,10 +197,10 @@ return {
       P.see("back within 7 days")
       P.click("Quick")
       P.see("back within 2 days")
-      P.type(dp.planView.box.edit or dp.planView.box, "5g", { enter = true })
-      P.eq(A.DB.Get().settings.planInvest, 50000, "an Invest of 5g is saved in copper")
-      P.see("Nothing fits 5", "the summary names the typed amount: no action stays under a quarter of it")
-      P.look("plan 5g")
+      P.type(dp.planView.box.edit or dp.planView.box, "2g", { enter = true })
+      P.eq(A.DB.Get().settings.planInvest, 20000, "an Invest of 2g is saved in copper")
+      P.see("Nothing fits 2", "the summary names the typed amount: no action stays under a quarter of it")
+      P.look("plan 2g")
 
       P.step("Open Sniper from the no-scan banner")
       P.click("Open Sniper")
@@ -208,8 +208,8 @@ return {
       P.see("Open the AH to scan")
       P.step("back to Plan")
       P.open("plan")
-      P.eq(A.DB.Get().settings.planInvest, 50000, "the Invest of 5g is still saved after leaving the Plan")
-      P.see("5g")
+      P.eq(A.DB.Get().settings.planInvest, 20000, "the Invest of 2g is still saved after leaving the Plan")
+      P.see("2g")
     end,
   },
 
