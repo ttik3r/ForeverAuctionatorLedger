@@ -7777,15 +7777,16 @@ do
     check(TE.Tooltip() and TE.Tooltip():GetName() == "FALPreviewTooltip" and TE.Tooltip():IsShown(), "the editor has no preview tooltip")
     check(TE.View() == "always" and TE.Edit(), "the editor does not open on No key and the edit view")
     local samples, sel = TE.Samples()
-    check(#samples >= 7 and sel == 1 and samples[1].key == "gear", "the editor does not offer the seven samples on Gear")
-    check(TE.FIXED.gear == 3202 and TE.FIXED.herb == 2447 and TE.FIXED.recipe == 2697 and TE.FIXED.crate == 248682, "the fixed sample ids changed")
+    check(#samples >= 8 and sel == 1 and samples[1].key == "gear", "the editor does not offer the eight samples on Gear")
+    local keys = {}
+    for i = 1, 8 do keys[i] = nameOf(i) end
+    check(table.concat(keys, ",") == "gear,boe,trade,consumable,recipe,crate,mob,node", "the samples are not in order: " .. table.concat(keys, ","))
+    check(TE.FIXED.gear == 5191 and TE.FIXED.boe == 3202 and TE.FIXED.trade == 2447 and TE.FIXED.consumable == 13443
+      and TE.FIXED.recipe == 2697 and TE.FIXED.crate == 248682, "the fixed sample ids changed")
     for _, p in ipairs({ "minimal", "trader", "full" }) do check(TE.Presets()[p] and visible(TE.Presets()[p]), "no " .. p .. " preset button") end
     check(TE.PresetLabel():GetText() == L["Default"], "a fresh config does not read Default beside the presets")
     local ctl = TE.Controls()
-    local herb
-    for i = 1, #samples do if nameOf(i) == "herb" then herb = i end end
-    check(herb, "the editor has no herb sample")
-    herb = herb or 2
+    local trade = 3 -- the trade good sample (checked in order above)
 
     -- "Only this item's lines" (on by default) lists the gear's own lines; unticked, every line, the missing ones greyed
     check(ctl.only:GetChecked(), "Only this item's lines is not ticked on open")
@@ -7806,10 +7807,10 @@ do
     check(ctl.only:GetChecked() and not visible(TE.Rows().crate.frame) == (nameOf(select(2, TE.Samples())) ~= "crate"),
       "Only this item's lines ticked again does not hide the lines the sample lacks")
 
-    -- the herb from the bags: a line's Shift button stores shift; the player view shows it under Shift only
-    selectSample(herb, "herb sample")
+    -- the trade good from the bags: a line's Shift button stores shift; the player view shows it under Shift only
+    selectSample(trade, "trade good sample")
     local b = rowButton("marketLowest", "shift")
-    check(visible(b), "the herb's lowest price row has no Shift button")
+    check(visible(b), "the trade good's lowest price row has no Shift button")
     if listTo(b) then
       click(b, "lowest price Shift button"); tickSeconds(0.2)
       check(cfg().lines.marketLowest == "shift", "the Shift button stored " .. tostring(cfg().lines.marketLowest))
@@ -7880,7 +7881,7 @@ do
       check(rowButton("verdict", want[m0]).selected, "the list does not follow the preview click")
     end
     local lt = overlayOf("lastTrades")
-    check(lt, "the herb's preview has no Last sold / last bought row")
+    check(lt, "the trade good's preview has no Last sold / last bought row")
     if lt then
       local l0 = cfg().lastTrades
       click(lt, "Last sold preview row"); tickSeconds(0.2)
@@ -7941,11 +7942,11 @@ do
     if de and other then drag(de, point(other)) end
     check(orderOf("advice") == before, "a drop on another block moved the line: " .. orderOf("advice"))
 
-    -- Alt+Up / Alt+Down on the herb's market block: the hovered row takes the keyboard, a second press keeps moving the
+    -- Alt+Up / Alt+Down on the trade good's market block: the hovered row takes the keyboard, a second press keeps moving the
     -- same line, at the block's edge the key goes on, other keys pass, leaving lets go
-    selectSample(herb, "herb sample")
+    selectSample(trade, "trade good sample")
     local mk = firstRows("market")
-    check(#mk >= 3, "the herb's preview does not draw three market rows: " .. shown("market"))
+    check(#mk >= 3, "the trade good's preview does not draw three market rows: " .. shown("market"))
     local ov = mk[1]
     if ov and #mk >= 3 then
       local moving = ov.key
@@ -8022,7 +8023,7 @@ do
     for _, a in ipairs(T.DE_AH) do if a.key ~= T.Defaults().deAH then ah = a.key end end
     local c = cfg()
     c.hint, c.lastTrades, c.hideSellPrice, c.verdictAt, c.deAH = false, true, true, "line", ah
-    c.lines.mobWorth, c.lines.nodeOre = "off", "off"
+    c.lines.mobWorth, c.lines.node = "off", "off"
     c.period, c.trendThreshold, c.lowSupply, c.listRows = per, 12, 9, false
     TE.Refresh(); tickSeconds(0.1)
     check(not T.OrderIsDefault(cfg()), "the moves above left the default order")
@@ -8031,7 +8032,7 @@ do
     c = cfg()
     check(c.hint == d.hint and c.lastTrades == d.lastTrades and c.hideSellPrice == d.hideSellPrice and c.verdictAt == d.verdictAt
       and c.deAH == d.deAH, "Reset left a switch around the block")
-    check(c.lines.mobWorth == d.lines.mobWorth and c.lines.nodeOre == d.lines.nodeOre, "Reset left a mob or node line")
+    check(c.lines.mobWorth == d.lines.mobWorth and c.lines.node == d.lines.node, "Reset left a mob or node line")
     check(T.PresetOf(c) == "minimal" and T.OrderIsDefault(c) and c.order == nil, "Reset did not go back to the default lines and order")
     check(c.period == per and c.trendThreshold == 12 and c.lowSupply == 9 and c.listRows == false, "Reset changed the numbers or the list rows")
     check(TE.PresetLabel():GetText() == L["Default"], "Reset does not read Default")

@@ -18,7 +18,7 @@ return function(A, eq, fresh, NOW)
       for _, v in ipairs(T.MODES) do if v == m then ok = true end end
       eq(ok, true, name .. ": " .. l.key .. " has a mode (" .. tostring(m) .. ")")
     end
-    for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin", "nodeHerb", "nodeOre" }) do eq(p.lines[key], nil, name .. ": no preset mode for " .. key) end
+    for _, key in ipairs({ "mobWorth", "mobMore", "mobSkin", "node" }) do eq(p.lines[key], nil, name .. ": no preset mode for " .. key) end
     local n = 0
     for _ in pairs(p.lines) do n = n + 1 end
     eq(n, #itemLines(), name .. ": no line that is not an item line")
@@ -37,14 +37,14 @@ return function(A, eq, fresh, NOW)
   fresh()
   local cfg = T.Config()
   eq(T.PresetOf(cfg), "minimal", "a fresh config is Minimal")
-  cfg.lines.mobWorth, cfg.lines.mobMore, cfg.lines.nodeHerb = "off", "always", "alt"
+  cfg.lines.mobWorth, cfg.lines.mobMore, cfg.lines.node = "off", "always", "alt"
   eq(T.PresetOf(cfg), "minimal", "the mob and node lines don't count")
   cfg.lines.sold = "alt"
   eq(T.PresetOf(cfg), nil, "a changed line matches no preset")
   eq(T.ApplyPreset(cfg, "trader"), true, "apply trader")
   eq(T.PresetOf(cfg), "trader", "trader reads back as trader")
   eq(cfg.lastTrades, true, "trader turns Last sold and last bought on")
-  eq(cfg.lines.mobWorth .. cfg.lines.mobMore .. cfg.lines.nodeHerb, "offalwaysalt", "a preset leaves the mob and node lines")
+  eq(cfg.lines.mobWorth .. cfg.lines.mobMore .. cfg.lines.node, "offalwaysalt", "a preset leaves the mob and node lines")
   T.ApplyPreset(cfg, "full"); eq(T.PresetOf(cfg), "full", "full reads back as full")
   cfg.lastTrades = false
   eq(T.PresetOf(cfg), nil, "Last sold and last bought off no longer matches full")
@@ -57,7 +57,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## The editor's mob and node samples draw their lines
   fresh()
-  for _, case in ipairs({ { "mob", "mob", "mobWorth" }, { "ore", "node", "nodeOre" }, { "herb", "node", "nodeHerb" } }) do
+  for _, case in ipairs({ { "mob", "mob", "mobWorth" }, { "node", "node", "node" } }) do
     local data, unit, sub = T.SampleUnit(case[1])
     eq(unit, case[2], case[1] .. ": the sample's unit kind")
     eq(type(data and data.name) == "string" and type(sub) == "string", true, case[1] .. ": a name and a second line")
@@ -238,7 +238,8 @@ return function(A, eq, fresh, NOW)
   eq(hintMark ~= nil, true, "the hint row is marked in the edit view")
 
   -- ## The fixed sample items (UI/TooltipEditor.lua TE.FIXED: BoE green 3202, vendor recipe 2697, Peacebloom 2447, the
-  -- Apprentice Herbs crate 248682) are in the shipped Classic data
+  -- Apprentice Herbs crate 248682) are in the shipped Classic data; the soulbound Cruel Barb 5191 is not (the drop data
+  -- skips Binds when picked up), nor is Superior Mana Potion 13443
   do -- read in a bare table: A.RecipeData and A.DropData stay unbuilt for the tests that check it
     local real = FAL
     FAL = {}

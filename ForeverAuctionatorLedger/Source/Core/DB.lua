@@ -135,7 +135,18 @@ DB.TOOLTIP_LINES_V = 2 -- the mark a fresh settings.tooltip gets (T.Config): it 
 local function migrateTooltipLines(s)
   local t = s.tooltip
   if type(t) ~= "table" then s.tooltip = { linesV = DB.TOOLTIP_LINES_V }; return end -- a fresh table (new profile, reset)
-  if type(t.lines) == "table" then t.lines.exact = nil end -- the removed "price from another version" line (FAL-539)
+  if type(t.lines) == "table" then
+    t.lines.exact = nil -- the removed "price from another version" line (FAL-539)
+    -- the herb and ore node lines became one (FAL-590): the one the player changed from On, Herbs first
+    local l = t.lines
+    if l.node == nil and (l.nodeHerb ~= nil or l.nodeOre ~= nil) then
+      l.node = l.nodeHerb ~= "always" and l.nodeHerb or l.nodeOre or l.nodeHerb
+    end
+    l.nodeHerb, l.nodeOre = nil, nil
+  end
+  if type(t.order) == "table" and type(t.order.mobs) == "table" then -- the merged line keeps the herb line's place
+    for i, k in ipairs(t.order.mobs) do if k == "nodeHerb" then t.order.mobs[i] = "node" end end
+  end
   if t.linesV == DB.TOOLTIP_LINES_V then return end
   local lines = type(t.lines) == "table" and t.lines or nil
   if not t.linesV and lines then
