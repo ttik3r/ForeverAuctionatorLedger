@@ -30,6 +30,7 @@ local PAGES = {
   { key = "farming", name = "farming", label = L["Farming"], make = "CreateFarmingPage", modes = { ledger = true } },
   { key = "market", name = "market", label = L["Market"], make = "CreateMarketView", modes = { ledger = true, gob = true } },
   { key = "helpers", name = "helpers", label = L["Services"], make = "CreateHelpersPage", modes = { ledger = true } },
+  { key = "levelup", name = "levelup", label = L["Level up"], make = "CreateLevelUpPage", modes = { ledger = true } },
   { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage", modes = { ledger = true, gob = true } },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", modes = { gob = true } },
   { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage", modes = { ledger = true, gob = true } },
@@ -438,8 +439,8 @@ function UI.CreateLedgerView(parent, opts)
   -- (Crates) use what they use in Goblinomics.
   local function usesControls()
     if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
-    if not A.Mode.Pro() then -- Bags has neither a range nor a filter
-      local reports = view.page ~= "bags" and view.page ~= "help"
+    if not A.Mode.Pro() then -- Bags and Level up have neither a range nor a filter
+      local reports = view.page ~= "bags" and view.page ~= "help" and view.page ~= "levelup"
       return reports, reports
     end
     local reports = view.page ~= "settings" and view.page ~= "help" -- ledger pages opened by a link; Settings and Help use neither

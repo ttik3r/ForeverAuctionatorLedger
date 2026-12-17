@@ -181,6 +181,7 @@ Source/UI/StatsPage.lua
 Source/UI/Helpers.lua
 Source/UI/HelpersDisenchant.lua
 Source/UI/HelpersServices.lua
+Source/UI/LevelUpPage.lua
 Source/UI/LedgerView.lua
 Source/UI/WindowFade.lua
 Source/UI/Window.lua

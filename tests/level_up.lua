@@ -109,6 +109,9 @@ return function(A, eq, fresh, NOW)
   eq(res.steps[1].crafts .. "/" .. res.steps[2].name .. "/" .. res.steps[2].crafts, "2/Bolt Again/8", "two steps making Bolts")
   eq(res.steps[2].credit, 3 * 304 + 5 * 25, "the cap spans the plan: 3 AH units left after the first step, the rest at the vendor")
   eq(res.credit, 5 * 304 + 5 * 25, "total credit"); eq(res.net, 200 - (5 * 304 + 5 * 25), "total net")
+  eq(res.steps[1].ahUnits .. "/" .. res.steps[1].vendorUnits .. " " .. res.steps[2].ahUnits .. "/" .. res.steps[2].vendorUnits,
+    "2/0 3/5", "each step says how many units count at the AH and how many at the vendor (FAL-587)")
+  eq(res.steps[1].r, capped[1].r, "a step carries its recipe's reagents")
   eq(o.curve.net[60], res.net, "the curve ends at the plan's net")
   eq(o.curve.net[53], LU.Plan(db, base({ recipes = capped, target = 53, volumeOf = week.volumeOf,
     vendorOf = function(id) return id == 100 and 25 or nil end })).net, "the curve at 53 = the net of a plan to 53")
@@ -515,6 +518,88 @@ return function(A, eq, fresh, NOW)
     LU.Slash("tailoring")
     eq((printed[1] or ""):find("needs Recipe sources", 1, true) ~= nil, true, "without the recipe data, no plan from 1")
     A.Modules.Set("recipes", true)
+    M.FairPrice = function(id) return market[id] end
+  end
+
+  -- the Level up page (FAL-587): a plan for a given character, kept routes sharing held stock in list order, the rail
+  do
+    local keptR, keptInv = db.recipes, db.inv
+    M.FairPrice = function(id) return market[id] or 10 end
+    db.recipes = { [99001] = { n = "R99001", p = "Tailoring", o = 99101, q = 1, r = { { 10, 1 } }, d = { orange = { 1, 300 } } } }
+    db.levelUpPlans = {}
+    db.profSkill = { [me] = { Tailoring = { cur = 50, max = 75, t = NOW }, ["First Aid"] = { cur = 150, max = 150, t = NOW } },
+      ["Alt-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
+    db.inv = { [me] = { bags = { [10] = 4 } }, ["Alt-Realm"] = { bank = { [10] = 6 } } }
+    local function reagent(r, id) for _, g in ipairs(r.reagents) do if g.itemID == id then return g end end end
+    -- a character given: its own skill, never another's; lacking it, from skill 1
+    local alt = LU.ForChar(db, 55, "Tailoring", NOW, "Tailoring", false, "Alt-Realm")
+    eq(alt.char .. " " .. alt.from .. "-" .. alt.to, "Alt-Realm 50-55", "the alt's own plan")
+    eq(alt.who, nil, "planned for the alt, not substituted")
+    local cook = LU.ForChar(db, 20, "Cooking", NOW, "Cooking", false, "Alt-Realm")
+    eq(cook and cook.fromOne and cook.char == "Alt-Realm" and cook.from, 1, "a profession the character lacks: from 1 for it")
+    db.profSkill[me].Cooking = { cur = 90, max = 150, t = NOW }
+    local cook1 = LU.ForChar(db, 20, "Cooking", NOW, "Cooking", false, "Alt-Realm")
+    eq(cook1 and cook1.fromOne and cook1.from, 1, "from 1 for that character even when another has it")
+    db.profSkill[me].Cooking = nil
+    -- the alt's route went on the list first: it takes its 5 Linen from the alt, and this character's plan counts what is left
+    LU.SavePlan(db, "Alt-Realm", "Tailoring", alt.steps, 100)
+    local mine = LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me)
+    local g = reagent(mine, 10)
+    eq(g.want .. "/" .. g.held .. "/" .. g.need, "10/5/5", "held leaves out the 5 the earlier route counts")
+    eq(g.here .. " " .. g.reserved .. " " .. (g.away[1] and g.away[1].char .. ":" .. g.away[1].n or "-"), "4 5 Alt-Realm:1",
+      "4 on this character, 1 left on the alt to mail, 5 counted by the alt's route")
+    eq(#mine.reservedBy == 1 and mine.reservedBy[1].char .. "/" .. mine.reservedBy[1].prof .. "/" .. mine.reservedBy[1].items[10],
+      "Alt-Realm/Tailoring/5", "the note names the route that took them")
+    local altKept = LU.ForChar(db, 55, "Tailoring", NOW, "Tailoring", false, "Alt-Realm")
+    eq(reagent(altKept, 10).held .. "/" .. #altKept.reservedBy .. "/" .. tostring(altKept.keptT), "10/0/100",
+      "the route listed first counts every unit, and says when it went on the list")
+    -- the list holds every kept route's reagents, each unit counted once
+    eq(select(1, LU.ListPlan(db, mine, NOW)), 1, "list updated")
+    eq(lists[LU.LIST_NAME][1], '"Linen";;0;5', "the alt's 5 held, 5 to buy for this character: 15 wanted, 10 held")
+    eq(LU.SavedPlan(db, me, "Tailoring") ~= nil, true, "the route is kept")
+    local t0 = db.levelUpPlans[me].Tailoring.t
+    LU.SavePlan(db, "Alt-Realm", "Tailoring", alt.steps, t0 + 50)
+    LU.ListPlan(db, mine, NOW)
+    eq(db.levelUpPlans[me].Tailoring.t, t0, "Update list keeps an already kept route's place in the list order")
+    -- listed again later, the alt's route comes second: this character's takes its units first
+    LU.SavePlan(db, "Alt-Realm", "Tailoring", alt.steps, time() + 100)
+    eq(#LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me).reservedBy, 0, "now listed first: nothing reserved")
+    local alt2 = LU.ForChar(db, 55, "Tailoring", NOW, "Tailoring", false, "Alt-Realm")
+    eq(reagent(alt2, 10).held .. " " .. alt2.reservedBy[1].char, "0 " .. me, "the alt's route counts what this character's left")
+    -- a list that can't be updated keeps the route kept before
+    local before = db.levelUpPlans[me].Tailoring
+    Auctionator = nil
+    eq(select(1, LU.ListPlan(db, LU.ForChar(db, 65, "Tailoring", NOW, "Tailoring", false, me), NOW)), nil, "no Auctionator: not listed")
+    eq(db.levelUpPlans[me].Tailoring.t, before.t, "the route listed before stays, in its place")
+    Auctionator = { API = { v1 = api } }
+    -- the rail: this character first, at-cap professions apart, kept routes marked, a kept route from 1 shown
+    LU.SavePlan(db, me, "Cooking", cook.steps, 200)
+    local roster = LU.Roster(db)
+    eq(#roster .. " " .. roster[1].char .. " " .. tostring(roster[1].me) .. " " .. roster[2].char, "2 " .. me .. " true Alt-Realm", "characters, this one first")
+    local names = {}
+    for _, p in ipairs(roster[1].profs) do names[#names + 1] = p.key .. (p.kept and "*" or "") .. (p.fromOne and "1" or "") end
+    eq(table.concat(names, ","), "Cooking*1,Tailoring*", "professions to plan, kept routes marked, a kept route from 1")
+    eq(#roster[1].atCap == 1 and roster[1].atCap[1].key .. " " .. roster[1].atCap[1].cur, "First Aid 150", "at its cap: apart")
+    local nl = {}
+    for _, p in ipairs(LU.NotLearned(db, me)) do nl[#nl + 1] = p.key end
+    nl = table.concat(nl, ",")
+    eq(nl:find("Alchemy", 1, true) ~= nil and nl:find("Tailoring", 1, true) == nil and nl:find("First Aid", 1, true) == nil
+      and nl:find("Cooking", 1, true) == nil, true, "not learned: neither a skill nor a kept route")
+    eq(LU.KeptBuy(db, NOW)[1] ~= nil, true, "kept routes from 1 count on the list too")
+    -- a replan drops this character's route: syncing the list takes its Linen off (the alt's route holds its own 5)
+    local function onList(name) for _, x in ipairs(lists[LU.LIST_NAME] or {}) do if x:find('"' .. name .. '"', 1, true) == 1 then return true end end return false end
+    LU.ListPlan(db, LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", false, me), NOW)
+    eq(onList("Linen"), true, "before the replan: Linen to buy")
+    local re = LU.ForChar(db, 60, "Tailoring", NOW, "Tailoring", true, me)
+    eq(tostring(re.replanned) .. " " .. tostring(LU.SavedPlan(db, me, "Tailoring")), "true nil", "replan drops the kept route")
+    local synced = LU.SyncList(db, NOW)
+    eq(tostring(synced ~= nil) .. " " .. tostring(onList("Linen")), "true false", "the list no longer asks for the dropped route's Linen")
+    -- a kept route the skill has passed is dropped, and the plan says so
+    LU.SavePlan(db, me, "Tailoring", re.steps, NOW)
+    db.profSkill[me].Tailoring.cur = 60
+    local done = LU.ForChar(db, 75, "Tailoring", NOW, "Tailoring", false, me)
+    eq(tostring(done.passed) .. " " .. tostring(LU.SavedPlan(db, me, "Tailoring")), "true nil", "a passed route: dropped, with a note")
+    db.recipes, db.inv, db.levelUpPlans, db.profSkill = keptR, keptInv, {}, {}
     M.FairPrice = function(id) return market[id] end
   end
 
