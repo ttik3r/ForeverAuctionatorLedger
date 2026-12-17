@@ -8128,6 +8128,9 @@ do
     AUCTIONATOR_POSTING_HISTORY = nil
     A.Data.Changed(); PG.tick(0)
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
+    local pfb = visibleButton("Import Forever Profiteer history")
+    check(pfb and not pfb:IsEnabled(), "Import Forever Profiteer history should be there and disabled without Profiteer's ledger")
+    check(visibleTexts():find("Forever Profiteer not found.", 1, true), "the Profiteer import should say Profiteer is not found")
   end
   C_AddOns.GetAddOnInfo, PG.loaded.Baganator = getInfo0, nil
   -- Settings > Tooltips > Tooltip Editor (FAL-538, FAL-552): the card's button opens the Tooltip Editor, a window of
@@ -9652,7 +9655,8 @@ do
     -- one action width per group, so the notes beside them line up
     local want = {
       export = { "Export string...", "Export CSV..." },
-      import = { "Import string...", "Import Auctionator history", "Import Journalator history", "Import TSM CSV...", "Undo last import" },
+      import = { "Import string...", "Import Auctionator history", "Import Journalator history", "Import Forever Profiteer history",
+        "Import TSM CSV...", "Undo last import" },
       backups = { "Restore safety copy...", "Restore previous session...", "Restore archived records" },
       prices = { "Measure saved data size" },
       danger = { "Reset settings...", "Erase all records..." },
@@ -13195,12 +13199,18 @@ do
       click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
     end
     check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
+    -- Forever Profiteer's ledger without Journalator: the history tile offers Profiteer, on, with its count (FAL-626)
+    ForeverProfiteerDB = { ledger = { tx = {
+      { type = "quest", t = time() - 600, char = "Aldric Smith-CAMWOWUS2Realm8Normal", amount = 100, note = "Smoke Quest" } } } }
     click(visibleButton("Continue"), "Setup: Continue after Add-ons"); tickSeconds(0.3); checkNoErrors("setup data")
     check(SP.step == "data" and visibleTexts():find("Past records", 1, true) and visibleButton("Paste CSV..."), "Setup: the Data step is missing")
+    check(visibleTexts():find("Forever Profiteer", 1, true) and visibleTexts():find("1 new record", 1, true) and SP.dataTiles[1].fill:IsShown(),
+      "Setup: the history tile should offer Forever Profiteer, on, with 1 new record")
     for _, t in ipairs(SP.dataTiles) do -- no import in the smoke: switch every lit tile off
       if t.fill:IsShown() then click(t, "Setup: switch an import off"); tickSeconds(0.2) end
     end
     check(not SP.dataTiles[1].fill:IsShown() and not SP.dataTiles[2].fill:IsShown(), "Setup: the import tiles did not switch off")
+    ForeverProfiteerDB = nil
     A.Settings.AddonStatus = status0
     click(visibleButton("Back"), "Setup: Back"); tickSeconds(0.2)
     check(SP.step == "addons", "Setup: Back should go to the Add-ons step")
@@ -17384,6 +17394,45 @@ do -- FAL-307: Your data > Export, import and backups > Import Journalator histo
   tickSeconds(0.3)
   JOURNALATOR_LOGS = nil
   checkNoErrors("Journalator import in the UI")
+end
+
+do -- FAL-626: Your data > Export, import and backups > Import Forever Profiteer history brings in Profiteer's ledger: the
+  -- sale shows in Activity, paired with the deposit Profiteer logged when it was posted
+  local now = time()
+  local name = "Profiteer Smoke Cloth"
+  local who = "Aldric Smith-CAMWOWUS2Realm8Normal"
+  ForeverProfiteerDB = { ledger = { chars = { [who] = { faction = "Alliance" } }, tx = {
+    { type = "deposit", t = now - 7200, char = who, amount = 20, itemID = 90012, name = name, qty = 5, hours = 24, ah = "f" },
+    { type = "sale", t = now - 3600, char = who, amount = 400 - 20 + 20, itemID = 90012, name = name, qty = 5, refund = 20,
+      note = "AH cut 0g 0s 20c", ah = "f", other = "Buyer" },
+  } } }
+  if A.Mode.Pro() then click(view.gob, "return to Ledger"); tickSeconds(0.3) end
+  click(view.gear, "cog"); tickSeconds(0.3)
+  local sp = view.pages.settings
+  openCard(sp, "yours", "backup"); tickSeconds(0.3)
+  check(visibleTexts():find("Forever Profiteer found.", 1, true), "the Profiteer import should say Profiteer is found")
+  local pb = visibleButton("Import Forever Profiteer history")
+  check(pb and pb:IsEnabled(), "Import Forever Profiteer history should be enabled with Profiteer's ledger")
+  if pb then click(reveal(sp, pb), "Import Forever Profiteer history") end
+  for _ = 1, 40 do
+    if not A.ProfiteerImport.running then break end
+    PG.tick(0.25)
+  end
+  tickSeconds(0.5); checkNoErrors("Forever Profiteer import")
+  check(not A.ProfiteerImport.running, "the Forever Profiteer import did not finish")
+  check(visibleTexts():find("Last import: Forever Profiteer", 1, true), "the Undo note should name the Forever Profiteer import")
+  click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+  click(view.pages.ledger.allActivity, "All activity >"); tickSeconds(0.5)
+  click(visibleSearch(), "Activity search")
+  for ch in name:gmatch(".") do PG.char(ch) end
+  tickSeconds(0.3)
+  check(rowWhere(function(d) return d.kind == "sold" and d.itemName == name end),
+    "the imported Profiteer sale must be visible in Activity")
+  click(visibleSearch(), "clear Activity search")
+  for _ = 1, #name do PG.key("Backspace") end
+  PG.key("Escape"); tickSeconds(0.3)
+  ForeverProfiteerDB = nil
+  checkNoErrors("Forever Profiteer import in the UI")
 end
 
 -- FAL-396: a range with under two priced days (Today, 24 hours) widens the Market chart to the last 7 days and says so;
