@@ -132,6 +132,10 @@ return function(A, eq, fresh, NOW)
   eq(H.Full(notes[1].items[2]), "A1. More.", "the whole entry: subject, then the rest")
   eq(H.Full(notes[1].items[3]), "C1.", "an entry that is only a subject")
   eq(H.Full({ subject = "Mail", text = ", too." }), "Mail, too.", "a rest that goes on with punctuation: no space before it")
+  eq(H.Full({ subject = "S.", text = "Intro.", sections = { { rows = { "Row." } },
+    { heading = "Clicks", rows = { { term = "Shift-click", text = "link it" }, { formula = "a = b" } } } }, foot = "(thanks @tom)" }),
+    "S. Intro.\n  - Row.\n  Clicks\n  - Shift-click: link it\n  - a = b\n  (thanks @tom)",
+    "an entry's tooltip rows follow, one per line, under their headings")
   local rowText = function(rows)
     local t = {}
     for i, r in ipairs(rows) do t[i] = r.kind .. ":" .. (r.item and r.item.subject or r.text) end

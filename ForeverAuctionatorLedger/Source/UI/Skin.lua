@@ -1934,7 +1934,9 @@ local PLAQUE_FALLBACK = {
   text = { 0.93, 0.76, 0.33, 1 },
 }
 
-local function applyPlaque(p)
+-- The plaque's frame look (fill, grain, edge) on p, which plaqueRegions built. p._inside: the stock tooltip border
+-- sits on p's edges and the fill shrinks inside it; otherwise the fill covers p and the border reaches past it.
+local function applyPlaqueLook(p)
   local sp = S.theme.plaque or PLAQUE_FALLBACK
   local top, bottom = sp.fill[1], sp.fill[2]
   setColor(p.bg, bottom)
@@ -1948,13 +1950,20 @@ local function applyPlaque(p)
   S.TileSpec(p.tile, sp.tex)
   local tip = sp.edge == "tooltip"
   if tip and not p.tip and BackdropTemplateMixin then -- the stock grey studded tooltip border, made once
+    local o = p._inside and 0 or 3
     p.tip = CreateFrame("Frame", nil, p, "BackdropTemplate")
-    p.tip:SetPoint("TOPLEFT", -3, 3); p.tip:SetPoint("BOTTOMRIGHT", 3, -3)
+    p.tip:SetPoint("TOPLEFT", -o, o); p.tip:SetPoint("BOTTOMRIGHT", o, -o)
     p.tip:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
   end
   if p.tip then
     p.tip:SetShown(tip)
     if tip then local b = sp.border or { 0.6, 0.6, 0.6, 1 }; p.tip:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1) end
+  end
+  if p._inside then
+    local i = (tip and p.tip) and 3 or 0
+    for _, t in ipairs({ p.bg, p.grad, p.tile }) do
+      t:ClearAllPoints(); t:SetPoint("TOPLEFT", i, -i); t:SetPoint("BOTTOMRIGHT", -i, i)
+    end
   end
   p.edge.SetShown(not (tip and p.tip))
   if tip and p.tip then
@@ -1964,6 +1973,21 @@ local function applyPlaque(p)
   else
     p.edge.Configure("line", sp.w or 1, sp.border, nil, sp.trim and (sp.w or 1) or nil, sp.trim)
   end
+  return sp
+end
+
+local function plaqueRegions(p)
+  p.bg = p:CreateTexture(nil, "BACKGROUND", nil, 0)
+  p.bg:SetAllPoints()
+  p.grad = p:CreateTexture(nil, "BACKGROUND", nil, 1)
+  p.grad:SetAllPoints()
+  p.tile = p:CreateTexture(nil, "BACKGROUND", nil, 2)
+  p.tile:SetAllPoints()
+  p.edge = newEdge(p)
+end
+
+local function applyPlaque(p)
+  local sp = applyPlaqueLook(p)
   p.text._ahlColor = sp.text
   p.text._ahlShadow = true
   applyText(p.text)
@@ -1975,13 +1999,7 @@ end
 function S.Plaque(f, minWidth)
   local p = CreateFrame("Frame", nil, f)
   p:SetFrameLevel(f:GetFrameLevel() + 10)
-  p.bg = p:CreateTexture(nil, "BACKGROUND", nil, 0)
-  p.bg:SetAllPoints()
-  p.grad = p:CreateTexture(nil, "BACKGROUND", nil, 1)
-  p.grad:SetAllPoints()
-  p.tile = p:CreateTexture(nil, "BACKGROUND", nil, 2)
-  p.tile:SetAllPoints()
-  p.edge = newEdge(p)
+  plaqueRegions(p)
   p.text = p:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
   p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
   function p:SetText(t)
@@ -1990,6 +2008,16 @@ function S.Plaque(f, minWidth)
     self:SetWidth(math.max(sp.minW or minWidth or 220, (self.text:GetStringWidth() or 0) + (sp.pad or 56)))
   end
   S.Track(p, applyPlaque)
+  return p
+end
+
+-- A frame in the title plaque's look of the active skin, without its text, its border inside the frame (the alert
+-- cards). Follows skin changes. The caller anchors it.
+function S.PlaqueFrame(parent)
+  local p = CreateFrame("Frame", nil, parent)
+  p._inside = true
+  plaqueRegions(p)
+  S.Track(p, applyPlaqueLook)
   return p
 end
 
@@ -2243,6 +2271,44 @@ function S.DecorateDrawer(f)
   if fc then fc.close:Hide(); f.flatTitle:Hide() end
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
   if close then close:Hide() end
+end
+
+-- The logo in a window's top-left corner, in the theme's chrome (S.DecorateWindow first): the portrait medallion (the
+-- head in the template's PortraitContainer under its own ring art), the flat chrome's corner medallion, or a small
+-- circle at the left of a plain title bar. `logo` is an S.GoblinSwitch; it is raised above the frame's chrome. Returns
+-- its right edge from the window's left edge (0 for the plain circle, which stays in the title bar), where text beside
+-- it can start (past the portrait's ring art), and the frame level of the chrome (what docks over it goes above).
+local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
+local LOGO_GAP = 2 -- between the flat corner medallion's right edge and what starts right of it
+function S.DockLogo(f, logo)
+  local fc = f.flatChrome
+  local lvl = f:GetFrameLevel()
+  for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
+    local c = f[k]
+    if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+  end
+  logo:SetFrameLevel(lvl + 5)
+  logo:ClearAllPoints()
+  if fc and fc.close:IsShown() then
+    local titleH = S.Metric("titleH")
+    local d, c = S.CornerGeometry(titleH)
+    logo:SetCorner(titleH)
+    logo:SetPoint("CENTER", f, "TOPLEFT", c, -c)
+    local right = c + d / 2 + LOGO_GAP
+    return right, right + 4, lvl
+  elseif S.theme.chrome.portrait then
+    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+    if pt then -- older templates keep the portrait on the frame itself
+      logo:SetPortrait(pt:GetParent(), pt)
+      return PORTRAIT_RIGHT, PORTRAIT_RIGHT + 10, lvl
+    end
+    logo:SetDiameter(56)
+    logo:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
+    return PORTRAIT_RIGHT, PORTRAIT_RIGHT + 4, lvl
+  end
+  logo:SetDiameter(22)
+  logo:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
+  return 0, 36, lvl
 end
 
 -- ## Sparkline and progress bar -------------------------------------------------

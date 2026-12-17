@@ -1,5 +1,5 @@
 -- Sold, won, undercut and drop cards (FAL-297; the cards come from Recorder/Alerts.lua): the item's icon, a coloured title
--- with the item and its count, and one line under it, in the Ledger skin. Cards stack down from one spot, the newest
+-- with the item and its count, and one line under it, framed like the skin's title plaque (FAL-607). Cards stack down from one spot, the newest
 -- last, at most AC.MAX. Each fades after AC.SHOW seconds unless the mouse is over it; a click or right-click closes
 -- it. The stack holds still while the mouse is over a card, so a card never slides away from the cursor; it closes
 -- its gaps once the mouse leaves. A drag moves the whole stack and saves the spot (settings.alertPos).
@@ -186,7 +186,7 @@ local function build()
   f:SetPoint("TOP", anchor, "TOP") -- placed before its text is measured; the stack puts it where it goes
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
-  f.panel = S.Panel(f, { bg = C.dialog, tex = true, line = true })
+  f.panel = S.PlaqueFrame(f)
   f.panel:SetAllPoints(f)
   f.panel:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
   f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -229,14 +229,15 @@ function AC.Title(card)
 end
 
 function AC.Show(card)
+  S.Activate() -- the chosen skin and text size, also before the Ledger window was ever opened
   if not anchor then
     anchor = CreateFrame("Frame", nil, UIParent)
     anchor:SetMovable(true)
     anchor:SetClampedToScreen(true) -- the anchor is the stack's box
     fit()
     place()
-    S.OnTextSize(function()
-      for _, f in ipairs(shown) do layout(f) end
+    S.OnRelayout(function() -- the title's colours are baked into its text
+      for _, f in ipairs(shown) do f.title:SetText(AC.Title(f.card)); layout(f) end
       restack()
     end)
   end

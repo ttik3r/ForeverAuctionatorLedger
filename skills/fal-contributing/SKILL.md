@@ -37,10 +37,11 @@ before your change: report it, leave it.
 
 ## Changelog
 
-`scripts/changelog.sh add <group> --name <issue>-<slug> --subject "<what the player sees>." --text "<where, and
-why it matters>"`. Group: `added`, `changed`, `fixed`, `removed`, or `contributors` for tests, scripts and docs.
-One list item, its subject in bold, written for the player; credit the reporter by GitHub name.
-Format: [changes/README.md](../../changes/README.md).
+`scripts/changelog.sh add <group> --name <issue>-<slug> --subject "<what the player sees>." --text "<what it is and
+where, one sentence>"`. Group: `added`, `changed`, `fixed`, `removed`, or `contributors` for tests, scripts and docs.
+One list item, its subject in bold, written for the player; credit the reporter by GitHub name. A player entry shows
+in game as a help tooltip: add its details as nested items, one fact each, in the tooltip style
+([docs/tooltip-style.md](../../docs/tooltip-style.md)). Format: [changes/README.md](../../changes/README.md).
 
 ## Commit and pull request
 

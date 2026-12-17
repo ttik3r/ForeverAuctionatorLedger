@@ -310,6 +310,7 @@ end
 
 -- Show the toast for summary s (MailSummary.Summary()). An open card stays open and takes the new numbers.
 function MT.Show(s)
+  S.Activate() -- the chosen text size, also before the Ledger window was ever opened
   if not f then build() end
   sum = s
   local wasShown = f:IsShown()

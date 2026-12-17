@@ -16,20 +16,25 @@ subject in bold, wrapped at 78 columns.
 | `removed` | Removed | something that is gone |
 | `contributors` | For contributors | tests, scripts, docs, CI |
 
-The subject says the change in the player's words; one or two plain
-sentences after it say where to find it and why it matters. The subject ends
-with punctuation unless its sentence goes on in lower case, since the game's
-What's new drops the bold. Put the issue number in the subject and credit the
-person who asked for it or wrote it at the end, by GitHub name:
-"(thanks @tom)".
+The game's What's new window lists each subject and shows the entry as a help
+tooltip on hover, so a player entry is written in the tooltip style
+([docs/tooltip-style.md](../docs/tooltip-style.md)): the subject in the
+player's words, one short sentence after it saying what it is and where, then
+nested items, one fact each, grouped under bold headings when there are
+several. A fix needs only its subject and, when it helps, that one sentence.
+The subject ends with punctuation unless its sentence goes on in lower case,
+since the game drops the bold. Put the issue number in the subject and credit
+the person who asked for it or wrote it last, in italics, by GitHub name.
 
 ```markdown
 ---
 section: added
 ---
-- **Hide the vendor sell price line (#42).** Settings > Tooltips removes the
-  game's Sell Price line, for when another addon already shows vendor value.
-  (thanks @tom)
+- **Hide the vendor sell price line (#42).** A Tooltip Editor line that
+  removes the game's Sell Price line.
+  - For when another addon already shows vendor value.
+  - **Click:** the line in the editor's preview turns it on or off.
+  - *(thanks @tom)*
 ```
 
 ```sh
