@@ -1792,6 +1792,14 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     prices[200] = 1200
     local paid = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(paid[2] and paid[2].itemName, "Other", "name falls back to the recipe name"); eq(paid[2].profit, 1140 - 1000, "row profit uses the default cut")
+    -- a cooldown craft (Transmute: Arcanite, Mooncloth) is the Cooldowns list's alone: no row, not priced, not unlearned (FAL-614)
+    Cr.Add(d7, 17187, { o = 200, q = 1, r = { { 11, 1 } }, n = "Transmute" })
+    local cdLearn = { list = { { id = 18560, itemID = 9001, row = {}, recipe = { o = 200, q = 1, r = { { 11, 1 } } } },
+      { id = 3, itemID = 9002, row = {}, recipe = { o = 200, q = 1, r = { { 11, 2 } } } } }, offer = function() return {} end }
+    local cdRows, cdSt = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt, nil, cdLearn)
+    eq(#cdRows == 2 and #cdSt.priced, 2, "a cached cooldown craft is neither a row nor priced")
+    eq(#cdSt.unlearned == 1 and cdSt.unlearned[1].recipeID, 3, "an unlearned cooldown craft is no row, an unlearned craft is")
+    d7.recipes[17187] = nil
     -- data DealMath does not trust, a material's or the product's: no row, counted (FAL-344)
     distrust[10] = true
     local nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
