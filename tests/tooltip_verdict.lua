@@ -285,7 +285,7 @@ return function(A, eq, fresh, NOW)
     end
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true, mobSkin = true,
-      nodeHerb = true, nodeOre = true } -- new lines: T.Config fills them, the migration does not
+      node = true } -- new lines: T.Config fills them, the migration does not
     -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
@@ -317,6 +317,27 @@ return function(A, eq, fresh, NOW)
     local bare = { tooltip = {} }
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
+  end
+  -- ## FAL-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
+  do
+    local function merged(herb, ore, order)
+      local s = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { nodeHerb = herb, nodeOre = ore }, order = order } }
+      A.DB.MigrateSettings(s)
+      return s.tooltip
+    end
+    local t = merged("always", "always")
+    eq(t.lines.node, "always", "both On: On")
+    eq(t.lines.nodeHerb == nil and t.lines.nodeOre == nil, true, "the old keys are dropped")
+    eq(merged("shift", "off").lines.node, "shift", "Herbs changed: its mode wins")
+    eq(merged("always", "off").lines.node, "off", "Herbs left On, Mining changed: Mining's mode")
+    eq(merged(nil, "alt").lines.node, "alt", "only Mining saved: its mode")
+    eq(merged(nil, nil).lines.node, nil, "neither saved: T.Config fills the default")
+    eq(merged("bogus", "off").lines.node, "off", "a corrupt Herbs mode loses to a changed Mining one")
+    t = merged("always", "always", { mobs = { "nodeOre", "mobSkin", "nodeHerb", "mobWorth", "mobMore" } })
+    eq(table.concat(T.Config({ tooltip = t }).order.mobs, ","), "mobSkin,node,mobWorth,mobMore", "the node line takes the Herbs line's place")
+    t = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { node = "off", nodeHerb = "always" } } }
+    A.DB.MigrateSettings(t)
+    eq(t.tooltip.lines.node, "off", "a node line already saved stays")
   end
   -- ## FAL-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
   do
