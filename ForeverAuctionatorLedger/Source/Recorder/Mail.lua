@@ -4,15 +4,22 @@
 -- its content (subject|bid|deposit|consignment|count) plus its send time, estimated as
 -- time() - (30 - daysLeft) * 86400 (AH mail lives 30 days; daysLeft is fractional, so the estimate holds
 -- to seconds). seenMail["<char>|<content>"] lists the send times of the mails recorded with that content.
--- In each scan every mail claims one listed time, so identical mails each record once:
+-- A scan matches the mails of one content (a group) to that list as a whole, one to one: every listed time
+-- is claimed by at most one mail, identical mails each claim a listed time of their own, and the closest
+-- pairs are made first. A mail may claim:
 -- * a time within SEND_SLACK seconds of its own send time, or
 -- * a time it claimed in an earlier scan, when its send time estimate moved by no more than the clock did
---   since (a client that serves a cached inbox refreshes daysLeft only on an inbox reload), unless another
---   mail in this scan matches that time within SEND_SLACK.
+--   since (a client that serves a cached inbox refreshes daysLeft only on an inbox reload); a time another
+--   mail of the scan matches within SEND_SLACK goes to that mail first.
 --   Claims are kept across mailbox visits (in memory); a complete scan keeps only the claims it made, and
 --   the first scan after MAIL_SHOW, which may see an inbox not loaded yet, only adds to them.
--- A mail that claims nothing is new: it is recorded and its send time is listed. Times are pruned 31 days
--- after the send time. seenMailOld holds keys of the old account-wide format
+-- A mail that claims nothing is new: it is recorded and its send time is listed.
+-- A complete scan (every mail read and listed, not the first of a visit) also marks the listed times of this
+-- character that no mail claimed as gone (in memory): their mail left the inbox. A gone time is kept, so a
+-- mail that shows again with the same send time (within GONE_SLACK) is still the same mail, but it no longer
+-- claims a newer identical mail sent within SEND_SLACK (six identical buyouts within a minute: the later mails
+-- read as the earlier ones, taken). A scan that shows a gone time's mail again clears the mark.
+-- Times are pruned 31 days after the send time. seenMailOld holds keys of the old account-wide format
 -- ("<content>|<send hour>:<occurrence>"), still honoured until they age out; a mail found there is
 -- listed in the new form.
 --
@@ -21,7 +28,7 @@
 -- recorded with provisional = true: a sale from the subject (item, count) and the money in the header
 -- (the amount taken); a purchase, whose mail carries no money, at the market price (Purchase.MarketUnit),
 -- also flagged estimated = true, or nothing when no market price is known. It is recorded once per
--- character, subject, money and occurrence within SEND_SLACK of its send time. If the same mail later
+-- character, subject, money and occurrence at its send time (GONE_SLACK). If the same mail later
 -- shows a readable invoice, Handle updates that row in place instead of adding a second one.
 --
 -- WHEN THE MONEY ARRIVES: the sale is booked at the sale (Match.RecordSale), but its money reaches the wallet when
@@ -39,6 +46,8 @@ A.Mail = M
 local MAIL_LIFETIME_DAYS = 30
 local PRUNE = 31 * 86400
 local SEND_SLACK = 120   -- seconds a send time estimate may differ between two reads of one mail
+local GONE_SLACK = 0     -- the same for a listed time whose mail a complete scan found gone: only a read of that very mail, which
+                         -- gives the same estimate (identical mails sent a second apart are two)
 
 local patterns
 local function getPatterns()
@@ -117,18 +126,24 @@ end
 -- Send times claimed in earlier scans of this mailbox visit: live["<char>|<content>"][listed time] =
 -- { tl = send time estimate then, at = time() then }.
 local live = {}
+-- Listed send times a complete scan found no mail for: gone["<char>|<content>"][listed time] = how many of the list's
+-- entries with that time.
+local gone = {}
 
--- How far a listed send time st is from a mail estimated at t now; nil when it cannot be that mail.
--- lv: claims of this content from earlier scans; reserved: listed times another mail of this scan matches
--- within SEND_SLACK, which no claim may take from it.
-local function distance(st, t, lv, reserved, now)
+-- How far a listed send time st is from a mail estimated at t now, as a score (lower is a closer match); nil when
+-- it cannot be that mail. lv: claims of this content from earlier scans; isGone: st's mail left the inbox, so only
+-- a read of that very mail matches (within GONE_SLACK). Otherwise a match within SEND_SLACK scores its distance;
+-- a match through a claim (the estimate moved with the clock) scores above every such one, so a mail only takes
+-- through a claim what no mail matches within SEND_SLACK.
+local function distance(st, t, lv, now, isGone)
   local d = math.abs(t - st)
+  if isGone then return d <= GONE_SLACK and d or nil end
   if d <= SEND_SLACK then return d end
   local e = lv and lv[st]
-  if not e or (reserved and reserved[st]) then return nil end
+  if not e then return nil end
   local moved, elapsed = t - e.tl, now - e.at
   if moved < -SEND_SLACK or moved > elapsed + SEND_SLACK then return nil end
-  return math.min(math.abs(moved), math.abs(moved - elapsed))
+  return SEND_SLACK + 1 + math.min(math.abs(moved), math.abs(moved - elapsed))
 end
 
 -- An old-format key for this content (or provisional subject) near send time t; removed when found.
@@ -143,33 +158,93 @@ local function takeOld(db, base, t, occ)
   return false
 end
 
--- True when this mail was recorded before. Either way it claims its listed send time for this scan.
-local function seenBefore(db, base, t, now, scan)
-  local gk = A.Util.Char() .. "|" .. base
-  scan.used, scan.live, scan.occ = scan.used or {}, scan.live or {}, scan.occ or {}
-  local list = db.seenMail[gk] or {}
-  db.seenMail[gk] = list
-  local used = scan.used[gk] or {}
-  scan.used[gk] = used
-  local best, bd
+-- The mails of one scan with the same character and content, matched to the listed send times together:
+-- g.mails[j] = { t = send time estimate, i = its index in the list once matched, new = true when it claimed no
+-- listed time }; g.used[i] = the list index is claimed.
+local function register(scan, m, gk, t)
+  scan.groups, scan.entry = scan.groups or {}, scan.entry or {}
+  local g = scan.groups[gk]
+  if not g then g = { mails = {}, used = {} }; scan.groups[gk] = g end
+  local e = { t = t }
+  g.mails[#g.mails + 1] = e
+  scan.entry[m] = e
+  return e, g
+end
+
+-- Matches the mails of g not matched yet to the list, closest pairs first, each listed time and each mail once;
+-- the rest are new and get their send time listed.
+local function plan(db, gk, g, now)
+  local list = db.seenMail[gk]
+  if not list then list = {}; db.seenMail[gk] = list end
+  local cands, goneOf = {}, gone[gk]
+  local isGone, left = {}, {} -- the first entries of a time with gone entries are the gone ones
   for i, st in ipairs(list) do
-    if not used[i] then
-      local d = distance(st, t, live[gk], scan.reserved and scan.reserved[gk], now)
-      if d and (not bd or d < bd) then best, bd = i, d end
+    left[st] = left[st] or goneOf and goneOf[st] or 0
+    if left[st] > 0 then isGone[i], left[st] = true, left[st] - 1 end
+  end
+  for j, e in ipairs(g.mails) do
+    if not e.i then
+      for i, st in ipairs(list) do
+        if not g.used[i] then
+          local d = distance(st, e.t, live[gk], now, isGone[i])
+          if d then cands[#cands + 1] = { d = d, j = j, i = i } end
+        end
+      end
     end
   end
+  table.sort(cands, function(x, y)
+    if x.d ~= y.d then return x.d < y.d end
+    if x.j ~= y.j then return x.j < y.j end
+    return x.i < y.i
+  end)
+  for _, c in ipairs(cands) do
+    local e = g.mails[c.j]
+    if not e.i and not g.used[c.i] then e.i = c.i; g.used[c.i] = true end
+  end
+  for _, e in ipairs(g.mails) do
+    if not e.i then
+      e.i, e.new = #list + 1, true
+      list[e.i] = e.t
+      g.used[e.i] = true
+    end
+  end
+end
+
+-- True when this mail was recorded before. Either way it claims its listed send time for this scan.
+local function seenBefore(db, base, m, t, now, scan)
+  local gk = A.Util.Char() .. "|" .. base
+  scan.live, scan.occ = scan.live or {}, scan.occ or {}
+  local e, g = scan.entry and scan.entry[m], scan.groups and scan.groups[gk]
+  if not e then e, g = register(scan, m, gk, t) end
+  if not e.i then plan(db, gk, g, now) end
   local occ = (scan.occ[base] or 0) + 1 -- the old format numbered identical mails per scan
   scan.occ[base] = occ
-  local found = best ~= nil
-  if not found then
-    found = takeOld(db, base, t, occ)
-    best = #list + 1
-    list[best] = t
-  end
-  used[best] = true
   scan.live[gk] = scan.live[gk] or {}
-  scan.live[gk][list[best]] = { tl = t, at = now }
-  return found
+  scan.live[gk][db.seenMail[gk][e.i]] = { tl = t, at = now }
+  return not e.new or takeOld(db, base, t, occ)
+end
+
+-- After a complete scan: the listed send times of this character that no mail claimed belong to mail that left the
+-- inbox. A group with a mail Handle did not get to is left as it was.
+local function markGone(db, scan)
+  local prefix = A.Util.Char() .. "|"
+  for gk, list in pairs(db.seenMail) do
+    local g = scan.groups and scan.groups[gk]
+    local settled = gk:sub(1, #prefix) == prefix
+    if g and settled then
+      for _, e in ipairs(g.mails) do if not e.i then settled = false end end
+    end
+    if settled then
+      local marks = nil
+      for i, st in ipairs(list) do
+        if not (g and g.used[i]) then
+          marks = marks or {}
+          marks[st] = (marks[st] or 0) + 1
+        end
+      end
+      gone[gk] = marks
+    end
+  end
 end
 
 -- Handles one mail. scan: state shared by the mails of one scan. ev: the mail's Classify result when the
@@ -179,8 +254,9 @@ function M.Handle(m, scan, ev)
   if ev == "retry" then scan.incomplete = true end
   if not ev or ev == "retry" then return false end
   local now = time()
-  local t = math.floor(sendTimeOf(m.daysLeft, now))
-  if seenBefore(A.DB.Get(), baseKey(m, ev), t, now, scan) then return false end
+  local e = scan.entry and scan.entry[m]
+  local t = e and e.t or math.floor(sendTimeOf(m.daysLeft, now))
+  if seenBefore(A.DB.Get(), baseKey(m, ev), m, t, now, scan) then return false end
 
   if M.Upgrade(ev, t) then return true end
   if ev.kind == "sale" then
@@ -268,7 +344,7 @@ end
 
 -- Forgets the unread mails being tracked (tests start each case from a clean slate).
 function M.Reset()
-  pending, indexKey, pendingSeq, lastMaint = {}, {}, 0, nil
+  pending, indexKey, pendingSeq, lastMaint, live, gone = {}, {}, 0, nil, {}, {}
   waiting = { byChar = {} }
 end
 
@@ -281,7 +357,7 @@ function M.RecordProvisional(e)
   local gk = "prov|" .. A.Util.Char() .. "|" .. e.subject .. "|" .. tostring(e.money or "") .. ":" .. tostring(e.occ or 1)
   local list = db.seenMail[gk] or {}
   for _, st in ipairs(list) do
-    if math.abs(t - st) <= SEND_SLACK then return false end
+    if math.abs(t - st) <= GONE_SLACK then return false end -- the mail of a listed time is gone: only itself shows again
   end
   local qty, unit, itemID = e.count or 1, nil, nil
   if e.kind == "won" then
@@ -431,7 +507,7 @@ function M.Scan(opts)
   if not A.DB.ready then return end
   local okN, n, total = pcall(GetInboxNumItems)
   if not okN or not n then return end
-  local scan, pcounts, mails, retry, evs = { reserved = {} }, {}, {}, {}, {}
+  local scan, pcounts, mails, retry, evs = {}, {}, {}, {}, {}
   scanSeq = scanSeq + 1
   if A.MailSummary and A.MailSummary.ClearWaiting then A.MailSummary.ClearWaiting() end -- re-noted from this inbox read
   indexKey = {}
@@ -454,13 +530,7 @@ function M.Scan(opts)
       end
     end
     if okC and type(ev) == "table" then
-      local gk, t = A.Util.Char() .. "|" .. baseKey(m, ev), math.floor(sendTimeOf(m.daysLeft, now))
-      for _, st in ipairs(db.seenMail[gk] or {}) do
-        if math.abs(t - st) <= SEND_SLACK then
-          scan.reserved[gk] = scan.reserved[gk] or {}
-          scan.reserved[gk][st] = true
-        end
-      end
+      register(scan, m, A.Util.Char() .. "|" .. baseKey(m, ev), math.floor(sendTimeOf(m.daysLeft, now)))
     end
   end
   -- Sold and won mails: those with an unreadable invoice claim their pending entry first, readable ones
@@ -507,6 +577,7 @@ function M.Scan(opts)
   -- the inbox is the whole truth only when every mail was read and listed, and not the first scan of a visit
   if not (scan.incomplete or open or (type(total) == "number" and total > n)) then
     pcall(markTaken, db, evs, mails, n, now)
+    pcall(markGone, db, scan)
   end
   -- A complete scan saw every listed mail: claims it did not renew belong to mail that left. The first
   -- scan of a visit may see an inbox not loaded yet, so it only adds.
