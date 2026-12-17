@@ -184,6 +184,7 @@ SE.WHERE = {
   watchGroups = { "yours", "lists" },
   archiveMonths = { "yours", "backup" },
   debug = { "yours", "debug" },
+  useSkillUp = { "yours", "integrations" }, usePolestar = { "yours", "integrations" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or

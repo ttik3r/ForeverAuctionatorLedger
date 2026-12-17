@@ -1,7 +1,8 @@
 -- Sold, won and undercut cards (FAL-297): the AH's own notification pops a card when a posting sells (with the money
 -- after the cut), when an auction is won, and an Auctionator scan that finds an own posting undercut pops one too.
 -- Each plays a sound; Settings > Selling > Auction cards turns the cards and the sound off. A click closes a card, a card fades
--- on its own unless the mouse rests on it, a drag moves the stack and the spot is kept.
+-- on its own unless the mouse rests on it, a drag moves the stack and the spot is kept. The stack is centred on its
+-- spot, so a wider card grows the same on both sides (FAL-599).
 local SILK, LINEN = 4306, 2589
 local EV = "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION"
 
@@ -28,7 +29,7 @@ end
 return {
   name = "fal-297-alert-cards",
   title = "A player gets a sold, a won and an undercut card with a sound, closes them, and turns them off in Settings",
-  covers = { "fal-297-alert-cards" },
+  covers = { "fal-297-alert-cards", "fal-599-alert-centre" },
   features = { "Alerts and chat" },
   boot = { pro = false },
   run = function(P)
@@ -169,6 +170,19 @@ return {
     P.expect(math.abs(cards(P)[1].f:GetLeft() - x1) < 2 and math.abs(cards(P)[1].f:GetTop() - y1) < 2,
       "the next card pops up at the new spot")
     P.click(cards(P)[1].f)
+    P.wait(3)
+    P.step("a wider card at the saved spot grows the same amount on both sides")
+    P.event(EV, 4, "Silk Cloth", 77)
+    local narrow = cards(P)[1].f
+    local nl, nr = narrow:GetLeft(), narrow:GetRight()
+    P.click(narrow)
+    P.wait(3)
+    P.event(EV, 4, "Hand-Stitched Enchanted Mageweave Bolt of the Eternal Winter Spirit Which Never Fits", 77)
+    local wide = cards(P)[1].f
+    P.expect(wide:GetWidth() > nr - nl + 20, "the long item makes a wider card")
+    P.expect(math.abs((nl - wide:GetLeft()) - (wide:GetRight() - nr)) < 1.5, "it grew equally left and right",
+      ("left %d, right %d"):format(nl - wide:GetLeft(), wide:GetRight() - nr))
+    P.click(wide)
 
     P.step("Settings > Selling > Auction cards: the sold switch turns its card off")
     P.open("settings")

@@ -813,8 +813,8 @@ local function alertPass(ctx, cell)
     { kind = "undercut", name = "Spellweave Gloves of the Archmage",
       detail = "Your auction was undercut by a long explanation that has to wrap onto a second line of the card" },
   }
-  for _, spot in ipairs({ { "default" }, { "bottom right", { point = "BOTTOMRIGHT", x = 0, y = 0 } },
-    { "top left", { point = "TOPLEFT", x = 0, y = 0 } } }) do
+  for _, spot in ipairs({ { "default" }, { "bottom right", { point = "BOTTOM", x = 100000, y = 0 } },
+    { "top left", { point = "TOP", x = -100000, y = 0 } } }) do
     st.alertPos = spot[2]
     PG.mouseMove(2, 2)
     for _, c in ipairs(cards) do AC.Show(c) end

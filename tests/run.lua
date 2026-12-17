@@ -2326,9 +2326,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   c.lines.sold = "alt"
   eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "rate,sold,paid,hint", "Alt shows an Alt line, Shift lines still wait")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,trend7d,trend30d,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,trend7d,trend30d,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
@@ -2341,6 +2341,21 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(line:find("Trend 1d", 1, true) ~= nil, true, "the trend reads the last day, whatever the period")
+  do -- Trend 1d, 7d and 30d are lines of their own, each with its window's read, so 1d and 7d can show together
+    local ct = T.Defaults(); ct.lines.trend7d = "shift"
+    local rows = {}
+    for _, l in ipairs(T.BuildLines(Sx, Mx, ct, true, NOW)) do rows[l.key] = (rows[l.key] or "") .. l.text .. " " .. (l.right or "") end
+    eq(rows.trendVol ~= nil and rows.trendVol:find("Trend 1d", 1, true) ~= nil, true, "Trend 1d shows beside Trend 7d")
+    eq(rows.trend7d ~= nil and rows.trend7d:find("Trend 7d", 1, true) ~= nil and rows.trend7d:find("Stable -2.4%", 1, true) ~= nil, true,
+      "Trend 7d reads its own window: " .. tostring(rows.trend7d))
+    eq(rows.trend30d, nil, "Trend 30d is off by default")
+    ct.lines.trend30d = "shift"
+    local thin30 = setmetatable({ trend30d = { enough = false, n = 3, need = 4 } }, { __index = Sx })
+    rows = {}
+    for _, l in ipairs(T.BuildLines(thin30, Mx, ct, true, NOW)) do rows[l.key] = (rows[l.key] or "") .. l.text .. " " .. (l.right or "") end
+    eq(rows.trend30d ~= nil and rows.trend30d:find("Trend 30d", 1, true) ~= nil and rows.trend30d:find("Not enough history (3/4)", 1, true) ~= nil,
+      true, "Trend 30d without enough history says so: " .. tostring(rows.trend30d))
+  end
   do
     local DAY = 86400
     local stale = {}

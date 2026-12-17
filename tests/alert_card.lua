@@ -1,5 +1,5 @@
 -- The sale, won and undercut cards sit flush against any screen edge or corner with all their text inside, grow away from
--- the edge they are pinned to, wear an even theme border and are a quarter larger than before (FAL-485, reported by
+-- the edge they are pinned to (since FAL-599, centred sideways), wear an even theme border and are a quarter larger than before (FAL-485, reported by
 -- ttik3r: the card stopped short of the right edge and its text ran off the screen).
 __read = function(path)
   local f = io.open(path, "rb")
@@ -97,7 +97,8 @@ end
 Sk.SetTheme("stone"); tick(0.1)
 closeAll()
 
--- ## flush at every corner: the cards stay on the screen, touch the edge they are pinned to and keep all text inside
+-- ## flush at every corner: a drop far past a corner keeps the box against both edges, every card centred on the stack
+local function centreX(k) return (k:GetLeft() + k:GetRight()) / 2 end
 local corners = {
   { "top left", 0, SH, "left", "top" }, { "top right", SW, SH, "right", "top" },
   { "bottom left", 0, 0, "left", "bottom" }, { "bottom right", SW, 0, "right", "bottom" },
@@ -120,11 +121,8 @@ for _, c in ipairs(corners) do
   cards = AC.Shown()
   check(#cards == 3, name .. ": three cards, got " .. #cards)
   onScreen(name .. " (stacked)")
-  local widest = 0
-  for _, k in ipairs(cards) do widest = math.max(widest, k:GetWidth()) end
   for i, k in ipairs(cards) do
-    if hx == "left" then check(math.abs(k:GetLeft()) < 1, name .. ": card " .. i .. " aligned to the left edge, at " .. k:GetLeft())
-    else check(math.abs(k:GetRight() - SW) < 1, name .. ": card " .. i .. " aligned to the right edge, at " .. k:GetRight()) end
+    check(math.abs(centreX(k) - centreX(cards[1])) < 1, name .. ": card " .. i .. " is centred on the stack's line")
   end
   for i = 2, #cards do
     if vy == "top" then check(cards[i]:GetTop() <= cards[i - 1]:GetBottom() + 0.5, name .. ": card " .. i .. " is below card " .. (i - 1))
@@ -132,20 +130,107 @@ for _, c in ipairs(corners) do
   end
   closeAll()
 
-  -- the spot is saved: the next card comes up there
+  -- the spot is saved: the next card comes up on the same edge
   show(WON)
   cards = AC.Shown()
-  if hx == "left" then check(math.abs(cards[1]:GetLeft()) < 1, name .. ": the saved spot is flush to the left edge again")
-  else check(math.abs(cards[1]:GetRight() - SW) < 1, name .. ": the saved spot is flush to the right edge again") end
   if vy == "top" then check(math.abs(cards[1]:GetTop() - SH) < 1, name .. ": the saved spot is flush to the top edge again")
   else check(math.abs(cards[1]:GetBottom()) < 1, name .. ": the saved spot is flush to the bottom edge again") end
+  onScreen(name .. " (saved spot)")
   closeAll()
   noErrors(name)
 end
 
+-- ## FAL-599: the stack is centred on a saved spot, whatever the width of its cards
+local st = A.UI.Settings()
+for _, spot in ipairs({ { "top", { point = "TOP", x = -300, y = -120 } }, { "bottom", { point = "BOTTOM", x = 250, y = 80 } } }) do
+  st.alertPos = { point = spot[2].point, x = spot[2].x, y = spot[2].y }
+  show(SOLD)
+  local narrow = AC.Shown()[1]
+  local nl, nr, nw = narrow:GetLeft(), narrow:GetRight(), narrow:GetWidth()
+  check(math.abs((nl + nr) / 2 - (SW / 2 + spot[2].x)) < 1, spot[1] .. ": a narrow card is centred on the saved x, at " .. (nl + nr) / 2)
+  closeAll()
+  show(LONG)
+  local wide = AC.Shown()[1]
+  check(wide:GetWidth() > nw + 40, spot[1] .. ": the long card is wider")
+  local wl, wr = wide:GetLeft(), wide:GetRight()
+  check(math.abs((nl - wl) - (wr - nr)) < 1, spot[1] .. ": growth on both sides is equal, left " .. (nl - wl) .. " right " .. (wr - nr))
+  show(SOLD)
+  local cs = AC.Shown()
+  check(math.abs(centreX(cs[1]) - centreX(cs[2])) < 1, spot[1] .. ": narrow and wide cards of one stack share a centre")
+  check(st.alertPos.x == spot[2].x, spot[1] .. ": the saved centre is not changed by the card width")
+  closeAll()
+end
+
+-- near either side edge a wide card shifts inward just enough and the saved centre stays
+show(SOLD)
+local narrowW = AC.Shown()[1]:GetWidth()
+closeAll()
+for _, x in ipairs({ -(SW / 2 - narrowW / 2 - 10), SW / 2 - narrowW / 2 - 10 }) do
+  st.alertPos = { point = "TOP", x = x, y = -50 }
+  show(LONG, SOLD)
+  onScreen("a spot at x " .. x)
+  local wide = AC.Shown()[1]
+  check(wide:GetLeft() < 0.5 or wide:GetRight() > SW - 0.5, "a spot at x " .. x .. ": the wide card is pushed against the edge")
+  check(st.alertPos.x == x, "a spot at x " .. x .. ": the saved centre is kept")
+  closeAll()
+  show(SOLD)
+  check(math.abs(centreX(AC.Shown()[1]) - (SW / 2 + x)) < 1, "a spot at x " .. x .. ": a narrow card is centred on it again")
+  closeAll()
+end
+
+-- an old corner spot converts once and stays near where it was
+st.alertPos = { point = "TOPLEFT", x = 100, y = -200 }
+show(SOLD)
+local oldCard = AC.Shown()[1]
+check(st.alertPos.point == "TOP" and st.alertPos.y == -200, "an old top left spot is saved in the new form, kept on the top edge")
+check(math.abs(oldCard:GetLeft() - 100) < 1, "an old top left spot: the card's left edge stays where it was, at " .. oldCard:GetLeft())
+closeAll()
+st.alertPos = { point = "BOTTOMRIGHT", x = -60, y = 40 }
+show(SOLD)
+oldCard = AC.Shown()[1]
+check(st.alertPos.point == "BOTTOM" and st.alertPos.y == 40, "an old bottom right spot is saved in the new form, kept on the bottom edge")
+check(math.abs(oldCard:GetRight() - (SW - 60)) < 1, "an old bottom right spot: the card's right edge stays where it was, at " .. oldCard:GetRight())
+local converted = st.alertPos.x
+closeAll(); show(LONG)
+check(st.alertPos.x == converted, "an old spot is converted once")
+closeAll()
+st.alertPos = nil
+show(SOLD)
+check(math.abs(centreX(AC.Shown()[1]) - SW / 2) < 1 and AC.Shown()[1]:GetTop() > SH - 400, "no spot: centred at the top")
+closeAll()
+
+-- a drag saves the centre where it was dropped and the nearer top or bottom edge, and the next stack comes up there
+for _, drop in ipairs({ { "upper", SW * 0.3, SH * 0.8 }, { "lower", SW * 0.7, SH * 0.2 } }) do
+  st.alertPos = nil
+  show(SOLD)
+  dragTo(drop[2], drop[3])
+  local k = AC.Shown()[1]
+  local up = drop[1] == "upper"
+  local cx0, cy0 = centreX(k), up and k:GetTop() or k:GetBottom()
+  check(st.alertPos.point == (drop[1] == "upper" and "TOP" or "BOTTOM"), drop[1] .. " drop: the nearer edge is saved, got " .. tostring(st.alertPos.point))
+  check(math.abs(st.alertPos.x - (cx0 - SW / 2)) < 1.5, drop[1] .. " drop: the box's centre is saved, got " .. st.alertPos.x)
+  closeAll(); show(LONG)
+  check(math.abs(centreX(AC.Shown()[1]) - cx0) < 1 and math.abs((up and AC.Shown()[1]:GetTop() or AC.Shown()[1]:GetBottom()) - cy0) < 1,
+    drop[1] .. " drop: a wider card comes up on the same centre and edge, " .. centreX(AC.Shown()[1]) .. " vs " .. cx0 .. ", " )
+  closeAll()
+end
+
+-- top and bottom stacking: away from the edge, the newest last
+st.alertPos = { point = "TOP", x = 0, y = -100 }
+show(SOLD, WON, SOLD)
+local stack = AC.Shown()
+check(math.abs(stack[1]:GetTop() - (SH - 100)) < 1 and stack[2]:GetTop() <= stack[1]:GetBottom() + 0.5
+  and stack[3]:GetTop() <= stack[2]:GetBottom() + 0.5, "a top spot stacks down from the edge")
+closeAll()
+st.alertPos = { point = "BOTTOM", x = 0, y = 100 }
+show(SOLD, WON, SOLD)
+stack = AC.Shown()
+check(math.abs(stack[1]:GetBottom() - 100) < 1 and stack[2]:GetBottom() >= stack[1]:GetTop() - 0.5
+  and stack[3]:GetBottom() >= stack[2]:GetTop() - 0.5, "a bottom spot stacks up from the edge")
+closeAll()
+
 -- ## a spot saved by an earlier version (the top left corner of the stack, x and y only) near the right and bottom edges
 -- must not let a wide card run off the screen
-local st = A.UI.Settings()
 st.alertPos = { x = SW - 100, y = -(SH - 20) }
 show(SOLD, LONG)
 onScreen("a spot saved near the bottom right")
@@ -209,7 +294,7 @@ for _, bad in ipairs({ "left", 5, true, { point = "TOPLEFT", x = "7", y = 0 }, {
 end
 
 -- ## a hovered stack that holds a gap still fits its box, so the top card does not poke over the screen's edge
-st.alertPos = { point = "BOTTOMLEFT", x = 0, y = SH }
+st.alertPos = { point = "BOTTOM", x = 0, y = SH }
 show(SOLD, WON, SOLD)
 local top = AC.Shown()[3]
 local hx, hy = top:GetCenter()

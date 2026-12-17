@@ -39,8 +39,8 @@ M.LIST = {
 
   { key = "sniper", group = "tools", label = L["Sniper"], tool = "snipe",
     note = L["The Sniper tab, its keys and Plan's buy rows.\nDisenchant and Vendor use it to search the AH."] },
-  { key = "crafts", group = "tools", label = L["Crafts"], tool = "crafts",
-    note = L["The Crafts tab, Plan's craft rows, its Auctionator List and the \"worth more as\" tooltip line."] },
+  { key = "crafts", group = "tools", label = L["Crafts"], tool = "crafts", page = "levelup",
+    note = L["The Crafts tab, the Level up tab, Plan's craft rows, its Auctionator List and the \"worth more as\" tooltip line."] },
   { key = "disenchant", group = "tools", label = L["Disenchant"], tool = "de",
     note = L["The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips."],
     uses = { { "sniper", L["rows go to the Ledger Shopping List instead of searching the AH"] } } },
