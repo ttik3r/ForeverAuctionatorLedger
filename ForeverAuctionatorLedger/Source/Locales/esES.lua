@@ -3571,4 +3571,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Don't show after updates"] = "No mostrar tras actualizar"
   L["Show what's new after an update"] = "Mostrar las novedades tras una actualización"
   L["A short list of what changed, once after each update. Off: one chat line says so instead (/fal new opens it)."] = "Una lista corta de lo que cambió, una vez tras cada actualización. Desactivado: lo dice una línea en el chat (/fal new la abre)."
+  L["AH would net %s, but no sales seen"] = "La CS daría %s, pero no se ven ventas"
+  L["AH would net %s, under your min gain"] = "La CS daría %s, bajo tu ganancia mínima"
+  L["AH must beat vendor by"] = "La CS debe superar al vendedor en"
+  L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."] = "Por unidad, tras la comisión y el depósito de la CS: la CS debe dejar esto más de lo que paga un vendedor, o el veredicto dice vendedor. Escribe 50s o 2s; 0 lo desactiva, vacío vuelve a 1s. Los objetos grises y el equipo blanco sin ventas a la vista siempre dicen vendedor."
 end)

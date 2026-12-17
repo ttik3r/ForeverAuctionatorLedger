@@ -248,7 +248,8 @@ local PRESET_ROWS = {
   { { "rate" }, "off", "always", "always" },
   { { "market" }, "shift", "always", "always" },
   { { "disenchant", "marketVolatility", "marketVolume", "trendVol", "rateStop" }, "shift", "shift", "shift" },
-  { { "runnerUp", "convert", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
+  { { "convert" }, "off", "always", "always" },
+  { { "runnerUp", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
     "off", "shift", "shift" },
   { { "sparks" }, "off", "off", "shift" },
   { { "craftCost", "recipeWhere", "recipeWho", "recipeProfit", "crate" }, "alt", "alt", "alt" },
@@ -585,22 +586,56 @@ end
 
 function builders.postHint(S) return T.HintText(S.hint) end
 
--- "Owned | 14: Aldric 6, Brynna 8" (units in bags, bank, mail and on the AH); at most 4 characters.
+-- "Owned" with the total on the right, then a row for each character that has the item (the current one first, then the
+-- most units): its class icon, its name in the class colour, a small icon and the count for each place that holds units
+-- (bags, bank, mail, on the AH, always in that order), and its total on the right. At most T.OWNED_CHARS characters, then
+-- "+N more" with the units of the rest. A place with none and a character with none are left out; nobody owns it: no block.
 T.OWNED_CHARS = 4
-function T.OwnedText(o, allChars)
-  if not o or o.total <= 0 then return nil end
-  local parts = {}
-  for i, e in ipairs(o.chars) do
-    if i > T.OWNED_CHARS then
-      parts[#parts + 1] = lbl(L["+%s more"]:format(#o.chars - T.OWNED_CHARS))
-      break
-    end
-    parts[#parts + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. e.total
-  end
-  return row(L["Owned"], o.total .. ": " .. table.concat(parts, ", "))
+local OWNED_PLACES = { "bags", "bank", "mail", "ah" }
+-- Four hues (blue, red, tan, gold) so the places tell apart at 12 px: a blue bag, a red chest, a letter, the Auctioneer.
+local OWNED_ICON = { bags = "Interface\\Icons\\INV_Misc_Bag_10_Blue", bank = "Interface\\Icons\\INV_Box_02",
+  mail = "Interface\\Icons\\INV_Letter_15", ah = "Interface\\Minimap\\Tracking\\Auctioneer" }
+local CLASS_ATLAS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+
+-- The character's class icon (the character-creation atlas, cropped by the client's CLASS_ICON_TCOORDS), "" when its
+-- class is not recorded (db.classes) or the client has no coordinates for it.
+local function classIcon(char)
+  local db = A.DB.Get()
+  local file = db and type(db.classes) == "table" and db.classes[char]
+  local tc = type(file) == "string" and type(CLASS_ICON_TCOORDS) == "table" and CLASS_ICON_TCOORDS[file]
+  if type(tc) ~= "table" or #tc < 4 then return "" end
+  local function px(v) return math.floor(v * 256 + 0.5) end
+  return string.format("|T%s:0:0:0:0:256:256:%d:%d:%d:%d|t ", CLASS_ATLAS, px(tc[1]), px(tc[2]), px(tc[3]), px(tc[4]))
 end
 
-function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
+-- The rows of the Owned block (o = Inventory.Owned result, allChars the known characters for the short names); nil
+-- when nobody owns the item.
+function T.OwnedRows(o, allChars)
+  if not o or o.total <= 0 then return nil end
+  local out = { row(L["Owned"], tostring(o.total)) }
+  local shown = 0
+  for i, e in ipairs(o.chars) do
+    if e.total > 0 then
+      shown = shown + 1
+      if shown > T.OWNED_CHARS then
+        local rest, n = 0, 0
+        for j = i, #o.chars do
+          if o.chars[j].total > 0 then rest, n = rest + o.chars[j].total, n + 1 end
+        end
+        out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(n)), right = lbl(tostring(rest)) }
+        break
+      end
+      local parts = {}
+      for _, place in ipairs(OWNED_PLACES) do
+        if (e[place] or 0) > 0 then parts[#parts + 1] = "|T" .. OWNED_ICON[place] .. ":0|t" .. lbl(tostring(e[place])) end
+      end
+      out[#out + 1] = { text = T.DE_INDENT .. classIcon(e.char) .. (A.MailHelper.ClassColor(e.char) or C_WHITE)
+        .. A.Inventory.ShortName(e.char, allChars) .. C_END .. " " .. table.concat(parts, " "), right = tostring(e.total) }
+    end
+  end
+  return out
+end
+function builders.owned(S) return T.OwnedRows(S.owned, S.ownedChars) end
 
 -- "Bag | 16 slots · 15s a slot · Cheaper: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
 -- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
@@ -676,8 +711,14 @@ local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de =
   destroy = C_DOWN .. L["DESTROY"] }
 
 -- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
--- nil without a runner-up (nothing to compare).
+-- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591) says what it would net and why it
+-- lost instead, its gain over the vendor right.
 function T.RunnerUpText(v)
+  local h = v and v.ahHeld
+  if h then
+    return { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but no sales seen"]
+      or L["AH would net %s, under your min gain"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
+  end
   if not (v and v.runner) then return nil end
   return { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
@@ -685,13 +726,13 @@ end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the runner-up row, except
+-- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up or a held-back AH, like the runner-up row, except
 -- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
 -- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
 -- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and (v.runner or v.kept or v.bound or v.destroy)) then return nil end
+  if not (v and (v.runner or v.ahHeld or v.kept or v.bound or v.destroy)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 
@@ -1190,7 +1231,8 @@ function T.Sample(now)
     perDay = 1.7, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
-    owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
+    owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6, bags = 4, bank = 2, mail = 0, ah = 0 },
+      { char = "Brynna-Realm", total = 8, bags = 1, bank = 4, mail = 1, ah = 2 } } },
     verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200, chance = 0.8, hours = 24 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } },
