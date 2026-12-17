@@ -1,4 +1,4 @@
--- Crafts > Transmutes (FAL-442, FAL-615): All lists every cooldown recipe once, who knows it, what one craft earns after
+-- Crafts > Transmutes (FAL-442, FAL-615, FAL-624): All lists every cooldown recipe once, who knows it, what one craft earns after
 -- the AH cut and per day of the cooldown; a cooldown recipe nobody has learned shows its price and the days of cooldown
 -- profit that pay it back (for a transmute, the gain over the best one you know). My timers lists each character's
 -- cooldowns and when they are ready; recipes that share one cooldown (the transmutes) count once, with the best one per
@@ -25,7 +25,7 @@ local function cell(P, row, list, key) return P.Ids.plain(row.cells[colOf(list, 
 return {
   name = "fal-442-cooldown-profit",
   title = "A player opens Crafts > Transmutes: every cooldown recipe with its profit per craft and per day and the payback of the ones nobody learned, then My timers: shared cooldowns once, ready ones",
-  covers = { "fal-442-cooldown-profit", "fal-615-transmutes-views" },
+  covers = { "fal-442-cooldown-profit", "fal-615-transmutes-views", "fal-624-transmute-item-rows" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -117,6 +117,30 @@ return {
       P.eq(cell(P, loss, list, "payback"), "-", "the Pays back cell is empty")
     end
 
+    P.step("All: under each recipe, the item it makes, with its price each")
+    local function itemRow(pred)
+      return rowOf(P, list, function(d) return d.childOf and pred(d.childOf) end)
+    end
+    local moonItem, mi = itemRow(function(r) return r.name == "Mooncloth" end)
+    if P.expect(moonItem, "Mooncloth's recipe has its item row") then
+      P.eq(mi.itemID, 14342, "the item is the Mooncloth bolt")
+      P.expect(cell(P, moonItem, list, "name"):find(M.NameOf(14342) or "Mooncloth", 1, true), "the row names the item", cell(P, moonItem, list, "name"))
+      P.eq(cell(P, moonItem, list, "profit"), P.Ids.plain(U.CoinsShort(PRICE[14342])), "its price each under Profit")
+      P.eq(cell(P, moonItem, list, "who"), "", "nothing under Known by")
+      local shown = list.rows
+      for i, d in ipairs(shown) do
+        if d == mi then P.expect(shown[i - 1] == mi.childOf, "the item row sits right under its recipe") end
+      end
+      local itip = P.hover(moonItem)
+      P.expect(itip and itip:find("Market value: " .. P.Ids.plain(U.Coins(PRICE[14342], true)) .. " each", 1, true), "its tooltip has the price each", itip)
+      P.unhover()
+    end
+    local fireItem, fi = itemRow(function(r) return r.recipeItemID == EARTH end)
+    if P.expect(fireItem, "the unlearned recipe has its item row") then
+      P.eq(fi.itemID, 7078, "the item the transmute makes")
+      P.eq(cell(P, fireItem, list, "profit"), P.Ids.plain(U.CoinsShort(PRICE[7078])), "its price each")
+    end
+
     P.step("My timers: each character's cooldowns and when they are ready")
     P.click(cl.chips.timers)
     P.eq(cl:View(), "timers", "the My timers view")
@@ -180,11 +204,11 @@ return {
       end
     end
 
-    P.step("a row opens the product's peek and keeps the page")
+    P.step("a recipe's item row opens the product's peek and keeps the page")
     local before = P.view().page
-    P.click(rowOf(P, list, function(d) return d.name == "Mooncloth" end))
+    P.click(rowOf(P, list, function(d) return d.childOf and d.childOf.name == "Mooncloth" end))
     local peek = P.window().peek
-    P.expect(peek and peek.frame:IsVisible(), "the item peek opens")
+    P.expect(peek and peek.frame:IsVisible() and peek:Key() == "14342", "the Mooncloth bolt's peek opens", peek and peek:Key())
     P.eq(P.view().page, before, "and the page stays on Crafts")
     if peek then P.click(peek.closeButton) end
   end,

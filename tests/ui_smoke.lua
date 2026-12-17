@@ -6440,6 +6440,18 @@ do
   local t = visibleTexts()
   check(t:find("RECIPE", 1, true) and t:find("KNOWN BY", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "All headers not drawn")
   check(t:find("Mooncloth", 1, true) and t:find("Not learned", 1, true), "All rows: the recipe and Not learned are drawn")
+  -- under each recipe that makes an item, the item row: drawn with the product and its price each under Profit
+  local shownAll = cl.list.rows
+  for i, d in ipairs(shownAll) do
+    if d.childOf then check(shownAll[i - 1] == d.childOf, "All: an item row is not directly under its recipe") end
+    if not d.childOf and d.sub then check(shownAll[i + 1] == d.sub, "All: a recipe that makes an item has no item row under it") end
+  end
+  check(moon and moon.sub and moon.sub.itemID == 14342 and moon.recipeItemID == 14526 and moon.itemID == 14526,
+    "Mooncloth's recipe row shows the pattern, its item row the Mooncloth item")
+  local moonItem = rowWhere(function(d) return d.childOf and d.childOf.name == "Mooncloth" end)
+  local priceText = moonItem and moonItem.cells[4].fs:GetText() or ""
+  check(moonItem and priceText:find(A.Util.CoinsShort(PRICE[14342]), 1, true) and moonItem.cells[2].fs:GetText() == "",
+    "Mooncloth's item row is drawn with the item's price each under Profit and nothing under Known by")
   click(cl.chips.timers, "My timers"); tickSeconds(0.2); checkNoErrors("my timers")
   check(cl:View() == "timers" and cl.lists.timers.frame:IsShown() and not cl.lists.all.frame:IsShown(), "My timers shows its own list")
   check(A.UI.Settings().transmutesView == "timers", "the view is remembered")
@@ -6486,10 +6498,11 @@ do
   local mv = view.pages.market
   local sel0 = mv.sel
   do
-    local r = rowWhere(function(d) return d.name == "Mooncloth" end)
+    local r = rowWhere(function(d) return d.childOf and d.childOf.name == "Mooncloth" end)
     local page0, id = view.page, r and r._pgData.itemID
-    click(r, "cooldowns row"); tickSeconds(0.2)
-    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id), "a Cooldowns row click should peek at its product and keep the page")
+    click(r, "cooldowns item row"); tickSeconds(0.2)
+    check(view.page == page0 and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(id) and id == 14342,
+      "a click on a recipe's item row should peek at the product and keep the page")
     win.peek:Close()
   end
   mv:Select(sel0)
