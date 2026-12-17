@@ -7,5 +7,5 @@ section: added
   - It needs the usual AH price to pay more after the AH cut and deposit.
   - The usual AH price is the mean of its last 60 days.
   - **Hover:** the usual AH net next to the vendor price.
-  - Turn it on in Settings > General > My Bags.
+  - Turn it on in Settings > Selling > Sell verdict.
   - It is off by default.

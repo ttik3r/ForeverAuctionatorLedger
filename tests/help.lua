@@ -7,12 +7,12 @@ return function(A, eq, fresh, NOW)
   fresh()
   A.Mode.Set(false)
   local index = {
-    { section = "look", text = "Text size" },
-    { section = "look", text = "Window scale" },
-    { section = "general", text = "Show the minimap button" },
-    { section = "goblinomics", tab = "sniper", text = "Sniper budget" },
-    { section = "look", text = "Look Skin, text size, scale", kind = "section" },
-    { section = "look", text = "TEXT SIZE" }, -- the same label in the same place counts once
+    { section = "everyday", tab = "look", text = "Text size" },
+    { section = "everyday", tab = "look", text = "Window scale" },
+    { section = "everyday", tab = "minimap", text = "Show the minimap button" },
+    { section = "market", tab = "sniper", pro = true, text = "Sniper budget" },
+    { section = "everyday", tab = "look", text = "Look Skin, text size, scale", kind = "section" },
+    { section = "everyday", tab = "look", text = "TEXT SIZE" }, -- the same label in the same place counts once
   }
   local function texts(list) local t = {} for i, r in ipairs(list) do t[i] = r.text end return table.concat(t, "|") end
   local hits, n = SE.Search(index, "size text")
@@ -29,27 +29,18 @@ return function(A, eq, fresh, NOW)
   eq(#hits, 2, "the hits are capped")
   eq(n, 4, "the count is not")
   eq(select(2, SE.Search(index, "t.s")), 0, "the query is plain text, not a pattern")
-  eq(SE.SearchPlace(index[1]), "Look", "a row's place is its section")
-  eq(SE.SearchPlace(index[4]), "Goblinomics > Sniper", "a Goblinomics row's place names its tab")
+  eq(SE.SearchPlace(index[1]), "Everyday > Look", "a row's place is its section and card")
+  eq(SE.SearchPlace(index[4]), "Prices and deals > Deals and the Sniper", "a Goblinomics row's place names its card")
+  eq(SE.SearchPlace({ section = "about", text = "x" }), "About", "a row of a section with no card is placed by the section")
 
   -- ## FAL-299: hits grouped by place, in the order each place first comes, with the sidebar heading
   local places = SE.SearchPlaces({ index[1], index[3], index[5], index[2], index[4] })
   eq(#places, 3, "three places")
-  eq(places[1].place .. "|" .. tostring(places[1].group) .. "|" .. #places[1].rows .. "|" .. tostring(places[1].sec == index[5]),
-    "Look|Set up|2|true", "Look gathers its two rows and its own record, wherever they came in the hits")
+  eq(places[1].place .. "|" .. #places[1].rows .. "|" .. tostring(places[1].sec == index[5]),
+    "Everyday > Look|2|true", "Look gathers its two rows and its own record, wherever they came in the hits")
   eq(places[1].rows[2], index[2], "rows keep their order")
-  eq(places[2].section .. "|" .. places[2].group, "general|Set up", "General is under Set up")
-  eq(places[3].place .. "|" .. places[3].group .. "|" .. places[3].tab, "Goblinomics > Sniper|Tools|sniper", "a tab is a place of its own, under Tools")
-  eq(SE.SectionGroup("about"), nil, "About sits under no heading")
-  for _, d in ipairs(SE.SECTIONS) do
-    eq(d.key == "about" or SE.SectionGroup(d.key) ~= nil, true, d.key .. " is under a sidebar heading")
-  end
-  -- the sidebar order keeps each heading's sections together
-  local seenGroup, last = {}, nil
-  for _, d in ipairs(SE.SECTIONS) do
-    if d.group ~= last then eq(seenGroup[d.group or "-"], nil, "the " .. tostring(d.group) .. " sections are together"); seenGroup[d.group or "-"] = true end
-    last = d.group
-  end
+  eq(places[2].section .. "|" .. places[2].tab, "everyday|minimap", "the minimap card is a place of its own")
+  eq(places[3].place .. "|" .. places[3].tab, "Prices and deals > Deals and the Sniper|sniper", "a Goblinomics card is a place of its own")
 
   -- the match runs, case-folded and merged
   local function runs(text, q)
@@ -63,7 +54,7 @@ return function(A, eq, fresh, NOW)
   eq(runs("Text size", "zzz"), "", "no match, no run")
 
   -- Cyrillic capitals fold too (ruRU): a lower-case query finds a capitalised label, Ё included, and the marks fit
-  local ru = { { section = "look", text = "Размер текста" }, { section = "look", text = "Ёмкость сумок" }, { section = "look", text = "ЯЩИК" } }
+  local ru = { { section = "everyday", tab = "look", text = "Размер текста" }, { section = "everyday", tab = "look", text = "Ёмкость сумок" }, { section = "everyday", tab = "look", text = "ЯЩИК" } }
   eq(texts((SE.Search(ru, "размер"))), "Размер текста", "a lower-case Cyrillic query finds a capitalised word")
   eq(texts((SE.Search(ru, "ёмкость"))), "Ёмкость сумок", "Ё folds to ё")
   eq(texts((SE.Search(ru, "ящик"))), "ЯЩИК", "the end of the alphabet (Я, Щ) folds")
@@ -72,8 +63,8 @@ return function(A, eq, fresh, NOW)
 
   -- a place's count holds every match there, not only the hits kept
   local many = {}
-  for i = 1, 15 do many[i] = { section = "look", text = "Row " .. i } end
-  many[16] = { section = "general", text = "Row on General" }
+  for i = 1, 15 do many[i] = { section = "everyday", tab = "look", text = "Row " .. i } end
+  many[16] = { section = "mail", text = "Row on Mail" }
   local kept, total, counts = SE.Search(many, "row")
   eq(#kept .. "|" .. total, "12|16", "twelve kept of sixteen")
   local ps = SE.SearchPlaces(kept, counts)
@@ -93,10 +84,16 @@ return function(A, eq, fresh, NOW)
   end
   eq(keys[H.NEW], true, "What's new is a topic")
   eq(H.LinkValid({ settings = "nope" }), false, "an unknown section does not resolve")
-  eq(H.LinkValid({ settings = "goblinomics", tab = "nope" }), false, "an unknown tab does not resolve")
-  eq(H.LinkValid({ settings = "chat", tab = "mail" }), true, "a block tab resolves")
+  eq(H.LinkValid({ settings = "market", tab = "nope" }), false, "an unknown card does not resolve")
+  eq(H.LinkValid({ settings = "mail", tab = "mailhelper" }), true, "a card resolves")
+  eq(H.LinkValid({ settings = "general" }), false, "an old section key is not a place any more")
   eq(H.LinkValid({ page = "nope" }), false, "an unknown page does not resolve")
-  eq(H.SettingsShown({ settings = "goblinomics" }), false, "Goblinomics links hide in Ledger mode")
+  eq(H.SettingsShown({ settings = "market", tab = "safety" }), false, "a Goblinomics card's link hides in Ledger mode")
+  eq(H.SettingsShown({ settings = "market", tab = "tooltip" }), true, "a plain card's link shows in Ledger mode")
+  eq(H.SettingsShown({ settings = "market" }), true, "a section's link shows in Ledger mode")
+  A.Mode.Set(true)
+  eq(H.SettingsShown({ settings = "market", tab = "safety" }), true, "a Goblinomics card's link shows in Goblinomics mode")
+  A.Mode.Set(false)
 
   -- ## What's new: fresh install silent, a new version once, the same version silent, setup first, no version silent
   local db, notes = {}, { { version = "1.2.0", items = {} }, { version = "1.1.0", items = { "A change." } } }

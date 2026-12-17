@@ -123,7 +123,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local sumNote = S.Text(bar, S.FONT_SMALL, "RIGHT", C.dim)
   sumNote:SetWordWrap(false)
   view.bar, view.summary, view.note = bar, sumText, sumNote
-  local modulesLink = UI.SettingsLink(bar, A.L["Settings > Modules"], "modules")
+  local modulesLink = UI.SettingsLink(bar, A.L["Settings > %s"]:format(A.Settings.Place("market", "sniper")), "market", "sniper")
   modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
   modulesLink:Hide()
   view.modulesLink = modulesLink

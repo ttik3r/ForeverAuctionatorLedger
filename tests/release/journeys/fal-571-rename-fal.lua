@@ -32,7 +32,7 @@ return {
     P.step("Settings > Key bindings shows the moved keys")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.keys)
+    P.settingsCard("everyday", "keys")
     P.look("key bindings after the move")
     P.eq(P.Ids.text(page.keyRows.FAL_TOGGLE.button), GetBindingText("CTRL-F10"), "the window key row shows the key")
     P.eq(P.Ids.text(page.keyRows["CLICK FALDEButton:LeftButton"].button), GetBindingText("F9"),

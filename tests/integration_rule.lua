@@ -325,6 +325,30 @@ return function(A, eq, fresh, NOW)
     eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "an answer that is not true is false")
     Polestar = navApi({ Navigate = function() error("nav") end })
     eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "a failing Navigate is false, not a crash")
+
+    -- Use Polestar off (settings.usePolestar false, Settings > Your data > Integrations): every call acts as if Polestar were not
+    -- loaded, and a guide that moves on asks for no bag pass; back on, it all answers again with no reload
+    local s = A.DB.Get().settings
+    Polestar = navApi()
+    Polestar.API.IsItemNeeded = function(id) return id == 7 end
+    local moved = {}
+    Polestar.On = function(msg, fn) moved[msg] = fn; return {} end
+    s.usePolestar = false
+    A.Events.Dispatch("PLAYER_LOGIN")
+    eq(P.Loaded(), false, "Use Polestar off: not loaded")
+    eq(P.Needed(7), false, "Use Polestar off: nothing is needed")
+    eq(P.CanNavigate(), false, "Use Polestar off: cannot navigate")
+    eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "Use Polestar off: no point is sent")
+    requested = 0
+    SA.Request = function() requested = requested + 1 end
+    eq(type(moved.STEP_CHANGED), "function", "Use Polestar off at login: the guide is still followed, for when it goes on")
+    moved.STEP_CHANGED()
+    eq(requested, 0, "Use Polestar off: a guide step asks for no bag pass")
+    s.usePolestar = nil
+    eq(P.Loaded() and P.Needed(7) and P.CanNavigate(), true, "Use Polestar back on: loaded, needed and navigable again")
+    moved.STEP_CHANGED()
+    eq(requested, 1, "Use Polestar back on: a guide step asks for a bag pass")
+    SA.Request = request
     Polestar = savedP
 
     -- Guide me (FAL-500): BuildGuide("recipe", id), RegisterGuide, SetGuide; every refusal is a reason

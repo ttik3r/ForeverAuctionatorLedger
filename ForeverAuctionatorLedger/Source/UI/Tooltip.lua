@@ -54,8 +54,12 @@ T.LINES = {
     help = L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."], def = "shift" },
   { key = "otherAH", group = "market", label = L["Other AH: Blackwater or faction, with the market value there"],
     help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "off" },
-  { key = "trendVol", group = "market", label = L["Trend and low supply"],
+  { key = "trendVol", group = "market", label = L["Trend %s and low supply"]:format(L["1d"]),
     help = L["Whether the price rose or fell over the last day, and a warning when few units are listed."], def = "shift" },
+  { key = "trend7d", group = "market", label = L["Trend %s"]:format(L["7d"]),
+    help = L["Whether the price rose or fell over the last 7 days."], def = "off" },
+  { key = "trend30d", group = "market", label = L["Trend %s"]:format(L["30d"]),
+    help = L["Whether the price rose or fell over the last 30 days."], def = "off" },
   { key = "sparks", group = "market", label = L["Price and volume sparklines"],
     help = L["Two small bar charts: the price and the units listed over the period."], def = "off" },
   -- your trades
@@ -230,7 +234,8 @@ T.CHIP_LABEL = {
   verdict = L["Sell verdict"], runnerUp = L["Runner-up"], disenchant = L["Disenchant"], convert = L["Convert first"],
   rate = L["Sell chance"], rateSpeed = L["Sell speed"], rateStop = L["Stop warning"], market = L["Market value"],
   marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Listed"], otherAH = L["Other AH"],
-  trendVol = L["Trend"], sparks = L["Sparklines"],
+  trendVol = L["Trend %s"]:format(L["1d"]), trend7d = L["Trend %s"]:format(L["7d"]), trend30d = L["Trend %s"]:format(L["30d"]),
+  sparks = L["Sparklines"],
   sellThrough = L["Postings sold"], sold = L["Sales"], failed = L["Expired"], bought = L["Purchases"],
   paid = L["Paid and profit"], flips = L["Flips"], postHint = L["Post price"],
   owned = L["Owned"], stack = L["Whole stack"], vendorPrice = L["Vendor price"], craftCost = L["Craft cost"],
@@ -250,6 +255,8 @@ local PRESET_ROWS = {
   { { "runnerUp", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
     "off", "shift", "shift" },
   { { "sparks" }, "off", "off", "shift" },
+  -- off in each preset: a save that took Trader or Full before these lines came still names its preset (PresetOf)
+  { { "trend7d", "trend30d" }, "off", "off", "off" },
   { { "craftCost", "recipeWhere", "recipeWho", "recipeProfit", "crate" }, "alt", "alt", "alt" },
   { { "owned", "stack", "vendorPrice", "bagSlot" }, "off", "alt", "alt" },
   { { "droppedBy" }, "off", "off", "alt" },
@@ -394,12 +401,9 @@ local builders = {}
 
 local function isPro() return A.Mode and A.Mode.Pro() end
 
--- Trend of the last day (value right; its own 1d read, S.trend, whatever the period), and "Low supply" with the average
--- units listed over the period when that is under the threshold.
-function builders.trendVol(S, Mk, cfg, now)
-  local Tk = S.trend
-  if not Tk then return nil end
-  local label = lbl(L["Trend %s"]:format(IS.PeriodLabel("1d")))
+-- One trend row: the price change over a window (Tk = IS.MarketFor of that window), labelled "Trend 1d" etc.
+local function trendRow(Tk, period, now)
+  local label = lbl(L["Trend %s"]:format(IS.PeriodLabel(period)))
   if not Tk.enough then
     return { text = label, right = lbl(L["Not enough history (%d/%d)"]:format(Tk.n, Tk.need)) }
   end
@@ -407,10 +411,21 @@ function builders.trendVol(S, Mk, cfg, now)
   local words = { up = L["Up"], down = L["Down"], stable = L["Stable"] }
   -- no scan today: the trend is of the newest points, so say how old they are
   local age = Tk.lastT and now and now - Tk.lastT >= 86400 and lbl(" (" .. L["%s ago"]:format(ago(now, Tk.lastT)) .. ")") or ""
-  local rows = { { text = label, right = col .. words[Tk.dir] .. string.format(" %+.1f%%", Tk.pct) .. C_END .. age } }
+  return { text = label, right = col .. words[Tk.dir] .. string.format(" %+.1f%%", Tk.pct) .. C_END .. age }
+end
+
+-- Trend of the last day (its own 1d read, S.trend, whatever the period), and "Low supply" with the average units
+-- listed over the period when that is under the threshold.
+function builders.trendVol(S, Mk, cfg, now)
+  if not S.trend then return nil end
+  local rows = { trendRow(S.trend, "1d", now) }
   if Mk and Mk.lowSupply then rows[2] = { text = C_LOW .. L["Low supply"] .. C_END, right = lbl(L["avg %s"]:format(num(Mk.avgListed))) } end
   return rows
 end
+
+-- Trends of the last 7 and 30 days (S.trend7d, S.trend30d), lines of their own so any of the three can show.
+function builders.trend7d(S, Mk, cfg, now) return S.trend7d and trendRow(S.trend7d, "7d", now) or nil end
+function builders.trend30d(S, Mk, cfg, now) return S.trend30d and trendRow(S.trend30d, "30d", now) or nil end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(inferred)" when it came
 -- from AH scans. No postings of yours and no scans of the item: "no data yet", in grey, not the prior's percent.
@@ -1189,6 +1204,8 @@ function T.Gather(item, dbKey, cfg, now)
   if lines.otherAH ~= "off" and (dbKey or item.itemID) then extra.otherAH = T.OtherAHFor(item.itemID, dbKey, now) end
   if lines.droppedBy ~= "off" and item.itemID then extra.drops = T.DropsFor(item.itemID, now) end
   if lines.trendVol ~= "off" and dbKey then extra.trend = IS.MarketFor(dbKey, "1d", cfg, now) or nil end
+  if lines.trend7d ~= "off" and dbKey then extra.trend7d = IS.MarketFor(dbKey, "7d", cfg, now) or nil end
+  if lines.trend30d ~= "off" and dbKey then extra.trend30d = IS.MarketFor(dbKey, "30d", cfg, now) or nil end
   if lines.marketLowest ~= "off" and item.itemID then extra.ahLowest = T.AHLowestFor(item.itemID, dbKey, now) end
   if lines.vendorPrice ~= "off" and item.itemID and cfg.hideSellPrice and A.History then -- the client's line says it otherwise
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
@@ -1235,7 +1252,8 @@ function T.Sample(now)
     verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200, chance = 0.8, hours = 24 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } },
-    trend = { enough = true, n = 2, pct = 6.2, dir = "up" } }
+    trend = { enough = true, n = 2, pct = 6.2, dir = "up" }, trend7d = { enough = true, n = 7, pct = -2.4, dir = "stable" },
+    trend30d = { enough = true, n = 30, pct = 18.5, dir = "up" } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
     volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }
   return S, Mk

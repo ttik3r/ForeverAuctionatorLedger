@@ -216,8 +216,7 @@ return {
       P.step("Settings shows the checkbox off, and the player turns it on")
       P.open("settings")
       local page = P.view().pages.settings
-      P.click(page.rows.goblinomics)
-      P.settingsTab("sniper")
+      P.settingsCard("market", "sniper")
       local ctl = page.keys.sniperWheel and page.keys.sniperWheel.control
       if not P.expect(ctl ~= nil, "Settings has the wheel checkbox") then popups.restore(); return end
       P.see(A.L["Mouse wheel over the results buys (up) or skips (down)"])
@@ -281,8 +280,7 @@ return {
       P.open("plan")
       P.open("settings")
       local page = P.view().pages.settings
-      P.click(page.rows.data)
-      P.settingsTab("export")
+      P.settingsData("export")
       local btn = { text = A.L["Export CSV..."], within = page.scroll }
       if not P.has(btn) then
         for _ = 1, 20 do P.wheel(page.scroll, -2); if P.has(btn) then break end end

@@ -1,6 +1,6 @@
 -- Skinning and Nodes tooltip lines (FAL-545, FAL-590): hovering a mob you skinned shows what skinning a corpse gave, hovering
 -- a herb node or an ore vein you gathered shows what a gather gave and its best items, each line has its own On / Shift /
--- Alt / Off under Settings > Tooltips > Mob and node tooltips, and a node you never gathered gets no lines. The node's name
+-- Alt / Off under Settings > Prices and deals > Item tooltip lines > Mob and node tooltips, and a node you never gathered gets no lines. The node's name
 -- is the target of the gather cast, so these gathers name their node. The lines price an item at Auctionator's price from
 -- the last scan, before the AH cut, as the item's own tooltip does.
 local SPELL_HERB, SPELL_ORE, SPELL_SKIN = 2366, 2575, 8613

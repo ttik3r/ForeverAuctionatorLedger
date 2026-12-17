@@ -1,5 +1,5 @@
 -- FAL-593: an alt the client reports as first name plus surname-as-realm was saved as "First-Surname" and listed so in
--- Settings > Characters. The login repair gives it the full key on its ruleset; its mail from and to your other
+-- Settings > Your data > Characters. The login repair gives it the full key on its ruleset; its mail from and to your other
 -- characters is still a transfer.
 local function has(list, key)
   for _, c in ipairs(list) do if c == key then return true end end
@@ -41,15 +41,14 @@ return {
     P.eq(db.sales[#db.sales].char, full, "its sale too")
     P.eq(db.settings.ignoredChars[full], true, "the ignore moved")
     P.eq(A.Other.Kind(db.other[#db.other], A.Other.OwnSet(db)), "transfer", "gold sent to it is still a transfer between your characters")
-    P.step("Settings > Characters lists it by its full name")
+    P.step("Settings > Your data > Characters lists it by its full name")
     P.size(1180, 700)
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.people)
-    P.settingsTab("chars")
+    P.settingsCard("yours", "chars")
     local list = A.Query.Chars(db)
     P.eq(has(list, full), true, "the Characters list has the full name")
     P.eq(has(list, "Rowan-Thorne"), false, "...and not the old key")
-    P.look("Settings > Characters")
+    P.look("Settings > Your data > Characters")
   end },
 }

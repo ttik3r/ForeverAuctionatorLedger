@@ -828,9 +828,9 @@ do
       Trades = { { player = "Dealer", moneyIn = 1000, moneyOut = 400, itemsIn = { {}, {} }, itemsOut = {}, time = NOW - 600, source = src() } },
       Vendoring = { { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 500, source = src() },
         { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 490, source = src() },
-        { itemName = "Cloth", count = 4, unitPrice = 25, vendorType = "sell", time = NOW - 480, source = src() },
-        { itemName = "Thread", count = 2, unitPrice = 10, vendorType = "purchase", time = NOW - 470, source = src() },
-        { itemName = "Sword", count = 1, unitPrice = 90, vendorType = "buyback", time = NOW - 460, source = src() },
+        { itemName = "Cloth", itemLink = "|cffffffff|Hitem:2589::::::::|h[Cloth]|h|r", count = 4, unitPrice = 25, vendorType = "sell", time = NOW - 480, source = src() },
+        { itemName = "Thread", itemLink = "|cffffffff|Hitem:2320::::::::|h[Thread]|h|r", count = 2, unitPrice = 10, vendorType = "purchase", time = NOW - 470, source = src() },
+        { itemName = "Sword", itemLink = "|cffffffff|Hitem:2133::::::::|h[Sword]|h|r", count = 1, unitPrice = 90, vendorType = "buyback", time = NOW - 460, source = src() },
         { itemName = "Free", count = 1, unitPrice = 0, vendorType = "sell", time = NOW - 450, source = src() },
         { itemName = "Odd", count = 1, unitPrice = 3, vendorType = "weird", time = NOW - 440, source = src() } },
       VendorRepairs = { { money = 60, time = NOW - 430, source = src() } },
@@ -856,6 +856,9 @@ do
   eq(#AHLEDGER_DB.other, 16, "jo records")
   eq(by["vendor:Junk"].amount, 5, "jo vendor sell"); eq(by["vendor:Cloth × 4"].amount, 100, "jo vendor sell stack")
   eq(by["vendor:Thread × 2"].amount, -20, "jo vendor purchase"); eq(by["vendor:Buyback: Sword"].amount, -90, "jo vendor buyback")
+  eq(by["vendor:Cloth × 4"].itemID, 2589, "jo vendor sell keeps the item id from the link"); eq(by["vendor:Cloth × 4"].itemCount, 4, "jo vendor sell keeps the count")
+  eq(by["vendor:Thread × 2"].itemID, 2320, "jo vendor purchase keeps the item id"); eq(by["vendor:Buyback: Sword"].itemID, 2133, "jo vendor buyback keeps the item id")
+  eq(by["vendor:Junk"].itemID, nil, "jo vendor line without a link has no item id"); eq(by["vendor:Junk"].itemCount, nil, "jo vendor line without a link has no count")
   eq(by["repair:Repair"].amount, -60, "jo repair"); eq(by["taxi:B"].amount, -40, "jo taxi")
   eq(by["trainer:Apprentice Cooking"].amount, -100, "jo trainer")
   eq(by["quest:Test Quest"].amount, 500, "jo quest amount"); eq(by["quest:Test Quest"].t, NOW - 1000, "jo t")
@@ -2326,9 +2329,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   c.lines.sold = "alt"
   eq(keys(T.BuildLines(Sx, Mx, c, { alt = true }, NOW)), "rate,sold,paid,hint", "Alt shows an Alt line, Shift lines still wait")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,trend7d,trend30d,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "verdict,rate,market,marketLowest,marketVolatility,marketVolume,trendVol,trend7d,trend30d,sparks,sellThrough,sold,failed,bought,paid,postHint,owned", "verdict as its own line, the runner-up in its row")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
@@ -2341,6 +2344,21 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   for _, l in ipairs(T.BuildLines(thin, Mx, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text .. " " .. l.right end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(line:find("Trend 1d", 1, true) ~= nil, true, "the trend reads the last day, whatever the period")
+  do -- Trend 1d, 7d and 30d are lines of their own, each with its window's read, so 1d and 7d can show together
+    local ct = T.Defaults(); ct.lines.trend7d = "shift"
+    local rows = {}
+    for _, l in ipairs(T.BuildLines(Sx, Mx, ct, true, NOW)) do rows[l.key] = (rows[l.key] or "") .. l.text .. " " .. (l.right or "") end
+    eq(rows.trendVol ~= nil and rows.trendVol:find("Trend 1d", 1, true) ~= nil, true, "Trend 1d shows beside Trend 7d")
+    eq(rows.trend7d ~= nil and rows.trend7d:find("Trend 7d", 1, true) ~= nil and rows.trend7d:find("Stable -2.4%", 1, true) ~= nil, true,
+      "Trend 7d reads its own window: " .. tostring(rows.trend7d))
+    eq(rows.trend30d, nil, "Trend 30d is off by default")
+    ct.lines.trend30d = "shift"
+    local thin30 = setmetatable({ trend30d = { enough = false, n = 3, need = 4 } }, { __index = Sx })
+    rows = {}
+    for _, l in ipairs(T.BuildLines(thin30, Mx, ct, true, NOW)) do rows[l.key] = (rows[l.key] or "") .. l.text .. " " .. (l.right or "") end
+    eq(rows.trend30d ~= nil and rows.trend30d:find("Trend 30d", 1, true) ~= nil and rows.trend30d:find("Not enough history (3/4)", 1, true) ~= nil,
+      true, "Trend 30d without enough history says so: " .. tostring(rows.trend30d))
+  end
   do
     local DAY = 86400
     local stale = {}
@@ -2717,33 +2735,63 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 12, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
+    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,crafting,yours,about", "the sections, in sidebar order")
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,home,modules,keys,tooltips,chat,people,data,integrations,about", "Ledger mode lists eleven sections by sidebar heading, no Goblinomics")
-    eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
+    eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
+    -- a Goblinomics-only card is listed only in that mode; a link to it opens its section at the top in Ledger mode
+    for _, c in ipairs({ { "market", "safety" } }) do
+      eq(SE.CardDef(c[1], c[2]).pro, true, c[1] .. "/" .. c[2] .. " is a Goblinomics card")
+      eq(SE.CardShown(SE.CardDef(c[1], c[2])), false, c[1] .. "/" .. c[2] .. " is not listed in Ledger mode")
+      local sec, card = SE.Target(c[1], c[2])
+      eq(sec == c[1] and card == nil, true, "a link to " .. c[1] .. "/" .. c[2] .. " opens the section alone in Ledger mode")
+    end
+    eq(SE.CardShown(SE.CardDef("selling", "cards")), true, "a plain card is listed in Ledger mode")
+    -- Vendor drives Ledger surfaces (the Bags Vendor column, tooltips, the verdict): its switch shows in both modes
+    eq(SE.CardShown(SE.CardDef("selling", "vendor")), true, "the Vendor card is listed in Ledger mode")
+    eq(select(2, SE.Target(SE.ModuleCard("vendor"))), "vendor", "a link to the Vendor switch opens its card in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,home,modules,keys,goblinomics,tooltips,chat,people,data,integrations,about", "Goblinomics mode lists Goblinomics under Tools, after Set up")
-    eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
+    for _, c in ipairs({ { "market", "safety" } }) do
+      eq(SE.CardShown(SE.CardDef(c[1], c[2])), true, c[1] .. "/" .. c[2] .. " is listed in Goblinomics mode")
+      local sec, card = SE.Target(c[1], c[2])
+      eq(sec == c[1] and card == c[2], true, "a link to " .. c[1] .. "/" .. c[2] .. " opens that card in Goblinomics mode")
+    end
     A.Mode.Set(false)
-    eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+    -- every module has its switch on exactly one card, and a card names a module the registry knows
+    local onCard = {}
+    for _, d in ipairs(SE.SECTIONS) do
+      for _, c in ipairs(SE.CARDS[d.key] or {}) do
+        if c.module then
+          eq(onCard[c.module], nil, "module " .. c.module .. " has one card")
+          onCard[c.module] = true
+          local s2, c2 = SE.ModuleCard(c.module)
+          eq(s2 == d.key and c2 == c.key, true, "ModuleCard finds the card of " .. c.module)
+        end
+        eq(SE.CardLabel(c) ~= nil, true, "card " .. d.key .. "/" .. c.key .. " has a title")
+      end
+    end
+    for _, m in ipairs(A.Modules.LIST) do eq(onCard[m.key], true, "module " .. m.key .. " has a card") end
   end
-  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "general", "unknown settings section is General")
-  for old, new in pairs({ display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people" }) do
+  eq(SE.SectionKey("market"), "market", "valid settings section kept"); eq(SE.SectionKey("nope"), "everyday", "unknown settings section is Everyday")
+  for old, new in pairs({ display = "everyday", alerts = "mail", recorder = "yours", characters = "yours", tags = "yours", general = "everyday",
+    modules = "everyday", tooltips = "market", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
     eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
   end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
   eq(old.settingsOpen, nil, "migration drops settingsOpen"); eq(old.settingsSections, nil, "migration drops settingsSections")
+  old = { settingsExpand = true, skin = "stone" }; A.DB.MigrateSettings(old)
+  eq(old.settingsExpand, nil, "migration drops the gone Expand less common settings switch"); eq(old.skin, "stone", "and keeps the rest")
 
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
-  st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
+  st.settingsSection = "market"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local tset = A.Targets.AddSet(AHLEDGER_DB, "Raid", "2027-02-01")
   A.Targets.SetKeep(AHLEDGER_DB, 100, 20, { set = tset }); A.Targets.SetCap(AHLEDGER_DB, 40)
@@ -2757,7 +2805,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
   eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
   eq(st.setupDone, true, "reset settings keeps setup done")
-  eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
+  eq(st.settingsSection, "market", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
@@ -2769,7 +2817,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(AHLEDGER_DB.targets.items[100].keep == 20 and AHLEDGER_DB.targets.sets[tset] ~= nil and A.Targets.Cap(AHLEDGER_DB) == 40, true,
     "reset everything is settings-only: the Targets stay")
   eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
-  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(st.settingsSection == "market" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
   eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
 
   -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
@@ -2921,8 +2969,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     table.sort(bad)
     eq(table.concat(bad, ","), "", "Reset " .. d.key .. ": only its own keys go back to their defaults")
-    eq(A.Modules.On("tooltip"), d.key == "tooltips" or d.key == "modules",
-      "Reset " .. d.key .. ": the Tooltips switch is on only after Reset Tooltips or Reset Modules")
+    eq(A.Modules.On("tooltip"), d.key == "market",
+      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Prices and deals, the section whose card holds it")
     local made = next(before.watchGroups) ~= nil and next(before.ignoredChars) ~= nil
     eq(made and same(st.watchGroups, before.watchGroups) and same(st.ignoredChars, before.ignoredChars)
       and st.goblinomics == true and st.candleDays == 90, true,
@@ -3257,6 +3305,7 @@ dofile("tests/perf.lua")(A, eq, fresh, NOW)
 dofile("tests/phases.lua")(A, eq, fresh, NOW)
 dofile("tests/world_events.lua")(A, eq, fresh, NOW)
 dofile("tests/other_labels.lua")(A, eq, fresh, NOW)
+dofile("tests/vendor_items.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_fold.lua")(A, eq, fresh, NOW)
 dofile("tests/capture_more.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
@@ -3588,8 +3637,12 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   local bag = { link = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r", count = 5 }
   function GetContainerItemInfo() return nil, bag.count, false, 1, false, false, bag.link end
   function GetItemInfo() return "Linen Cloth", nil, nil, nil, nil, nil, nil, nil, nil, nil, 5 end
+  local merchantItem = 2320
   function GetMerchantItemInfo(i) return "Thread", nil, 100, 5, -1 end
+  function GetMerchantItemID(i) return merchantItem end
+  function GetItemInfoInstant(item) if item == 5656 then return 5656, "Miscellaneous", "Mount", "", 1, 15, 5 end return item, "Trade Goods", "Cloth", "", 1, 7, 5 end
   function GetBuybackItemInfo() return "Sword", nil, 900, 1 end
+  function GetBuybackItemLink() return "|cffffffff|Hitem:2133::::::::|h[Sword]|h|r" end
   local rcost = 700
   function GetRepairAllCost() return rcost, true end
   function InRepairMode() return false end
@@ -3610,12 +3663,20 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   rh.UseContainerItem(0, 1); rh.UseContainerItem(0, 1); pm(25)
   eq(#AHLEDGER_DB.other, 1, "sell records once even when hooked twice")
   eq(last().kind, "vendor", "sell kind"); eq(last().amount, 25, "sell amount"); eq(last().source, "Linen Cloth \195\151 5", "sell source")
+  eq(last().itemID, 2589, "sell keeps the item id from the bag link"); eq(last().itemCount, 5, "sell keeps the stack count")
   T = 502; rh.BuyMerchantItem(3, 5); pm(-100)
   eq(last().amount, -100, "buy amount"); eq(last().source, "Thread \195\151 5", "buy source")
+  eq(last().itemID, 2320, "buy keeps the merchant item id"); eq(last().itemCount, 5, "buy keeps the quantity")
   T = 503; rh.BuyMerchantItem(3, 1); pm(-20)
   eq(last().amount, -20, "partial stack buy"); eq(last().source, "Thread", "single buy source")
+  eq(last().itemID, 2320, "a single buy keeps the item id"); eq(last().itemCount, 1, "a single buy is a count of 1")
   T = 504; rh.BuybackItem(1); pm(-900)
   eq(last().amount, -900, "buyback amount"); eq(last().source, "Buyback: Sword", "buyback source")
+  eq(last().itemID, 2133, "buyback keeps the item id from the buyback link"); eq(last().itemCount, 1, "buyback keeps its count")
+  merchantItem = 5656; T = 504.5; rh.BuyMerchantItem(3, 1); pm(-100)
+  eq(last().kind, "other", "a mount is an other line"); eq(last().source, "Mount: Thread", "mount source")
+  eq(last().itemID, 5656, "a mount keeps its item id"); eq(last().itemCount, 1, "a mount is a count of 1")
+  merchantItem = 2320
   T = 505; rh.RepairAllItems(false); rcost = 0; pm(-700)
   eq(last().amount, -700, "repair amount"); eq(last().source, "Repair", "repair source"); eq(last().kind, "repair", "repair kind")
   T = 506; rh.RepairAllItems(true); pm(0)
@@ -3638,6 +3699,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(last().kind, "trainer", "unmatched drop is not the training"); eq(#AHLEDGER_DB.other, nVendor + 2, "no extra record for an unrelated drop")
   GetTime, GetMoney, hooksecurefunc = nil, nil, nil
   GetContainerItemInfo, GetItemInfo, GetMerchantItemInfo, GetBuybackItemInfo, GetRepairAllCost, InRepairMode = nil, nil, nil, nil, nil, nil
+  GetMerchantItemID, GetItemInfoInstant, GetBuybackItemLink = nil, nil, nil
   TaxiNodeCost, TaxiNodeName, GetTrainerServiceCost, GetTrainerServiceInfo = nil, nil, nil, nil
   UseContainerItem, PickupInventoryItem, BuyMerchantItem, BuybackItem, RepairAllItems, TakeTaxiNode, BuyTrainerService = nil, nil, nil, nil, nil, nil, nil
   A.Events.Dispatch("MERCHANT_CLOSED")

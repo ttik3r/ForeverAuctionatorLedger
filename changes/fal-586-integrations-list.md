@@ -1,7 +1,7 @@
 ---
 section: changed
 ---
-- **Settings > Integrations lists every addon the Ledger works with.**
+- **Settings > Your data > Integrations lists every addon the Ledger works with.**
   Auctionator, SkillUp Forever, Polestar, Baganator, BetterBags, Bagnon and
   EllesmereUI.
   - Each says what the Ledger uses it for.

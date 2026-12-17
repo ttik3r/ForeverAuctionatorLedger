@@ -104,7 +104,7 @@ return {
       local tip = P.hover(otherRow(P, "Sold × 3")) or ""
       P.expect(tip:find("Runecloth × 38", 1, true) and tip:find("Linen Cloth × 60", 1, true), "the Sold row's tooltip lists each sale", tip)
       P.unhover()
-      P.see("Linen Cloth × 5")
+      P.see("Linen Cloth", "the pack bought shows as the item, its count in the Qty column (FAL-601)")
       P.see("Repair")
       P.notSee("Repair × 2", "two repairs stay two rows: only three or more fold")
       rows(P, { ["vendor:Runecloth × 38"] = 9500, ["vendor:Linen Cloth × 60"] = 780, ["vendor:Vendor"] = 17,

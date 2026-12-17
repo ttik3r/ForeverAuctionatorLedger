@@ -1,4 +1,4 @@
--- The Tooltip Editor (FAL-538, FAL-552): Settings > Tooltips opens a window of its own with presets, every line with its
+-- The Tooltip Editor (FAL-538, FAL-552): Settings > Prices and deals > Item tooltip lines opens a window of its own with presets, every line with its
 -- On / Shift / Alt / Off buttons, and a live preview under the key its On / Shift / Alt chips name, or the key held. A
 -- click on a preview row cycles that line's mode; the edit and player views; each sample draws; Reset goes back to the
 -- defaults.
@@ -32,7 +32,7 @@ return {
     local A = P.A
     local T, TE = A.Tooltip, A.UI.TooltipEditor
 
-    P.step("Settings > Tooltips opens the Tooltip Editor on Gear, No key and the edit view")
+    P.step("Settings > Prices and deals > Item tooltip lines opens the Tooltip Editor on Gear, No key and the edit view")
     P.expect(not TE.Shown(), "no editor before its button is clicked")
     P.tipEditor()
     P.expect(TE.Shown(), "the button opens the Tooltip Editor")

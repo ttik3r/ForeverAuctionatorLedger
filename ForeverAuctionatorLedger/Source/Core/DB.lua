@@ -39,7 +39,7 @@ local function defaults()
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
-    other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount }, see Recorder/OtherGold
+    other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount, itemID }, see Recorder/OtherGold
     loot = {},         -- { t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName }, see Ledger/Capture
     sessions = {},     -- { start, stop, seen, char, zones, played }, see Ledger/Capture
     crafts = {},       -- { t, char, recipeID, itemID, qty, reagents = {{itemID, qty}} }, see Ledger/Capture
@@ -69,7 +69,7 @@ end
 
 -- One global range for every page, seven pages. Old keys map to the closest new one. The saved names are the
 -- new ones (ledger, goldmaking); UI.PAGE_ALIAS keeps the old names opening their pages.
-DB.PAGE_KEYS = { "ledger", "activity", "farming", "market", "helpers", "bags", "goldmaking", "stats" }
+DB.PAGE_KEYS = { "ledger", "activity", "farming", "market", "helpers", "levelup", "bags", "goldmaking", "stats" }
 local RANGE_OK = { session = true, today = true, ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
@@ -82,7 +82,7 @@ DB.DEFAULT_SKIN = "stone"
 -- A pre-v2 flat settings.watchlist moves into it (merged without duplicates when groups already exist, as
 -- after an import of an old export string).
 DB.UNGROUPED = "ungrouped"
--- The toggles that became modules (Settings > Modules): each old setting that said "off" is now settings.modules[key] = false
+-- The toggles that became modules (their cards' switches in Settings): each old setting that said "off" is now settings.modules[key] = false
 -- and the old key is gone. An old "on" (or no key) is the default, so it needs nothing.
 local function migrateModules(s)
   local function off(key)
@@ -273,6 +273,7 @@ function DB.MigrateSettings(s)
   s.useMastercraft = nil -- Mastercraft is no longer read
   s.priceAdvice = nil -- the AH panel's price points are gone with the per-item header
   if s.settingsGoblinTab == "ah" then s.settingsGoblinTab = "sniper" end -- and the AH panel settings tab with them
+  s.settingsExpand = nil -- the Settings page has no cogs to expand: each card opens on a click
   migrateWatch(s)
   migrateModules(s)
   migrateTooltipLines(s)

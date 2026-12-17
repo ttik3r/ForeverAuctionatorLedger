@@ -27,8 +27,8 @@ A blank line goes before each section, so the parts read as blocks. Every line w
 - Short: an intro under 20 words, a row one sentence that fits in two lines, a tooltip under about 10 rows. More
   detail goes in Help or the docs.
 - One fact per row. Split "A, B, and C when D" into rows; a list of parts is a section with a heading.
-- Plain words in the player's terms: what they see and where (`Settings > Tooltips`, `Crafts > Can learn`), never the
-  code behind it. Button and tab names as shown, capitalised, no quotes.
+- Plain words in the player's terms: what they see and where (`Settings > Selling > Sell verdict`,
+  `Crafts > Can learn`), never the code behind it. Button and tab names as shown, capitalised, no quotes.
 - Digits for numbers, with units: "14-day median", "within 24 hours", "x2".
 - Keys are the `Skin.KEY` labels: Click, Shift-click, Ctrl-click, Alt-click, Right-click, Drag, Press.
 - No marketing words, exclamation marks, emoji, dashes as punctuation, or "please". An en dash only marks a missing

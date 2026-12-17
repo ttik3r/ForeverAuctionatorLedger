@@ -233,8 +233,14 @@ function UI.CreateLedgerPage(parent, ctx)
     r.ago:SetText(U.Ago(recentNow - (e.t or recentNow)))
     r.e = e
     r.badge:SetKind(e.kind)
-    r.icon:SetShown(not e.other)
-    if e.other then
+    local oname, ocount, oprefix, oid
+    if e.other then oname, ocount, oprefix, oid = A.Other.RowItem(e, S.IDForName) end
+    r.icon:SetShown(not e.other or oname ~= nil)
+    if oname then -- a vendor or mount line: the item's icon (the question mark while its id is unknown), name and count
+      r.icon:Set(oid, oname)
+      r.name:SetText(S.VendorItemName(oname, oid, oprefix))
+      r.qty:SetText(A.L["x%s"]:format(ocount))
+    elseif e.other then
       r.name:SetText(A.Other.SourceText(e.source, e.kind))
       r.qty:SetText("")
     else
@@ -515,7 +521,7 @@ function UI.CreateLedgerPage(parent, ctx)
       tip:Line(table.concat(d.names, ", "), "dim", true)
     end
     if d.excluded then
-      tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."], "dim", true)
+      tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > Your data > Gold counting)."], "dim", true)
     end
     if A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Money"]) end
     tip:Show()

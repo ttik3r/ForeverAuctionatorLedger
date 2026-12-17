@@ -1,9 +1,10 @@
 -- The What's new window: after an update (Core/Help.lua's login check) and on /fal new. Short by design: one line
 -- per new or changed feature (the entry's subject; hover it for the whole entry) and the fixes counted in one line
 -- (hover it for their subjects). Full notes opens Help > What's new with every entry in full. The box turns the
--- window off after updates (settings.whatsNewPopup, also in Settings > General); the chat line says it instead.
--- It wears the main window's frame in the theme (S.DecorateWindow: the portrait medallion and title plaque, or the
--- flat chrome) with the addon's logo as its corner piece (S.DockLogo), and the theme's content box inside.
+-- window off after updates (settings.whatsNewPopup, also in Settings > Everyday > Help and what's new); the chat line
+-- says it instead. It wears the main window's frame in the theme (S.DecorateWindow: the portrait medallion and title
+-- plaque, or the flat chrome) with the addon's logo as its corner piece (S.DockLogo), and the theme's content box
+-- inside.
 local A = FAL
 local L = A.L
 local UI = A.UI

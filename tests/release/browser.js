@@ -66,6 +66,7 @@ local function resolve(spec)
   elseif kind == "more" then return v.tradeFlow.more
   elseif kind == "grip" then return win().grip
   elseif kind == "srow" then return set and set.rows[arg]
+  elseif kind == "scard" then local c = set and set.cards[arg]; return c and c.head
   elseif kind == "ctl" then local k = set and set.keys[arg]; return k and k.control
   elseif kind == "scroll" then return set and set.scroll
   elseif kind == "text" then return byText(arg, set and set.frame)
@@ -104,6 +105,7 @@ function FALB_state()
   return PG.json({
     pro = A.Mode.Pro() == true, shown = (w and w:IsShown()) == true, page = v and v.page, trade = v and v.trade,
     gold = gp and A.UI.GoldMode(gp), title = w and w.titleText, section = v and v.pages.settings and v.pages.settings.section,
+    lookOpen = v and v.pages.settings and v.pages.settings.cards.look and v.pages.settings.cards.look.body.f:IsShown() or false,
     w = w and w:GetWidth(), h = w and w:GetHeight(), skin = S.theme.name, saved = A.DB.Get().settings.skin,
     text = A.Settings.TextSize(A.UI.Settings()).key, ah = (AuctionHouseFrame and AuctionHouseFrame:IsShown()) == true,
     panel = (panel and panel:IsShown()) == true, panelTab = tab, menu = (PG.menu and PG.menu:IsShown()) == true, texts = texts })
@@ -271,9 +273,10 @@ return true`;
 
         const openLook = async () => {
           if ((await st()).page !== 'settings') await must('gear', 'open Settings from the cog');
-          if ((await st()).section !== 'look') await must('srow:look', 'open Settings > Look', true);
+          if ((await st()).section !== 'everyday') await must('srow:everyday', 'open Settings > Everyday', true);
+          if (!(await st()).lookOpen) await must('scard:look', 'open the Look card', true);
           const s = await st();
-          return expect(s.page === 'settings' && s.section === 'look', `Settings > Look is open (page ${s.page}, section ${s.section})`);
+          return expect(s.page === 'settings' && s.section === 'everyday' && s.lookOpen, `Settings > Everyday > Look is open (page ${s.page}, section ${s.section})`);
         };
         if (await openLook()) {
           if (await must('ctl:skin', 'open the skin menu', true)) {

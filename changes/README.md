@@ -30,10 +30,10 @@ the person who asked for it or wrote it last, in italics, by GitHub name.
 ---
 section: added
 ---
-- **Hide the vendor sell price line (#42).** A Settings > Tooltips switch
-  that removes the game's Sell Price line.
+- **Hide the vendor sell price line (#42).** A Tooltip Editor line that
+  removes the game's Sell Price line.
   - For when another addon already shows vendor value.
-  - **Click:** the switch turns it on or off.
+  - **Click:** the line in the editor's preview turns it on or off.
   - *(thanks @tom)*
 ```
 

@@ -2,7 +2,7 @@
 -- new Sniper hits the buy list may show (Sniper.OnUpdate "hits", Sniper.Shown: low-trust hits stay silent unless Show
 -- risky is on, hits under the minimum deal profit stay silent), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
 -- an Auctionator scan finished since the last walk; SniperPicks.Shown: low-trust picks stay silent too). It plays one sound and nothing else: no purchase, no search.
--- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on). With Flash the taskbar
+-- Settings > Prices and deals > Deals and the Sniper: Chime when a new deal shows up (settings.dealChime, default on). With Flash the taskbar
 -- icon (settings.flashOnDeal, default off) each chime also calls FlashClientIcon, when the client has it.
 --
 -- A deal chimes once per session: the seen set is keyed hit:itemID:unitPrice:auctionID and pick:itemID:unitPrice, so

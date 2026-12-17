@@ -83,8 +83,8 @@ return {
       P.eq(L["Getting started"] ~= "Getting started", translated[locale] == true, "Help follows supported client languages")
       P.eq(L["Key bindings"] ~= "Key bindings", translated[locale] == true, "Settings follows supported client languages")
       P.eq(L["minimap button hidden"] ~= "minimap button hidden", translated[locale] == true, "chat follows supported client languages")
-      P.click(settings.rows.keys)
-      P.eq(settings.section, "keys", "the localized Key bindings entry opens its section")
+      P.settingsCard("everyday", "keys")
+      P.eq(settings.section, "everyday", "the localized Key bindings card opens in its section")
       seeText(P, L["Toggle window"], "the localized key binding label is drawn")
       local tip = P.hover(P.view().helpBtn) or ""
       P.expect(tip:find(L["Help and what's new"], 1, true), "the help button's tooltip uses the client language")
@@ -289,11 +289,10 @@ return {
       P.click(P.view().pages.activity.addButton)
       escapes(FALEntryFrame, "the Add entry dialog")
 
-      P.step("Import string over Settings > Data")
+      P.step("Import string over Settings > Your data")
       P.open("settings")
       local page = P.view().pages.settings
-      P.click(page.rows.data)
-      P.click(page.tabBars.data.buttons.import) -- FAL-299 split Data & backups into tabs
+      P.settingsData("import")
       local target = { text = P.A.L["Import string..."], within = page.scroll }
       while not P.has(target) do
         local before = page.scroll:GetVerticalScroll()

@@ -736,6 +736,24 @@ return function(A, eq, fresh, NOW)
   eq(SA.state.result.total, 600, "the route untracked: all 6 sell"); eq(SA.KeepGroup(SA.state.result), nil, "nothing kept")
   SA.state.result, SA.listeners = realRes, realLis
 
+  -- Use SkillUp Forever off (settings.useSkillUp false, Settings > Your data > Integrations): the adapter answers as if SkillUp were not
+  -- loaded, and what it kept from before is not used; back on, it asks SkillUp again
+  install()
+  fake.req[2153] = { skill = 5, source = "trainer" }
+  eq(SU.Requirement(2153) ~= nil, true, "Use SkillUp on: SkillUp answers")
+  local s = A.DB.Get().settings
+  s.useSkillUp = false
+  SU.Reset()
+  eq(SU.Available(), false, "Use SkillUp off: not available")
+  eq(SU.Requirement(2153), nil, "Use SkillUp off: no requirement")
+  eq(#SU.Routes(), 0, "Use SkillUp off: no route")
+  local before = calls.req
+  s.useSkillUp = nil
+  SU.Reset()
+  eq(SU.Available(), true, "Use SkillUp back on: available again")
+  eq(SU.Requirement(2153) and SU.Requirement(2153).skill, 5, "Use SkillUp back on: the requirement is asked again")
+  eq(calls.req, before + 1, "...once, then kept")
+
   SkillUpForever = saved
   SU.Reset()
   fresh()

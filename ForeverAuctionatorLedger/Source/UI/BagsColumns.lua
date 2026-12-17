@@ -322,7 +322,8 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
     if WAY_MODULE[action] then
-      col.settings = UI.SettingsLink(body, L["Settings > Modules"], "modules")
+      local section, card = A.Settings.ModuleCard(WAY_MODULE[action])
+      col.settings = UI.SettingsLink(body, L["Settings > %s"]:format(A.Settings.Place(section, card)), section, card)
       col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
       col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
       col.settings:Hide()

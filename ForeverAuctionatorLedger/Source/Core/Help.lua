@@ -1,6 +1,6 @@
 -- Help topics (the Help page, UI/HelpPage.lua) and the news after an update (UI/WhatsNew.lua, or a chat line).
--- A topic is { key, title, q = { { q, a, link } } }. A link opens a place: { settings = section[, tab = tab] }
--- (a Goblinomics tab or a block of SE.BLOCK_ALIAS) or { page = page key } (A.DB.PAGE_KEYS).
+-- A topic is { key, title, q = { { q, a, link } } }. A link opens a place: { settings = section[, tab = card] }
+-- (a card of SE.CARDS, opened) or { page = page key } (A.DB.PAGE_KEYS).
 -- The What's new topic is filled from A.WhatsNew (Core/WhatsNew.lua, generated from CHANGELOG.md).
 local A = FAL
 local L = A.L
@@ -15,16 +15,16 @@ H.TOPICS = {
       a = L["It records your AH posts, sales, buys, cancels and expiries.\nProfit counts the real AH cut and deposits."] },
     { q = L["Ledger or Goblinomics?"],
       a = L["Ledger (default): your records, Activity, Market, Bags and Stats."] .. "\nGoblinomics: " .. A.Mode.ABOUT,
-      link = { settings = "general" } },
+      link = { settings = "everyday", tab = "mode" } },
     { q = L["Where do I start?"],
       a = L["Post and sell as usual. Open the Ledger page (minimap button or /fal) to see what came in and went out."],
       link = { page = "ledger" } },
     { q = L["Can I turn parts off?"],
-      a = L["Yes. Modules turns pages, tools, tooltip lines and alerts on or off, with no reload."],
-      link = { settings = "modules" } },
+      a = L["Yes. Each card in Settings has a switch for its page, tool, tooltip lines or alert, with no reload."],
+      link = { settings = "everyday" } },
     { q = L["How do I run setup again?"],
-      a = L["Profiles in Settings > General has Run setup again, or type /fal setup."],
-      link = { settings = "general", tab = "profiles" } },
+      a = L["Profiles in Settings > Your data has Run setup again, or type /fal setup."],
+      link = { settings = "yours", tab = "profiles" } },
   } },
   { key = "prices", title = L["Where prices come from"], q = {
     { q = L["Where do prices come from?"],
@@ -32,8 +32,8 @@ H.TOPICS = {
     { q = L["Why is a price missing or old?"],
       a = L["Auctionator has not seen that item lately. Scan at the AH, then look again."] },
     { q = L["Is price history kept?"],
-      a = L["Yes: daily, then weekly, for the Market chart.\nData & backups sets how long."],
-      link = { settings = "data", tab = "prices" } },
+      a = L["Yes: daily, then weekly, for the Market chart.\nPrice history in Settings sets how long."],
+      link = { settings = "market", tab = "history" } },
     { q = L["Does anything leave my game?"],
       a = L["No. Everything stays in your saved variables. Nothing is sent anywhere."] },
   } },
@@ -45,7 +45,7 @@ H.TOPICS = {
       link = { page = "activity" } },
     { q = L["What is the mail helper?"],
       a = L["A panel beside Send Mail fills a mail to an alt with items from your bags.\nYou press Send."],
-      link = { settings = "chat", tab = "mail" } },
+      link = { settings = "mail", tab = "mailhelper" } },
   } },
   { key = "chance", title = L["Sell chance badges"], q = {
     { q = L["What is sell chance?"],
@@ -56,30 +56,30 @@ H.TOPICS = {
       a = L["Nothing was posted or sold for over 3 days, so the number may be out of date."] },
     { q = L["What do AH, VENDOR and DISENCHANT mean in tooltips?"],
       a = L["The way to sell the item that nets the most, given your sell chance."],
-      link = { settings = "tooltips" } },
+      link = { settings = "market", tab = "tooltip" } },
   } },
   { key = "sniper", title = L["Sniper buying"], q = {
     { q = L["Where is the Sniper?"],
       a = L["Turn on Goblinomics. At the AH, the panel has a Sniper tab."],
-      link = { settings = "goblinomics", tab = "sniper" } },
+      link = { settings = "market", tab = "sniper" } },
     { q = L["Does it buy on its own?"],
       a = L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] },
     { q = L["What stops a buy that costs too much?"],
       a = L["Buy safety checks your gold, your per-purchase cap and your bag space.\nA higher price needs another press of Buy in the confirmation window."],
-      link = { settings = "goblinomics", tab = "sniper" } },
+      link = { settings = "market", tab = "safety" } },
     { q = L["What does it suggest?"],
       a = L["Items seen today at or under your buy share of the market value.\nThey sell often and make a profit net of the AH cut."],
-      link = { settings = "goblinomics", tab = "picks" } },
+      link = { settings = "market", tab = "sniper" } },
     { q = L["Can I use keys or the mouse wheel?"],
       a = L["Set the Scan and Buy keys in Key bindings.\nOver the results: wheel up buys or confirms, wheel down skips."],
-      link = { settings = "keys" } },
+      link = { settings = "everyday", tab = "keys" } },
   } },
   { key = "data", title = L["Import and backups"], q = {
     { q = L["Can I bring in my old history?"],
       a = L["Yes: from Journalator, Auctionator and TSM. Undo last import removes what an import added."],
-      link = { settings = "data", tab = "import" } },
+      link = { settings = "yours", tab = "backup" } },
     { q = L["Are my records backed up?"],
-      a = L["Two copies: one from login, and a safety copy before a reset, erase, import or restore.\nRestore them in Data & backups."] },
+      a = L["Two copies: one from login, and a safety copy before a reset, erase, import or restore.\nRestore them in Export, import and backups."] },
     { q = L["What do backups leave out?"],
       a = L["Price history, inventory, gold and recipes. Records, settings and the import log are kept."] },
     { q = L["Can I move my data?"],
@@ -151,7 +151,7 @@ function H.Topic(key)
   for _, t in ipairs(H.TOPICS) do if t.key == key then return t end end
 end
 
--- Whether a link names a real place (a Settings section, with a tab it has, or a page).
+-- Whether a link names a real place (a Settings section, with a card it has, or a page).
 function H.LinkValid(link)
   if type(link) ~= "table" then return false end
   local SE = A.Settings
@@ -160,7 +160,7 @@ function H.LinkValid(link)
     for _, d in ipairs(SE.SECTIONS) do if d.key == link.settings then known = true end end
     if not known then return false end
     if link.tab == nil then return true end
-    return SE.TabDef(link.settings, link.tab) ~= nil
+    return SE.CardDef(link.settings, link.tab) ~= nil
   end
   if link.page then
     for _, k in ipairs(A.DB.PAGE_KEYS) do if k == link.page then return true end end
@@ -168,9 +168,10 @@ function H.LinkValid(link)
   return false
 end
 
--- Whether a Settings link can be followed in the current mode (Goblinomics sections are hidden in Ledger mode).
+-- Whether a Settings link can be followed in the current mode (Goblinomics-only cards are hidden in Ledger mode).
 function H.SettingsShown(link)
-  return A.Settings.SectionKey(link.settings) == link.settings
+  local section, card = A.Settings.Target(link.settings, link.tab)
+  return section == link.settings and card == link.tab
 end
 
 -- ## What's new after an update ------------------------------------------------------

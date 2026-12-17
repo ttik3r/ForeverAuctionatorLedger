@@ -91,7 +91,7 @@ Script, in this order. Write down the wall-clock time of each step you do, next 
 
 The headless layout check (`playground/wow/render.lua`, `tests/layout_*.lua`) measures text with a Palatino table scaled by 1.08, because Friz Quadrata (`FRIZQT__.TTF`) is in the client's CASC archive, not a loose file. `glyphs` measures the real thing.
 
-1. In game, with the addon's Settings > Look > Font on "Game default" (the probe measures the game's own font file), run `/ahlprobe glyphs`, then `/reload` so the file is saved.
+1. In game, with the addon's Settings > Everyday > Look > Font on "Game default" (the probe measures the game's own font file), run `/ahlprobe glyphs`, then `/reload` so the file is saved.
 2. From the repo root: `lua5.1 scripts/glyphs_from_probe.lua "<WTF>/Account/<ACCOUNT>/SavedVariables/FALProbe.lua"`. It writes `playground/wow/glyphs_client.lua` (font file, build, and the width of each glyph in thousandths of an em at each measured size).
 3. Commit that file. While it exists the layout checks use it (the nearest measured size, Palatino x 1.08 for any glyph it lacks); delete it to go back to the estimate. The browser playground measures with the page's own font and ignores it.
 4. Run `scripts/test.sh tests/layout_known.lua tests/layout_scan.lua tests/layout_sweep.lua` and fix or list what the real widths now show.

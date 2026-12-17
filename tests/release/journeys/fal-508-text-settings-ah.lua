@@ -15,8 +15,9 @@ local function tipText(P)
   return table.concat(out, "\n")
 end
 
--- Every Settings section and tab, one after the other: what the player reads there.
+-- Every Settings section and card, one after the other: what the player reads there.
 local function allSettings(P)
+  local A = P.A
   P.open("settings")
   local page = P.view().pages.settings
   local keys, all = {}, {}
@@ -25,12 +26,10 @@ local function allSettings(P)
   for _, sec in ipairs(keys) do
     P.click(page.rows[sec])
     all[#all + 1] = P.text()
-    local bar = page.tabBars[page.section]
-    if bar then
-      local ks = {}
-      for key in pairs(bar.buttons) do ks[#ks + 1] = key end
-      table.sort(ks)
-      for _, key in ipairs(ks) do P.settingsTab(key); all[#all + 1] = P.text() end
+    for _, c in ipairs(A.Settings.CARDS[sec] or {}) do
+      if page.cards[c.key] and page.cards[c.key].frame:IsVisible() then
+        P.settingsCard(sec, c.key); all[#all + 1] = P.text()
+      end
     end
   end
   return table.concat(all, "\n")
@@ -137,7 +136,7 @@ return {
     P.hover(gold)
     local tip = tipText(P)
     P.expect(tip:find("^Take gold") and has(tip, "Items, letters and C.O.D."), "its tooltip is titled Take gold", tip)
-    P.expect(not has(tip, "Settings > Chat & alerts > Mail helper turns it off"), "and no longer repeats where the setting is", tip)
+    P.expect(not has(tip, "Settings > " .. A.Settings.Place("mail", "mailhelper") .. " turns it off"), "and no longer repeats where the setting is", tip)
     P.unhover()
     local wallet = GetMoney()
     P.click(gold)

@@ -10,8 +10,8 @@ section: added
     - **K:** keep it.
   - **Where**
     - Items in your bags, and in the bank while it is open.
-    - The cog picks the corner.
+    - The Bags card picks the corner.
     - Baganator shows it as one of its corner widgets.
     - BetterBags shows it on its item buttons.
-  - Turn it on in Settings > Chat & alerts > Bags or with /fal badges.
+  - Turn it on in Settings > Bags and loot > Bags or with /fal badges.
   - It is off by default.
