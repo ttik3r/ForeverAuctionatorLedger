@@ -135,7 +135,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Profession cooldown alerts"] = "Оповещения о перезарядке профессий"
   L["Records cooldowns and says what's ready at login (/fal cd).\nPrices them per day in Crafts."] = "Записывает откаты и при входе сообщает, что готово (/fal cd).\nОценивает их по дням в Крафте."
   L["Recipe sources"] = "Источники рецептов"
-  L["Where to learn each recipe, and who knows it or can learn it.\nRecords vendor recipes when you open a vendor."] = "Где изучить каждый рецепт и кто его знает или может изучить.\nЗаписывает рецепты торговцев, когда вы их открываете."
+  L["Where to learn each recipe, and who knows it or can learn it.\nComes with the vendors, drops and trainer fees players saw in Forever; vendors you open add to it."] = "Где изучить каждый рецепт и кто его знает или может изучить.\nВключает торговцев, добычу и цены наставников, замеченные игроками в Forever; открытые вами торговцы дополняют их."
   L["no Can learn list"] = "нет списка «Можно изучить»"
   L["no recipe lines on item tooltips"] = "нет строк рецептов в подсказках предметов"
   L["Sell speed from scans"] = "Скорость продаж по сканам"

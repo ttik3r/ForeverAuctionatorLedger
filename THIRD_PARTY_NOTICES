@@ -71,3 +71,12 @@ SOFTWARE.
    Entertainment, Inc. This addon is not made or endorsed by Blizzard or Wago. The facts the MIT projects above
    collected (names, drop chances, vendors) describe Blizzard's game; their MIT notices cover those projects'
    own work, not Blizzard's game data.
+
+4. EG Link output by Efficient Games, https://github.com/JIVESCORP/eg-link-output-wowf
+   Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+   (https://creativecommons.org/licenses/by/4.0/).
+   Used: data/wowf/<build>/vendors.json, loot.json, trainers.json, npcs.json and creature_details.enUS.json of every
+   WoW: Forever build at commit ed9a5e5e5d873b602be3cbfc99d0892db0618c4c (what players recorded in Forever: the
+   vendors selling each recipe item with their prices and sides, the mobs seen dropping recipe items, trainer fees
+   and skills, NPC names). Changed: reduced to recipe items and trainer recipes, merged over builds, prices taken
+   at their highest standing, drop counts summed with no chance kept, map ids turned into zone names.

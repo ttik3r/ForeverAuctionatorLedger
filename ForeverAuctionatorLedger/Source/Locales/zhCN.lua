@@ -135,7 +135,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Profession cooldown alerts"] = "专业冷却提醒"
   L["Records cooldowns and says what's ready at login (/fal cd).\nPrices them per day in Crafts."] = "记录冷却并在登录时提示哪些已就绪（/fal cd）。\n在制作中按天计算其利润。"
   L["Recipe sources"] = "配方来源"
-  L["Where to learn each recipe, and who knows it or can learn it.\nRecords vendor recipes when you open a vendor."] = "每个配方在哪学，以及谁会或能学。\n打开商人时记录其出售的配方。"
+  L["Where to learn each recipe, and who knows it or can learn it.\nComes with the vendors, drops and trainer fees players saw in Forever; vendors you open add to it."] = "每个配方在哪学，以及谁会或能学。\n附带玩家在 Forever 中见到的商人、掉落和训练师费用；你打开的商人会补充进来。"
   L["no Can learn list"] = "没有可学习列表"
   L["no recipe lines on item tooltips"] = "物品鼠标提示上没有配方行"
   L["Sell speed from scans"] = "根据扫描判断售出速度"

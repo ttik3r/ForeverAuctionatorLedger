@@ -5892,12 +5892,13 @@ do
       check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
       if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
       if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
-      check(not tip:find("trainer fees", 1, true), "no trainer fees line without SkillUp: " .. tip)
+      check((tip:find("trainer fees", 1, true) ~= nil) == ((d.climbFee or 0) > 0), "the trainer fees line shows only when the climb has fees (" .. tostring(d.climbFee) .. "): " .. tip)
       PG.mouseMove(1, 1); tickSeconds(0.2)
-      d.climbFee = 4321 -- what SkillUp's fees would give the climb (FAL-502)
+      local fee0 = d.climbFee
+      d.climbFee = 4321 -- what trainer fees (SkillUp's, else the data's) would give the climb (FAL-502)
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       check(tipText():find("The climb includes trainer fees: ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
-      d.climbFee = nil
+      d.climbFee = fee0
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
   end

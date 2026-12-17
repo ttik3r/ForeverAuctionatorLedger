@@ -578,7 +578,8 @@ function F.OwnNode(db, name, now)
   return o and o.byNode[name], o ~= nil
 end
 
--- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }.
+-- Recipe drops by mob name, built once from the static data: name -> { { itemID, pct } }. A drop seen in Forever with no
+-- known chance (pct 0) is left out: it would price every kill at nothing.
 local recipeIndex
 local function recipesByMob()
   if recipeIndex then return recipeIndex end
@@ -591,7 +592,7 @@ local function recipesByMob()
     for _, e in ipairs(row and row.mobs or {}) do
       local npc = D.npcs[e[1]]
       local name = npc and npc[1]
-      if name then
+      if name and e[2] > 0 then
         local l = recipeIndex[name]
         if not l then l = {}; recipeIndex[name] = l end
         l[#l + 1] = { itemID = id, pct = e[2] }
