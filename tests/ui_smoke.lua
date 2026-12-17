@@ -354,9 +354,9 @@ local function checkItemMenu(f, what, itemID, o)
   checkNoErrors(what .. " item menu")
 end
 
--- The Ledger nav has eight tabs, Farming after Activity, Crates and Services between Market and Bags; trading navigation is separate.
+-- The Ledger nav has nine tabs, Farming after Activity, Crates, Services and Level up between Market and Bags; trading navigation is separate.
 do
-  local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "bags", "stats" }, -1
+  local order, last = { "ledger", "activity", "farming", "market", "crates", "helpers", "levelup", "bags", "stats" }, -1
   for _, key in ipairs(order) do
     local tab = view.tabs[key]
     check(tab, "nav tab " .. key .. " missing")
@@ -365,6 +365,109 @@ do
     last = l or last
   end
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
+end
+
+-- FAL-587: the Level up tab through clicks: the rail lists every character's professions (two tailors: two rows), a
+-- click on the alt's row plans for the alt, an at-cap line, Not learned plans from skill 1, Whole plan lists the
+-- materials, Put on (FAL) Level up writes the Auctionator list, and the tab goes with the Crafts module
+-- (short ticks: later checks compare painted ages with the virtual clock, which every tick moves on)
+do
+  local db, M, H, LU = A.DB.Get(), A.Market, A.History, A.LevelUp
+  local me = A.Util.Char()
+  local alt
+  for c in pairs(db.profSkill or {}) do if c ~= me and not A.Query.IsIgnored(c) and (not alt or c < alt) then alt = c end end
+  local saved = { prof = db.profSkill, recipes = db.recipes, enchants = db.enchants, plans = db.levelUpPlans, fair = M.FairPrice,
+    can = H.CanCreateShoppingList, update = H.UpdateShoppingList }
+  local w0, h0 = win:GetSize()
+  win:SetSize(960, 588)
+  db.recipes = { [99001] = { n = "Smoke Bolt", p = "Tailoring", o = 2996, q = 1, r = { { 2589, 2 } }, d = { orange = { 1, 300 } } } }
+  db.enchants, db.levelUpPlans = nil, {}
+  db.profSkill = { [me] = { Tailoring = { cur = 50, max = 150, t = time() }, ["First Aid"] = { cur = 150, max = 150, t = time() - 60 } },
+    [alt] = { Tailoring = { cur = 120, max = 150, t = time() } } }
+  M.FairPrice = function(id) return id == 2589 and 100 or 500 end
+  local lists = {}
+  H.CanCreateShoppingList = function() return true end
+  H.UpdateShoppingList = function(list, specs) lists[list] = specs; return #specs end
+  A.Data.Changed(); PG.tick(0.05)
+
+  goTo("Level up", "levelup")
+  local lp = view.pages.levelup
+  local function rowsOf(pred)
+    local out = {}
+    for _, r in ipairs(lp.railRows.items) do if visible(r) and pred(r) then out[#out + 1] = r end end
+    return out
+  end
+  local tailors = rowsOf(function(r) return r.sel.key == "Tailoring" end)
+  check(#tailors == 2, "Level up: two characters with Tailoring should give two rail rows, got " .. #tailors)
+  local altRow = rowsOf(function(r) return r.sel.char == alt end)[1]
+  check(altRow and plain(altRow.stat:GetText()) == "120/150", "Level up: the alt's row should read 120/150")
+  local texts = plain(visibleTexts())
+  check(texts:find(A.Inventory.ShortName(alt), 1, true) and texts:find("(you)", 1, true), "Level up: the rail should head each character")
+  check(texts:find("At cap: First Aid 150", 1, true) == nil and texts:find("At cap, train for more: First Aid 150", 1, true),
+    "Level up: First Aid at its cap should be in the rail's at-cap line")
+  check(plain(lp.summaryFS:GetText()):find("for " .. A.Inventory.ShortName(me), 1, true), "Level up: it opens on my profession")
+  check(visible(lp.rungs.items[1]) and plain(lp.rungs.items[1].name:GetText()):find("Smoke Bolt", 1, true), "Level up: the route shows the step")
+
+  click(altRow, "Level up: the alt's Tailoring row"); PG.tick(0.05); checkNoErrors("Level up alt row")
+  local sum = plain(lp.summaryFS:GetText())
+  check(sum:find("Tailoring 120 to 150", 1, true) and sum:find("for " .. A.Inventory.ShortName(alt), 1, true),
+    "Level up: the alt's row should plan for the alt, got " .. sum)
+  check(plain(visibleTexts()):find("Planned for " .. A.Inventory.ShortName(alt), 1, true), "Level up: the alt's plan should say whose it is")
+
+  -- a typed target replans
+  lp.targetBox.edit:SetFocus(); lp.targetBox:SetText("130"); lp.targetBox.edit:ClearFocus()
+  PG.tick(0.05)
+  check(plain(lp.summaryFS:GetText()):find("Tailoring 120 to 130", 1, true), "Level up: the typed target should replan")
+
+  -- Not learned: plan from skill 1
+  local cook
+  for _, p in ipairs(LU.NotLearned(db, me)) do if p.en == "Cooking" then cook = p.key end end
+  check(cook, "Level up: Cooking should be among the professions not learned")
+  if cook then
+    click(menuEntry(openMenu(lp.notLearnedDrop.frame, "Level up: Plan from skill 1"), cook), "Level up: Not learned " .. cook)
+    PG.tick(0.05); checkNoErrors("Level up from 1")
+    sum = plain(lp.summaryFS:GetText())
+    check(sum:find(cook .. " 1 to", 1, true), "Level up: Not learned should plan from skill 1, got " .. sum)
+    check(#rowsOf(function(r) return r.sel.key == cook and r.fill:IsShown() end) == 1, "Level up: the from-1 profession shows as the picked row")
+  end
+
+  -- back to my Tailoring: Whole plan, then the list
+  click(rowsOf(function(r) return r.sel.char == me and r.sel.key == "Tailoring" end)[1], "Level up: my Tailoring row"); PG.tick(0.05)
+  click(lp.planButton, "Level up: Whole plan"); PG.tick(0.05); checkNoErrors("Level up whole plan")
+  local mrows = lp.matsList.rows or {}
+  check(visible(lp.matsList.frame) and #mrows == 1 and mrows[1].itemID == 2589 and mrows[1].want == 200,
+    "Level up: Whole plan should list the Linen the 100 crafts need")
+  check(lp.listButton:GetText() == "Put on (FAL) Level up", "Level up: the list button before listing, got " .. tostring(lp.listButton:GetText()))
+  local n = #PG.chat
+  click(lp.listButton, "Level up: Put on (FAL) Level up"); PG.tick(0.05); checkNoErrors("Level up list")
+  local spec = lists[LU.LIST_NAME]
+  check(spec and #spec == 1, "Level up: Put on list should write the Auctionator list")
+  check(table.concat(PG.chat, "\n", n + 1):find('"' .. LU.LIST_NAME .. '": 1 reagents to buy', 1, true), "Level up: the list press says it in chat")
+  check(LU.SavedPlan(db, me, "Tailoring") and lp.listButton:GetText() == "Update (FAL) Level up" and visible(lp.replanButton),
+    "Level up: a listed route is kept: Update and Replan")
+  click(lp.replanButton, "Level up: Replan"); PG.tick(0.05)
+  check(not LU.SavedPlan(db, me, "Tailoring") and not visible(lp.replanButton), "Level up: Replan drops the kept route")
+
+  -- narrow: the rail becomes a dropdown, Route / Materials tabs
+  win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); PG.tick(0.05); checkNoErrors("Level up narrow")
+  check(lp.narrow and visible(lp.profDrop.frame) and not visible(lp.railRows.items[1]) and visible(lp.routeTab),
+    "Level up: 840x498 at the largest text should go narrow")
+  click(lp.matsTab, "Level up: Materials tab"); PG.tick(0.05)
+  check(visible(lp.planButton) and not visible(lp.rungs.items[1]), "Level up: the Materials tab shows the detail pane")
+  A.UI.Skin.ApplyTextSize(0); win:SetSize(960, 588); PG.tick(0.05)
+
+  -- the Crafts module takes the tab
+  A.Modules.Set("crafts", false); PG.tick(0.05)
+  check(not visibleButton("Level up") and view.page ~= "levelup", "Crafts module off: the Level up tab goes")
+  A.Modules.Set("crafts", true); PG.tick(0.05)
+  check(visibleButton("Level up"), "Crafts module on: the Level up tab returns")
+
+  db.profSkill, db.recipes, db.enchants, db.levelUpPlans = saved.prof, saved.recipes, saved.enchants, saved.plans
+  M.FairPrice, H.CanCreateShoppingList, H.UpdateShoppingList = saved.fair, saved.can, saved.update
+  win:SetSize(w0, h0)
+  A.Data.Changed(); PG.tick(0.05)
+  goTo("Ledger", "ledger")
+  checkNoErrors("Level up")
 end
 
 -- FAL-285 / FAL-71: the Farming tab through clicks: the Gathering view (tiles, a place row selects, only the arrow opens
@@ -1495,7 +1598,9 @@ do
     end
   end
   -- FAL-349: a row the wheel scrolls into view sizes the columns too (the list is not re-sorted, so no SetRows runs)
-  clickTab(view.tabs.stats, "Stats")
+  -- at the largest text the Ledger tabs past the window's width fold into More
+  if visible(view.tabs.stats) then clickTab(view.tabs.stats, "Stats")
+  else click(menuEntry(openMenu(view.ledgerFlow.more, "Ledger More menu"), "Stats"), "More > Stats"); tickSeconds(0.5) end
   clickTab(view.pages.stats.rows.chars, "Stats Characters")
   local function twoUnits(r) return underGold(r) and r.gear >= 100 and r.other >= 100 end -- silver and copper in both
   check(cell(worth, twoUnits, "gear") == nil, "Stats > Characters: the alt under a gold should start below the fold at 840x498")
@@ -1639,7 +1744,7 @@ end
 do
   goTo("Ledger", "ledger")
   local prev = -1
-  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Services", "Bags", "Stats" }) do
+  for _, label in ipairs({ "Ledger", "Activity", "Farming", "Market", "Crates", "Services", "Level up", "Bags", "Stats" }) do
     local b = visibleButton(label)
     check(b, "Ledger nav tab " .. label .. " is missing")
     local l = b and b:GetRect()
@@ -11949,7 +12054,7 @@ do
     local names = {}
     for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
     click(opens, "close Opens on"); tickSeconds(0.1)
-    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Services,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+    check(table.concat(names, ",") == "Ledger,Activity,Farming,Market,Services,Level up,Bags,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
   end
   -- a stored Goblinomics section falls back to General in Ledger mode
   sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
