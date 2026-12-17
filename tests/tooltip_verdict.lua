@@ -91,9 +91,9 @@ return function(A, eq, fresh, NOW)
   eq(#vr, 2, "line: the verdict row, then the held AH row")
   eq(vr[1] and vr[1].right:find("beats", 1, true) ~= nil, true, "the runner-up in the verdict row's right column")
   eq(vr[2] and vr[2].text:find("never sold", 1, true) ~= nil, true, "the held AH row under it")
-  SH.verdict = { best = "vendor", ahHeld = { net = 900, gain = 50, why = "gain" } }
+  SH.verdict = { best = "vendor", ahHeld = { net = 900, gain = 50, why = "margin" } }
   vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
-  eq(#vr == 1 and vr[1].right:find("min gain", 1, true) ~= nil, true, "a held AH alone fills the right column")
+  eq(#vr == 1 and vr[1].right:find("margin", 1, true) ~= nil, true, "a held AH alone fills the right column")
   cfg.verdictAt, cfg.lines.verdict = "header", "off"
 
   -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
@@ -131,7 +131,7 @@ return function(A, eq, fresh, NOW)
   GetItemInfo = saveGI
   A.Market.ValueOf = saveV
   eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chance, c, "uses own chance")
-  eq(v and v.margin, 95000 - math.floor(6000 * (1 - c) + 0.5) - 50000, "end-to-end margin (deposit 500 at 2 h, x12 at 24 h)")
+  eq(v and v.margin ~= nil and math.abs(v.margin - (95000 - 6000 * (1 - c) / c - 50000)) < 1e-6, true, "end-to-end margin (deposit 500 at 2 h, x12 at 24 h)")
   eq(v and v.best, "ah", "end-to-end AH wins")
   eq(SA.Evaluate({ itemID = 5, name = "x" }, SA.Context(db, NOW, "faction")), nil, "no vendor or market price, no verdict")
 

@@ -225,7 +225,8 @@ end
 -- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
 -- uses, an item Polestar says a quest or guide step needs, an item marked Keep (Kept), and an item with any unit held
 -- for Targets (SA.HoldBack's notion; the whole stack stays, not only the held units). SA.HeldUnits is min(units, held),
--- so the slot's own count tells whether any is held; the reagents of a tracked SkillUp route count too.
+-- so the slot's own count tells whether any is held; the reagents of a tracked SkillUp route count too. A slot is priced
+-- for all the item's bag units (SA.BagUnits), as the Bags page prices the item, so every slot of it takes one route.
 local function verdictMatcher()
   local SA = A.SellAdvisor
   local db, now = A.DB.Get(), time()
@@ -237,7 +238,10 @@ local function verdictMatcher()
     if A.Kept.Is(db, e.itemID) then return nil end
     if held[e.itemID] == nil then held[e.itemID] = SA.HeldUnits(db, e.itemID, e.count or 1, now) > 0 end
     if held[e.itemID] then return nil end
+    local slotCount = e.count
+    e.count = SA.BagUnits(e)
     local ok, r = pcall(SA.Evaluate, e, ctx)
+    e.count = slotCount
     local best = ok and type(r) == "table" and r.best
     for i, rt in ipairs(MH.ROUTES) do if rt.way == best then return i end end
     return nil

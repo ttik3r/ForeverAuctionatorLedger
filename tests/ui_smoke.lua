@@ -8842,19 +8842,73 @@ do
     enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
   end
 
-  -- FAL-591, FAL-596: Settings > Selling > Sell verdict: AH must beat vendor by, off (0) by default, empty is the default
+  -- FAL-603: Settings > Selling > Sell verdict card: the margin field and the switches
   do
+    open("selling", "verdict"); checkNoErrors("Sell verdict card")
+    local tx = visibleTexts()
+    check(tx:find("AH must beat vendor by", 1, true), "Sell verdict has no AH must beat vendor by field")
+    for _, label in ipairs({ "Disenchant needs the same margin", "Price the AH at today's listings",
+      "Count relisting for items that rarely sell", "Grey items and white gear you never sold say vendor",
+      "Trend rows ignore one-day misprices", "My Bags: not every unit of a stack sells", "Mark vendor items worth waiting for" }) do
+      check(checkBox(label), "Sell verdict has no '" .. label .. "' switch on screen")
+    end
+    for _, k in ipairs({ "verdictMargin", "verdictPriceNow", "verdictDEMargin", "verdictRelist", "verdictStackChance",
+      "verdictJunk", "trendSmooth", "bagsWaitMark" }) do
+      check(sp.keys[k] and visible(sp.keys[k].control), "the control for " .. k .. " is not shown in Sell verdict")
+      check(SE.WHERE[k] and SE.WHERE[k][1] == "selling" and SE.WHERE[k][2] == "verdict", k .. " is not listed under Selling > Sell verdict in SE.WHERE")
+      sset[k] = nil
+    end
+    check(SE.WHERE.verdictMinGain == nil and sp.keys.verdictMinGain == nil, "the old min gain control is still on the page")
+    local changed, realChanged = 0, A.Data.Changed
+    A.Data.Changed = function(...) changed = changed + 1; return realChanged(...) end
     open("selling", "verdict")
-    check(visibleTexts():find("AH must beat vendor by", 1, true), "Sell verdict has no AH must beat vendor by field")
-    local e = sp.keys.verdictMinGain.control.edit
-    check(e:GetText() == "0" and A.Verdict.MinGain(sset) == 0, "AH must beat vendor by is not off by default: " .. tostring(e:GetText()))
+    -- the percent field
+    local dflt = A.Verdict.DEFAULT_MARGIN
+    local e = sp.keys.verdictMargin.control.edit
+    check(dflt == 25 and e:GetText() == "25%", "AH must beat vendor by does not show 25% by default: " .. tostring(e:GetText()))
     local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
-    enter("5s"); check(sset.verdictMinGain == 500 and A.Verdict.MinGain(sset) == 500, "min gain: 5s is not 500 copper")
+    enter("10"); check(sset.verdictMargin == 10 and e:GetText() == "10%", "margin: 10 is not stored as 10")
+    check(A.Verdict.Settings(sset).margin == 0.10, "margin: 10 does not reach the verdict as 0.10")
     enter("lots"); tickSeconds(0.2)
-    check(sset.verdictMinGain == 500 and e:GetText() == "5s", "min gain: junk changed the saved value or the field")
-    enter("0"); check(sset.verdictMinGain == nil and A.Verdict.MinGain(sset) == 0 and e:GetText() == "0", "min gain: 0 does not turn it off")
-    enter("5s"); enter(""); check(sset.verdictMinGain == nil and e:GetText() == "0", "min gain: empty does not go back to off")
-    checkNoErrors("verdict min gain setting")
+    check(sset.verdictMargin == 10 and e:GetText() == "10%", "margin: junk changed the saved value or the field")
+    enter("-5"); check(sset.verdictMargin == 10, "margin: a negative number changed the saved value")
+    enter("12.5%"); check(sset.verdictMargin == 12.5 and e:GetText() == "12.5%", "margin: 12.5% is not stored as 12.5")
+    enter("0"); check(sset.verdictMargin == 0 and e:GetText() == "0%" and A.Verdict.Settings(sset).margin == 0, "margin: 0 does not turn it off")
+    enter("25%"); check(sset.verdictMargin == nil and e:GetText() == "25%", "margin: the default is stored instead of nothing")
+    enter("10%"); check(sset.verdictMargin == 10, "margin: 10% is not stored as 10")
+    enter(""); check(sset.verdictMargin == nil and e:GetText() == "25%", "margin: empty does not go back to the default")
+    enter("99999"); check(sset.verdictMargin == 1000 and e:GetText() == "1000%", "margin: not clamped to 1000")
+    enter("25"); check(sset.verdictMargin == nil, "margin: 25 is not the default again")
+    -- the switches: on by default (off stores false, on stores nothing), the wait mark off by default (on stores true)
+    local resolver = { verdictPriceNow = "priceNow", verdictDEMargin = "deMargin", verdictRelist = "relist",
+      verdictStackChance = "stackChance", verdictJunk = "junk" }
+    for _, d in ipairs({
+      { "verdictDEMargin", "Disenchant needs the same margin", true }, { "verdictPriceNow", "Price the AH at today's listings", true },
+      { "verdictRelist", "Count relisting for items that rarely sell", true },
+      { "verdictJunk", "Grey items and white gear you never sold say vendor", true },
+      { "trendSmooth", "Trend rows ignore one-day misprices", true },
+      { "verdictStackChance", "My Bags: not every unit of a stack sells", true },
+      { "bagsWaitMark", "Mark vendor items worth waiting for", false } }) do
+      local key, label, onByDefault = d[1], d[2], d[3]
+      local box = checkBox(label)
+      check(box and sset[key] == nil and box:GetChecked() == onByDefault, label .. ": not " .. (onByDefault and "on" or "off") .. " by default")
+      if box then
+        local n = changed
+        click(reveal(sp, box), label .. " first")
+        check(sset[key] == (not onByDefault and true or false) and box:GetChecked() == not onByDefault, label .. ": the first click did not flip it (" .. tostring(sset[key]) .. ")")
+        if resolver[key] then check(A.Verdict.Settings(sset)[resolver[key]] == false, label .. ": the verdict does not read it off") end
+        click(reveal(sp, box), label .. " second")
+        check(sset[key] == nil and box:GetChecked() == onByDefault, label .. ": the second click did not go back to the default (" .. tostring(sset[key]) .. ")")
+        if resolver[key] then check(A.Verdict.Settings(sset)[resolver[key]] == true, label .. ": the verdict does not read it on") end
+        check(changed >= n + 2, label .. ": a click did not call Data.Changed")
+      end
+    end
+    A.Data.Changed = realChanged
+    -- the retired min gain is dropped from saved settings
+    local old = { verdictMinGain = 500 }
+    A.DB.MigrateSettings(old)
+    check(old.verdictMinGain == nil, "DB.MigrateSettings keeps the retired verdictMinGain")
+    checkNoErrors("sell verdict settings")
   end
 
   -- FAL-564: Cancel undercut skips ones better left up: off, a click turns it on, a second turns it off
@@ -11006,6 +11060,10 @@ do
   -- no character disenchants here: the demo gear has a disenchant value, and these checks are about the AH and vendor
   local oldCanDE, oldKnows = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant
   A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = nil, function() return false end
+  -- the scan gives Linen Cloth a ~1% sell chance; relisting and the stack chance (FAL-603) would send it to the vendor, and
+  -- these checks are about the columns, so they run on the plain verdict
+  local oldRelist, oldStack = A.DB.Get().settings.verdictRelist, A.DB.Get().settings.verdictStackChance
+  A.DB.Get().settings.verdictRelist, A.DB.Get().settings.verdictStackChance = false, false
   local oldC, oldV = C_Container, Auctionator.API.v1.GetVendorPriceByItemID
   local slots = {
     { itemID = 2589, stackCount = 20, hyperlink = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" },
@@ -11717,6 +11775,7 @@ do
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
   A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = oldCanDE, oldKnows
+  A.DB.Get().settings.verdictRelist, A.DB.Get().settings.verdictStackChance = oldRelist, oldStack
 end
 
 -- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price

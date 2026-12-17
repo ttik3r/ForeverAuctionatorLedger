@@ -249,6 +249,7 @@ function DB.MigrateSettings(s)
   if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil
   s.planMinutes = nil -- Plan has no minutes cap any more
+  s.verdictMinGain = nil -- the min gain became the verdictMargin percent (never released)
   s.planReserve = nil -- nor a reserve: an empty Invest box is all the gold on hand
   if s.planHorizon ~= "week" then s.planHorizon = nil end
   if s.planRisk ~= "medium" and s.planRisk ~= "high" then s.planRisk = nil end -- Plan filter: lowest Confidence (nil = any)
