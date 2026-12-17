@@ -10,6 +10,9 @@ local DAY, HOUR = 86400, 3600
 local MAIN = D.CHARS
 local ALTS = { "Cassiel-Normal", "Dunmar-Normal", "Elowen-Normal" }
 D.ALTS = ALTS
+-- How many characters the account holds (FAL-639): PG.alts, else ?alts= in the browser (__alts), else FAL_ALTS from the
+-- environment (headless runs). Above five, D.extend adds characters up to that count (addAlts below).
+PG.alts = PG.alts or __alts or (type(os) == "table" and os.getenv and os.getenv("FAL_ALTS")) or nil
 
 -- ## client mocks the extra pages read -----------------------------------------------------------
 -- Disenchant is known (the Plan and the Disenchant tab only suggest it when some character can).
@@ -145,6 +148,118 @@ local QUESTS = { "Elixir of Pain", "The Hunt Begins", "Gnome Machining", "Wanted
   "Wanted: Overseer Maltorius", "The Gordunni Orb", "A Plague Upon Thee", "Mission Accomplished" }
 local MOBS = { "Defias Bandit", "Murloc Tidehunter", "Rotting Ghoul", "Dire Wolf", "Scarlet Crusader", "Venture Co. Mercenary",
   "Scourge Invader", "Winterfall Shaman", "Un'Goro Stomper", "Dark Iron Dwarf" }
+
+-- ## more characters (FAL-639) --------------------------------------------------------------------
+-- The account at PG.alts characters, so every per-character list is checked at length: bare names and long
+-- "First Surname" ones, gold from a few silver to five digits. Each extra character takes a share of the other
+-- characters' records (a posting with its sale or failure, purchases, other gold, sessions with their loot), so it is
+-- listed wherever characters are, and gets gold and net worth over the 90 days, holdings, auctions, a class,
+-- professions with their known recipes, and for some a cooldown and mail. Its own random stream, run last: without
+-- PG.alts the data stays as it was. The logged-in character keeps its own records.
+local ALT_NAMES = { "Thalindra Moonwhisper", "Bartholomew", "Kor", "Seraphine Ashenvale", "Grimbold Ironbeard", "Ysmera",
+  "Valdrin Stormcaller", "Nok", "Isolde Brightwater", "Mordecai Thistlewood", "Elspeth", "Torvald Frostmantle", "Quill",
+  "Rhiannon Silverleaf", "Zandalor Bloodfang", "Fenwick", "Amaranth Dawnstrider", "Brom", "Celestine Nightbloom",
+  "Dagmar Hammerfall", "Evander", "Gwendolyn Starweaver" }
+local CLASS_FILES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local PROFS = { "Alchemy", "Mining", "Tailoring", "Leatherworking", "Herbalism", "Skinning", "Enchanting", "Blacksmithing",
+  "Engineering", "Cooking", "First Aid", "Fishing" }
+local GOLD_SIZES = { 0.4, 6, 45, 320, 2400, 16000 }
+
+local function addAlts(db, c, total)
+  local NOW = c.NOW
+  local ar = D.newRng(c.seed + 6390)
+  local function apick(t) return t[math.floor(ar() * #t) + 1] end
+  local function abetween(lo, hi) return lo + math.floor(ar() * (hi - lo + 1)) end
+  local unixToday = math.floor(NOW / DAY)
+  local new = {}
+  for k = 1, total - 5 do
+    local name = ALT_NAMES[(k - 1) % #ALT_NAMES + 1]
+    if k > #ALT_NAMES then name = name .. " " .. string.rep("I", math.floor((k - 1) / #ALT_NAMES) + 1) end
+    new[k] = name .. "-Normal"
+  end
+  -- a share of every other character's records, round robin so each new character gets some
+  local share, turn = (total - 5) / total, 0
+  local function nextAlt() turn = turn % #new + 1; return new[turn] end
+  local function take(r) if r.char ~= MAIN[1] and ar() < share then r.char = nextAlt() end end
+  local plist = {}
+  for _, p in pairs(db.postings) do plist[#plist + 1] = p end
+  table.sort(plist, function(a, b) return a.id < b.id end)
+  local moved = {}
+  for _, p in ipairs(plist) do take(p); moved[p.id] = p.char end
+  for _, list in ipairs({ db.sales, db.failures }) do
+    for _, r in ipairs(list) do r.char = r.postingId and moved[r.postingId] or r.char end
+  end
+  for _, r in ipairs(db.purchases) do take(r) end
+  for _, r in ipairs(db.other) do take(r) end
+  for _, s in ipairs(db.sessions) do
+    local was = s.char
+    take(s)
+    if s.char ~= was then
+      for _, l in ipairs(db.loot) do if l.char == was and l.t >= s.start and l.t <= s.stop then l.char = s.char end end
+    end
+  end
+  for _, v in ipairs(db.ahVisits) do take(v) end
+  -- auctions up now, rebuilt from the open postings for every character
+  local open = {}
+  for _, p in ipairs(plist) do if p.state == "open" then open[#open + 1] = p end end
+  table.sort(open, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+  db.owned = {}
+  for _, p in ipairs(open) do
+    local o = db.owned[p.char] or { t = NOW - 30 * 60, list = {} }
+    db.owned[p.char] = o
+    if #o.list < 14 then
+      o.list[#o.list + 1] = { auctionID = p.auctionID, itemID = p.itemID, qty = p.qty, buyout = p.unit * p.qty,
+        timeLeftSeconds = p.t + 24 * HOUR > NOW and 20 * HOUR or 6 * HOUR, status = 0 }
+    end
+  end
+  local pool = {}
+  for _, i in ipairs(c.sold) do pool[#pool + 1] = i.id end
+  db.knownRecipes = db.knownRecipes or {}
+  for k, ch in ipairs(new) do
+    db.classes[ch] = CLASS_FILES[(k - 1) % #CLASS_FILES + 1]
+    local size = GOLD_SIZES[(k - 1) % #GOLD_SIZES + 1]
+    local g, gd, w, wd = size * 10000, {}, size * 6000, {}
+    for ago = 89, 0, -1 do
+      g = math.max(1, math.floor(g * (0.97 + ar() * 0.07)))
+      w = math.max(1, math.floor(w * (0.96 + ar() * 0.08)))
+      gd[unixToday - ago], wd[unixToday - ago] = g, w
+    end
+    db.gold[ch], db.worth[ch] = gd, wd
+    local inv = { bags = {}, bank = {}, mail = {}, t = {} }
+    for _ = 1, abetween(2, 9) do
+      local id = apick(pool)
+      inv.bags[id] = (inv.bags[id] or 0) + abetween(1, 40)
+      if ar() < 0.5 then inv.bank[id] = (inv.bank[id] or 0) + abetween(5, 200) end
+      if ar() < 0.15 then inv.mail[id] = (inv.mail[id] or 0) + abetween(1, 10) end
+    end
+    inv.free = abetween(0, 30)
+    inv.t.bags, inv.t.bank, inv.t.mail, inv.t.free = NOW - abetween(1, 300) * HOUR, NOW - abetween(1, 20) * DAY, NOW - abetween(1, 9) * DAY, NOW - 5 * HOUR
+    if k % 3 == 0 then
+      local parts = { t = NOW, gear = abetween(0, 90000), other = abetween(0, 40000), cons = abetween(0, 20000) }
+      parts.mat = math.max(0, wd[unixToday] - parts.gear - parts.other - parts.cons)
+      inv.worth = parts
+    end
+    db.inv[ch] = inv
+    local skills, known = {}, {}
+    for j = 1, k % 4 == 0 and 1 or 2 do
+      local prof = PROFS[(k * 2 + j - 2) % #PROFS + 1]
+      local max = apick({ 75, 150, 225, 300 })
+      skills[prof] = { cur = math.max(1, max - abetween(0, 70)), max = max, t = NOW - abetween(1, 30) * DAY }
+      for _, r in ipairs(RECIPES) do if r[5] == prof and ar() < 0.7 then known[r[1]] = true end end
+    end
+    db.profSkill[ch] = skills
+    if next(known) then db.knownRecipes[ch] = known end
+    db.canDE[ch] = skills.Enchanting ~= nil
+    if skills.Alchemy and k % 2 == 0 then
+      db.cooldowns[ch] = { [17187] = { name = "Transmute: Arcanite", readyAt = NOW + abetween(-48, 40) * HOUR } }
+    end
+    if k % 4 == 1 then
+      db.mailExpiry[ch] = { t = NOW - abetween(1, 72) * HOUR, mails = {
+        { s = "Auction expired: " .. D.byId[apick(pool)].name, f = "Stormwind Auction House", n = 1, m = 0, x = NOW + abetween(2, 600) * HOUR, k = "expired" },
+        { s = "Mats money", f = (MAIN[1]:gsub("%-.*$", "")), n = 0, m = abetween(1, 900) * 10000, x = NOW + abetween(2, 700) * HOUR } } }
+    end
+  end
+end
 
 -- ## the generator ---------------------------------------------------------------------------------
 function D.extend(db, c)
@@ -707,6 +822,8 @@ function D.extend(db, c)
 
   -- the session start before this login ("since last login"): two days ago
   db.sessionStart = NOW - 52 * HOUR
+  local alts = tonumber(PG.alts)
+  if alts and alts > 5 then addAlts(db, c, math.floor(alts)) end
 end
 
 -- After the login events the session started "now"; the fake player has actually been on for 3.5 hours,

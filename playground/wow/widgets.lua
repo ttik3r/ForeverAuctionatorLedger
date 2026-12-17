@@ -461,14 +461,15 @@ function Dropdown:_build()
     e.CreateDivider = function() e.kids[#e.kids + 1] = mk("divider") end
     return e
   end
-  local root = {}
+  local root, scroll = {}, nil
   local function add(...) local e = mk(...); entries[#entries + 1] = e; return e end
   function root:CreateRadio(text, isSel, setSel, data) return add("radio", text, isSel, setSel, data) end
   function root:CreateCheckbox(text, isSel, setSel, data) return add("check", text, isSel, setSel, data) end
   function root:CreateButton(text, fn) return add("button", text, nil, fn) end
   function root:CreateTitle(text) return add("title", text) end
   function root:CreateDivider() add("divider") end
-  function root:SetScrollMode() end
+  -- real Blizzard_Menu: a menu taller than extent px scrolls; the mock shows extent px of rows and the wheel moves them
+  function root:SetScrollMode(extent) scroll = extent end
   if self._gen then PG.safecall(self._gen, self, root) end
   local flat = {}
   local function walk(list)
@@ -479,6 +480,7 @@ function Dropdown:_build()
     end
   end
   walk(entries)
+  flat.scroll = scroll
   return flat
 end
 function Dropdown:GenerateMenu()
@@ -509,33 +511,48 @@ function PG.openMenu(owner, entries, afterPick)
   PG.menuOwner = self
   local rowH, maxW = 20, self:GetWidth()
   local owner = self
-  for i, e in ipairs(entries) do
-    local r = m._rows[i]
-    if not r then
-      r = CreateFrame("Button", nil, m)
-      r:SetHeight(rowH)
-      r.mark = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); r.mark:SetPoint("LEFT", 6, 0)
-      r.txt = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); r.txt:SetPoint("LEFT", 20, 0); r.txt._justH = "LEFT"; r.txt._wrap = false
-      r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD"); r:GetHighlightTexture():SetVertexColor(1, 0.82, 0, 0.25)
-      m._rows[i] = r
+  local vis = entries.scroll and math.min(#entries, math.max(1, math.floor(entries.scroll / rowH))) or #entries
+  m._entries, m._off, m._vis = entries, 0, vis
+  local function draw()
+    for i = 1, vis do
+      local e = entries[m._off + i]
+      local r = m._rows[i]
+      if not r then
+        r = CreateFrame("Button", nil, m)
+        r:SetHeight(rowH)
+        r.mark = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); r.mark:SetPoint("LEFT", 6, 0)
+        r.txt = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); r.txt:SetPoint("LEFT", 20, 0); r.txt._justH = "LEFT"; r.txt._wrap = false
+        r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD"); r:GetHighlightTexture():SetVertexColor(1, 0.82, 0, 0.25)
+        m._rows[i] = r
+      end
+      r:Show(); r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
+      r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
+      if r.txt.SetTextColor then if e.disabled then r.txt:SetTextColor(0.5, 0.5, 0.5) else r.txt:SetTextColor(1, 1, 1) end end
+      local sel = e.isSel and e.isSel(e.data)
+      r.mark:SetText(e.submenu and ">" or (sel and (e.kind == "radio" and "\226\151\143" or "x") or ""))
+      r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
+      r:SetScript("OnClick", function()
+        if e.disabled then return end
+        PG.closeMenu()
+        if e.set then PG.safecall(e.set, e.data) end
+        if afterPick then afterPick() end
+      end)
     end
-    r:Show(); r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
-    r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
-    if r.txt.SetTextColor then if e.disabled then r.txt:SetTextColor(0.5, 0.5, 0.5) else r.txt:SetTextColor(1, 1, 1) end end
-    local sel = e.isSel and e.isSel(e.data)
-    r.mark:SetText(e.submenu and ">" or (sel and (e.kind == "radio" and "\226\151\143" or "x") or ""))
-    r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
-    r:SetScript("OnClick", function()
-      if e.disabled then return end
-      PG.closeMenu()
-      if e.set then PG.safecall(e.set, e.data) end
-      if afterPick then afterPick() end
-    end)
-    maxW = math.max(maxW, r.txt:GetStringWidth() + 34)
+    for i = vis + 1, #m._rows do m._rows[i]:Hide() end
   end
-  for i = #entries + 1, #m._rows do m._rows[i]:Hide() end
-  local w, h = maxW + 6, #entries * rowH + 6
+  function m:_onWheel(delta)
+    local off = math.max(0, math.min(#entries - vis, m._off - delta))
+    if off ~= m._off then m._off = off; draw() end
+  end
+  draw()
+  for i = 1, #entries do -- the widest entry, scrolled into view or not
+    m._rows[1].txt:SetText(entries[i].text or "")
+    m._rows[1].txt:SetFontObject(entries[i].kind == "title" and "GameFontNormal" or "GameFontHighlight")
+    maxW = math.max(maxW, m._rows[1].txt:GetStringWidth() + 34)
+  end
+  if vis > 0 then draw() end
+  local w, h = maxW + 6, vis * rowH + 6
   m:SetSize(w, h)
   m:ClearAllPoints()
   local l, b, _, ownerH = rect(self)

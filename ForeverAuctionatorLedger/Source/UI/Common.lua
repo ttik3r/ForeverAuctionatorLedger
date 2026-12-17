@@ -223,9 +223,14 @@ function UI.FitMoneyBox(b, minW)
 end
 
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
--- CreateButton, CreateTitle, CreateDivider.
+-- CreateButton, CreateTitle, CreateDivider. A menu taller than 3/4 of the screen scrolls (FAL-639: a character list
+-- with 24 alts ran off the screen).
 function UI.OpenMenu(owner, gen)
-  if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(owner, gen) end
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  MenuUtil.CreateContextMenu(owner, function(o, root)
+    if root.SetScrollMode then root:SetScrollMode(math.floor((UIParent:GetHeight() or 768) * 0.75)) end
+    gen(o, root)
+  end)
 end
 
 -- The mark entries of an item's right-click menu (root: the MenuUtil root of UI.OpenMenu): Keep (the sell advice never

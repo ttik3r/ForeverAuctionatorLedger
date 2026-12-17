@@ -2481,6 +2481,43 @@ function S.ScrollIndicator(host, scroll, content, dx)
   return sync
 end
 
+-- Row scrolling for a panel that draws only the rows that fit (FAL-639: the Ledger home's character lists): the wheel
+-- over host moves the first row shown by one and runs onScroll (which lays the rows out again), a thin thumb dx px from
+-- host's right edge shows where the rows sit. s:Set(total, shown) after a layout returns the offset to draw from (kept
+-- in range); s:Place(top, h) puts the thumb beside the rows (top px under host's top edge, h px tall), hidden while
+-- every row shows.
+function S.RowScroller(host, onScroll, dx)
+  local s = { offset = 0, total = 0, shown = 0 }
+  local thumb = host:CreateTexture(nil, "OVERLAY")
+  thumb:SetWidth(3)
+  S.SetColor(thumb, C.gold, 0.45)
+  thumb:Hide()
+  s.thumb = thumb
+  host:EnableMouseWheel(true)
+  host:SetScript("OnMouseWheel", function(_, delta)
+    local off = math.max(0, math.min(s.total - s.shown, s.offset - delta))
+    if off == s.offset then return end
+    s.offset = off
+    if GameTooltip then GameTooltip:Hide() end -- a row's tooltip would name the character that scrolled away
+    onScroll()
+  end)
+  function s:Set(total, shown)
+    self.total, self.shown = total, shown
+    self.offset = math.max(0, math.min(self.offset, total - shown))
+    return self.offset
+  end
+  function s:Place(top, h)
+    local more = self.total - self.shown
+    if more <= 0 or self.shown <= 0 or h <= 0 then thumb:Hide(); return end
+    local th = math.max(10, math.floor(h * self.shown / self.total))
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", host, "TOPRIGHT", dx or -1, -top - math.floor((h - th) * self.offset / more))
+    thumb:SetHeight(th)
+    thumb:Show()
+  end
+  return s
+end
+
 -- ## Item icon ------------------------------------------------------------------
 
 -- icon:Set(itemIDOrLink); a hairline border keeps flat icons readable on the dark panel.

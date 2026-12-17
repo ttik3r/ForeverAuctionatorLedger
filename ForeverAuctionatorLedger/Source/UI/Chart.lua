@@ -621,6 +621,7 @@ function C.WalletSpec(db, char, startT, now, worth, realm)
         for c in pairs(p.chars) do names[#names + 1] = c end
         table.sort(names)
         for _, c in ipairs(names) do tip:Line(c .. ": " .. U.Coins(p.chars[c], true)) end
+        if p.more then tip:Line(L["+%s more"]:format(p.more) .. ": " .. U.Coins(p.moreValue, true), "dim") end
       end
     end }
   if #series == 0 then

@@ -124,6 +124,11 @@ function UI.BuildCapital(page, ctx, section, H)
       end
       t:Data(L["Held"], table.concat(where, ", "))
       for i = 1, math.min(4, #r.chars) do t:Data("  " .. r.chars[i].char, tostring(r.chars[i].qty)) end
+      if #r.chars > 4 then -- the other holders in one line, their units summed (FAL-639)
+        local rest = 0
+        for i = 5, #r.chars do rest = rest + r.chars[i].qty end
+        t:Data("  " .. L["+%s more"]:format(#r.chars - 4), tostring(rest))
+      end
       t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
         or L["unknown"])
       if r.bound then

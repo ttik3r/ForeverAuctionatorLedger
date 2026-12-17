@@ -261,15 +261,16 @@ function UI.CreateLedgerPage(parent, ctx)
   local chartPanel = S.Panel(f, { title = A.L["Profit curve"] })
   local side = S.Panel(f, { title = A.L["Where gold came from"] })
 
-  -- Net worth per character (Wallet.PerChar: the last point of the Net worth chart's series), one column per part.
-  local wrows, worthData, worthAcc = {}, {}, nil
+  -- Net worth per character (Wallet.PerChar: the last point of the Net worth chart's series), one column per part. The
+  -- rows that fit show; with more characters the wheel scrolls them (FAL-639), Total and Stock stay put.
+  local wrows, worthData, worthAcc, worthNames, worthNow = {}, {}, nil, {}, 0
   local function cells(parent, color)
     local t = {}
     for i = 1, #WORTH_COLS_MAIL do t[i] = S.Text(parent, S.FONT_SMALL, "RIGHT", color) end
     return t
   end
-  local WROWS = 12
-  for i = 1, WROWS do
+  local function wrow(i)
+    if wrows[i] then return wrows[i] end
     local r = CreateFrame("Button", nil, worthPanel)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     S.SetColor(r:GetHighlightTexture(), C.hi)
@@ -303,7 +304,10 @@ function UI.CreateLedgerPage(parent, ctx)
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     wrows[i] = r
+    return r
   end
+  local layoutWorth
+  local worthScroll = S.RowScroller(worthPanel, function() layoutWorth() end)
   -- the head row (column titles, muted capitals) sits one gap under the title; the total row at the bottom, a rule over it
   local worthHead = CreateFrame("Frame", nil, worthPanel)
   worthHead:SetHeight(WORTH_HEAD_H)
@@ -354,6 +358,7 @@ function UI.CreateLedgerPage(parent, ctx)
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.stock = stock
+  page.worth = { panel = worthPanel, rows = wrows, scroll = worthScroll }
   local function stockH()
     if not stock:IsShown() then return 0 end
     return math.ceil(stock.text:GetStringHeight() or 0) + 4
@@ -380,7 +385,7 @@ function UI.CreateLedgerPage(parent, ctx)
     end
   end
 
-  local function layoutWorth()
+  function layoutWorth()
     local h = worthPanel:GetHeight() or 0
     local sh = stockH()
     local wh = S.PanelRowH()
@@ -396,20 +401,31 @@ function UI.CreateLedgerPage(parent, ctx)
     stock:ClearAllPoints()
     stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", SP.xs, SP.xs + wh + 4)
     stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -SP.xs, SP.xs + wh + 4)
-    local fit = h > 0 and math.max(1, math.floor((h - headY - WORTH_HEAD_H - sh - wh - SP.xs - 4) / wh)) or WROWS
-    local shown = math.min(#worthData, fit, WROWS)
+    local fit = h > 0 and math.max(1, math.floor((h - headY - WORTH_HEAD_H - sh - wh - SP.xs - 4) / wh)) or 0
+    local shown = math.min(#worthData, fit)
+    local off = worthScroll:Set(#worthData, shown)
     local pw = worthPanel:GetWidth() or 0
     local cols = (worthAcc and worthAcc.mail > 0 and pw >= worthFullW(WORTH_COLS_MAIL)) and WORTH_COLS_MAIL
       or pw >= worthFullW(WORTH_COLS) and WORTH_COLS or WORTH_COLS_NARROW
-    for i, r in ipairs(wrows) do
-      local d = worthData[i]
-      r:SetShown(d ~= nil and i <= shown)
-      placeCells(r.cells, r, cols)
-      r.name:SetPoint("RIGHT", r, "RIGHT", -SP.s - #cols * worthColW(), 0)
+    local top = headY + WORTH_HEAD_H
+    for i = 1, math.max(shown, #wrows) do
+      local d = i <= shown and worthData[off + i] or nil
+      local r = d and wrow(i) or wrows[i]
+      r:SetShown(d ~= nil)
+      r.d, r.char = d, d and d.char
       if d then
+        r:SetHeight(wh)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", 4, -top - (i - 1) * wh)
+        r:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -4, -top - (i - 1) * wh)
+        placeCells(r.cells, r, cols)
+        r.name:SetPoint("RIGHT", r, "RIGHT", -SP.s - #cols * worthColW(), 0)
+        r.name:SetText(A.Inventory.ShortName(d.char, worthNames):match("^[^%-]+") or d.char)
+        r:SetAlpha(worthNow - d.t > WORTH_STALE and 0.5 or 1)
         for j, col in ipairs(cols) do r.cells[j]:SetText(worthText(d, col.key)) end
       end
     end
+    worthScroll:Place(top, shown * wh)
     worthHead:SetShown(#worthData > 0)
     placeCells(worthHead.cells, worthHead, cols)
     for j, col in ipairs(cols) do worthHead.cells[j]:SetText(col.title) end
@@ -423,7 +439,8 @@ function UI.CreateLedgerPage(parent, ctx)
     end
     local hidden = #worthData - shown
     local label = worthPanel.totalLabel
-    local room = (worthPanel:GetWidth() or 0) - SP.xs - SP.s - #cols * worthColW() - 2
+    -- up to the left edge of the first column's cell (placeCells), 4 px clear of it
+    local room = pw - 2 * SP.xs - 2 * SP.s - #cols * worthColW()
     for _, t in ipairs({ A.L["Total  +%s more"]:format(hidden), A.L["Total  +%s"]:format(hidden), A.L["Total"] }) do
       label:SetText(hidden > 0 and t or (#worthData > 0 and A.L["Total"] or ""))
       if hidden <= 0 or label:GetUnboundedStringWidth() <= room then break end
@@ -830,7 +847,6 @@ function UI.CreateLedgerPage(parent, ctx)
       place(worthPanel, 0, y, worthW, midH)
       place(chartPanel, worthW + GAP, y, chartW, midH)
       place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
-      placeRows(wrows, worthPanel, headH + WORTH_HEAD_H, rh)
       layoutSources(rest - chartW - GAP, midH)
       fitSourcesTitle()
       page.panels = { worthPanel, chartPanel, side }
@@ -1045,17 +1061,8 @@ function UI.CreateLedgerPage(parent, ctx)
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now, extra and extra.realm)
-    for i, r in ipairs(wrows) do
-      local d = worthData[i]
-      r.d, r.char = d, d and d.char
-      if d then
-        local names = {}
-        for _, w in ipairs(worthData) do names[#names + 1] = w.char end
-        r.name:SetText(A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
-        local stale = now - d.t > WORTH_STALE
-        r:SetAlpha(stale and 0.5 or 1)
-      end
-    end
+    worthNow, worthNames = now, {}
+    for _, w in ipairs(worthData) do worthNames[#worthNames + 1] = w.char end
     -- the total row: category sums cover the characters that have them
     worthAcc = nil
     if #worthData > 0 then

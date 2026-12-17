@@ -1029,6 +1029,18 @@ function RS.Names(chars, all, max)
   return table.concat(names, ", ")
 end
 
+-- The same for a list cell, first names only ("Aldric, Bram +3"): Forever names are "Name Surname-Realm", and a row's
+-- tooltip names each character in full (FAL-639: two full names did not fit a Known by cell).
+function RS.FirstNames(chars, max)
+  local names = {}
+  max = max or 2
+  for i, c in ipairs(chars) do
+    if i > max then names[#names] = names[#names] .. " +" .. (#chars - max); break end
+    names[#names + 1] = (c:match("^(.-)%-") or c):match("^%S+") or c
+  end
+  return table.concat(names, ", ")
+end
+
 -- ## Views -------------------------------------------------------------------------------------------------------
 
 -- What a recipe item's tooltip shows, or nil when it is not a profession recipe we know of: { row, where, classic,

@@ -1716,6 +1716,18 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local sm = W.Summary(W.Series(g, nil, nil, NOW))
     eq(sm.high, 2300, "wallet high"); eq(sm.low, 1800, "wallet low"); eq(sm.diff, 500, "wallet diff")
     eq(#W.Series({ gold = {} }, nil, nil, NOW), 0, "wallet empty")
+    do -- FAL-639: past W.MAX_BREAKDOWN characters the hover keeps the richest and sums the rest
+      local m = { gold = {}, settings = {} }
+      local n = W.MAX_BREAKDOWN + 3
+      for i = 1, n do W.Record(m, "C" .. i .. "-R", i * 100, NOW - 60) end
+      local p = W.Series(m, nil, nil, NOW)[1]
+      local kept, smallest = 0, math.huge
+      for _, v in pairs(p.chars) do kept = kept + 1; smallest = math.min(smallest, v) end
+      eq(kept, W.MAX_BREAKDOWN, "the hover names MAX_BREAKDOWN characters")
+      eq(smallest, 400, "the richest ones: the three poorest fold")
+      eq(p.more == 3 and p.moreValue == 100 + 200 + 300, true, "the rest are counted and summed")
+      eq(W.NetWorth(m, nil, nil, NOW)[1].chars, nil, "net worth points carry no breakdown")
+    end
     W.Prune(g, NOW + 900 * 86400); eq(next(g.gold["A-R"]), nil, "wallet prune")
     -- recorder
     fresh(); GetMoney = function() return 4242 end

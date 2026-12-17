@@ -39,7 +39,8 @@ function UI.CreateCooldownsList(parent, anchor)
   local allCols = {
     { key = "name", title = L["Recipe"], weight = 26, firstAsc = true, kind = "item", text = recipeText },
     { key = "who", title = L["Known by"], weight = 14, firstAsc = true, text = ofRecipe(function(r)
-      return r.kind == "known" and r.who or S.Color(L["Not learned"], "dim") end) },
+      return r.kind == "known" and r.who or S.Color(L["Not learned"], "dim") end),
+      short = ofRecipe(function(r) return r.kind == "known" and r.whoShort or S.Color(L["Not learned"], "dim") end) },
     { key = "len", title = L["Every"], width = 60, drop = 2, text = ofRecipe(every) },
     { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", drop = 1, text = function(r)
       if not r.childOf then return profit(r) end
@@ -188,7 +189,7 @@ function UI.CreateCooldownsList(parent, anchor)
     end
     local shownAll = {}
     for _, r in ipairs(all) do
-      if r.chars then r.who = A.RecipeSources.Names(r.chars, chars, 2) end
+      if r.chars then r.who, r.whoShort = A.RecipeSources.FirstNames(r.chars, 2), A.RecipeSources.FirstNames(r.chars, 1) end
       local w = setmetatable({ itemID = r.recipeItemID or r.itemID, noIcon = not r.recipeItemID or nil }, { __index = r })
       if r.itemID then
         local n = nameOf(r.itemID)

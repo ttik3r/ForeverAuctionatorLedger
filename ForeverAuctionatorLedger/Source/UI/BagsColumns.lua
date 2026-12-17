@@ -500,9 +500,13 @@ function UI.CreateBagsColumns(parent)
     return c
   end
   function bc:StashData() return stashData() end
+  -- "A, B, C" or "A, B, C +17": a note row has one line (FAL-639)
   local function names(list, all)
     local out = {}
-    for i, c in ipairs(list) do out[i] = I.ShortName(c, all) end
+    for i, c in ipairs(list) do
+      if i > 3 then out[3] = out[3] .. " +" .. (#list - 3); break end
+      out[i] = I.ShortName(c, all)
+    end
     return table.concat(out, ", ")
   end
 
