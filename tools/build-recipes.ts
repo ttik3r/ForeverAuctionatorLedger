@@ -19,10 +19,14 @@
 //     in the live WoW: Forever client (product wowf, every build; the beta's wow_classic_beta is left out): the vendors
 //     selling each recipe item and their price, the mobs seen dropping one, and the fee and skill each trainer recipe
 //     asks. The Wago UiMap table names the zones of its positions.
+//   - Polestar's recordings (CC BY 4.0, the Polestar authors, https://github.com/fitzforge/polestar)
+//     data/codex/recorded.json at POLESTAR_SHA: what established players of its Polestar Recorder saw in the live
+//     client, trusted facts only: the vendors selling each recipe item and the mobs dropping one, with a drop chance
+//     where enough players looted the mob.
 // Licence texts: THIRD_PARTY_NOTICES.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, root, localPath, nexusUrl, pfUrl, egUrl, fetchAll, lua } from "./pf-data";
+import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, fetchAll, lua } from "./pf-data";
 
 const WAGO_BUILD = "1.60.1.71309";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
@@ -58,9 +62,11 @@ for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = `https://wago.tools/db2/${t
 urls["nexus/data.json"] = nexusUrl;
 for (const f of PF_FILES) urls[`pf/${f}`] = pfUrl(f);
 urls["eg/index.json"] = egUrl("index.json");
+urls["polestar/recorded.json"] = polestarUrl;
 
 // A download lives under a folder named after its pin, so a changed pin never reuses an old file.
-const pinOf = (key: string) => key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : key.startsWith("eg/") ? EG_SHA : PFQUEST_SHA;
+const pinOf = (key: string) => key.startsWith("wago/") ? WAGO_BUILD : key.startsWith("nexus/") ? NEXUS_SHA : key.startsWith("eg/") ? EG_SHA
+  : key.startsWith("polestar/") ? POLESTAR_SHA : PFQUEST_SHA;
 const local = (key: string) => localPath(pinOf(key), key);
 
 
@@ -103,8 +109,14 @@ type EgLoot = { sources?: Record<string, { positions?: EgPos[]; items?: Record<s
 type EgTrainer = { services?: Record<string, { costs?: Costs; bartered?: Record<string, Costs>; skillRank?: number }> };
 // A vendor seen selling a recipe item in Forever: its price is the highest of its standings (no reputation discount),
 // cur and amt what it asks besides gold (a currency id, or minus an item id) and how many, fac its side ("A", "H" or "" when no player recorded it), map the UiMap
-// it stands on most, zone that map's index into the emitted zones.
-type Sold = { npc: number; name: string; map: number; zone?: number; price?: number; cur?: number; amt?: number; fac: string; visits: number };
+// it stands on most, zone that map's index into the emitted zones (or zname's, the zone name of a vendor only Polestar
+// saw), visits how often EG Link saw it, voters how many Polestar players did (a vendor only Polestar saw).
+type Sold = { npc: number; name: string; map: number; zone?: number; zname?: string; price?: number; cur?: number; amt?: number; fac: string; visits: number; voters?: number };
+// Polestar's data/codex/recorded.json (only the fields used): per NPC, the items its loot windows or merchant list held.
+type PsRecorded = {
+  drops?: Record<string, { items?: Record<string, { voters: number; chance: number | null; trusted: boolean }> }>;
+  vendors?: Record<string, Record<string, { voters: number; trusted: boolean }>>;
+};
 
 // ## Build ------------------------------------------------------------------------------------------------------
 type Row = {
@@ -242,21 +254,26 @@ async function build() {
     levels.set(r.spell, { yellow, grey, orange: realSkill(a.MinSkillLineRank, yellow) });
   }
 
-  // What players recorded in Forever (EG Link): vendors selling a recipe item, mobs dropping one, trainers' fees.
-  const eg = await readEG(new Set(rows.map(r => r.id)), new Set(trainers.keys()));
+  // What players recorded in Forever: EG Link's vendors, drops and trainers' fees, and Polestar's vendors and drops.
+  const recipeIds = new Set(rows.map(r => r.id));
+  const eg = await readEG(recipeIds, new Set(trainers.keys()));
+  const ps = await readPolestar(recipeIds);
   const mapName = new Map(uiMap.map(r => [Number(r.ID), r.Name_lang]));
   // A Classic drop some mob of its Classic list was seen dropping in Forever is confirmed and keeps its Classic chances;
-  // a Forever-only recipe, or a Classic drop only other mobs dropped, gets the mobs seen dropping it, most drops first,
-  // with no chance: a few players' kills say nothing about the rate.
+  // a Forever-only recipe, or a Classic drop only other mobs dropped, gets the mobs seen dropping it: those Polestar
+  // gives a chance first, highest first, then the others, most seen first, with no chance (a few kills say nothing
+  // about the rate).
   for (const r of rows) {
-    const seenBy = eg.drops.get(r.id);
-    if (!seenBy || (r.kind !== "d" && r.kind !== "f")) continue;
+    const egBy = eg.drops.get(r.id), psBy = ps.drops.get(r.id);
+    if ((!egBy && !psBy) || (r.kind !== "d" && r.kind !== "f")) continue;
     r.forever = true;
+    const seen = new Set([...(egBy?.keys() ?? []), ...(psBy?.keys() ?? [])]);
     const classic = pfItems[r.id]?.U || {};
-    if (r.kind === "d" && [...seenBy.keys()].some(n => classic[n] !== undefined)) continue;
-    const all = [...seenBy].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    if (r.kind === "d" && [...seen].some(n => classic[n] !== undefined)) continue;
+    const all = [...seen].map(n => ({ n, chance: psBy?.get(n)?.chance ?? 0, seen: (egBy?.get(n) ?? 0) + (psBy?.get(n)?.voters ?? 0) }))
+      .sort((a, b) => b.chance - a.chance || b.seen - a.seen || a.n - b.n);
     r.kind = "d";
-    r.mobs = all.slice(0, MAX_MOBS).map(([n]) => [n, 0] as [number, number]);
+    r.mobs = all.slice(0, MAX_MOBS).map(m => [m.n, Math.round(m.chance * 100) / 100] as [number, number]);
     r.mobCount = all.length > MAX_MOBS ? all.length : undefined;
   }
   for (const t of trainers.values()) {
@@ -283,24 +300,49 @@ async function build() {
     if (!zoneIdx.has(name)) { zoneList.push(name); zoneIdx.set(name, zoneList.length); }
     return zoneIdx.get(name)!;
   };
+  // The zone a pfQuest NPC spawns in most.
+  const pfZoneOf = (u: PfUnit) => {
+    const counts = new Map<number, number>();
+    for (const c of Object.values(u.coords || {})) counts.set(c[3], (counts.get(c[3]) || 0) + 1);
+    let zone = 0, best = 0;
+    for (const [z, n] of counts) if (n > best || (n === best && z < zone)) { zone = z; best = n; }
+    return pfZones[zone];
+  };
   const npcs: [number, string, number, string][] = [];
   for (const id of [...npcIds].sort((a, b) => a - b)) {
     const u = pfUnits[id], name = pfNames[id] || eg.names.get(id);
     if (!name) continue;
     if (!u) { npcs.push([id, name, zoneNamed(mapName.get(eg.mobMap.get(id) ?? 0)), ""]); continue; }
-    const counts = new Map<number, number>();
-    for (const c of Object.values(u.coords || {})) counts.set(c[3], (counts.get(c[3]) || 0) + 1);
-    let zone = 0, best = 0;
-    for (const [z, n] of counts) if (n > best || (n === best && z < zone)) { zone = z; best = n; }
-    npcs.push([id, name, zoneNamed(pfZones[zone]), u.fac || ""]);
+    npcs.push([id, name, zoneNamed(pfZoneOf(u)), u.fac || ""]);
   }
-  // The vendors seen selling each recipe item, up to MAX_VENDORS, each side in turn, most visited first.
+  // Polestar's vendors of an item that EG Link did not see selling it there, named by pfQuest or EG Link (unnamed ones
+  // are left out), placed where EG Link saw the vendor, else where pfQuest spawns it; priced as the item's dearest EG
+  // Link vendor asks (else what it asks besides gold), else at its Classic price.
+  const classicCost = new Map(rows.map(r => [r.id, r.cost]));
+  for (const [itemID, by] of ps.vendors) {
+    const list = eg.sold.get(itemID) ?? [];
+    const egList = [...list];
+    const priced = egList.reduce<Sold | undefined>((m, s) => (s.price || 0) > (m?.price || 0) ? s : m, undefined) ?? egList.find(s => s.cur);
+    for (const [npc, voters] of by) {
+      const name = pfNames[npc] || eg.names.get(npc);
+      if (!name || egList.some(s => s.npc === npc)) continue;
+      const u = pfUnits[npc], fac = eg.sides.get(npc) ?? (u?.fac === "A" || u?.fac === "H" ? u.fac : "");
+      const map = eg.vendorMap.get(npc) ?? 0;
+      const s: Sold = { npc, name, map, zname: map ? undefined : (u ? pfZoneOf(u) : mapName.get(eg.mobMap.get(npc) ?? 0)), fac, visits: 0, voters };
+      if (priced) { s.price = priced.price; s.cur = priced.cur; s.amt = priced.amt; } else s.price = classicCost.get(itemID);
+      list.push(s);
+    }
+    if (list.length) eg.sold.set(itemID, list);
+  }
+  // The vendors seen selling each recipe item, up to MAX_VENDORS, each side in turn: EG Link's first, most visited
+  // first (it has their prices), then Polestar's, most voters first.
   const sold = new Map<number, Sold[]>();
   for (const [itemID, list] of eg.sold) {
     const byNpc = new Map(list.map(s => [s.npc, s]));
-    const ids = [...list].sort((a, b) => b.visits - a.visits || a.npc - b.npc).map(s => s.npc);
+    const ids = [...list].sort((a, b) => Number(a.voters !== undefined) - Number(b.voters !== undefined) || b.visits - a.visits
+      || (b.voters ?? 0) - (a.voters ?? 0) || a.npc - b.npc).map(s => s.npc);
     const pick = pickVendors(ids, id => byNpc.get(id)!.fac).map(id => byNpc.get(id)!);
-    for (const s of pick) s.zone = zoneNamed(mapName.get(s.map));
+    for (const s of pick) s.zone = zoneNamed(s.zname ?? mapName.get(s.map));
     sold.set(itemID, pick);
   }
 
@@ -318,17 +360,21 @@ async function build() {
   L.push(`--     {${EG_DATASETS.join(",")}}.json: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0`);
   L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to recipe vendors, recipe drops and trainer`);
   L.push(`--     skills and fees, merged across builds and reshaped into this table's layout.`);
+  L.push(`--   Polestar's recordings (https://github.com/fitzforge/polestar) ${POLESTAR_SHA}, data/codex/recorded.json: what`);
+  L.push(`--     established players of the Polestar Recorder saw, (c) the Polestar authors, licensed under CC BY 4.0`);
+  L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to the trusted vendors and drops of recipe`);
+  L.push(`--     items, merged with EG Link's and reshaped into this table's layout.`);
   L.push(`-- Sources other than "new in Forever" are original Classic's, not checked in Forever, unless marked seen in Forever:`);
   L.push(`-- Ledger/RecipeSources.lua labels them "Classic data" until the recipe is seen at a vendor in game.`);
   L.push(`-- recipes[recipe itemID] = { profession (index into profs), skill to learn, kind (v vendor, d drop, q quest,`);
   L.push(`--   f new in Forever), spell taught (the recipe id), product itemID, units per craft, materials { itemID, count, ... },`);
   L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop % (0: not known), ... }, mobs that drop it in all,`);
   L.push(`--   quest id, faction id the recipe item needs (a key of A.RecipeFactions), standing it needs (1 Hated .. 8 Exalted, the`);
-  L.push(`--   client's id), 1 when its drop was seen in Forever (EG Link) }`);
+  L.push(`--   client's id), 1 when its drop was seen in Forever (EG Link, Polestar) }`);
   L.push(`-- sold[recipe itemID] = { { npcID, vendor name, zone (index into zones), price (copper), what it costs besides gold (a`);
-  L.push(`--   key of currencies), how many, side "A", "H" or "" }, ... }: vendors players saw selling it in Forever (EG Link), each`);
-  L.push(`--   side in turn. currencies[id] = a currency's English name (CurrencyTypes), currencies[-itemID] an item's`);
-  L.push(`--   (ItemSparse); the client's own name goes over it.`);
+  L.push(`--   key of currencies), how many, side "A", "H" or "" }, ... }: vendors players saw selling it in Forever (EG Link,`);
+  L.push(`--   Polestar), each side in turn; no price or cost when none is known. currencies[id] = a currency's English name`);
+  L.push(`--   (CurrencyTypes), currencies[-itemID] an item's (ItemSparse); the client's own name goes over it.`);
   L.push(`-- trainer[spell] = { profession, yellow (skill where an orange craft stops: SkillLineAbility's`);
   L.push(`--   TrivialSkillLineRankLow), grey (no skill-ups from here, TrivialSkillLineRankHigh), product itemID, units per craft`);
   L.push(`--   (both nil for an enchant, which makes no item),`);
@@ -459,6 +505,7 @@ function topMap(ps: EgPos[] | undefined): number {
 //   pick pocket (|spell:<id>) are left out;
 // - names: [npcID] = its English name (newest build); mobMap: [npcID] = the map it was looted on most (newest build);
 // - fees: [spell] = { fee: the highest copper a trainer asked in any build, priced as sold is; skill: the skill it asked }.
+// - vendorMap: [npcID] = the map any vendor was seen on most (newest build); sides: [npcID] = "A" or "H" (or "").
 async function readEG(recipeItems: Set<number>, trainerSpells: Set<number>) {
   const index = JSON.parse(await text("eg/index.json")) as { products: { wowf: Record<string, Record<string, unknown>> } };
   const order = (b: string) => b.split(".").map(Number).reduce((a, n) => a * 100000 + n, 0);
@@ -532,7 +579,33 @@ async function readEG(recipeItems: Set<number>, trainerSpells: Set<number>) {
     f.fee = price(spell);
     if (sv.skillRank && !(f.skill! >= sv.skillRank)) f.skill = sv.skillRank;
   }
-  return { sold, drops, names, mobMap, fees };
+  const vendorMap = new Map<number, number>(), sides = new Map<number, string>();
+  for (const [npc, v] of vendorAt) if (topMap(v.positions)) vendorMap.set(Number(npc), topMap(v.positions));
+  for (const [npc, side] of sideOf) sides.set(Number(npc), side === "Alliance" ? "A" : side === "Horde" ? "H" : "");
+  return { sold, drops, names, mobMap, fees, vendorMap, sides };
+}
+
+// Reads Polestar's recordings for the recipe items asked, trusted facts only (Polestar's rule: 3 established players
+// saw it, the maintainer's own or a vouched-for recording did, or a trusted chance backs it); loot from objects
+// (chests) is left out:
+// - drops: [itemID] = { [npcID] = { voters, chance: percent, 0 when not trusted } };
+// - vendors: [itemID] = { [npcID] = voters }.
+async function readPolestar(recipeItems: Set<number>) {
+  const rec = JSON.parse(await text("polestar/recorded.json")) as PsRecorded;
+  const drops = new Map<number, Map<number, { voters: number; chance: number }>>(), vendors = new Map<number, Map<number, number>>();
+  for (const [npc, src] of Object.entries(rec.drops || {})) {
+    for (const [id, it] of Object.entries(src.items || {})) {
+      if (!it.trusted || !recipeItems.has(Number(id))) continue;
+      (drops.get(Number(id)) || drops.set(Number(id), new Map()).get(Number(id))!).set(Number(npc), { voters: it.voters, chance: it.chance || 0 });
+    }
+  }
+  for (const [npc, items] of Object.entries(rec.vendors || {})) {
+    for (const [id, it] of Object.entries(items || {})) {
+      if (!it.trusted || !recipeItems.has(Number(id))) continue;
+      (vendors.get(Number(id)) || vendors.set(Number(id), new Map()).get(Number(id))!).set(Number(npc), it.voters);
+    }
+  }
+  return { drops, vendors };
 }
 
 await build();

@@ -182,7 +182,8 @@ agent, install the `fal-api` skill. In Claude Code:
 - Recipe sources are built from [wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Nakroma),
   [pfQuest](https://github.com/shagu/pfQuest) (MIT, Shagu), the game's own tables as exported by Wago, and what
   players recorded in WoW: Forever: data from [Efficient Games](https://efficient.games)
-  ([EG Link output](https://github.com/JIVESCORP/eg-link-output-wowf)), licensed under
+  ([EG Link output](https://github.com/JIVESCORP/eg-link-output-wowf)) and
+  [Polestar's recordings](https://github.com/fitzforge/polestar) (the Polestar authors), both licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); reduced to recipe vendors, drops and trainer fees.
   Notices and licence texts: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
