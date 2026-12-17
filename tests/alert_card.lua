@@ -114,7 +114,7 @@ closeAll()
 show(SOLD)
 f = AC.Shown()[1]
 local function near(a, b) return math.abs(a - b) < 0.5 end
-for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal", "ellesmere" }) do
+for _, skin in ipairs({ "stone", "blizzard", "terminal", "ellesmere" }) do
   Sk.SetTheme(skin); tick(0.1)
   local p, sp = f.panel, Sk.theme.plaque
   local tip = p.tip and p.tip:IsShown()

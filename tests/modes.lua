@@ -105,6 +105,12 @@ return function(A, eq, fresh, NOW)
   s = { defaultTab = "bags", goldTab = "bags" }
   DB.MigrateSettings(s)
   eq(s.defaultTab, "bags", "Bags is a page now"); eq(s.goldTab, nil, "a saved Bags tool falls back to the default Goldmaking tool")
+  -- skins: a removed skin becomes the closest one left, an unknown one the default
+  for _, case in ipairs({ { "classicdark", "blizzard" }, { "tritone", "stone" }, { "nope", "stone" }, { "terminal", "terminal" } }) do
+    s = { skin = case[1] }
+    DB.MigrateSettings(s)
+    eq(s.skin, case[2], "a saved " .. case[1] .. " skin opens as " .. case[2])
+  end
 
   -- importing an old (v1) export string migrates it
   local oldDb = v1({ skin = "terminal", defaultTab = "sniper", sniperMode = "snipe", watchlist = { "5", "6" } },

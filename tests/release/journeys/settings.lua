@@ -489,8 +489,8 @@ return {
   },
   {
     name = "settings-look",
-    title = "A player tries all five skins, the text sizes, the scale and Reset window in Settings > Everyday",
-    covers = { "classic-dark-skin" },
+    title = "A player tries all four skins, the text sizes, the scale and Reset window in Settings > Everyday",
+    covers = { "fal-622-remove-classic-dark" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -501,7 +501,7 @@ return {
       H.card(P, page, "everyday", "look")
       local skin = H.ctl(page, "skin")
 
-      P.step("the skin menu offers four skins without EllesmereUI")
+      P.step("the skin menu offers three skins without EllesmereUI, and no Classic dark")
       P.click(skin)
       local labels = {}
       for _, e in ipairs(P.menu()) do labels[e.label] = true end
@@ -509,6 +509,7 @@ return {
         if k ~= "ellesmere" then P.expect(labels[UI.Themes[k].label], "the skin menu lists " .. k) end
       end
       P.expect(not labels[UI.Themes.ellesmere.label], "EllesmereUI's skin is not offered without EllesmereUI")
+      P.expect(not labels["Classic dark"], "Classic dark is gone from the skin menu")
       P.escape()
       P.expect(not P.menuOpen(), "Escape closes the skin menu")
 
@@ -529,19 +530,6 @@ return {
         P.eq(st().skin, k, "the skin is saved")
         P.eq(S.theme.name, k, "the window draws the " .. k .. " skin")
         P.look("skin " .. k)
-        if k == "classicdark" then
-          local th, c = S.theme, S.C
-          P.expect(th.headRule and th.goldCheck and th.sideSel == "solid" and th.nav == "fill",
-            "Classic dark has the gold rule under headings, gold check boxes, a filled tab and sidebar item")
-          P.expect(c.bg[1] < 0.1 and c.panel[1] < 0.15 and c.panel[3] < 0.15, "the panels are flat near-black")
-          P.expect(c.gold[1] > 0.9 and c.gold[2] > 0.7 and c.gold[3] < 0.2, "the accent is gold")
-          for _, key in ipairs({ "ledger", "activity", "settings" }) do
-            P.open(key)
-            P.look("classic dark " .. key)
-          end
-          P.open("settings")
-          H.card(P, page, "everyday", "look")
-        end
       end
       P.expect(math.abs(S.C.gold[1] - 0.9) < 0.01, "the EllesmereUI skin takes its accent colour")
       H.reach(P, page, skin)
@@ -660,7 +648,7 @@ return {
     -- and the bug was in that first measurement.
     phases = (function()
       local out = {}
-      for _, key in ipairs({ "blizzard", "classicdark", "terminal", "ellesmere" }) do
+      for _, key in ipairs({ "blizzard", "terminal", "ellesmere" }) do
         out[#out + 1] = function(P)
           local A = P.A
           local page = H.settings(P)
@@ -781,9 +769,9 @@ return {
         P.click(mode)
         P.eq(P.pro(), true, "the switch turns the mode on")
         H.card(P, page, "everyday", "look")
-        P.choose(H.ctl(page, "skin"), A.UI.Themes.classicdark.label)
+        P.choose(H.ctl(page, "skin"), A.UI.Themes.terminal.label)
         P.click({ text = A.L["Large"], within = page.scroll })
-        P.eq(A.UI.Skin.theme.name, "classicdark", "Classic dark is drawn before reload")
+        P.eq(A.UI.Skin.theme.name, "terminal", "Terminal is drawn before reload")
         P.eq(A.Settings.TextSize(A.DB.Get().settings).key, "large", "Large is selected before reload")
         P.look("Look settings before reload")
       end,
@@ -791,14 +779,14 @@ return {
         local A = P.A
         P.step("read the window after reload")
         P.eq(P.pro(), true, "Goblinomics remains on")
-        P.eq(A.UI.Skin.theme.name, "classicdark", "the active skin is still Classic dark")
+        P.eq(A.UI.Skin.theme.name, "terminal", "the active skin is still Terminal")
         P.eq(A.Settings.TextSize(A.DB.Get().settings).key, "large", "the selected size is still Large")
         P.expect(A.UI.Skin.textOffset > 0, "the window paints the larger text")
         local page = H.settings(P)
         H.card(P, page, "market", "sniper")
         P.expect(page.cards.safety.frame:IsVisible(), "Goblinomics settings are still listed")
         H.card(P, page, "everyday", "look")
-        P.eq(P.Ids.text(H.ctl(page, "skin")), A.UI.Themes.classicdark.label, "the skin picker still shows Classic dark")
+        P.eq(P.Ids.text(H.ctl(page, "skin")), A.UI.Themes.terminal.label, "the skin picker still shows Terminal")
         P.look("Look settings after reload")
       end,
     },
