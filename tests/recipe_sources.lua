@@ -741,6 +741,23 @@ return function(A, eq, fresh, NOW)
     end
     eq(RS.StarterRecipes("Cooking")[8604] ~= nil, true, "Herb Baked Egg: learned with Cooking though a recipe item teaches it too")
 
+    -- the recipes a plan can learn (FAL-608): the trainer's at its fee, a recipe item from a vendor or on the AH at its price
+    local stewRow = RS.Get(db, 728)
+    local learnC = RS.LearnRecipes(db, "Cooking", function(id) return id == 728 and 999 or nil end)
+    local stewL = learnC[stewRow.spell]
+    eq(stewL and stewL.ways.vendor and stewL.ways.vendor.cost .. "/" .. stewL.ways.vendor.itemID .. "/" .. tostring(stewL.ways.vendor.classic),
+      stewRow.cost .. "/728/true", "a vendor's recipe: its price, its item, Classic data until seen in Forever")
+    eq(stewL and stewL.ways.ah and stewL.ways.ah.cost, 999, "and on the AH at the AH price")
+    eq(stewL and stewL.rec.p == "Cooking" and #stewL.rec.r > 0 and (stewL.rec.th or stewL.rec.d) ~= nil, true, "with its reagents and colours")
+    local trainerSpell = next(RS.TrainerRecipes("Cooking"))
+    eq(learnC[trainerSpell] and learnC[trainerSpell].ways.trainer ~= nil, true, "a trainer's recipe is learnt at the trainer")
+    local robeSpell = robe.spell
+    eq(RS.LearnRecipes(db, "Tailoring", nil)[robeSpell], nil, "a recipe that drops, with no AH price: not to learn")
+    local robeL = RS.LearnRecipes(db, "Tailoring", function(id) return id == 2598 and 500 or nil end)[robeSpell]
+    eq(robeL and robeL.ways.ah and robeL.ways.ah.cost .. "/" .. tostring(robeL.ways.vendor), "500/nil", "on the AH it is, at that price")
+    local formulaRow = RS.Get(db, 19445)
+    eq(RS.LearnRecipes(db, "Enchanting", nil)[formulaRow.spell], nil, "a vendor's recipe behind a reputation: not to learn")
+
     -- memo: with src.memo a repeat climb costs no planner run until the data, the recipes, the prices or the hour move
     db.recipes = {}
     local memoSrc = { costOf = src.costOf, marketOf = src.marketOf, chanceOf = src.chanceOf, cut = src.cut, now = NOW, memo = true }
