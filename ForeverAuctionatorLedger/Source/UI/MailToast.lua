@@ -103,12 +103,13 @@ local function place(noOffset)
   else f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
 end
 
-local function savePos()
+-- dock0 = { left, top } of the dock point when the drag began docked: the mailbox may have closed since, and the
+-- offset is still the one from that point.
+local function savePos(dock0)
   local l, t, top = f:GetLeft(), f:GetTop(), UIParent:GetTop()
   if not (l and t and top) then return end
-  if place(true) then -- docked: the offset from the dock point, the floating spot stays
-    local l0, t0 = f:GetLeft(), f:GetTop()
-    if l0 and t0 then settings().mailToastDock = { x = math.floor(l - l0 + 0.5), y = math.floor(t - t0 + 0.5) } end
+  if dock0 then -- began docked: the offset from the dock point, the floating spot stays
+    settings().mailToastDock = { x = math.floor(l - dock0[1] + 0.5), y = math.floor(t - dock0[2] + 0.5) }
   else
     settings().mailToastPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
   end
@@ -322,10 +323,22 @@ local function build()
     elseif self:GetTop() - y / sc <= (self.headH or 0) + 2 then setOpen(false)
     else self:Hide(); UI.OpenPage("activity") end
   end)
-  f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self.dragging = nil; self:StopMovingOrSizing(); savePos() end)
+  f:SetScript("OnDragStart", function(self)
+    self.dragging, self.dock0 = true, nil
+    if place(true) then -- docked: the dock point, without the saved offset
+      local l0, t0 = self:GetLeft(), self:GetTop()
+      if l0 and t0 then self.dock0 = { l0, t0 } end
+      place()
+    end
+    self:StartMoving()
+  end)
+  f:SetScript("OnDragStop", function(self)
+    local dock0 = self.dock0
+    self.dragging, self.dock0 = nil, nil
+    self:StopMovingOrSizing(); savePos(dock0)
+  end)
   f:SetScript("OnUpdate", onUpdate)
-  f:SetScript("OnHide", function(self) self.dragging = nil; self:StopMovingOrSizing() end)
+  f:SetScript("OnHide", function(self) self.dragging, self.dock0 = nil, nil; self:StopMovingOrSizing() end)
 
   S.OnTextSize(function() if f:IsShown() then layout() end end)
   place()
@@ -352,7 +365,14 @@ end
 
 function MT.Frame() return f end
 
+-- The mailbox may already be open when this loads (a /reload there sends no MAIL_SHOW).
+function MT.SyncMailbox()
+  mailOpen = type(MailFrame) == "table" and MailFrame.IsShown and MailFrame:IsShown() and true or false
+  MT.Redock()
+end
+
 A.OnReady(function()
+  MT.SyncMailbox()
   A.Events.Register("MAIL_SHOW", function() mailOpen = true; MT.Redock() end)
   A.Events.Register("MAIL_CLOSED", function() mailOpen = false; MT.Redock() end)
 end)

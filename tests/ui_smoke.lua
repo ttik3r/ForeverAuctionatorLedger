@@ -16406,6 +16406,23 @@ do
       near(f:GetLeft(), mf:GetRight() + 2, "dock: reset puts the docked toast on the dock point")
       MH.SetGoldOn(true); U_.UpdateMailHelper(); tickSeconds(0.2)
       near(f:GetTop(), b:GetBottom() - 3, "dock: Take gold back, the toast follows it")
+      -- the mailbox closes in the middle of a drag that began docked: the offset is saved, not a floating spot
+      U_.Settings().mailToastPos, U_.Settings().mailToastDock = nil, nil
+      note("d4")
+      cx, cy = f:GetCenter()
+      PG.mouseDown(cx, PG.SH - cy, 1); PG.mouseMove(cx + 5, PG.SH - cy)
+      PG.fireEvent("MAIL_CLOSED"); tickSeconds(0.1)
+      PG.mouseMove(cx + 45, PG.SH - cy + 30); PG.mouseUp(cx + 45, PG.SH - cy + 30, 1); tickSeconds(0.3)
+      d = U_.Settings().mailToastDock
+      check(U_.Settings().mailToastPos == nil, "dock: closing the mailbox mid-drag saved a floating spot")
+      check(d and math.abs(d.x - 40) <= 1 and math.abs(d.y + 30) <= 1, "dock: closing the mailbox mid-drag saved the dock offset")
+      near(f:GetTop(), top - 140, "dock: the toast floats once that drag ends at a closed mailbox")
+      -- a reload with the mailbox open sends no MAIL_SHOW: the toast docks all the same
+      note("d5")
+      near(f:GetTop(), top - 140, "dock: shown with the mailbox closed it floats")
+      MT.SyncMailbox(); tickSeconds(0.2)
+      near(f:GetLeft(), b:GetLeft() + d.x, "dock: an open MailFrame at load docks the toast (left)")
+      near(f:GetTop(), b:GetBottom() - 3 + d.y, "dock: an open MailFrame at load docks the toast (top)")
       PG.clickFrame(f, 2); tickSeconds(0.2)
       checkNoErrors("mail toast dock")
     end
