@@ -3,10 +3,13 @@
 -- last, at most AC.MAX. Each fades after AC.SHOW seconds unless the mouse is over it; a click or right-click closes
 -- it. The stack holds still while the mouse is over a card, so a card never slides away from the cursor; it closes
 -- its gaps once the mouse leaves. A drag moves the whole stack and saves the spot (settings.alertPos).
--- The anchor frame is the stack's own box, kept on the screen, so the cards sit flush at any edge or corner. The saved
--- spot is relative to the corner of the screen nearest the stack (settings.alertPos = { point, x, y }): the cards
--- line up with the side of that corner and stack away from its edge, so a wider or taller stack never leaves the screen.
--- Without a saved spot they hang from the top, centred. A spot saved before the corner was kept is the top left one.
+-- The anchor frame is the stack's own box, kept on the screen, so the cards sit flush at any edge or corner. Horizontally
+-- the stack is centred on a line: every card is centred on it, so a wider or narrower card grows or shrinks the same
+-- amount on both sides. The saved spot (settings.alertPos = { point = "TOP" | "BOTTOM", x, y }) is that line's offset
+-- from the screen's centre (x) and the stack's offset from the nearer top or bottom edge (y); the stack stacks away from
+-- that edge. Near a side edge a card too wide to stay centred shifts inward just enough to stay on the screen; the
+-- saved centre does not change. Without a saved spot they hang from the top, centred. A spot saved as a corner
+-- (TOPLEFT and so on: x from that corner's side) is turned into a centre once, using the stack's width at that time.
 local A = FAL
 local L = A.L
 local UI = A.UI
@@ -23,7 +26,7 @@ local FADE, DRAG_PX = 0.2, 4
 local TITLE = { sold = { L["Sold:"], "green" }, won = { L["Won:"], "gold" }, undercut = { L["Undercut:"], "red" },
   drop = { L["Valuable drop:"], "orange" } }
 
--- the corner a saved spot hangs from: its vertical and horizontal side
+-- the corners an earlier version saved a spot against: the vertical and horizontal side
 local CORNERS = { TOPLEFT = { "TOP", "LEFT" }, TOPRIGHT = { "TOP", "RIGHT" }, BOTTOMLEFT = { "BOTTOM", "LEFT" },
   BOTTOMRIGHT = { "BOTTOM", "RIGHT" } }
 local DEFAULT_Y = -190
@@ -36,14 +39,25 @@ local gaps -- a card closed while the mouse was over another: the stack closes u
 
 local function settings() return UI.Settings() end
 
--- where the stack hangs from: the anchor point, its vertical and horizontal side (nil: centred) and the offset
+-- A corner spot from an earlier version becomes a centre, kept where it was: the pinned side's x plus or minus half the
+-- width of the stack on screen now (AC.W when none is, the widest a card gets), the vertical side and y kept.
+local function convert(p)
+  local corner = CORNERS[p.point] or CORNERS.TOPLEFT
+  local w = #shown > 0 and anchor:GetWidth() or AC.W
+  local half = UIParent:GetWidth() / 2
+  p.point = corner[1]
+  p.x = corner[2] == "RIGHT" and p.x + half - w / 2 or p.x + w / 2 - half
+  return p
+end
+
+-- where the stack hangs from: the vertical side (the anchor point) and the offsets of its centre line and edge
 local function pin()
   local p = settings().alertPos
   if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then
-    local point = CORNERS[p.point] and p.point or "TOPLEFT"
-    return point, CORNERS[point][1], CORNERS[point][2], p.x, p.y
+    if p.point ~= "TOP" and p.point ~= "BOTTOM" then p = convert(p) end
+    return p.point, p.x, p.y
   end
-  return "TOP", "TOP", nil, 0, DEFAULT_Y
+  return "TOP", 0, DEFAULT_Y
 end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
@@ -59,27 +73,25 @@ local function fit()
   anchor:SetSize(w > 0 and w or AC.W, math.max(h, 1))
 end
 
--- Hang the stack from its corner, its box kept inside the screen (whatever size the cards or the screen have now).
+-- Hang the stack from its edge, centred on its line, its box kept inside the screen (whatever size the cards or the
+-- screen have now). The saved centre is not changed by the clamp.
 local function place()
   if moving then return end
-  local point, v, h, x, y = pin()
+  local v, x, y = pin()
   local room_x, room_y = math.max(0, UIParent:GetWidth() - anchor:GetWidth()), math.max(0, UIParent:GetHeight() - anchor:GetHeight())
-  if h == "LEFT" then x = clamp(x, 0, room_x)
-  elseif h == "RIGHT" then x = clamp(x, -room_x, 0)
-  else x = clamp(x, -room_x / 2, room_x / 2) end
+  x = clamp(x, -room_x / 2, room_x / 2)
   if v == "TOP" then y = clamp(y, -room_y, 0) else y = clamp(y, 0, room_y) end
   anchor:ClearAllPoints()
-  anchor:SetPoint(point, UIParent, point, x, y)
+  anchor:SetPoint(v, UIParent, v, x, y)
 end
 
--- Save the stack's spot against the corner of the screen nearest to it, flush when it was dropped against the edge.
+-- Save the stack's spot: the centre of its box and the nearer top or bottom edge, flush when it was dropped against it.
 local function savePos()
   local l, r, t, b = anchor:GetLeft(), anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
   local ul, ur, ut, ub = UIParent:GetLeft(), UIParent:GetRight(), UIParent:GetTop(), UIParent:GetBottom()
   if not (l and r and t and b and ul and ur and ut and ub) then return end
-  local right, bottom = (l + r) > (ul + ur), (t + b) < (ut + ub)
-  local point = (bottom and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
-  settings().alertPos = { point = point, x = math.floor((right and r - ur or l - ul) + 0.5),
+  local bottom = (t + b) < (ut + ub)
+  settings().alertPos = { point = bottom and "BOTTOM" or "TOP", x = math.floor(((l + r) - (ul + ur)) / 2 + 0.5),
     y = math.floor((bottom and b - ub or t - ut) + 0.5) }
   AC.Restack()
 end
@@ -89,20 +101,19 @@ function AC.ResetPosition()
   if anchor then AC.Restack() end
 end
 
--- The cards one under the other from the pinned edge, away from it, lined up with the pinned side.
+-- The cards one under the other from the pinned edge, away from it, each centred on the stack's line.
 local function restack()
-  local _, v, h = pin()
-  local at = v .. (h or "")
   local y = 0
   for _, f in ipairs(shown) do
     f.off = y
     y = y + f:GetHeight() + STACK
   end
   fit()
+  local v = pin() -- after the box has its size: an old corner spot is converted by it
   place()
   for _, f in ipairs(shown) do
     f:ClearAllPoints()
-    f:SetPoint(at, anchor, at, 0, v == "TOP" and -f.off or f.off)
+    f:SetPoint(v, anchor, v, 0, v == "TOP" and -f.off or f.off)
   end
 end
 AC.Restack = restack
@@ -243,13 +254,12 @@ function AC.Show(card)
   if still then -- past the last card, the others stay where they are
     gaps = true
     local prev = shown[#shown - 1]
-    local _, v, h = pin()
-    local at = v .. (h or "")
+    local v = pin()
     f.off = prev and prev.off + prev:GetHeight() + STACK or 0
     fit()
     place()
     f:ClearAllPoints()
-    f:SetPoint(at, anchor, at, 0, v == "TOP" and -f.off or f.off)
+    f:SetPoint(v, anchor, v, 0, v == "TOP" and -f.off or f.off)
   else
     restack()
   end

@@ -1,4 +1,4 @@
--- The sale, won and undercut cards sit flush against any screen edge or corner (FAL-485): the stack hangs from the corner
+-- The sale, won and undercut cards (centred on the stack's line since FAL-599) sit flush against any screen edge or corner (FAL-485): the stack hangs from the corner
 -- nearest to where it is dropped and grows away from that edge, however wide or tall it is. The cards have an even border
 -- in every skin, are 25% larger than the game's own highlight text, wrap a long item name instead of cutting it, and a
 -- sale reads "2s 75c · mail in ~1h" without "after the cut".
@@ -106,18 +106,22 @@ return {
       P.wait(1)
       dropAt(h, v)
       local pos = P.db().settings.alertPos
-      P.eq(pos and pos.point, name, "the spot hangs from the " .. name .. " corner")
+      P.eq(pos and pos.point, v, "the spot hangs from the " .. v:lower() .. " edge")
       P.game("the next stack of cards arrives", function() for _, f in ipairs(cards(P)) do AC.Close(f) end end)
       stack()
       P.wait(1)
       local list = cards(P)
       P.eq(#list, AC.MAX, "the stack shows " .. AC.MAX .. " cards")
       onScreen(P, name)
-      -- the card nearest the corner sits against both edges, and every card lines up with the pinned side
-      local near = list[v == "TOP" and 1 or 1]
+      -- the widest card sits against the side edge, and every card is centred on the stack's line (FAL-599)
+      local near = list[1]
+      local widest = list[1]
+      for _, f in ipairs(list) do if f:GetWidth() > widest:GetWidth() then widest = f end end
+      if h == "LEFT" then P.expect(math.abs(widest:GetLeft()) < 0.5, name .. ": the widest card is flush with the left edge", tostring(widest:GetLeft()))
+      else P.expect(math.abs(widest:GetRight() - sw) < 0.5, name .. ": the widest card is flush with the right edge", tostring(widest:GetRight())) end
       for i, f in ipairs(list) do
-        if h == "LEFT" then P.expect(math.abs(f:GetLeft()) < 0.5, name .. ": card " .. i .. " is flush with the left edge", tostring(f:GetLeft()))
-        else P.expect(math.abs(f:GetRight() - sw) < 0.5, name .. ": card " .. i .. " is flush with the right edge", tostring(f:GetRight())) end
+        P.expect(math.abs((f:GetLeft() + f:GetRight()) / 2 - (widest:GetLeft() + widest:GetRight()) / 2) < 0.5,
+          name .. ": card " .. i .. " is centred on the stack's line")
       end
       if v == "TOP" then
         P.expect(math.abs(near:GetTop() - sh) < 0.5, name .. ": the first card is flush with the top edge", tostring(near:GetTop()))
