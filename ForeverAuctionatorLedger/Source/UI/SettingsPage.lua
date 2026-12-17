@@ -1238,7 +1238,7 @@ local function buildSections(add, page)
         periods[#periods + 1] = { value = p.key, text = text }
       end
       o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
-      o:help(L["The time span the lines are read over: market value, volatility, volume and your sales. The trend reads the last day."])
+      o:help(L["The time span the lines are read over: market value, volatility, volume and your sales. Each Trend line keeps its own span: 1d, 7d or 30d."])
       -- no cog behind Period: a cell's cog and its (?) share one column, and every row here has a (?)
       o:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
         tipSet(function(cfg, v) cfg.trendThreshold = v end))
