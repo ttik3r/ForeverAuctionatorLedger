@@ -2232,6 +2232,44 @@ function S.DecorateDrawer(f)
   if close then close:Hide() end
 end
 
+-- The logo in a window's top-left corner, in the theme's chrome (S.DecorateWindow first): the portrait medallion (the
+-- head in the template's PortraitContainer under its own ring art), the flat chrome's corner medallion, or a small
+-- circle at the left of a plain title bar. `logo` is an S.GoblinSwitch; it is raised above the frame's chrome. Returns
+-- its right edge from the window's left edge (0 for the plain circle, which stays in the title bar), where text beside
+-- it can start (past the portrait's ring art), and the frame level of the chrome (what docks over it goes above).
+local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
+local LOGO_GAP = 2 -- between the flat corner medallion's right edge and what starts right of it
+function S.DockLogo(f, logo)
+  local fc = f.flatChrome
+  local lvl = f:GetFrameLevel()
+  for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
+    local c = f[k]
+    if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+  end
+  logo:SetFrameLevel(lvl + 5)
+  logo:ClearAllPoints()
+  if fc and fc.close:IsShown() then
+    local titleH = S.Metric("titleH")
+    local d, c = S.CornerGeometry(titleH)
+    logo:SetCorner(titleH)
+    logo:SetPoint("CENTER", f, "TOPLEFT", c, -c)
+    local right = c + d / 2 + LOGO_GAP
+    return right, right + 4, lvl
+  elseif S.theme.chrome.portrait then
+    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+    if pt then -- older templates keep the portrait on the frame itself
+      logo:SetPortrait(pt:GetParent(), pt)
+      return PORTRAIT_RIGHT, PORTRAIT_RIGHT + 10, lvl
+    end
+    logo:SetDiameter(56)
+    logo:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
+    return PORTRAIT_RIGHT, PORTRAIT_RIGHT + 4, lvl
+  end
+  logo:SetDiameter(22)
+  logo:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
+  return 0, 36, lvl
+end
+
 -- ## Sparkline and progress bar -------------------------------------------------
 
 local function downsample(values, n)
