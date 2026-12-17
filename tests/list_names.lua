@@ -108,9 +108,22 @@ return function(A, eq, fresh, NOW)
   setup(newAPI(), deadMgr)
   N.toldGone = false
   put("(FAL) Targets", { "Linen" }); put("Ledger Targets", { "Cloth" })
-  eq(N.DropGone(), true, "a delete Auctionator refuses is not tried again")
+  eq(N.DropGone(), false, "a delete Auctionator refuses is not marked done")
   eq(lists["(FAL) Targets"] ~= nil and lists["Ledger Targets"] ~= nil, true, "the lists stay for the player to delete")
   eq(#printed, 1, "the player is told once, for every list")
+  eq(N.DropGone(), false, "it is tried again"); eq(#printed, 1, "told once a session")
+  eq(A.DB.Get().listsDropped, nil, "and never marked done")
+  -- Auctionator unable to tell whether a list exists (its lists not loaded yet at login): tried again, quietly
+  setup()
+  N.toldGone = false
+  put("(FAL) Targets", { "Linen" })
+  local realDelete = H.DeleteShoppingList
+  H.DeleteShoppingList = function(name) return nil, A.L["Auctionator could not tell whether \"%s\" exists"]:format(name) end
+  eq(N.DropGone(), false, "cannot tell: not done"); eq(A.DB.Get().listsDropped, nil, "not marked")
+  eq(#printed, 0, "nothing said")
+  H.DeleteShoppingList = realDelete
+  eq(N.DropGone(), true, "once Auctionator can tell, the list goes")
+  eq(lists["(FAL) Targets"] == nil and A.DB.Get().listsDropped == true, true, "deleted and marked done")
 
   -- ## the same list twice in Auctionator (FAL-536): one is left, holding every entry, and using the Vendor action
   -- again and again keeps it one. Auctionator's API replaces only the first list of a name, so a second one stays for good.

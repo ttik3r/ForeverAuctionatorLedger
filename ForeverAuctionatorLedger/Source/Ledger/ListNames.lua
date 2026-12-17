@@ -102,9 +102,10 @@ function N.Tidy()
 end
 
 -- Lists of features the Ledger no longer has: Targets (FAL-621), with its earlier names. Deleted from Auctionator once
--- per save: AHLEDGER_DB.listsDropped is set when no list is left to try. A deletion the Auction House being open holds
--- back is tried again when the AH closes or at the next login; one Auctionator refuses is not tried again: the player
--- is told once to delete it by hand.
+-- per save: AHLEDGER_DB.listsDropped is set once each list is known gone (deleted or not there). Any other answer is
+-- tried again when the AH closes or at the next login: the AH open or Auctionator unable to tell whether the list
+-- exists (its lists not loaded yet) quietly; a deletion Auctionator refuses tells the player once a session to delete
+-- it by hand.
 N.GONE = { "(FAL) Targets", "Ledger Targets", "AHLedger Crafts" }
 N.toldGone = false
 function N.DropGone()
@@ -116,11 +117,12 @@ function N.DropGone()
   local pending = false
   for _, name in ipairs(N.GONE) do
     local ok, why = H.DeleteShoppingList(name, { background = true })
-    if ok == nil and why == H.WAIT_AH then
+    if ok == nil then
       pending = true
-    elseif ok == nil and not N.toldGone then
-      N.toldGone = true
-      A.Print(L["The old \"%s\" Auctionator List could not be removed; delete it on Auctionator's Shopping tab."]:format(name))
+      if why ~= H.WAIT_AH and why ~= L["Auctionator could not tell whether \"%s\" exists"]:format(name) and not N.toldGone then
+        N.toldGone = true
+        A.Print(L["The old \"%s\" Auctionator List could not be removed; delete it on Auctionator's Shopping tab."]:format(name))
+      end
     end
   end
   if not pending then db.listsDropped = true end

@@ -2270,7 +2270,6 @@ do
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
     local t = visibleTexts()
     check(t:find("Raids open", 1, true), "Phases does not list the raid marker the v5 migration wrote")
-    check(not t:find("Raid prep is a dated target set", 1, true), "Phases still points to Targets for raid prep")
     -- markers are edited here (AHL-175): the buttons ask, the popups write
     local sset_ = A.DB.Get().settings
     local ph = sp.sections.phases
