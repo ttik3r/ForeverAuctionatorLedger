@@ -560,7 +560,17 @@ do
     PG.tick(0.05); checkNoErrors("Level up from 1")
     sum = plain(lp.summaryFS:GetText())
     check(sum:find(cook .. " 1 to", 1, true), "Level up: Not learned should plan from skill 1, got " .. sum)
-    check(#rowsOf(function(r) return r.sel.key == cook and r.fill:IsShown() end) == 1, "Level up: the from-1 profession shows as the picked row")
+    local nlRow = lp.notLearnedRow
+    check(visible(nlRow) and nlRow.sel.key == cook and nlRow.fill:IsShown(), "Level up: the from-1 profession shows as the picked row")
+    -- FAL-638: Not learned is its own section under the rail; the route line, the steps and To learn are three sections
+    local rail, nl = lp.railColumn, lp.notLearnedColumn
+    check(nl:GetTop() <= rail:GetBottom() - 1 and nl:GetLeft() == rail:GetLeft(), "Level up: Not learned should sit under the rail")
+    local line, steps, learn = lp.routeSections[1], lp.routeSections[2], lp.routeSections[3]
+    check(visible(learn) and line:GetBottom() > steps:GetTop() and steps:GetBottom() > learn:GetTop(),
+      "Level up: the route line, the steps and To learn should stack in that order")
+    local share = learn:GetHeight() / (steps:GetHeight() + learn:GetHeight())
+    check(share > 0.25 and share < 0.4, ("Level up: To learn should take about a third under the route line, got %.2f"):format(share))
+    check(lp.learnRows.items[1]:GetParent() ~= lp.rungs.items[1]:GetParent(), "Level up: To learn should scroll on its own")
     -- FAL-608: a plan from 1 offers every cap and learns what it lacks (the To learn list under the route)
     local caps = {}
     for _, b in ipairs(lp.capButtons) do if visible(b) then caps[#caps + 1] = plain(b:GetText()) end end
@@ -579,8 +589,9 @@ do
     -- the Recipes switch: known only, then the trainer's back
     click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Only recipes I know"), "Level up: Only recipes I know")
     PG.tick(0.05); checkNoErrors("Level up known only")
-    check(lp.waysButton:GetText() == "Known recipes" and not visible(lp.learnRows.items[1]),
-      "Level up: known only should learn nothing, got " .. tostring(lp.waysButton:GetText()))
+    check(lp.waysButton:GetText() == "Known recipes" and not visible(lp.learnRows.items[1]) and not visible(learn)
+      and math.abs(steps:GetBottom() - lp.detailColumn:GetBottom()) < 1,
+      "Level up: known only should learn nothing and the steps take To learn's room, got " .. tostring(lp.waysButton:GetText()))
     click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Trainer recipes"), "Level up: Trainer recipes")
     PG.tick(0.05); checkNoErrors("Level up trainer recipes")
     check(lp.waysButton:GetText() == "Known + Trainer" and visible(lp.learnRows.items[1]),

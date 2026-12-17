@@ -1505,6 +1505,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Resale: 80% of the AH price, at most a quarter of a week's sales · cooldown crafts never planned"] = "轉售：拍賣場價格的 80%，最多為一週銷量的四分之一 · 從不規劃有冷卻的製造"
   L["Route"] = "路線"
   L["Step"] = "步驟"
+  L["Steps"] = "步驟"
   L["The plan needs %d"] = "計畫需要 %d"
   L["The route is kept for %s."] = "已為 %s 保留路線。"
   L["This step"] = "本步"
