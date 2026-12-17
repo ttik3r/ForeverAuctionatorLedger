@@ -127,6 +127,9 @@ end
 
 -- ## the logged-in character --------------------------------------------------------------------------------------
 -- The last character the ledger saw ("Name-Realm"), its realm and faction (the house of its records is "Realm-Faction").
+-- Forever's realm string is the ruleset: a save from before FAL-593 can name the last character "First-Surname" (the
+-- surname answered as the realm), which the client answers as "First Surname" on the saved ruleset (db.lastRuleset).
+local RULESETS = { Normal = true, PvP = true, RP = true, RPPvP = true, Hardcore = true }
 local function identity(db)
   local char, realm = db.lastChar, db.lastRealm
   if type(char) ~= "string" or type(realm) ~= "string" then
@@ -136,6 +139,9 @@ local function identity(db)
   end
   assert(type(char) == "string", "the ledger save names no character")
   local name = char:match("^(.*)%-" .. (realm or ""):gsub("%p", "%%%0") .. "$") or char
+  if realm and not RULESETS[realm] and RULESETS[db.lastRuleset] and not name:find(" ", 1, true) then
+    name, realm = name .. " " .. realm, db.lastRuleset
+  end
   local faction, seen = "Alliance", {}
   for _, list in ipairs({ db.sales, db.purchases }) do
     for _, r in ipairs(list or {}) do
