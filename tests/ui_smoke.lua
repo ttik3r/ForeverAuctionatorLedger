@@ -5602,7 +5602,7 @@ do
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
-      local frames = { vd.chips.deals, vd.chips.craft, list.frame, dp.createButton }
+      local frames = { vd.chips.deals, vd.chips.craft, vd.chips.minBox, vd.chips.maxBox, list.frame, dp.createButton }
       local page, shown = rect(dp.frame), {}
       check((section == "craft" and #vd.craftRows or #vd.rows) >= 1, "vendor " .. where .. ": no rows to lay out")
       check(list.frame:IsShown() and not (section == "craft" and vd.list.frame:IsShown()) and not (section == "deals" and vd.craftList.frame:IsShown()), "vendor " .. where .. ": the wrong list shows")
@@ -5620,6 +5620,56 @@ do
         end
       end
     end
+  end
+  -- FAL-609: the Min profit and Max price boxes beside the section chips hide the rows they rule out as you type (the
+  -- page walks for the best rows that pass them); empty boxes bring every row back
+  do
+    vd:SetSection("deals"); tickSeconds(0.3); tickWalks()
+    local minBox, maxBox, s = vd.minProfitBox, vd.maxPriceBox, A.DB.Get().settings
+    local function typeIn(box, text)
+      click(box.edit, "vendor filter box")
+      box.edit:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      tickSeconds(0.3); tickWalks(); checkNoErrors("vendor filter " .. text)
+    end
+    local all, best, cheapest = #vd.rows, 0, math.huge
+    for _, r in ipairs(vd.rows) do best, cheapest = math.max(best, r.profit), math.min(cheapest, r.price) end
+    local atBest, atCheapest = 0, 0
+    for _, r in ipairs(vd.rows) do
+      if r.profit >= best then atBest = atBest + 1 end
+      if r.price <= cheapest then atCheapest = atCheapest + 1 end
+    end
+    check(visible(minBox) and visible(maxBox) and visibleTexts():find("MIN PROFIT", 1, true) and visibleTexts():find("MAX PRICE", 1, true)
+      and (minBox.edit.placeholder:GetText() or ""):find("empty = ", 1, true) and (maxBox.edit.placeholder:GetText() or ""):find("empty = no limit", 1, true),
+      "Vendor: the Min profit and Max price boxes should show beside the section chips with their empty values as placeholders")
+    check(minBox:GetRight() < maxBox:GetLeft() and vd.chips.craft:GetRight() < minBox:GetLeft(), "Vendor: the chips, then Min profit, then Max price")
+    check(all > atBest and all > atCheapest, "Vendor: the dummy data should have rows under the best profit and over the cheapest price, got "
+      .. all .. ", " .. atBest .. ", " .. atCheapest)
+    typeIn(minBox, A.Util.PlainMoney(best))
+    check(s.vendorMinProfit == best and #vd.rows == atBest, "Vendor: Min profit at the best row's profit should keep only it, got " .. #vd.rows)
+    typeIn(minBox, A.Util.PlainMoney(best + 1))
+    check(#vd.rows == 0 and visibleTexts():find(A.L["Current min profit: %s"]:format(""), 1, true) ~= nil,
+      "Vendor: Min profit over every row should empty the list and name the minimum, got " .. #vd.rows)
+    vd:SetSection("craft"); tickSeconds(0.3); tickWalks()
+    local under = 0
+    for _, r in ipairs(vd.craftRows) do if r.profit < best + 1 then under = under + 1 end end
+    check(under == 0, "Vendor: Min profit should hide the Craft for vendor rows under it too, got " .. under)
+    vd:SetSection("deals"); tickSeconds(0.3)
+    typeIn(minBox, "")
+    check(s.vendorMinProfit == nil and #vd.rows == all, "Vendor: an empty Min profit should bring every row back, got " .. #vd.rows)
+    typeIn(maxBox, A.Util.PlainMoney(cheapest))
+    local over = 0
+    for _, r in ipairs(vd.rows) do if r.price > cheapest then over = over + 1 end end
+    check(s.vendorMaxPrice == cheapest and #vd.rows >= atCheapest and over == 0,
+      "Vendor: Max price at the cheapest row's price should keep only rows priced at it, got " .. #vd.rows .. " (" .. over .. " over)")
+    vd:SetSection("craft"); tickSeconds(0.3); tickWalks()
+    over = 0
+    for _, r in ipairs(vd.craftRows) do if r.cost > cheapest then over = over + 1 end end
+    check(over == 0, "Vendor: Max price should hide the Craft for vendor rows whose materials cost more, got " .. over)
+    vd:SetSection("deals"); tickSeconds(0.3)
+    typeIn(maxBox, "")
+    check(s.vendorMaxPrice == nil and #vd.rows == all, "Vendor: an empty Max price should bring every row back, got " .. #vd.rows)
+    PG.key("Enter"); tickSeconds(0.2)
   end
   vd:SetSection("deals")
   C_Item.GetItemInfo = realInfo
