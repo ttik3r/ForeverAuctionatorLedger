@@ -1145,7 +1145,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- The detail pane (FAL-451): a click on a scan listing, a Recommended deal or a Flips row selects it and the pane on the
   -- right says why it is there (Ledger/SniperDetail.lua). It narrows the lists, which drop their optional columns for
-  -- it. Clicking the selected row, the x or leaving the view closes it; Item details opens the item peek. One
+  -- it. Clicking the selected row, the x or leaving the view closes it; Market graph opens the item peek. One
   -- selection at a time: { kind = "hit" | "pick" | "flip", itemID, auctionID (hit), key and dir (flip) }.
   local detail = UI.CreateSniperDetail(sn, {
     onClose = function() page:Select() end,

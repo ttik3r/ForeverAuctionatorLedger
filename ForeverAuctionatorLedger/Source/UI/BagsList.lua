@@ -168,6 +168,7 @@ function UI.CreateBagsList(parent, opts)
         return UI.OpenItemMenu(self, it.itemID)
       end
       if UI.TakeItemClick(it.itemID) then return end -- an item box with focus takes a shift-click
+      if UI.SearchItemClick(it.link or it.itemID, self.e.name) then return end -- Shift with the AH open: the Shopping tab searches it
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click opens Market; the AH closed: the item peek
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)

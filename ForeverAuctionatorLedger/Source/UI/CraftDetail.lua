@@ -102,9 +102,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onPeek)
   f:Hide()
   d.frame = f
 
-  -- Head: Back, the product, Item details (the peek).
+  -- Head: Back, the product, Market graph (the peek).
   d.back = S.FitWidth(S.Button(f, L["< Crafts"], 80, "compact", function() onBack() end), 80)
-  d.peekButton = S.FitWidth(S.Button(f, L["Item details"], 110, "compact", function() if d.row then onPeek(d.row.itemID) end end), 110)
+  d.peekButton = S.FitWidth(S.Button(f, L["Market graph"], 110, "compact", function() if d.row then onPeek(d.row.itemID) end end), 110)
   -- Guide me (FAL-500): an unlearned recipe's source through Polestar, shown only while it can guide
   d.guideButton = S.FitWidth(S.Button(f, L["Guide me (Polestar)"], 130, "compact", function()
     local lw = d.row and d.row.learn

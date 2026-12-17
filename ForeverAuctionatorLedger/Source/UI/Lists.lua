@@ -323,6 +323,8 @@ local function initRow(list, row, data)
       end
       if d.link and chatBoxActive() and IsModifiedClick and IsModifiedClick("CHATLINK") then
         pcall((ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink, d.link)
+      elseif button ~= "RightButton" and UI.SearchItemClick(d.link or d.itemID, d.itemName) then
+        return -- Shift-click with the AH open: the item on Auctionator's Shopping tab
       elseif list.opts.onClick then
         list.opts.onClick(d, button, self)
       end
@@ -858,7 +860,8 @@ function UI.PeekRow(d)
 end
 
 -- The click of an item row of a tool whose rows go on a shopping list (Disenchant, Vendor, Crates): a click peeks at the
--- item, Shift-click runs act(row data), the list's old click. Shift-click never opens the Market page.
+-- item, Shift-click runs act(row data), the list's old click (with the AH open the list searches the item instead,
+-- UI.SearchItemClick). Shift-click never opens the Market page.
 function UI.ActionRowClick(act)
   return function(d)
     if IsShiftKeyDown and IsShiftKeyDown() then return act(d) end

@@ -1181,7 +1181,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["%s %s. Can learn: %s"] = "%s %s。可学习：%s"
   L["Recipe costs %s"] = "配方价格%s"
   L["No profit: a price is missing, or it makes no item"] = "无利润：缺少价格，或不产出物品"
-  L["Item details"] = "物品详情"
+  L["Market graph"] = "市场图表"
   -- UI/CooldownsList.lua, Ledger/Cooldowns.lua
   L["Cooldowns"] = "冷却"
   L["Ready"] = "就绪"

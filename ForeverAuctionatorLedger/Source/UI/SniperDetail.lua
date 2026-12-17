@@ -24,7 +24,7 @@ function UI.TrustCheckText(c)
   return S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted")
 end
 
--- parent: the Sniper frame the pane sits on; opts.onClose(): the x button; opts.onItem(itemID): Item details.
+-- parent: the Sniper frame the pane sits on; opts.onClose(): the x button; opts.onItem(itemID): Market graph.
 -- Returns { frame, Show(model, name), Hide(), Layout(), Key() }.
 function UI.CreateSniperDetail(parent, opts)
   local d = { facts = {}, checks = {} }
@@ -35,7 +35,7 @@ function UI.CreateSniperDetail(parent, opts)
   d.close = S.FitWidth(S.Button(f, "x", 24, "compact", function() if opts.onClose then opts.onClose() end end), 24)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
   d.title:SetWordWrap(false)
-  d.item = S.FitWidth(S.Button(f, L["Item details"], 100, "compact", function() if d.model and opts.onItem then opts.onItem(d.model.itemID) end end), 100)
+  d.item = S.FitWidth(S.Button(f, L["Market graph"], 100, "compact", function() if d.model and opts.onItem then opts.onItem(d.model.itemID) end end), 100)
   d.rule = S.Divider(f, C.label, 0.35)
 
   d.scroll = CreateFrame("ScrollFrame", nil, f)

@@ -243,7 +243,7 @@ function UI.CreateBagsColumns(parent)
       elseif e and e.it and e.it.itemID and button == "RightButton" then
         if GameTooltip then GameTooltip:Hide() end
         UI.OpenItemMenu(self, e.it.itemID)
-      elseif e and e.it and e.it.itemID then
+      elseif e and e.it and e.it.itemID and not UI.SearchItemClick(e.it.link or e.it.itemID, e.name) then -- Shift with the AH open: the Shopping tab searches it
         UI.PeekItem(e.it.itemID)
       end
     end)
