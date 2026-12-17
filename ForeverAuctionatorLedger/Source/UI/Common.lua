@@ -95,6 +95,16 @@ function UI.ShortRangeName(range)
   for _, r in ipairs(A.Market.RANGES) do if r.key == range then return r.label end end
 end
 
+-- An item's link, for a list row's hover and for linking it: the client's, else built from its name.
+function UI.ItemLink(id, name)
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if fn then
+    local ok, _, link = pcall(fn, id)
+    if ok and type(link) == "string" and link ~= "" then return link end
+  end
+  return ("%s|Hitem:%d::::::::|h[%s]|h|r"):format(UI.Skin.QualityColor(id), id, name)
+end
+
 -- A value that is not known yet (shown dim: S.Color(UI.UNKNOWN, "dim")): an en dash, never "?" (the tooltip says why).
 UI.UNKNOWN = "\226\128\147"
 

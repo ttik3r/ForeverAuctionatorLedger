@@ -1,8 +1,8 @@
--- Crafts > Transmutes (FAL-442, FAL-615): the profession cooldown crafts (transmutes, Mooncloth), opened over the Crafts
+-- Crafts > Transmutes (FAL-442, FAL-615, FAL-624): the profession cooldown crafts (transmutes, Mooncloth), opened over the Crafts
 -- list by the bar's "Transmutes" button, in two views (settings.transmutesView, chips on top of the list):
 --   All (the default): every cooldown recipe of the recipe data, any profession, once: who knows it (or Not learned),
 --     its length, what one craft earns after the AH cut and per day, and for one nobody knows the recipe's price and the
---     days it takes to pay back.
+--     days it takes to pay back. Under each recipe, the item it makes and that item's price each.
 --   My timers: one row per cooldown of each of your characters (recipes that share one are one row), ready ones first,
 --     then the soonest.
 -- From Ledger/Cooldowns.lua (CD.Rows). Read-only: a row opens the product in Market.
@@ -16,7 +16,9 @@ local EMPTY = L["No profession cooldowns recorded yet.\nOpen each character's pr
 
 -- parent: the page frame; anchor: the frame the list sits under; a click peeks at the item (UI.PeekItem).
 -- Returns { list (the shown view's), lists = { all, timers }, frame, rows (the shown view's), Refresh() -> help spec,
--- SetView(view), View() }.
+-- SetView(view), View() }. All's rows stand for CD.Rows' recipes (their fields read through) with the recipe item as
+-- itemID (no icon without one: then the product's); each puts its item row, r.sub = { childOf = the recipe row, itemID
+-- = the product }, right after it (UI.CreateList row.childOf).
 function UI.CreateCooldownsList(parent, anchor)
   local obj = { rows = {}, all = {}, timers = {}, lists = {} }
   local function dash() return S.Color("-", "dim") end
@@ -26,16 +28,27 @@ function UI.CreateCooldownsList(parent, anchor)
   local function payback(r)
     return r.payback and (r.payback == 1 and L["%s day"] or L["%s days"]):format(r.payback) or dash()
   end
+  -- All's cells for the item row under a recipe: empty, apart from the item and its price each under Profit.
+  local function ofRecipe(text) return function(r) return not r.childOf and text(r) or "" end end
+  local function recipeText(r)
+    if not r.childOf then return r.recipeItemID and S.ItemName(r.name, r.recipeItemID) or r.name end
+    local name, made = S.ItemName(r.itemName, r.itemID, r.link), r.childOf.units
+    return made and made > 1 and (name .. " " .. S.Color(L["x%s"]:format(made), "dim")) or name
+  end
   local allCols = {
-    { key = "name", title = L["Recipe"], weight = 26, firstAsc = true, text = function(r) return r.name end },
-    { key = "who", title = L["Known by"], weight = 14, firstAsc = true, text = function(r)
-      return r.kind == "known" and r.who or S.Color(L["Not learned"], "dim") end },
-    { key = "len", title = L["Every"], width = 60, drop = 2, text = every },
-    { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", drop = 1, text = profit },
-    { key = "perDay", title = L["Per day"], width = 80, align = "RIGHT", text = perDay },
-    { key = "price", title = L["Price"], width = 76, align = "RIGHT", drop = 3, text = function(r)
-      return r.price and U.CoinsShort(r.price) or dash() end },
-    { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT", text = payback },
+    { key = "name", title = L["Recipe"], weight = 26, firstAsc = true, kind = "item", text = recipeText },
+    { key = "who", title = L["Known by"], weight = 14, firstAsc = true, text = ofRecipe(function(r)
+      return r.kind == "known" and r.who or S.Color(L["Not learned"], "dim") end) },
+    { key = "len", title = L["Every"], width = 60, drop = 2, text = ofRecipe(every) },
+    { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", drop = 1, text = function(r)
+      if not r.childOf then return profit(r) end
+      local v = r.childOf.value
+      return v and S.Color(U.CoinsShort(v), "dim") or dash()
+    end },
+    { key = "perDay", title = L["Per day"], width = 80, align = "RIGHT", text = ofRecipe(perDay) },
+    { key = "price", title = L["Price"], width = 76, align = "RIGHT", drop = 3, text = ofRecipe(function(r)
+      return r.price and U.CoinsShort(r.price) or dash() end) },
+    { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT", text = ofRecipe(payback) },
   }
   local timerCols = {
     { key = "who", title = L["Character"], weight = 14, firstAsc = true, text = function(r) return r.who end },
@@ -47,6 +60,13 @@ function UI.CreateCooldownsList(parent, anchor)
   }
   local function tooltip(r, tip)
     tip = S.TipOn(tip)
+    if r.childOf then -- the item row: the item's own tooltip (the list set it from r.link) and its price
+      local p = r.childOf
+      tip:Line(" ")
+      if p.value then tip:Line(L["Market value: %s each"]:format(U.Coins(p.value, true)), nil, true) end
+      if (p.units or 1) > 1 then tip:Line(L["One craft makes %d."]:format(p.units), "dim", true) end
+      return
+    end
     tip:Line(r.name, "white")
     if r.char then tip:Line(r.char) end
     if r.chars and #r.chars > 0 then tip:Line(L["Known by"] .. ": " .. A.RecipeSources.Names(r.chars, nil, 99), nil, true) end
@@ -111,10 +131,16 @@ function UI.CreateCooldownsList(parent, anchor)
     if self.onMessage then self.onMessage(self:Refresh()) end
   end
 
+  -- The rows sorted, each followed by its item row: an item row never sorts on its own.
   function obj:Sort()
     local l = self.list
     Q.Sort(self.rows, l.sortKey, l.sortAsc)
-    l:SetRows(self.rows)
+    local shown = {}
+    for _, r in ipairs(self.rows) do
+      shown[#shown + 1] = r
+      if r.sub then shown[#shown + 1] = r.sub end
+    end
+    l:SetRows(shown)
   end
 
   local function nameOf(id)
@@ -159,10 +185,17 @@ function UI.CreateCooldownsList(parent, anchor)
         timers[#timers + 1] = r
       end
     end
+    local shownAll = {}
     for _, r in ipairs(all) do
       if r.chars then r.who = A.RecipeSources.Names(r.chars, chars, 2) end
+      local w = setmetatable({ itemID = r.recipeItemID, noIcon = not r.recipeItemID or nil }, { __index = r })
+      if r.itemID then
+        local n = nameOf(r.itemID)
+        w.sub = { childOf = w, itemID = r.itemID, itemName = n or L["Item %s"]:format(r.itemID), link = n and UI.ItemLink(r.itemID, n) }
+      end
+      shownAll[#shownAll + 1] = w
     end
-    self.timers, self.all = timers, all
+    self.timers, self.all = timers, shownAll
     showView()
     local v = self:View()
     self:Sort()

@@ -28,15 +28,6 @@ function UI.CreateCanLearnList(parent, anchor)
     local made = r.childOf and r.childOf.productQty
     return made and made > 1 and (name .. " " .. S.Color(L["x%s"]:format(made), "dim")) or name
   end
-  -- The item's link, for its hover and for linking it: the client's, else built from its name.
-  local function linkOf(id, name)
-    local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if fn then
-      local ok, _, link = pcall(fn, id)
-      if ok and type(link) == "string" and link ~= "" then return link end
-    end
-    return ("%s|Hitem:%d::::::::|h[%s]|h|r"):format(S.QualityColor(id), id, name)
-  end
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
@@ -327,7 +318,7 @@ function UI.CreateCanLearnList(parent, anchor)
     local n = M.NameOf(r.itemID)
     if n then
       r.itemName, r.named = n, true
-      if r.childOf then r.link = linkOf(r.itemID, n) end
+      if r.childOf then r.link = UI.ItemLink(r.itemID, n) end
       return
     end
     if not r.asked then M.RequestName(r.itemID); r.asked = true end
