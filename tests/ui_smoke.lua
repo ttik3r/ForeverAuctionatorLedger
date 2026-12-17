@@ -32,6 +32,45 @@ local function tipText()
   return plain(table.concat(lines, "\n"))
 end
 
+-- FAL-583: the Owned block of a tooltip as the player reads it, one string per row ("    Aldric [bags]4 [bank]2 | 6"): the
+-- icons as words in brackets, colours dropped; the rows from "Owned" on, up to the first row that is not indented.
+local OWNED_WORD = { Bag_10_Blue = "[bags]", Box_02 = "[bank]", Letter_15 = "[mail]", Auctioneer = "[ah]", Classes = "[class]" }
+local function ownedRows(lines)
+  local out, on = {}, false
+  for _, l in ipairs(lines or {}) do
+    local text = plain((tostring(l.text or ""):gsub("|T(.-)|t", function(spec)
+      for key, word in pairs(OWNED_WORD) do if spec:find(key, 1, true) then return word end end
+      return "[?]"
+    end)))
+    if text:find("^Owned") then on = true
+    elseif on and not text:find("^    ") then break end
+    if on then out[#out + 1] = text .. " | " .. plain(l.right) end
+  end
+  return out
+end
+-- Units of item id on three characters (the current one and two others), the old values to put back; places = { bags, bank, mail }.
+local function holdItem(id, mine, other1, other2)
+  local db, me = A.DB.Get(), A.Util.Char()
+  local others = {}
+  for c in pairs(db.inv) do if c ~= me then others[#others + 1] = c end end
+  table.sort(others)
+  local holders = { { me, mine }, { others[1], other1 }, { others[2], other2 } }
+  local undo = {}
+  for _, h in ipairs(holders) do
+    local inv = db.inv[h[1]]
+    for i, place in ipairs({ "bags", "bank", "mail" }) do
+      inv[place] = inv[place] or {}
+      undo[#undo + 1] = { inv[place], inv[place][id] }
+      inv[place][id] = h[2][i] > 0 and h[2][i] or nil
+    end
+  end
+  A.Data.Changed(); A.ItemStats.Invalidate()
+  return holders, function()
+    for i = #undo, 1, -1 do undo[i][1][id] = undo[i][2] end
+    A.Data.Changed(); A.ItemStats.Invalidate()
+  end
+end
+
 -- Text of a FontString, Button or EditBox. Plain Frames and ScrollFrames have no GetText; the class chain is walked
 -- with rawget so the playground's missing-API probe (PG.missing) is not triggered by the check.
 local function hasGetText(f)
@@ -2974,6 +3013,14 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
     check(linkRow, "no sold row with an item link to hover")
     if linkRow then
       local cfg = A.Tooltip.Config()
+      local function hoverLines()
+        PG.fire(GameTooltip, "OnTooltipCleared") -- the game clears the tooltip before it fills it again; the add-on's block follows that
+        linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+        local lines = {}
+        for i, l in ipairs(GameTooltip._lines or {}) do lines[i] = l end
+        GameTooltip:Hide()
+        return lines
+      end
       local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
         local t = tipText(); GameTooltip:Hide(); return t end
       cfg.listRows, cfg.lines.sold, cfg.lines.sellThrough = true, "always", "always"
@@ -2984,6 +3031,31 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       cfg.lines.sellThrough = "off"
       check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
       cfg.lines.sellThrough = "always"
+      do -- FAL-583: the Owned block, with the line On: a row for each character holding the item, an icon and count for each place with units
+        local id = tonumber(tostring(linkRow._pgData.link):match("item:(%d+)"))
+        local holders, undo = holdItem(id, { 4, 2, 0 }, { 0, 900, 3 }, { 100, 0, 0 })
+        tickSeconds(0.3) -- the list redraws after a data change: hover the row it has now
+        linkRow = rowWhere(function(d) return d.kind == "sold" and tostring(d.link):find("item:" .. id .. ":", 1, true) ~= nil end) or linkRow
+        local me = A.Util.Char()
+        cfg.lines.owned = "off"; A.ItemStats.Invalidate()
+        check(#ownedRows(hoverLines()) == 0, "the Owned line is Off but its rows show")
+        cfg.lines.owned = "always"; A.ItemStats.Invalidate()
+        local rows = ownedRows(hoverLines())
+        check(tonumber(tostring(rows[1]):match("^Owned | (%d+)$") or 0) >= 1009, "the Owned header does not carry the total, 1009 and more: " .. tostring(rows[1]))
+        check(#rows >= 4 and #rows <= 6, "the block has " .. #rows .. " rows: " .. table.concat(rows, " // "))
+        local function rowOf(c)
+          for _, r in ipairs(rows) do if r:find(holders[c][1]:match("^[^-]+"), 1, true) then return r end end
+          return ""
+        end
+        check(rows[2] and rows[2] == rowOf(1), "the current character's row is not first: " .. tostring(rows[2]))
+        check(rowOf(1):find("[bags]4 [bank]2", 1, true) and not rowOf(1):find("[mail]", 1, true), "the current character's places: " .. rowOf(1))
+        check(rowOf(2):find("[bank]900 [mail]3", 1, true) and not rowOf(2):find("[bags]", 1, true), "another character's bank and mail, no bags icon: " .. rowOf(2))
+        check(rowOf(3):find("[bags]100", 1, true) and not rowOf(3):find("[bank]", 1, true) and not rowOf(3):find("[mail]", 1, true),
+          "a character with only bag units shows more than its bags: " .. rowOf(3))
+        for _, r in ipairs(rows) do check(not r:find("[bags]0", 1, true) and not r:find("[bank]0", 1, true) and not r:find("[mail]0", 1, true) and not r:find("[ah]0", 1, true), "a place with none shows an icon: " .. r) end
+        undo()
+        cfg.lines.owned = "off"; A.ItemStats.Invalidate()
+      end
       cfg.listRows = false
       check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
       -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
@@ -8014,6 +8086,26 @@ do
     if listTo(mb) then click(mb, "mob line Alt"); tickSeconds(0.2) end
     check(cfg().lines.mobWorth == "alt", "the mob line's Alt button stored " .. tostring(cfg().lines.mobWorth))
     selectSample(1, "gear sample")
+
+    -- FAL-583: the preview draws the Owned block as a player sees it: the header with the total, a row for each character
+    local gear = TE.Samples()[1]
+    if gear and gear.id then
+      local _, undo = holdItem(gear.id, { 4, 2, 0 }, { 0, 900, 3 }, { 100, 0, 0 })
+      TE.Refresh(); tickSeconds(0.3)
+      local on = rowButton("owned", "always")
+      check(listTo(on), "the Owned line is not in the editor's list")
+      if visible(on) then
+        click(on, "Owned On"); tickSeconds(0.3)
+        check(cfg().lines.owned == "always", "the Owned line's On button stored " .. tostring(cfg().lines.owned))
+        local rows = ownedRows(TE.Tooltip()._lines)
+        local text = table.concat(rows, "\n")
+        check(#rows >= 4 and rows[1]:find("^Owned | %d+$") and text:find("[bags]4 [bank]2", 1, true) and text:find("[bank]900 [mail]3", 1, true),
+          "the preview does not show the Owned rows: " .. text)
+        click(rowButton("owned", "off"), "Owned Off"); tickSeconds(0.3)
+        check(cfg().lines.owned == "off", "the Owned line's Off button stored " .. tostring(cfg().lines.owned))
+      end
+      undo()
+    end
 
     -- around the block: the game's sell price line goes Off and On
     local ex = TE.Extras()
