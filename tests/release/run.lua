@@ -25,7 +25,7 @@ end
 local Coverage = dofile("tests/release/engine/coverage.lua")
 local Report = dofile("tests/release/engine/report.lua")
 
-local SKINS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" }
+local SKINS = { "stone", "blizzard", "terminal", "ellesmere" }
 local LOCALES = { "enUS", "esES", "ruRU", "zhCN", "zhTW" }
 
 local SUITES = { "journeys", "sweep", "tour", "monkey", "soak" }

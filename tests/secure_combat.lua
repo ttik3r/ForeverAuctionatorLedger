@@ -122,7 +122,7 @@ local S = UI.Skin
 S.SetTheme("stone")
 local from = btn and btn:GetHeight()
 local heights, other = {}, nil
-for _, name in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+for _, name in ipairs({ "stone", "blizzard", "terminal" }) do
   S.SetTheme(name)
   heights[name] = S.theme.btnH
   if not other and heights[name] ~= heights.stone then other = name end

@@ -8728,7 +8728,7 @@ do
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
   do -- every dropdown draws its chevron at the right edge on every skin, and the label stops short of it
     local Sk = A.UI.Skin
-    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.2)
       for i, dd in ipairs(dropdowns()) do
         local ch = dd.chev
@@ -8824,20 +8824,6 @@ do
     check(sset.skin == "terminal", "skin dropdown did not store terminal")
     pickFromDropdown(dropdowns()[1], "Classic")
     check(sset.skin == "blizzard", "skin dropdown did not store Classic")
-    pickFromDropdown(dropdowns()[1], "Classic dark")
-    check(sset.skin == "classicdark", "skin dropdown did not store Classic dark")
-    do -- the selected sidebar label turns dark on the solid gold fill at once, and gold again on another skin
-      local function selColor(skin)
-        local r, g, b = sp.rows[sp.section].name:GetTextColor()
-        local want = skin == "classicdark" and A.UI.Themes.classicdark.selFg or A.UI.Themes[skin].c.gold
-        check(math.abs(r - want[1]) < 0.01 and math.abs(g - want[2]) < 0.01 and math.abs(b - want[3]) < 0.01,
-          skin .. ": selected Settings sidebar label colour after a skin switch from Look")
-      end
-      selColor("classicdark")
-      pickFromDropdown(dropdowns()[1], "Classic")
-      selColor("blizzard")
-      pickFromDropdown(dropdowns()[1], "Classic dark")
-    end
     pickFromDropdown(dropdowns()[1], "Stone")
     check(sset.skin == "stone", "skin dropdown did not store stone")
     pickFromDropdown(dropdowns()[2], "120%")
@@ -12508,9 +12494,9 @@ do
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
         name .. ": ledger source row highlight not on the theme")
       local nav = win.view.tabs.ledger
-      local NAV = { stone = "raised", blizzard = "underline", classicdark = "fill", terminal = "underline", ellesmere = "underline" }
+      local NAV = { stone = "raised", blizzard = "underline", terminal = "underline", ellesmere = "underline" }
       check(th.nav == NAV[name], name .. ": nav style is " .. tostring(th.nav) .. ", expected " .. tostring(NAV[name]))
-      check(nav.bg:IsShown() == (NAV[name] == "raised" or (NAV[name] == "fill" and nav.selected == true)), name .. ": nav tab look not switched")
+      check(nav.bg:IsShown() == (NAV[name] == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.filters
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),
@@ -16681,7 +16667,7 @@ do
   end
   for _, ts in ipairs({ 0, 4 }) do
     Sk.ApplyTextSize(ts)
-    for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal", "ellesmere" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal", "ellesmere" }) do
       Sk.SetTheme(skin); tickSeconds(0.1)
       local where = "alert card " .. skin .. " text +" .. ts
       for i, c in ipairs(AC.Shown()) do

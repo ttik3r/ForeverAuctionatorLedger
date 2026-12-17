@@ -42,7 +42,7 @@ function S.Apply(name)
   end
   -- optional tokens fall back to a base token (or a fixed colour)
   for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 },
-    ring = S.GOBLIN_GREEN, chipOff = "dim" }) do
+    ring = S.GOBLIN_GREEN }) do
     if not th.c[k] then
       local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
@@ -830,7 +830,7 @@ function S.Panel(parent, opts)
   f.edge = newEdge(f)
   S.Track(f, applyPanel)
   if opts.title then
-    f.title, f.titleRule = S.Heading(f, opts.title, "panel", { right = S.Space.m })
+    f.title = S.Heading(f, opts.title, "panel")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", S.Space.m, -S.Space.s)
   end
   return f
@@ -894,13 +894,13 @@ function S.Divider(parent, color, a)
   return t
 end
 
--- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "sub") and the height
--- the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the rule stops
--- short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller anchors the
--- font string; the rule hangs 3 px under it and runs to the parent's right edge.
---   "panel"   sentence case in the base font and the label colour (FAL-460); a gold rule at 55% only where the theme
---             has headRule. fs.chip, a small muted font string after it, holds the range or window ("· 30 days");
---             UI.FitRangeHeader fills it and UI.HeaderWidth measures both.
+-- Heading of a block, one place for all three levels. Returns the font string, its rule (nil at "panel" and "sub") and
+-- the height the heading takes (fs:BlockHeight() gives it again after a text size or theme change). opts: right (px the
+-- rule stops short of the parent's right edge, default 0), rule = false (no rule), count (see SetCount). The caller
+-- anchors the font string; the rule hangs 3 px under it and runs to the parent's right edge.
+--   "panel"   sentence case in the base font and the label colour (FAL-460), no rule. fs.chip, a small muted font
+--             string after it, holds the range or window ("· 30 days"); UI.FitRangeHeader fills it and UI.HeaderWidth
+--             measures both.
 --   "section" normal font in the head colour, a faint rule in the border colour; fs:SetCount(n) adds a muted count.
 --   "sub"     label font in the accent colour, no rule.
 function S.Heading(parent, text, level, opts)
@@ -932,14 +932,10 @@ function S.Heading(parent, text, level, opts)
     bindText(fs, C.accent, true)
     fs:SetText(text or "")
   end
-  if level ~= "sub" and opts.rule ~= false then
+  if level == "section" and opts.rule ~= false then
     rule = parent:CreateTexture(nil, "ARTWORK")
     rule:SetHeight(1)
-    if level == "panel" then
-      S.Track(rule, function(t) setColor(t, C.gold, 0.55); t:SetShown(S.theme.headRule and true or false) end)
-    else
-      S.SetColor(rule, C.border, 0.5)
-    end
+    S.SetColor(rule, C.border, 0.5)
     rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
     rule:SetPoint("RIGHT", parent, "RIGHT", -(opts.right or 0), 0)
   end
@@ -962,12 +958,6 @@ end
 -- Fill for the selected row: gold gradient fading to the right, else a flat tint.
 local function applySelectFill(tex)
   local c = C.gold
-  if tex._ahlSolid and S.theme.sideSel == "solid" then -- a sidebar item in a theme that fills it solid gold
-    tex:SetColorTexture(1, 1, 1, 1)
-    local ok = tex.SetGradient and CreateColor and pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 1), CreateColor(c[1], c[2], c[3], 1))
-    if not ok then setColor(tex, c, 1) end
-    return
-  end
   if S.theme.rowSel == "gradient" and tex.SetGradient and CreateColor then
     tex:SetColorTexture(1, 1, 1, 1)
     local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
@@ -980,11 +970,7 @@ local function applySelectFill(tex)
   end
   setColor(tex, c, 0.14)
 end
--- side: a sidebar item (Settings, Stats, Help), which some themes fill solid gold (theme.sideSel = "solid").
-function S.SelectFill(tex, side) tex._ahlSolid = side or nil; S.Track(tex, applySelectFill) end
-
--- Text colour of the selected sidebar item: gold, or dark on the solid gold fill.
-function S.SideSelFg() return S.theme.sideSel == "solid" and S.theme.selFg or C.gold end
+function S.SelectFill(tex) S.Track(tex, applySelectFill) end
 
 -- Lay frames out left to right inside parent (full height) by weight, re-run on resize. minW(i), when given, is the
 -- least width frame i needs (px): a frame whose weighted share is narrower than that gets its minimum and the others
@@ -1280,7 +1266,6 @@ end
 local function navLook(b)
   local th = S.theme
   local raised = th.nav == "raised"
-  local fill = th.nav == "fill"
   b.fs:ClearAllPoints()
   b.fs:SetPoint("CENTER", b, "CENTER", 0, raised and 0 or 1)
   if raised and th.shadow then
@@ -1292,12 +1277,9 @@ local function navLook(b)
   b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad")))
   b:SetHeight(raised and th.btnH or (S.Metric("navH") - 2))
   local sel = b.selected
-  b.bg:SetShown(raised or (fill and sel and true or false))
+  b.bg:SetShown(raised)
   b.edge.SetShown(raised)
-  if fill then
-    setColor(b.bg, C.gold)
-    b.under:Hide()
-  elseif raised then
+  if raised then
     setColor(b.bg, sel and C.btnSelBg or C.btnBg)
     if sel then b.edge.SetColors(C.btnDark, C.btnLight) else b.edge.SetColors(C.btnLight, C.btnDark) end
     b.under:Hide()
@@ -1306,9 +1288,7 @@ local function navLook(b)
     b.under:SetShown(sel and true or false)
   end
   local c
-  if raised then c = sel and C.btnSelFg or C.btnFg
-  elseif fill then c = sel and th.selFg or C.muted
-  else c = sel and C.text or C.muted end
+  if raised then c = sel and C.btnSelFg or C.btnFg else c = sel and C.text or C.muted end
   b.fs:SetTextColor(c[1], c[2], c[3])
 end
 
@@ -1407,7 +1387,7 @@ local function newButton(parent, text, w, h, onClick, action, secureName)
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
-        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.chipOff[1], C.chipOff[2], C.chipOff[3]) end
+        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end
       elseif self.tintSet and self.fs and self:IsEnabled() then -- see SetTint: the stock label is gold already
         local f = C[self.tint] or C[self.tintRest]
         if not f then
@@ -1794,7 +1774,7 @@ function S.Check(parent, text, onClick, font, wrapW, boxRight, pill)
   lit(b)
   local function look()
     local on = b:IsEnabled()
-    local c = on and (S.theme.goldCheck and C.gold or C.fieldEdge) or C.dim
+    local c = on and C.fieldEdge or C.dim
     if pill then
       b.tick:Show()
       b.tick:ClearAllPoints()

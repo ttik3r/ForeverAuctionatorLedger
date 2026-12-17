@@ -101,7 +101,7 @@ function UI.LedgerWealth(parent, ctx)
   -- the held stock block
   local held = CreateFrame("Frame", nil, p)
   W.held = held
-  held.title = S.Heading(held, L["Held stock"], "panel", { rule = false })
+  held.title = S.Heading(held, L["Held stock"], "panel")
   held.title:SetPoint("TOPLEFT", held, "TOPLEFT", SP.s, -2)
   held.link = link(held, L["Bags > Stash"], function()
     ctx.Go("bags")

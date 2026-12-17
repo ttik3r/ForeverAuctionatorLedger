@@ -146,7 +146,7 @@ capture() {
   click $LOGO                                                            # Ledger mode
   if want ledger; then win ledger; fi
   if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data
-    for k in stone blizzard classicdark terminal ellesmere; do
+    for k in stone blizzard terminal ellesmere; do
       lua "AHLEDGER_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
     done
     lua "AHLEDGER_DB.settings.skin = 'stone'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1

@@ -190,7 +190,7 @@ function UI.CreateStatsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel, true)
+    S.SelectFill(row.sel)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1179,21 +1179,12 @@ function UI.CreateStatsPage(parent, ctx)
     page:PaintRows()
   end
 
-  -- The selected row's colours: gold or dark label, and on a solid gold fill the headline loses its colour codes
-  -- (green, red and gold would vanish on gold) and its coin icons become letters. Re-run on a skin change.
+  -- The rows' colours: the selected label and headline gold. Re-run on a skin change.
   function page:PaintRows()
-    local solid = S.theme.sideSel == "solid"
     for k, row in pairs(self.rows) do
-      local on = k == self.section
-      local c = on and S.SideSelFg() or C.text
+      local c = k == self.section and C.gold or C.text
       row.name:SetTextColor(c[1], c[2], c[3])
-      local text = row.headText
-      if text then
-        if on and solid then
-          text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-        end
-        row.head:SetText(text)
-      end
+      if row.headText then row.head:SetText(row.headText) end
       row.head:SetTextColor(c[1], c[2], c[3])
     end
   end

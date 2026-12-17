@@ -74,8 +74,10 @@ local RANGE_OK = { session = true, today = true, ["1d"] = true, ["7d"] = true, [
 local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
--- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "classicdark", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
+-- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default. A removed skin becomes the
+-- closest one left (REMOVED_SKINS), else the default.
+DB.SKIN_KEYS = { "stone", "blizzard", "terminal", "ellesmere" }
+local REMOVED_SKINS = { classicdark = "blizzard" } -- also removed: "tritone" and "midnight", which become stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
@@ -219,7 +221,7 @@ end
 -- Idempotent: also used after a settings reset and when merging settings from an old export.
 -- It never sets goblinomics (that needs the whole db: see migrate); a reset leaves it nil, which reads as off.
 function DB.MigrateSettings(s)
-  local skin = DB.DEFAULT_SKIN
+  local skin = REMOVED_SKINS[s.skin] or DB.DEFAULT_SKIN
   for _, k in ipairs(DB.SKIN_KEYS) do if k == s.skin then skin = k end end
   s.skin = skin
   s.settingsOpen, s.settingsSections = nil, nil -- the docked panel is gone; Settings is a page
