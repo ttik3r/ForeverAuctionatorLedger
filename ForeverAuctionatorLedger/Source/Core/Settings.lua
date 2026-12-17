@@ -154,6 +154,7 @@ SE.WHERE = {
   ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
   recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
   archiveMonths = { "data", "backups" },
+  useSkillUp = { "integrations" }, usePolestar = { "integrations" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or

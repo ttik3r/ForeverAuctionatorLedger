@@ -1812,9 +1812,10 @@ local function buildSections(add, page)
   -- Integrations ----------------------------------------------------------------
   -- Every addon the Ledger works with while you play. The one-time imports are in Data & backups.
   add("integrations", function(b)
-    -- Addon heading: name on the left, its state on the right (Loaded and its version, Disabled or Not installed), a
-    -- muted line on what we use it for.
-    local function addon(title, name, uses, loadedExtra)
+    -- Addon heading: name on the left, its state on the right (Loaded and its version, Disabled or Not installed) with a
+    -- button left of it for each place its settings live (links: { text, section, tab, module the place needs }; one whose
+    -- module is off is hidden), a muted line on what we use it for.
+    local function addon(title, name, uses, links, loadedExtra)
       local head = S.Heading(b.f, "", "section", { rule = false })
       head:SetText(title)
       b:index(title)
@@ -1827,6 +1828,24 @@ local function buildSections(add, page)
         state:SetText(text)
         state:SetTextColor(color[1], color[2], color[3])
       end)
+      local btns = {}
+      for i, l in ipairs(links or {}) do
+        btns[i] = { button = UI.SettingsLink(b.f, l[1], l[2], l[3]), module = l[4] }
+      end
+      if #btns > 0 then
+        b:reg(function() -- right to left from the state, skipping a link whose module is off
+          local after = state
+          for _, k in ipairs(btns) do
+            local on = not k.module or A.Modules.On(k.module)
+            k.button:SetShown(on)
+            if on then
+              k.button:ClearAllPoints()
+              k.button:SetPoint("RIGHT", after, "LEFT", after == state and -12 or -6, 0)
+              after = k.button
+            end
+          end
+        end)
+      end
       b:row(function(x, y, w)
         head:ClearAllPoints()
         head:SetPoint("TOPLEFT", b.f, "TOPLEFT", x + 2, y)
@@ -1835,26 +1854,46 @@ local function buildSections(add, page)
         return 22
       end)
       b:note(uses)
-      return head, state
+      local out = { head, state }
+      for i, k in ipairs(btns) do out[2 + i] = k.button end
+      return out
+    end
+    -- Use <addon>: on unless the key is false; off, its adapter reads nothing (Integration/SkillUp.lua, Polestar.lua).
+    local function use(key, label, changed)
+      b:key(key):check(label, function() return st()[key] ~= false end, function(v)
+        if v then st()[key] = nil else st()[key] = false end
+        if changed then changed() end
+        local SA = A.SellAdvisor
+        if SA and SA.Request then SA.Request() end
+        A.Data.Changed()
+      end)
+      b:sub(L["Off: the Ledger reads nothing from it, as if it were not installed."])
     end
 
+    local badges = { L["Bag badges"], "chat", "alerts", "bags" }
+    local mail = { L["Mail helper"], "chat", "mail", "mailhelper" }
     page.addons = {}
-    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator Lists."],
-      function() return A.History and A.History.Available() end) }
-    -- key, title, folder name, what we use it for
+    page.addons.auctionator = addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator Lists."], nil,
+      function() return A.History and A.History.Available() end)
+    b:gap(6)
+    page.addons.skillup = addon("SkillUp Forever", "SkillUpForever",
+      L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."])
+    use("useSkillUp", L["Use SkillUp Forever"], function() A.SkillUp.Reset() end)
+    b:gap(6)
+    page.addons.polestar = addon("Polestar", "Polestar",
+      L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."])
+    use("usePolestar", L["Use Polestar"])
+    -- key, title, folder name, what we use it for, where its settings live
     for _, a in ipairs({
-      { "skillup", "SkillUp Forever", "SkillUpForever",
-        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] },
-      { "polestar", "Polestar", "Polestar",
-        L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] },
-      { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
-      { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
-      { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."] },
-      { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Ledger's windows take its font, accent colour and panel tone."] },
+      { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
+      { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
+      { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."], { mail } },
+      { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Ledger's windows take its font, accent colour and panel tone."], { { L["Look"], "look" } } },
     }) do
       b:gap(6)
-      page.addons[a[1]] = { addon(a[2], a[3], a[4]) }
+      page.addons[a[1]] = addon(a[2], a[3], a[4], a[5])
     end
+
     b:gap(10)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data", "import") end, { w = 180,
       note = function() return L["Journalator and TradeSkillMaster imports are in Data & backups."] end })
