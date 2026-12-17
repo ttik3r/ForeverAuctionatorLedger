@@ -11,7 +11,8 @@
 --   SKIP reason / END
 -- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AHLEDGER_DB), savedb=<file> (save it at
 -- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N,
--- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it).
+-- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it), alts=N (the
+-- account holds N characters, playground/data/world.lua; FAL_ALTS does the same for every unit).
 -- FAL_LOCALE picks the client locale. A journey's boot table can also set clock: the computer's date at the login, an
 -- os.time table ({ year =, month =, day =, hour =, min =, sec = }), or a list of them, one per phase.
 io.stdout:setvbuf("line")
@@ -79,12 +80,14 @@ function C.boot(spec)
     error("option size=" .. tostring(spec.size) .. " is not WxH", 0)
   end
   if spec.pro ~= nil and spec.pro ~= "" and spec.pro ~= true and spec.pro ~= false then oneOf("pro", spec.pro, { "0", "1", "true", "false" }) end
+  if spec.alts ~= nil and spec.alts ~= "" and not tonumber(spec.alts) then error("option alts=" .. tostring(spec.alts) .. " is not a number", 0) end
   if tonumber(spec.phase) and tonumber(spec.phase) > 1 and not (spec.db and spec.db ~= "") then
     error("phase " .. spec.phase .. " needs db=<the saved data of the phase before>", 0)
   end
   dofile("playground/wow/load.lua")
   local PG = PG
   C.PG = PG
+  if tonumber(spec.alts) then PG.alts = tonumber(spec.alts) end
   local clock = spec.clock
   if type(clock) == "table" and type(clock[1]) == "table" then clock = clock[tonumber(spec.phase) or 1] end
   if clock ~= nil then
