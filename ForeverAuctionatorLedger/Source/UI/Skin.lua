@@ -441,12 +441,36 @@ function Tip:Help(spec)
   return self
 end
 
+-- GameTooltip's own fill is see-through, so the list under an addon tooltip shows through its text. While the addon
+-- owns the tooltip a solid fill in the tooltip's colour sits under the client's; the next SetOwner (a tooltip of the
+-- game or another addon) hides it, so those keep the client's look.
+local tipBacking
+local function backTip(gt)
+  if not tipBacking then
+    local ns = gt.NineSlice
+    tipBacking = (ns or gt):CreateTexture(nil, "BACKGROUND", nil, -8)
+    if ns and ns.Center then
+      tipBacking:SetAllPoints(ns.Center)
+    else
+      tipBacking:SetPoint("TOPLEFT", gt, "TOPLEFT", 4, -4)
+      tipBacking:SetPoint("BOTTOMRIGHT", gt, "BOTTOMRIGHT", -4, 4)
+    end
+    local c = TOOLTIP_DEFAULT_BACKGROUND_COLOR or { r = 0.09, g = 0.09, b = 0.19 }
+    tipBacking:SetColorTexture(c.r, c.g, c.b, 1)
+    hooksecurefunc(gt, "SetOwner", function() tipBacking:Hide() end)
+    S.tipBacking = tipBacking
+  end
+  tipBacking:Show()
+end
+
 -- A tooltip helper over an owned GameTooltip (a list row's onTooltip gets one already owned).
 function S.TipOn(gt) return setmetatable({ gt = gt }, Tip) end
--- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied. Nil without GameTooltip.
+-- tip = S.Tip(owner, anchor): GameTooltip owned by `owner` (anchor "ANCHOR_RIGHT" when omitted), emptied, on a solid
+-- fill. Nil without GameTooltip. Every addon tooltip on GameTooltip takes its owner here.
 function S.Tip(owner, anchor)
   if not GameTooltip then return nil end
   GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+  backTip(GameTooltip)
   return S.TipOn(GameTooltip)
 end
 

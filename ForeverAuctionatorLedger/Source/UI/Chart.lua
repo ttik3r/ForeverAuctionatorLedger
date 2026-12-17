@@ -124,7 +124,7 @@ function C.Create(parent, opts)
       hover:Show()
       local spec = chart.spec
       if self.point and spec.tooltip and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        UI.Skin.Tip(self, "ANCHOR_RIGHT")
         GameTooltip:ClearLines()
         spec.tooltip(self.point, GameTooltip)
         GameTooltip:Show()
