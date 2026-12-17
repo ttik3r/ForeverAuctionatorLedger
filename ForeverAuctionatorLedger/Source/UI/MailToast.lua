@@ -83,25 +83,49 @@ end
 
 local function settings() return UI.Settings() end
 
-local function place()
+-- At the mailbox (MAIL_SHOW to MAIL_CLOSED) the toast docks under the Take gold button, or where it would be
+-- (UI.MailToastDock, Mail helper), shifted by settings.mailToastDock, the offset a drag there left. Closed, or with the
+-- mailbox shut, it sits at the floating spot settings.mailToastPos.
+local mailOpen
+
+local function place(noOffset)
   f:ClearAllPoints()
+  local rel, relPoint, dx, dy
+  if mailOpen and UI.MailToastDock then rel, relPoint, dx, dy = UI.MailToastDock() end
+  if rel then
+    local d = not noOffset and settings().mailToastDock
+    if type(d) ~= "table" then d = nil end
+    f:SetPoint("TOPLEFT", rel, relPoint, dx + (d and d.x or 0), dy + (d and d.y or 0))
+    return true
+  end
   local p = settings().mailToastPos
   if p and p.x and p.y then f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", p.x, p.y)
   else f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
 end
 
-local function savePos()
+-- dock0 = { left, top } of the dock point when the drag began docked: the mailbox may have closed since, and the
+-- offset is still the one from that point.
+local function savePos(dock0)
   local l, t, top = f:GetLeft(), f:GetTop(), UIParent:GetTop()
   if not (l and t and top) then return end
-  settings().mailToastPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
+  if dock0 then -- began docked: the offset from the dock point, the floating spot stays
+    settings().mailToastDock = { x = math.floor(l - dock0[1] + 0.5), y = math.floor(t - dock0[2] + 0.5) }
+  else
+    settings().mailToastPos = { x = math.floor(l + 0.5), y = math.floor(t - top + 0.5) }
+  end
   place()
 end
 
 function MT.ResetPosition()
   settings().mailToastPos = nil
+  settings().mailToastDock = nil
   if f then place() end
 end
 
+-- The mailbox opened or closed, or its frames changed (Mail helper): move a shown toast to where it belongs.
+function MT.Redock()
+  if f and f:IsShown() and not f.dragging then place() end
+end
 local function rowH() return math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6 end
 
 -- Text with a fixed black shadow (the theme's shadow setting would leave Terminal text unreadable on the world).
@@ -299,10 +323,22 @@ local function build()
     elseif self:GetTop() - y / sc <= (self.headH or 0) + 2 then setOpen(false)
     else self:Hide(); UI.OpenPage("activity") end
   end)
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePos() end)
+  f:SetScript("OnDragStart", function(self)
+    self.dragging, self.dock0 = true, nil
+    if place(true) then -- docked: the dock point, without the saved offset
+      local l0, t0 = self:GetLeft(), self:GetTop()
+      if l0 and t0 then self.dock0 = { l0, t0 } end
+      place()
+    end
+    self:StartMoving()
+  end)
+  f:SetScript("OnDragStop", function(self)
+    local dock0 = self.dock0
+    self.dragging, self.dock0 = nil, nil
+    self:StopMovingOrSizing(); savePos(dock0)
+  end)
   f:SetScript("OnUpdate", onUpdate)
-  f:SetScript("OnHide", function(self) self:StopMovingOrSizing() end)
+  f:SetScript("OnHide", function(self) self.dragging, self.dock0 = nil, nil; self:StopMovingOrSizing() end)
 
   S.OnTextSize(function() if f:IsShown() then layout() end end)
   place()
@@ -316,6 +352,7 @@ function MT.Show(s)
   local wasShown = f:IsShown()
   f.left, f.fading = MT.SHOW, nil
   if not wasShown then
+    place()
     f.open, f.growing = false, nil
     f.alphaIn = 0
     f:SetAlpha(0)
@@ -327,5 +364,17 @@ function MT.Show(s)
 end
 
 function MT.Frame() return f end
+
+-- The mailbox may already be open when this loads (a /reload there sends no MAIL_SHOW).
+function MT.SyncMailbox()
+  mailOpen = type(MailFrame) == "table" and MailFrame.IsShown and MailFrame:IsShown() and true or false
+  MT.Redock()
+end
+
+A.OnReady(function()
+  MT.SyncMailbox()
+  A.Events.Register("MAIL_SHOW", function() mailOpen = true; MT.Redock() end)
+  A.Events.Register("MAIL_CLOSED", function() mailOpen = false; MT.Redock() end)
+end)
 
 MS.Show = MT.Show
