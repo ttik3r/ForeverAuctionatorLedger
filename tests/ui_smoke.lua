@@ -6331,9 +6331,10 @@ do
   checkNoErrors("can learn done")
 end
 
--- Crafts > Cooldowns (FAL-442): every cooldown your characters know with its profit per craft and per day, and the
--- cooldown recipes none of them has learned with the days they take to pay back; opened by the Crafts bar's Cooldowns
--- button, holds at the minimum window size and the largest text in every skin; a row opens its product in Market
+-- Crafts > Transmutes (FAL-442, FAL-615): All lists every cooldown recipe once (who knows it, profit per craft and per
+-- day, the recipe nobody has learned with the days it takes to pay back); My timers lists your characters' cooldowns,
+-- ready first. Opened by the Crafts bar's Transmutes button, holds at the minimum window size and the largest text in
+-- every skin in both views; a row opens its product in Market
 do
   local db, M, Sk, CD = A.DB.Get(), A.Modules, A.UI.Skin, A.Cooldowns
   local H = A.History
@@ -6351,28 +6352,38 @@ do
   CD.baseLen = {}
   goTo("Goblinomics", "goldmaking")
   dp:SetMode("crafts"); dp:CloseCraft(); dp.learnOpen, dp.targetsOpen, dp.cdOpen = nil, nil, nil
+  A.UI.Settings().transmutesView = nil
   M.Set("cooldowns", true); dp:Refresh(); tickSeconds(0.3)
   local cb, cl = dp.cooldownsButton, dp.cooldowns
-  check(visible(cb), "the Crafts bar should show Cooldowns")
-  click(cb, "Cooldowns"); tickSeconds(0.3); checkNoErrors("cooldowns open")
-  check(dp.cdOpen and cl.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.learn.frame:IsShown(), "Cooldowns should open over the crafts list")
+  check(visible(cb) and textOf(cb) == "Transmutes", "the Crafts bar should show Transmutes")
+  click(cb, "Transmutes"); tickSeconds(0.3); checkNoErrors("transmutes open")
+  check(dp.cdOpen and cl.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.learn.frame:IsShown(), "Transmutes should open over the crafts list")
   check(not visible(dp.minProfitButton) and not visible(dp.createButton), "Min profit and the crafts list button belong to the crafts list")
   local function rowOf(pred) for _, r in ipairs(cl.rows) do if pred(r) then return r end end end
-  local moon = rowOf(function(r) return r.name == "Mooncloth" end)
-  local transmutes = rowOf(function(r) return r.others == 2 end)
-  local salt = rowOf(function(r) return r.name == "Salt Shaker" end)
-  local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
-  check(moon and transmutes and unlearned, "Cooldowns lists the known cooldowns and the recipe nobody has learned")
+  check(cl:View() == "all" and cl.lists.all.frame:IsShown() and not cl.lists.timers.frame:IsShown(), "Transmutes opens at All")
   local nTransmute = 0
   for _, r in ipairs(cl.rows) do if r.kind == "known" and r.name:find("^Transmute") then nTransmute = nTransmute + 1 end end
-  check(nTransmute == 1 and transmutes and transmutes.group == "transmute", "the three transmutes of one character are one row, not three")
+  check(nTransmute == 3, "All lists each known transmute once, not one row per cooldown")
+  local moon = rowOf(function(r) return r.name == "Mooncloth" end)
+  local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
+  check(moon and moon.chars and moon.chars[1] == owner and unlearned, "All lists the known recipes with who knows them and the recipe nobody has learned")
   local expectProfit = A.Market.AfterCut(PRICE[14342], nil, A.Util.Cut()) - 2 * PRICE[14256]
   check(moon and moon.profit == expectProfit and moon.perDay == math.floor(expectProfit / 4 + 0.5), "Mooncloth: profit per craft and per day over its 4 day cooldown")
   check(unlearned and unlearned.len == 86400 and unlearned.price == 15000, "the unlearned recipe takes its length from the client and its price from the data")
   local t = visibleTexts()
-  check(t:find("CHARACTER", 1, true) and t:find("RECIPE", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "Cooldowns headers not drawn")
-  check(t:find("Mooncloth", 1, true) and t:find("Ready", 1, true) and t:find("Not learned", 1, true), "Cooldowns rows: the recipe, Ready and Not learned are drawn")
-  check(salt and salt.ready and transmutes and not transmutes.ready, "a recipe whose time passed is ready, a running cooldown is not")
+  check(t:find("RECIPE", 1, true) and t:find("KNOWN BY", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "All headers not drawn")
+  check(t:find("Mooncloth", 1, true) and t:find("Not learned", 1, true), "All rows: the recipe and Not learned are drawn")
+  click(cl.chips.timers, "My timers"); tickSeconds(0.2); checkNoErrors("my timers")
+  check(cl:View() == "timers" and cl.lists.timers.frame:IsShown() and not cl.lists.all.frame:IsShown(), "My timers shows its own list")
+  check(A.UI.Settings().transmutesView == "timers", "the view is remembered")
+  local transmutes = rowOf(function(r) return r.others == 2 end)
+  local salt = rowOf(function(r) return r.name == "Salt Shaker" end)
+  check(transmutes and transmutes.group == "transmute" and not rowOf(function(r) return r.kind == "unlearned" end),
+    "My timers: the three transmutes of one character are one timer, no unlearned recipe")
+  check(salt and salt.ready and not transmutes.ready, "a recipe whose time passed is ready, a running cooldown is not")
+  check(cl.rows[1].ready, "ready timers come first")
+  t = visibleTexts()
+  check(t:find("CHARACTER", 1, true) and t:find("READY", 1, true) and t:find("Ready", 1, true), "My timers headers and Ready not drawn")
   local shown = rowWhere(function(d) return d.name == "Mooncloth" end)
   check(shown ~= nil, "the Mooncloth row is drawn")
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
@@ -6383,21 +6394,24 @@ do
   for _, ts in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, ts.offset) end
   for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
     for _, text in ipairs({ 0, largest }) do
-      Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
-      dp:Refresh(); tickSeconds(0.2)
-      local where = skin .. " 840x498 text +" .. text
-      checkNoErrors("cooldowns " .. where)
-      local page, lr, br = rect(dp.frame), rect(cl.frame), rect(cb)
-      check(lr and inside(lr, page), "cooldowns " .. where .. ": the list leaves the page")
-      check(br and inside(br, page), "cooldowns " .. where .. ": the Cooldowns button leaves the page")
-      for _, other in ipairs({ dp.targetsButton, dp.learnButton, dp.helpButton }) do
-        if visible(other) then check(not overlaps(br, rect(other)), "cooldowns " .. where .. ": Cooldowns overlaps " .. tostring(textOf(other))) end
+      for _, v in ipairs({ "timers", "all" }) do
+        Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
+        click(cl.chips[v], v); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. text .. " " .. v
+        checkNoErrors("transmutes " .. where)
+        local page, lr, br, cr = rect(dp.frame), rect(cl.list.frame), rect(cb), rect(cl.chips.timers)
+        check(lr and inside(lr, page), "transmutes " .. where .. ": the list leaves the page")
+        check(br and inside(br, page), "transmutes " .. where .. ": the Transmutes button leaves the page")
+        check(cr and inside(cr, page) and lr[4] <= cr[2] + 1, "transmutes " .. where .. ": the view chips leave the page or sit on the list")
+        for _, other in ipairs({ dp.targetsButton, dp.learnButton, dp.helpButton }) do
+          if visible(other) then check(not overlaps(br, rect(other)), "transmutes " .. where .. ": Transmutes overlaps " .. tostring(textOf(other))) end
+        end
+        check(lr and br and lr[4] <= br[2] + 1, "transmutes " .. where .. ": the list starts under the bar's buttons")
+        check(rowWhere(function(d) return d.name == "Mooncloth" end) ~= nil, "transmutes " .. where .. ": no row drawn")
+        local hw = 0
+        for i, h in ipairs(cl.list.headers) do if h:IsShown() then hw = hw + (cl.list.w[i] or 0) end end
+        check(hw <= lr[3] - lr[1] + 1, "transmutes " .. where .. ": the columns are wider than the list")
       end
-      check(lr and br and lr[4] <= br[2] + 1, "cooldowns " .. where .. ": the list starts under the bar's buttons")
-      check(rowWhere(function(d) return d.name == "Mooncloth" end) ~= nil, "cooldowns " .. where .. ": no row drawn")
-      local hw = 0
-      for i, h in ipairs(cl.list.headers) do if h:IsShown() then hw = hw + (cl.list.w[i] or 0) end end
-      check(hw <= lr[3] - lr[1] + 1, "cooldowns " .. where .. ": the columns are wider than the list")
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
@@ -6850,7 +6864,7 @@ do
     local who = "Aldric-Realm"
     CDm.Rows = function()
       return { { kind = "known", char = who, name = "Mooncloth", itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} },
-        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }
+        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }, {}
     end
     db.candlesBW = { ["9203"] = { [1] = { c = 10000 } } }
     BW.Flips = function()
@@ -6885,7 +6899,8 @@ do
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
     checkDetail("cooldown", { "Market value", "Craft ", "post at" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
-    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
+    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown() and dp.cooldowns:View() == "timers",
+      "plan feeds: a cooldown action should open Crafts > Transmutes at My timers, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
     local rowCr = rowWhere(function(d) return d.kind == "crates" end)
     check(rowCr ~= nil, "plan feeds: the crate row should be drawn")

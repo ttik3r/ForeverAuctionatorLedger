@@ -184,16 +184,23 @@ return function(A, eq, fresh, NOW)
 
     -- once a character knows it the recipe leaves the unlearned rows
     RS.MarkKnown(db2, char, 18560)
+    local _, known = CD.Rows(db2, NOW, price, price, nil, nil, true)
     eq(find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526), nil, "a character knows it: not listed as unlearned")
+    local kr = find(known, "kind", "known")
+    eq(kr and kr.chars[1], char, "All lists it as known by that character, with no cooldown recorded yet")
+    eq(kr and kr.perDay, math.floor(profit / 4 + 0.5), "priced per day over the client's length")
+    eq(kr and kr.readyAt, nil, "and no timer")
     db2.knownRecipes = {}
     db2.cooldowns = { ["Bob-Realm"] = { [18560] = { name = "Mooncloth", readyAt = NOW, len = 4 * 86400 } } }
     rows = CD.Rows(db2, NOW, price, price, nil, nil, true)
     eq(find(rows, "recipeItemID", 14526), nil, "a recorded cooldown also means it is known")
     eq(find(rows, "kind", "known") ~= nil, true, "and shows as a known row")
-    -- a profession none of your characters has: nothing to pay back
+    -- a profession none of your characters has: All covers every cooldown recipe of the data (FAL-615)
     db2.cooldowns = nil
     db2.profSkill = { [char] = { Mining = { cur = 300, max = 300, t = NOW } } }
-    eq(find(CD.Rows(db2, NOW, price, price, nil, nil, true), "recipeItemID", 14526), nil, "a profession you do not have is not listed")
+    local other, otherAll = CD.Rows(db2, NOW, price, price, nil, nil, true)
+    eq(find(other, "recipeItemID", 14526) ~= nil, true, "a profession you do not have is listed too")
+    eq(rawequal(find(otherAll, "recipeItemID", 14526), find(other, "recipeItemID", 14526)), true, "the unlearned row is in All as well")
     -- the length is asked once per spell
     db2.profSkill = { [char] = { Tailoring = { cur = 300, max = 300, t = NOW } } }
     CD.baseLen = {}
@@ -237,6 +244,16 @@ return function(A, eq, fresh, NOW)
     eq(r.perDay, CD.PerDay(A.Market.AfterCut(50000, nil, A.Util.Cut()) - 1000, 86400), "per day is the best recipe's")
     eq(r.others, 1, "and says how many others share the cooldown")
     eq(find(rows, "char", "Bob-Realm").others, 0, "a lone recipe shares with nobody")
+    -- All: one row per recipe, whoever knows it (FAL-615)
+    local _, all = CD.Rows(db, NOW, price, price, nil, nil, false)
+    eq(#all, 2, "two recipes known, each once")
+    local truesilver = find(all, "name", "Transmute: Mithril to Truesilver")
+    eq(truesilver and #truesilver.chars, 2, "known by both characters")
+    eq(truesilver.perDay, CD.PerDay(A.Market.AfterCut(8000, nil, A.Util.Cut()) - 3000, 86400), "priced per day on its own")
+    eq(find(all, "name", "Transmute: Iron to Gold").chars[1], char, "the other recipe is one character's")
+    local seenIDs = {}
+    for _, x in ipairs(all) do seenIDs[x.id] = true end
+    for _, x in ipairs(rows) do eq(seenIDs[x.id], nil, "All's rows have their own ids") end
     eq(CD.Lines(db, NOW)[1], "Transmutes - Ann-Realm - 1h 0m", "/fal cd shows one line for the shared cooldown")
     eq(#CD.Lines(db, NOW), 2, "one line each for the two characters")
     eq(CD.ReadyLine(db, NOW), nil, "nothing ready yet")

@@ -296,6 +296,7 @@ SE.NO_CONTROL = {
   sniperView = "the Sniper page's own view switch",
   vendorView = "the Vendor list's own view switch",
   cratesView = "the Crates list's own view switch",
+  transmutesView = "the Transmutes list's own view switch (All, My timers)",
   learnScope = "the Can learn list's own scope switch (Can learn now, All recipes)",
   learnProf = "the Can learn list's own profession filter",
   learnSkillMin = "the Skill boxes of the Can learn list's filter bar",

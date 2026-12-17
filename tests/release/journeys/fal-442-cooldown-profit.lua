@@ -1,7 +1,8 @@
--- Crafts > Cooldowns (FAL-442): every profession cooldown your characters know, who and when it is ready, what one craft
--- earns after the AH cut and per day of the cooldown; recipes that share one cooldown (the transmutes) count once, with the
--- best one per day; a cooldown recipe nobody has learned shows its price and the days of cooldown profit that pay it back
--- (for a transmute, the gain over the best one you know); ready cooldowns stay; the profession window records a length.
+-- Crafts > Transmutes (FAL-442, FAL-615): All lists every cooldown recipe once, who knows it, what one craft earns after
+-- the AH cut and per day of the cooldown; a cooldown recipe nobody has learned shows its price and the days of cooldown
+-- profit that pay it back (for a transmute, the gain over the best one you know). My timers lists each character's
+-- cooldowns and when they are ready; recipes that share one cooldown (the transmutes) count once, with the best one per
+-- day; ready cooldowns stay; the profession window records a length.
 local MOON, ARC, IRON, MITH = 18560, 17187, 11479, 11480
 local EARTH, FIRE = 13482, 13483 -- cooldown recipe items nobody has: Essence of Fire transmute (spell 17559), 17560
 local DAY = 86400
@@ -23,8 +24,8 @@ local function cell(P, row, list, key) return P.Ids.plain(row.cells[colOf(list, 
 
 return {
   name = "fal-442-cooldown-profit",
-  title = "A player opens Crafts > Cooldowns: profit per craft and per day, shared cooldowns once, recipes nobody learned with their payback",
-  covers = { "fal-442-cooldown-profit" },
+  title = "A player opens Crafts > Transmutes: every cooldown recipe with its profit per craft and per day and the payback of the ones nobody learned, then My timers: shared cooldowns once, ready ones",
+  covers = { "fal-442-cooldown-profit", "fal-615-transmutes-views" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -61,57 +62,50 @@ return {
       A.Data.Changed()
     end)
 
-    P.step("the Crafts bar's Cooldowns button opens the list over the crafts list")
+    P.step("the Crafts bar's Transmutes button opens the list over the crafts list, at All")
     P.open("crafts")
     local page = P.view().pages.goldmaking
+    P.eq(P.Ids.plain(page.cooldownsButton:GetText() or ""), "Transmutes", "the button is named Transmutes")
     P.click(page.cooldownsButton)
     local cl = page.cooldowns
-    if not P.expect(cl.frame:IsVisible(), "the Cooldowns list opens") then return end
+    if not P.expect(cl.frame:IsVisible(), "the Transmutes list opens") then return end
+    P.eq(cl:View(), "all", "at All")
     P.expect(not page.clist.frame:IsVisible(), "the crafts list gives way to it")
     P.expect(not page.minProfitButton:IsVisible() and not page.createButton:IsVisible(), "Min profit and Create belong to the crafts list")
     local list = cl.list
 
-    P.step("a known cooldown: who, when it is ready, profit per craft and the days of the cooldown")
+    P.step("All: a known recipe, who knows it, its profit per craft")
     local moonRow, moon = rowOf(P, list, function(d) return d.name == "Mooncloth" end)
     if not P.expect(moonRow, "Mooncloth is listed") then return end
     P.eq(cell(P, moonRow, list, "who"), "Aldric", "the character that knows it")
-    P.eq(cell(P, moonRow, list, "readyAt"), "3d 0h", "when it is ready")
     P.eq(moon.profit, cut(PRICE[14342]) - 2 * PRICE[14256], "profit of one craft: the bolt after the AH cut less 2 felcloth")
     P.eq(cell(P, moonRow, list, "profit"), P.Ids.plain(A.UI.Skin.Signed(moon.profit)), "the Profit cell")
     P.eq(moon.perDay, nil, "no length recorded: no profit per day yet")
     P.eq(cell(P, moonRow, list, "len"), "-", "and no length")
 
-    P.step("the transmutes of one character share a cooldown: one row, the best per day")
+    P.step("All: each transmute once, with its own profit per day")
     local n = 0
     for _, r in ipairs(cl.rows) do if r.kind == "known" and r.name:find("^Transmute") then n = n + 1 end end
-    P.eq(n, 1, "three transmutes are one row")
-    local tRow, t = rowOf(P, list, function(d) return d.others == 2 end)
-    if not P.expect(tRow, "the transmute row is on screen") then return end
-    P.eq(t.name, "Transmute: Arcanite", "it shows the one that earns the most per day")
+    P.eq(n, 3, "the three transmutes are three recipes")
+    local arcRow, arc = rowOf(P, list, function(d) return d.name == "Transmute: Arcanite" end)
     local arcProfit = cut(PRICE[12360]) - PRICE[12359] - PRICE[12363]
-    P.eq(t.profit, arcProfit, "its profit per craft")
-    P.eq(t.perDay, arcProfit, "and per day of a one day cooldown")
-    P.eq(cell(P, tRow, list, "who"), "Cassiel", "who knows it")
-    P.eq(cell(P, tRow, list, "len"), "1d 0h", "the cooldown's length")
-    local tip = P.hover(tRow)
-    P.expect(tip and tip:find("Recipes sharing this cooldown: 3 (the best is shown)", 1, true), "the tooltip says three recipes share it", tip)
-    P.unhover()
+    if P.expect(arcRow, "Transmute: Arcanite is on screen") then
+      P.eq(arc.perDay, arcProfit, "its profit per day of a one day cooldown")
+      P.eq(cell(P, arcRow, list, "who"), "Cassiel", "who knows it")
+      P.eq(cell(P, arcRow, list, "len"), "1d 0h", "the cooldown's length")
+    end
 
-    P.step("a ready cooldown stays in the list")
-    local salt, saltRow = rowOf(P, list, function(d) return d.kind == "known" and d.ready end)
-    if P.expect(salt, "a ready cooldown is listed") then P.eq(cell(P, salt, list, "readyAt"), "Ready", "marked Ready") end
-
-    P.step("a cooldown recipe nobody learned: its price, and the days of cooldown profit that pay it back")
+    P.step("All: a cooldown recipe nobody learned: its price, and the days of cooldown profit that pay it back")
     local fire, f = rowOf(P, list, function(d) return d.recipeItemID == EARTH end)
     if not P.expect(fire, "the recipe nobody has learned is listed") then return end
     P.eq(cell(P, fire, list, "who"), "Not learned", "marked Not learned")
     P.eq(f.price, 15000, "it costs the vendor's price")
     local fProfit = cut(PRICE[7078]) - PRICE[7082]
     P.eq(f.profit, fProfit, "profit of one craft")
-    P.eq(f.gain, fProfit - t.perDay, "a transmute counts only its gain over the best one you know")
-    P.eq(f.payback, math.ceil(15000 / (fProfit - t.perDay)), "days of cooldown profit to pay the recipe")
+    P.eq(f.gain, fProfit - arcProfit, "a transmute counts only its gain over the best one you know")
+    P.eq(f.payback, math.ceil(15000 / (fProfit - arcProfit)), "days of cooldown profit to pay the recipe")
     P.eq(cell(P, fire, list, "payback"), f.payback .. (f.payback == 1 and " day" or " days"), "the Pays back cell")
-    tip = P.hover(fire)
+    local tip = P.hover(fire)
     P.expect(tip and tip:find("Recipe costs " .. P.Ids.plain(U.Coins(15000, true)), 1, true), "the tooltip has the price", tip)
     P.expect(tip and tip:find("Shares its cooldown with Transmute: Arcanite, so only the gain over it counts", 1, true), "and the shared cooldown", tip)
     P.expect(tip and tip:find("Pays for itself after " .. f.payback .. " days of cooldown profit", 1, true), "and the days it pays back in", tip)
@@ -122,6 +116,32 @@ return {
       P.eq(l.payback, nil, "it never pays back")
       P.eq(cell(P, loss, list, "payback"), "-", "the Pays back cell is empty")
     end
+
+    P.step("My timers: each character's cooldowns and when they are ready")
+    P.click(cl.chips.timers)
+    P.eq(cl:View(), "timers", "the My timers view")
+    list = cl.list
+    moonRow = rowOf(P, list, function(d) return d.name == "Mooncloth" end)
+    if P.expect(moonRow, "Mooncloth's timer is listed") then
+      P.eq(cell(P, moonRow, list, "who"), "Aldric", "the character")
+      P.eq(cell(P, moonRow, list, "readyAt"), "3d 0h", "when it is ready")
+    end
+    P.expect(not rowOf(P, list, function(d) return d.kind == "unlearned" end), "no recipe nobody learned: it has no timer")
+
+    P.step("My timers: the transmutes of one character share a cooldown: one row, the best per day")
+    local tRow, t = rowOf(P, list, function(d) return d.others == 2 end)
+    if not P.expect(tRow, "the transmute row is on screen") then return end
+    P.eq(t.name, "Transmute: Arcanite", "it shows the one that earns the most per day")
+    P.eq(t.perDay, arcProfit, "and its profit per day")
+    P.eq(cell(P, tRow, list, "who"), "Cassiel", "whose cooldown it is")
+    tip = P.hover(tRow)
+    P.expect(tip and tip:find("Recipes sharing this cooldown: 3 (the best is shown)", 1, true), "the tooltip says three recipes share it", tip)
+    P.unhover()
+
+    P.step("My timers: a ready cooldown stays, first")
+    local salt = rowOf(P, list, function(d) return d.kind == "known" and d.ready end)
+    if P.expect(salt, "a ready cooldown is listed") then P.eq(cell(P, salt, list, "readyAt"), "Ready", "marked Ready") end
+    P.expect(cl.rows[1] and cl.rows[1].ready, "ready timers come first")
 
     P.step("opening the profession window records the length of the cooldown")
     P.game("the Mooncloth cooldown in the client's profession window", function()
@@ -134,25 +154,28 @@ return {
     P.event("TRADE_SKILL_SHOW")
     P.wait(A.Recipes.DEBOUNCE + 1)
     P.eq(db.cooldowns[me][MOON].len, 4 * DAY, "the length is saved")
-    P.click(page.targetsButton) -- Targets replaces Cooldowns ...
-    P.click(page.cooldownsButton) -- ... and the Cooldowns list again
+    P.click(page.targetsButton) -- Targets replaces Transmutes ...
+    P.click(page.cooldownsButton) -- ... and the Transmutes list again, still at My timers
+    P.eq(cl:View(), "timers", "the view is remembered")
     moonRow, moon = rowOf(P, list, function(d) return d.name == "Mooncloth" end)
     if P.expect(moonRow, "Mooncloth is still listed") then
       P.eq(cell(P, moonRow, list, "len"), "4d 0h", "the Every column shows the length")
       P.eq(moon.perDay, math.floor(moon.profit / 4 + 0.5), "and the profit per day is the craft's profit over 4 days")
     end
 
-    P.step("the list holds at the smallest window and the largest text")
+    P.step("both views hold at the smallest window and the largest text")
     P.size(840, 498)
     P.textSize("largest")
-    P.look("Cooldowns, smallest window, largest text")
-    for _, id in ipairs({ "Mooncloth" }) do
-      local r = rowOf(P, list, function(d) return d.name == id end)
-      if P.expect(r, id .. " is still drawn") then
-        for _, key in ipairs({ "who", "readyAt", "perDay" }) do
+    for _, v in ipairs({ { "timers", { "who", "readyAt", "perDay" } }, { "all", { "who", "perDay" } } }) do
+      P.click(cl.chips[v[1]])
+      list = cl.list
+      P.look("Transmutes " .. v[1] .. ", smallest window, largest text")
+      local r = rowOf(P, list, function(d) return d.name == "Mooncloth" end)
+      if P.expect(r, "Mooncloth is still drawn in " .. v[1]) then
+        for _, key in ipairs(v[2]) do
           local fs = r.cells[colOf(list, key)].fs
           local lay = P.PG.textLayout(fs, fs:GetWidth())
-          P.expect(lay and not lay.cut, id .. " " .. key .. " is cut: " .. cell(P, r, list, key))
+          P.expect(lay and not lay.cut, "Mooncloth " .. key .. " is cut in " .. v[1] .. ": " .. cell(P, r, list, key))
         end
       end
     end
