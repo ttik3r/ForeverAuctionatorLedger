@@ -488,13 +488,15 @@ U.DEPOSIT_RATE = setmetatable({}, { __index = function(_, ah)
   if ah == "faction" or ah == "blackwater" then return U.DepositRate(ah) end
 end })
 
--- Deposit per unit the client charges for posting itemID for `duration` (index 1/2/3), or nil when it cannot
--- tell (no AH open, the call missing, not a commodity, no answer).
-function U.GameDeposit(itemID, duration)
+-- Deposit per unit the client charges for posting `qty` units (nil = 1) of itemID for `duration` (index 1/2/3): its
+-- deposit for the whole auction divided by qty, since the client rounds a post's deposit, not each unit's. Nil when it
+-- cannot tell (no AH open, the call missing, not a commodity, no answer).
+function U.GameDeposit(itemID, duration, qty)
   local AHApi = C_AuctionHouse
   if not (type(itemID) == "number" and U.AH() and AHApi and AHApi.CalculateCommodityDeposit) then return nil end
-  local ok, d = pcall(AHApi.CalculateCommodityDeposit, itemID, duration, 1)
-  if ok and type(d) == "number" and d > 0 then return d end
+  qty = type(qty) == "number" and qty >= 1 and qty or 1
+  local ok, d = pcall(AHApi.CalculateCommodityDeposit, itemID, duration, qty)
+  if ok and type(d) == "number" and d > 0 then return d / qty end
   return nil
 end
 

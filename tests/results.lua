@@ -86,16 +86,18 @@ return function(A, eq, fresh, NOW)
   eq(row(compute(), 111), nil, "lost-deposit rate under 50%: not listed")
 
   -- ## Vendor tipping point -----------------------------------------------------------------------
-  -- 5 expired, 0 sold: chance 0 (own rate), deposit 100 recorded. AH net = 1000 x 0.95 - 100 = 850.
+  -- 5 expired, 0 sold: the AH net is 950 less the deposit loss, about 850. Nets stay fractional (FAL-603).
   local function vendorCase(vendor)
     reset()
     for _ = 1, 5 do expire(post(120, { deposit = 100 })) end
     local res = compute(WEEK, { valueOf = function() return 1000 end, vendorOf = function() return vendor end })
     return row(res, 120)
   end
-  eq(vendorCase(850).action, "vendor", "vendor = expected AH net: vendor it")
-  eq(vendorCase(850).label, "Vendor it", "vendor label")
-  eq(vendorCase(849).action, "stop", "vendor 1c under the AH net: not vendor")
+  local ahNet = vendorCase(nil).verdict.options.ah.net
+  eq(ahNet >= 850 and ahNet < 860, true, "AH net about 850: " .. tostring(ahNet))
+  eq(vendorCase(math.ceil(ahNet)).action, "vendor", "vendor = expected AH net: vendor it")
+  eq(vendorCase(math.ceil(ahNet)).label, "Vendor it", "vendor label")
+  eq(vendorCase(math.ceil(ahNet) - 1).action, "stop", "vendor 1c under the AH net: not vendor")
   eq(vendorCase(nil).action, "stop", "no vendor price: not vendor")
 
   -- ## Post longer tipping point ------------------------------------------------------------------

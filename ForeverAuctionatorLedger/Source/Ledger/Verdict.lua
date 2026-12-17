@@ -1,15 +1,24 @@
 -- Sell verdict (AHL-5, AHL-63): the best way to get rid of an item, post it on the AH, sell it to a
 -- vendor or disenchant it, in net copper per unit. Pure: every input is passed in, so it runs offline
--- in tests (Ledger/SellAdvisor.lua gathers the inputs for the tooltip and the bag list).
---   AH net     = market - floor(market x cut) - round(deposit x (1 - sell chance))
+-- in tests (Ledger/SellAdvisor.lua gathers the inputs for the tooltip and the bag list). Nets are fractional copper;
+-- whatever prints one rounds it.
+--   AH net     = P x (1 - cut) - deposit loss, P the price the AH way is priced at: the market value V, or with
+--                `priceNow` min(V, max(C, V - MAD)) (C Auctionator's current price, MAD the median absolute deviation of
+--                the market value, the volatility the tooltip shows): today's price, never above V nor under V - MAD
 --   Vendor net = the vendor price
 --   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
---                floor(de x (1 - cut)) as DEDeals.Value; a candidate only when a character is known to disenchant
+--                de x (1 - cut); a candidate only when a character is known to disenchant
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
 -- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for the duration.
+-- Deposit loss: deposit x (1 - chance); with `relist`, and a chance from real data (not the noData prior), the deposit
+-- of every post until it sells, deposit x (1 - chance) / chance, at most P.
+-- Stack (`stackChance`, more than one unit): only the units expected to sell within the chance's horizon (DealMath.Sold
+-- of the demand that chance implies) net the AH's per-unit net; the rest are worth the vendor price (0 without a vendor).
+-- The AH net is then that mix per unit, so net x units is the stack's total.
 -- Equal nets: vendor, then AH, then DE.
--- AH held back (FAL-591): the AH beats the vendor only by the min gain per unit (V.MinGain) or more, and never for junk
--- (grey items, and white gear, you never sold: their AH price is what sellers ask, not what buyers pay).
+-- Held back: the AH, and DE with `deMargin`, beat the vendor only at a net of vendor x (1 + margin) or more (FAL-603;
+-- settings.verdictMargin, V.Settings), and the AH never for junk (grey items, and white gear, you never sold: their AH
+-- price is what sellers ask, not what buyers pay). A held way is out of the ranking: neither best nor runner.
 local A = FAL
 local V = {}
 A.Verdict = V
@@ -20,15 +29,22 @@ V.DEPOSIT_RATE = A.Util.DEPOSIT_RATE
 V.DURATION_MULT = A.Util.DEPOSIT_MULT -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
-V.DEFAULT_MIN_GAIN = 0 -- off: the AH wins whenever it nets more (FAL-596)
+V.DEFAULT_MARGIN = 25 -- percent: the AH (and DE) must net this much more than the vendor to beat it
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
 
--- The min gain per unit (copper) the AH needs over the vendor: settings.verdictMinGain, nil = the default, 0 = none.
-function V.MinGain(settings)
-  local v = settings and settings.verdictMinGain
-  if type(v) ~= "number" or v < 0 then return V.DEFAULT_MIN_GAIN end
-  return v
+-- The verdict's settings (db.settings; nil = the default, only non-defaults are stored) as the options of one pass:
+-- { margin (fraction: verdictMargin percent / 100, 0 = the AH wins whenever it nets more), priceNow (verdictPriceNow),
+--   deMargin (verdictDEMargin), relist (verdictRelist), stackChance (verdictStackChance), junk (verdictJunk) }.
+-- Every switch but margin is on unless false.
+function V.Settings(settings)
+  settings = settings or {}
+  local m = settings.verdictMargin
+  if type(m) ~= "number" or m ~= m or m < 0 then m = V.DEFAULT_MARGIN end
+  return { margin = math.min(m, 1000) / 100, priceNow = settings.verdictPriceNow ~= false, deMargin = settings.verdictDEMargin ~= false,
+    relist = settings.verdictRelist ~= false, stackChance = settings.verdictStackChance ~= false, junk = settings.verdictJunk ~= false }
 end
+local EPS = 1e-9
+local MAX_CHANCE = 1 - 1e-6 -- a chance of 1 implies an infinite demand
 
 local function rate(ah) return V.DEPOSIT_RATE[ah] or V.DEPOSIT_RATE.faction end
 local function mult(duration) return V.DURATION_MULT[duration] or V.DURATION_MULT[V.DEFAULT_DURATION] end
@@ -82,17 +98,42 @@ function V.Deposit(learned, vendor, duration, ah, qty)
   return nil
 end
 
--- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
--- (nil: the formula from vendor, duration and qty, the units in one auction), depositSource, duration (index), ah,
--- chance (0-1, SellChance: your own, or its prior estimate when you never posted the item), confidence (SellChance's),
--- hours (the chance's horizon), noData (the chance is that prior and no more: nothing prints it), cut (fraction; default the faction AH's),
--- minGain (copper per unit the AH must net over the vendor to beat it; nil = 0), junk (true: the vendor beats the AH whatever it nets) }.
+-- Deposit lost per unit at a sell chance: deposit x (1 - chance); relist (a chance from real data): every failed post
+-- until it sells, deposit x (1 - chance) / chance, at most price (the unit's gross).
+local function lossOf(deposit, chance, relist, price)
+  if not relist then return deposit * (1 - chance) end
+  if chance <= 0 then return price end
+  return math.min(deposit * (1 - chance) / chance, price)
+end
+
+-- The share (0-1) of a stack of n > 1 units expected to sell within the chance's horizon: DealMath.Sold (the Plan's
+-- model) of the demand a day that makes one unit sell at `chance` (the units listed ahead count as in SellChance's).
+local function stackShare(chance, n, listed)
+  local DM = A.DealMath
+  listed = type(listed) == "number" and listed > 0 and listed or 0
+  local demand = -math.log(1 - math.min(chance, MAX_CHANCE)) * (1 + DM.QUEUE_SHARE * listed)
+  return DM.Sold(demand, 1, n, listed) / n
+end
+
+-- inp: { market (V), current (C: Auctionator's current price), mad (copper), priceNow (true: price the AH way at
+-- min(V, max(C, V - MAD)); without C or MAD it is V), vendor, de (per unit, copper), canDE (true = DE is a candidate),
+-- deposit (per unit) | nil (nil: the formula from vendor, duration and qty, the units in one auction), depositSource,
+-- duration (index), ah, chance (0-1, SellChance: your own, or its prior estimate when you never posted the item),
+-- confidence (SellChance's), hours (the chance's horizon), noData (the chance is that prior and no more: nothing prints
+-- it), cut (fraction; default the faction AH's), margin (fraction the AH must net over the vendor to beat it, 1/4 = 25%;
+-- nil = 0), deMargin (true: DE needs the same margin), relist (true: the relist deposit loss, see above),
+-- stack (units held), stackChance (true: stack > 1 counts the units expected to sell, see above), listed (units on the
+-- AH for the stack model; nil = 0), junk (true: the vendor beats the AH whatever it nets) }.
 -- Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
---   chance, confidence, hours, noData, lossExpected, minGain, junk,
---   ahHeld = { net (AH net), gain (AH net - vendor net), why ("junk" | "gain") } when the AH nets more than the vendor but is
---   held back (it is then out of the ranking: neither best nor runner),
---   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
+--   chance, confidence, hours, noData, lossExpected (the AH's deposit loss per unit), gate (the input margin), relist (true:
+--   the relist loss applied), stackShare (the stack model's share of units expected to sell; nil when not applied), junk,
+--   ahHeld = { net (AH net), gain (AH net - vendor net), why ("junk" | "margin") } when the AH nets more than the vendor but
+--   is held back, deHeld = { net, gain, why = "margin" } likewise for DE (both are out of the ranking: neither best nor
+--   runner),
+--   options = { ah = { net (the ranked per-unit net), unitNet (the net of a unit that sells; with the stack model), price (P),
+--   market (V), cut (P x cut), deposit, depositLoss, chance, stack, sold (units of the stack expected to sell) },
+--   vendor = { net }, de = { net, eligible } } }.
 function V.Compute(inp)
   local opts = {}
   local chance = math.max(0, math.min(1, inp.chance))
@@ -101,25 +142,42 @@ function V.Compute(inp)
     deposit, dsrc = V.FormulaDeposit(inp.vendor, inp.duration, inp.ah, inp.qty), "formula"
     if not deposit then deposit, dsrc = 0, "none" end
   end
-  local loss = deposit * (1 - chance)
+  local relist = inp.relist == true and not inp.noData
+  local margin = type(inp.margin) == "number" and inp.margin > 0 and inp.margin or 0
+  local cutRate = inp.cut or A.Util.Cut("faction")
+  local stack = type(inp.stack) == "number" and inp.stack > 1 and inp.stack or nil
+  local share = inp.stackChance and stack and stackShare(chance, stack, inp.listed) or nil
   local market = inp.market
+  local loss = lossOf(deposit, chance, false, 0)
   if type(market) == "number" and market > 0 then
-    local cut = math.floor(market * (inp.cut or A.Util.Cut("faction")))
-    local lost = math.floor(loss + 0.5)
-    opts.ah = { action = "ah", eligible = true, net = market - cut - lost, price = market, cut = cut,
-      deposit = deposit, depositLoss = lost, chance = chance }
+    local price, cur, mad = market, inp.current, inp.mad
+    if inp.priceNow and type(cur) == "number" and cur > 0 and type(mad) == "number" and mad >= 0 then
+      price = math.min(market, math.max(cur, market - mad))
+    end
+    loss = lossOf(deposit, chance, relist, price)
+    local unit = price * (1 - cutRate) - loss
+    local vendorUnit = type(inp.vendor) == "number" and inp.vendor > 0 and inp.vendor or 0
+    local net = share and share * unit + (1 - share) * vendorUnit or unit
+    -- an AH that nets nothing (a deposit lost on every repost of an item that never sells) is no way to sell it
+    opts.ah = { action = "ah", eligible = net > 0, net = net, price = price,
+      market = market, cut = price * cutRate, deposit = deposit, depositLoss = loss, chance = chance }
+    if share then opts.ah.unitNet, opts.ah.stack, opts.ah.sold = unit, stack, share * stack end
   end
   if type(inp.vendor) == "number" and inp.vendor > 0 then opts.vendor = { action = "vendor", eligible = true, net = inp.vendor } end
   if type(inp.de) == "number" and inp.de > 0 then
-    opts.de = { action = "de", eligible = inp.canDE == true, net = math.floor(inp.de * (1 - (inp.cut or A.Util.Cut("faction")))) }
+    opts.de = { action = "de", eligible = inp.canDE == true, net = inp.de * (1 - cutRate) }
   end
-  local ahHeld
-  local ah, vendor = opts.ah, opts.vendor
-  if ah and vendor and ah.net > vendor.net then
-    local gain = ah.net - vendor.net
-    if inp.junk or gain < (inp.minGain or 0) then
+  local ahHeld, deHeld
+  local ah, vendor, de = opts.ah, opts.vendor, opts.de
+  if vendor then
+    local need = vendor.net * (1 + margin) - EPS -- a net under it does not beat the vendor
+    if ah and ah.net > vendor.net and (inp.junk or ah.net < need) then
       ah.eligible = false
-      ahHeld = { net = ah.net, gain = gain, why = inp.junk and "junk" or "gain" }
+      ahHeld = { net = ah.net, gain = ah.net - vendor.net, why = inp.junk and "junk" or "margin" }
+    end
+    if de and de.eligible and inp.deMargin and de.net > vendor.net and de.net < need then
+      de.eligible = false
+      deHeld = { net = de.net, gain = de.net - vendor.net, why = "margin" }
     end
   end
   local best, second
@@ -133,20 +191,21 @@ function V.Compute(inp)
   if not best then return nil end
   return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
-    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, minGain = inp.minGain,
-    junk = inp.junk or nil, ahHeld = ahHeld, options = opts }
+    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, gate = margin,
+    relist = relist or nil, stackShare = share, junk = inp.junk or nil, ahHeld = ahHeld, deHeld = deHeld, options = opts }
 end
 
 -- Wait mark (FAL-567): the vendor is the best way today, but the usual AH price (Market.UsualPrice, not today's value)
--- after the cut and the deposit risk (the verdict's own deposit and sell chance) would pay more than the vendor: worth
--- holding until the AH recovers. v = a Compute result, usual = copper per unit, cut = fraction (default the faction
--- AH's). Returns { net (usual AH net), vendor (vendor net), gain (net - vendor) } or nil: not vendor-best, no usual price,
--- junk, or the usual AH net does not beat the vendor by the verdict's min gain.
+-- after the cut and the deposit risk (the verdict's own deposit, sell chance, relist loss and stack share) would pay more
+-- than the vendor: worth holding until the AH recovers. v = a Compute result, usual = copper per unit, cut = fraction
+-- (default the faction AH's). Returns { net (usual AH net), vendor (vendor net), gain (net - vendor) } or nil: not
+-- vendor-best, no usual price, junk, or the usual AH net does not beat the vendor by the verdict's margin (v.gate).
 function V.WaitMark(v, usual, cut)
   if not (v and v.best == "vendor" and v.options and v.options.vendor) or v.junk then return nil end
   if type(usual) ~= "number" or usual <= 0 then return nil end
-  local net = usual - math.floor(usual * (cut or A.Util.Cut("faction"))) - math.floor(v.deposit * (1 - v.chance) + 0.5)
   local vendor = v.options.vendor.net
-  if net - vendor < math.max(1, v.minGain or 0) then return nil end
+  local net = usual * (1 - (cut or A.Util.Cut("faction"))) - lossOf(v.deposit, v.chance, v.relist, usual)
+  if v.stackShare then net = v.stackShare * net + (1 - v.stackShare) * vendor end
+  if not (net > vendor and net >= vendor * (1 + (v.gate or 0)) - EPS) then return nil end
   return { net = net, vendor = vendor, gain = net - vendor }
 end

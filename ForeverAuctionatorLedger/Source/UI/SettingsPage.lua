@@ -1322,19 +1322,41 @@ local function buildSections(add, page)
       o:note(L["The Undercut tab weighs each cancel: the deposit it loses and the new one against what a repost earns.\nOff: Cancel undercut still takes the biggest undercut first."])
     end })
 
-    local function minGain() local v = A.Verdict.MinGain(st()); return v == 0 and "0" or A.Util.PlainMoney(v) end
+    -- Sell verdict (FAL-603): how the AH / vendor / disenchant word on item tooltips and My Bags rows is worked out
+    -- (Verdict.Settings reads these keys).
+    local function margin() return ("%g%%"):format(st().verdictMargin or A.Verdict.DEFAULT_MARGIN) end
     b:feature("verdict", {
-      summary = function() return L["AH must beat vendor by"] .. " " .. minGain() end,
+      summary = function() return L["AH must beat vendor by"] .. " " .. margin() end,
       top = function(o)
-        o:key("verdictMinGain"):textField(L["AH must beat vendor by"], minGain,
+        -- a switch that is on unless false: off stores false, on stores nothing
+        local function onCheck(key, label, help)
+          o:key(key):check(label, function() return st()[key] ~= false end,
+            function(v) if v then st()[key] = nil else st()[key] = false end; A.Data.Changed() end)
+          o:sub(help)
+        end
+        o:key("verdictMargin"):textField(L["AH must beat vendor by"], margin,
           function(text)
-            local v = text:match("^%s*$") and A.Verdict.DEFAULT_MIN_GAIN or A.Cost.ParseMoney(text)
-            if not v then return end -- not an amount: the field shows the saved value again
-            v = math.min(v, 1e12)
-            if v == A.Verdict.DEFAULT_MIN_GAIN then v = nil end
-            if v ~= st().verdictMinGain then st().verdictMinGain = v; A.Data.Changed() end
+            local v
+            if text:match("^%s*$") then v = A.Verdict.DEFAULT_MARGIN
+            else v = tonumber(text:match("^%s*(%d[%d%.]*)%s*%%?%s*$") or text:match("^%s*(%.%d+)%s*%%?%s*$")) end
+            if not v then return end -- not a percent: the field shows the saved value again
+            v = math.min(v, 1000)
+            if v == A.Verdict.DEFAULT_MARGIN then v = nil end
+            if v ~= st().verdictMargin then st().verdictMargin = v; A.Data.Changed() end
           end)
-        o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. At 0, the default, the AH wins whenever it nets more. Type 50s or 2s to raise it. Grey items and white gear you never sold on the AH always say vendor."])
+        o:sub(L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."])
+        onCheck("verdictDEMargin", L["Disenchant needs the same margin"],
+          L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."])
+        onCheck("verdictPriceNow", L["Price the AH at today's listings"],
+          L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings. Off: always the usual price."])
+        onCheck("verdictRelist", L["Count relisting for items that rarely sell"],
+          L["When your sales or AH scans show an item sells rarely, the lost deposit counts every repost until it sells (never more than the item is worth). Off: one posting's deposit."])
+        onCheck("verdictJunk", L["Grey items and white gear you never sold say vendor"],
+          L["Grey items and white weapons and armor you never sold on the AH go to the vendor, whatever the AH pays. Off: they get a verdict like any other item."])
+        onCheck("trendSmooth", L["Trend rows ignore one-day misprices"],
+          L["Compares the typical price of the first three days with the last three, and skips days priced under the vendor's, so one 1c listing does not read as +900%."])
+        onCheck("verdictStackChance", L["My Bags: not every unit of a stack sells"],
+          L["A stack's AH value counts only the units expected to sell in time. The rest are worth the vendor price when a vendor buys them. Off: every unit counts as sold."])
         o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
           function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
         o:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])

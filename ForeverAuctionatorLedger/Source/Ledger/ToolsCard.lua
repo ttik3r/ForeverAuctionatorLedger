@@ -58,7 +58,7 @@ local function bagWays(R)
         elseif (v.best == "de" or v.best == "vendor") and (v.net or 0) > 0 then
           local w = W[v.best]
           w.n = w.n + 1
-          w.gain = w.gain + (num(v.margin) or v.net) * it.count
+          w.gain = w.gain + U.Round((num(v.margin) or v.net) * it.count) -- nets are fractional (FAL-603)
         end
       end
     end

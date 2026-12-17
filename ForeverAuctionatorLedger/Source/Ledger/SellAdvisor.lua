@@ -2,16 +2,18 @@
 -- disenchant, net per unit) for the item tooltip and for the bag list of the Auction House panel. Never
 -- posts, sells or destroys anything.
 -- One AH per pass (ctx.ah: the one you are at, faction when none is open); every input is read at it.
---   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles)
+--   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles); the AH way is
+--            priced at today's price, min(value, max(Auctionator's current price, value - MAD)), with verdictPriceNow
 --   cut      U.Cut of that AH (learned from your sale invoices, else the known rate)
 --   vendor   History.VendorPrice (the client's sell price; unknown until it loads); none when the bag slot has hasNoValue
---   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): the client's own
+--   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for) of the item's count: the client's own
 --            (Util.GameDeposit) while that AH is open, else learned from your newest posting of the item
 --            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
---   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
---            estimate when you never posted the item (the verdict then carries noData: nothing prints that chance)
+--   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior estimate
+--            when you never posted the item (the verdict then carries noData: nothing prints that chance)
 --   de       ItemStats.Destroy (DEDeals.Yield: measured disenchants, else the table; Auctionator's value only when neither is priced); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
+-- The sell verdict's policies are the "Sell verdict" settings (Verdict.Settings, read once per pass in SA.Context).
 -- Openable items (lockboxes, junkboxes, clams) are skipped. Bound and quest items are judged first (SA.Plan): a
 -- bound item never goes to the AH, and a soulbound one is disenchanted only when this character can (it cannot
 -- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
@@ -346,8 +348,8 @@ end
 
 -- ## Verdict inputs -----------------------------------------------------------------------
 
--- Shared inputs of one pass: { db, now, ah, cut, canDE, selfDE (this character can disenchant), deposits }. ah
--- defaults to the open AH. The quest log is read on first use (SA.QuestLogOf).
+-- Shared inputs of one pass: { db, now, ah, cut, canDE, selfDE (this character can disenchant), deposits, verdict
+-- (Verdict.Settings of db.settings), waitMark }. ah defaults to the open AH. The quest log is read on first use (SA.QuestLogOf).
 function SA.Context(db, now, ah)
   if ah == nil then ah = U.AH() end
   local V = A.Verdict
@@ -355,7 +357,7 @@ function SA.Context(db, now, ah)
   local selfDE = SA.KnowsDisenchant()
   if selfDE == nil then selfDE = (db.canDE or {})[U.Char()] == true end
   return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits,
-    waitMark = (db.settings or {}).bagsWaitMark == true, minGain = V.MinGain(db.settings) }
+    waitMark = (db.settings or {}).bagsWaitMark == true, verdict = V.Settings(db.settings) }
 end
 
 -- GetItemInfo of an item (link or id), every value; nothing when the call fails.
@@ -391,26 +393,32 @@ end
 -- yet, so no vendor way; or no quality yet, so no junk check). The item's GET_ITEM_INFO_RECEIVED (SA.ItemLoaded) prices them again.
 SA.waiting = {}
 
--- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf, classID } (SA.Plan's limits: no AH way, only
+-- Verdict.Compute result (plus `wait` = Verdict.WaitMark's, with settings.bagsWaitMark on) for one item = { itemID, link, name, noAH, deSelf, classID, count } (SA.Plan's limits: no AH way, only
 -- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
 -- item's level needs) (plus canDE and duration, and `bound` = true under noAH), or nil. A random-suffix version is priced
--- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way. The AH beats the vendor only
--- by ctx.minGain a unit, and never for junk (SA.IsJunk) you never sold: scans count an expired listing as cleared, so a
--- grey robe relisted every day reads as selling (FAL-592).
+-- by its own key alone (History.DBKeyForItem): without a price of its own it has no AH way. The policies are ctx.verdict's:
+-- the AH (and DE) beat the vendor only by its margin, the AH is priced at today's price, and never for junk (SA.IsJunk) you
+-- never sold: scans count an expired listing as cleared, so a grey robe relisted every day reads as selling (FAL-592). The
+-- count (the bag list's copies; the tooltip has none: one unit) sets the deposit and, with the stack setting, how many
+-- units the AH is expected to sell.
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
+  local vs = ctx.verdict
   local id = item.itemID
   -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
   if vendor == nil and not item.noValue and id and itemInfo(item) == nil then SA.waiting[id] = true end
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
+  -- today's price (Auctionator's current one) and the market value's spread: the median absolute deviation, V x volatility
+  local current = vs.priceNow and value and value.value and A.Market.CurrentAt(key, ctx.ah) or nil
+  local mad = value and value.value and value.volatility and value.value * value.volatility / 100 or nil
   local learned = id and ctx.deposits[id]
   -- the deposit of the post the chance is for: SellChance's 24 h horizon
   local duration = A.SellChance.HORIZON_DURATION
   -- item.count (the bag list's copies of the item) priced as one auction; the tooltip has none: one unit
   local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah, item.count)
-  local game = ctx.ah == U.AH() and U.GameDeposit(id, duration)
+  local game = ctx.ah == U.AH() and U.GameDeposit(id, duration, item.count)
   if game then deposit, dsrc = game, "game" end
   local vk = type(key) == "string" and key:sub(1, 3) == "gr:" and key or nil -- a version's own trades (FAL-540)
   local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah, vk = vk })
@@ -419,13 +427,22 @@ function SA.Evaluate(item, ctx)
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
   local canDE = ctx.canDE
   if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
-  local unsold = (c.sold or 0) == 0
-  local junk = unsold and SA.IsJunk(item)
-  if junk == nil and unsold and id then SA.waiting[id] = true end -- junk or not once the client has its quality
-  local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
+  local junk
+  if vs.junk and (c.sold or 0) == 0 then
+    junk = SA.IsJunk(item)
+    if junk == nil and id then SA.waiting[id] = true end -- junk or not once the client has its quality
+  end
+  -- the units on the AH ahead of a stack, for the stack model of how many sell
+  local listed
+  if vs.stackChance and (item.count or 1) > 1 and value and value.value then
+    local q = A.DealMath.Quality(key, ctx.now, ctx.ah)
+    listed = q and q.listed
+  end
+  local r = V.Compute({ market = value and value.value, current = current, mad = mad, priceNow = vs.priceNow,
+    vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
-    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut, minGain = ctx.minGain,
-    junk = junk or nil })
+    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut, margin = vs.margin, deMargin = vs.deMargin,
+    relist = vs.relist, stack = item.count, stackChance = vs.stackChance, listed = listed, junk = junk or nil })
   if r then
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end
@@ -541,7 +558,7 @@ end
 -- total, count, types } } in SA.ACTIONS order, then the Keep group (action SA.KEEP: the kept items, priced or not, a
 -- profession tool this character uses among them (kept and tool); its total is what they are worth at their best
 -- way, left out of R.total). Empty groups are left out, items by total desc, types = typesOf the items. R = { groups,
--- total, unpriced (not kept, no verdict) }. item.total = net x count (0 for a kept item without a verdict).
+-- total, unpriced (not kept, no verdict) }. item.total = net x count rounded to whole copper (0 for a kept item without a verdict).
 function SA.Group(items)
   local by = {}
   for _, a in ipairs(SA.ACTIONS) do by[a] = { action = a, label = SA.GROUP_LABEL[a], items = {}, total = 0, count = 0 } end
@@ -550,12 +567,12 @@ function SA.Group(items)
   for _, it in ipairs(items) do
     local v = it.verdict
     if it.kept or it.held then
-      it.total = v and v.net * (it.count or 1) or 0
+      it.total = v and U.Round(v.net * (it.count or 1)) or 0
       keep.items[#keep.items + 1] = it
       keep.total, keep.count = keep.total + it.total, keep.count + (it.count or 1)
     elseif v then
       local g = by[v.best]
-      it.total = v.net * (it.count or 1)
+      it.total = U.Round(v.net * (it.count or 1))
       g.items[#g.items + 1] = it
       g.total, g.count = g.total + it.total, g.count + (it.count or 1)
       R.total = R.total + it.total
@@ -578,6 +595,18 @@ function SA.Group(items)
   return R
 end
 
+-- Units of a bag item (a SA.ReadSlot result) in all the bags, at least the slot's: what the Bags page prices it for, so
+-- the bag badges and the Mail helper give a slot the way the Bags page gives the whole item (FAL-603).
+function SA.BagUnits(e)
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local n
+  if type(count) == "function" then
+    local ok, v = pcall(count, e.itemID)
+    if ok and type(v) == "number" then n = v end
+  end
+  return math.max(n or 0, e.count or 1)
+end
+
 -- Units of an item to hold back from the sell ways: Targets' keep rows (Targets.Held) or the reagents a tracked SkillUp
 -- Forever route still needs (SkillUp.RouteHold: up to what the route needs, FAL-504), whichever holds more. Returns the
 -- count of the n bag units, and the reason text when the route is what holds them (nil for Targets).
@@ -590,8 +619,10 @@ end
 
 -- Targets' keep rows hold units back (SA.HeldUnits): an item with fewer bag units than its keep short of what
 -- other places hold goes whole to the Keep group (held = true), one with more is split into the surplus (sold as
--- before) and a held copy. Returns the new item list; the input entries are changed in place.
-function SA.HoldBack(db, items, now)
+-- before) and a held copy. Returns the new item list; the input entries are changed in place. With ctx (SA.Context), an
+-- item for sale whose count is no longer the one its verdict was priced for (it.evalCount: a split, or a split undone by
+-- SA.Regroup) is priced again, so the deposit and the stack model see only the units it sells (FAL-603).
+function SA.HoldBack(db, items, now, ctx)
   local left, why, out = {}, {}, {}
   for _, it in ipairs(items) do
     if not it.kept then
@@ -620,6 +651,15 @@ function SA.HoldBack(db, items, now)
       end
     else
       out[#out + 1] = it
+    end
+  end
+  if ctx then
+    for _, it in ipairs(out) do
+      if it.verdict and not (it.held or it.kept) and it.evalCount and it.evalCount ~= it.count then
+        local ok, v = pcall(SA.Evaluate, it, ctx)
+        if ok and v then it.verdict = v end
+        it.evalCount = it.count
+      end
     end
   end
   return out
@@ -653,7 +693,7 @@ function SA.Regroup(db)
   end
   items = A.IgnoredItems.Filter(db, items) -- an ignored item (Ledger/IgnoredItems.lua) is in no list
   for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) or it.tool == true or it.polestar == true end
-  items = SA.HoldBack(db, items, R.t)
+  items = SA.HoldBack(db, items, R.t, SA.Context(db, R.t, R.ah))
   local N = SA.Group(items)
   N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
   SA.state.result = N
@@ -759,7 +799,7 @@ function SA.Scan()
         if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
       end
     end
-    items = SA.HoldBack(db, items, now)
+    items = SA.HoldBack(db, items, now, ctx)
     local R = SA.Group(items)
     R.items, R.skipped, R.t, R.ah = items, skipped, now, ctx.ah
     st.result, st.running = R, false
@@ -798,7 +838,7 @@ function SA.Scan()
       local it = order[j]
       j, n = j + 1, n + 1
       local ok, v = pcall(SA.Evaluate, it, ctx)
-      it.verdict = ok and v or nil
+      it.verdict, it.evalCount = ok and v or nil, it.count
     end
     if i > #slots and j > #order then finish() else SA.after(0, step) end
   end

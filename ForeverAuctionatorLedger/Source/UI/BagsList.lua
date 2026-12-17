@@ -91,14 +91,17 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   else
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
     if v.runner then
-      tip:Line(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), "dim")
+      tip:Line(L["+%s over %s"]:format(U.CoinsShort(U.Round(v.margin * it.count)), A.SellAdvisor.SHORT[v.runner]), "dim")
     end
     if v.ahHeld then
-      tip:Line((v.ahHeld.why == "junk" and L["AH would net %s, but you never sold one"] or L["AH would net %s, under your min gain"])
-        :format(U.CoinsShort(v.ahHeld.net * it.count)), "dim")
+      tip:Line((v.ahHeld.why == "junk" and L["AH would net %s, but you never sold one"] or L["AH would net %s, under your margin"])
+        :format(U.CoinsShort(U.Round(v.ahHeld.net * it.count))), "dim")
+    end
+    if v.deHeld then
+      tip:Line(L["Disenchant would net %s, under your margin"]:format(U.CoinsShort(U.Round(v.deHeld.net * it.count))), "dim")
     end
     if v.wait then
-      tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(v.wait.net), U.CoinsShort(v.wait.vendor)), "blue")
+      tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(U.Round(v.wait.net)), U.CoinsShort(U.Round(v.wait.vendor))), "blue")
     end
   end
   local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())

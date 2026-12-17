@@ -541,12 +541,20 @@ function UI.CreateLedgerView(parent, opts)
 
   -- ## Pages ----------------------------------------------------------------
   local body = CreateFrame("Frame", nil, f)
-  local function placeBody()
+  -- The pages' side inset grows with the view past PAD_FROM (0 up to it, pagePad from 32 px wider): the pages are laid
+  -- out edge to edge for the default window (a 948 px view) and smaller ones; a wider one gives them room off the border.
+  local PAD_FROM = 960
+  local bodyPad
+  local function placeBody(force)
+    local pad = math.max(0, math.min(S.Metric("pagePad") or 0, math.floor(((f:GetWidth() or 0) - PAD_FROM) / 4)))
+    if pad == bodyPad and not force then return end
+    bodyPad = pad
     body:ClearAllPoints()
-    body:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(S.Metric("navH") + S.Metric("navGap")))
-    body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    body:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(S.Metric("navH") + S.Metric("navGap")))
+    body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, 0)
   end
-  placeBody()
+  placeBody(true)
+  f:HookScript("OnSizeChanged", function() placeBody() end)
   local built = { unpack(PAGES) }
   built[#built + 1] = SETTINGS
   built[#built + 1] = HELP
@@ -720,7 +728,7 @@ function UI.CreateLedgerView(parent, opts)
 
   S.OnSkin(function(th)
     layoutNav(th)
-    placeBody()
+    placeBody(true)
     view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
