@@ -6,7 +6,14 @@ local A = FAL
 local P = {}
 A.Polestar = P
 
-local function api() -- Polestar.API when it is the version this adapter was written for
+-- Use Polestar is on unless settings.usePolestar is false (Settings > Integrations); off, every call here acts as if
+-- Polestar were not loaded.
+local function used()
+  local db = A.DB.Get()
+  return not (db and db.settings and db.settings.usePolestar == false)
+end
+
+local function loadedApi() -- Polestar.API when it is the version this adapter was written for
   local ok, v = pcall(function()
     local p = Polestar
     local a = type(p) == "table" and p.API
@@ -15,7 +22,9 @@ local function api() -- Polestar.API when it is the version this adapter was wri
   return ok and v or nil
 end
 
--- True while Polestar is loaded with a version 1 API.
+local function api() return used() and loadedApi() or nil end -- the same, while Use Polestar is on
+
+-- True while Polestar is loaded with a version 1 API and Use Polestar is on.
 function P.Loaded() return api() ~= nil end
 
 -- Does a quest in the log, or one ahead in the guide the player runs, still ask for the item
@@ -59,19 +68,22 @@ function P.GuideRecipe(itemID)
 end
 
 -- The guide moved on (or changed): which items are needed ahead changes with it, so the bag list is built again.
--- Polestar calls the handler inside its own message dispatch: it only asks for a debounced pass.
+-- Polestar calls the handler inside its own message dispatch: it only asks for a debounced pass. Hooked whenever Polestar
+-- is loaded, so turning Use Polestar on later needs no reload; while it is off the handler does nothing.
 A.Events.Register("PLAYER_LOGIN", function()
   local ok, on = pcall(function() local p = Polestar; return type(p) == "table" and type(p.On) == "function" and p.On end)
-  if not (ok and on and api()) then return end
+  if not (ok and on and loadedApi()) then return end
   local function moved()
     local SA = A.SellAdvisor
-    if SA and SA.Request then SA.Request() end
+    if used() and SA and SA.Request then SA.Request() end
   end
   for _, msg in ipairs({ "GUIDE_CHANGED", "STEP_CHANGED" }) do pcall(on, msg, moved) end
 end)
 
--- Polestar.Nav.API when it is the version this adapter was written for (its arrow and travel planner, a table of its own).
+-- Polestar.Nav.API when it is the version this adapter was written for (its arrow and travel planner, a table of its own),
+-- and Use Polestar is on.
 local function nav()
+  if not used() then return nil end
   local ok, v = pcall(function()
     local p = Polestar
     local n = type(p) == "table" and p.Nav

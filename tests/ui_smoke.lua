@@ -7736,6 +7736,36 @@ do
       check(not t3:find(w, 1, true), "Integrations should not hold the import " .. w)
     end
     check(not visibleButton("Import Journalator history") and not visibleButton("Import TSM CSV..."), "Integrations import buttons should be in Data & backups")
+    -- each row links to where its settings live; a link whose module is off is hidden (FAL-598)
+    local MO = A.Modules
+    local badgeLink, mailLink, lookLink = sp.addons.baganator[3], sp.addons.baganator[4], sp.addons.ellesmere[3]
+    check(badgeLink and badgeLink:IsShown() == MO.On("bags"), "Baganator's Bag badges link should follow the Bags module")
+    check(mailLink and mailLink:IsShown() == MO.On("mailhelper"), "Baganator's Mail helper link should follow the Mail helper module")
+    check(sp.addons.betterbags[3] and sp.addons.bagnon[3] and not sp.addons.skillup[3], "BetterBags and Bagnon link, SkillUp has nothing to link")
+    if badgeLink and badgeLink:IsShown() then
+      click(badgeLink, "Baganator > Bag badges"); tickSeconds(0.2)
+      check(sp.section == "chat" and sp.tabSel.chat == "alerts" and sp.keys.bagBadges.control:IsVisible(),
+        "Bag badges should open Chat & alerts > Alerts with the badge switch")
+      click(sp.rows.integrations, "settings Integrations"); tickSeconds(0.2)
+    end
+    if mailLink and mailLink:IsShown() then
+      click(mailLink, "Baganator > Mail helper"); tickSeconds(0.2)
+      check(sp.section == "chat" and sp.tabSel.chat == "mail", "Mail helper should open Chat & alerts > Mail helper")
+      click(sp.rows.integrations, "settings Integrations"); tickSeconds(0.2)
+    end
+    click(lookLink, "EllesmereUI > Look"); tickSeconds(0.2)
+    check(sp.section == "look", "EllesmereUI's Look link should open Look")
+    click(sp.rows.integrations, "settings Integrations"); tickSeconds(0.2)
+    -- Use SkillUp Forever / Use Polestar: on by default, a click saves false (the adapters read nothing), another clears it
+    for _, key in ipairs({ "useSkillUp", "usePolestar" }) do
+      local cb = sp.keys[key] and sp.keys[key].control
+      check(cb and cb:GetChecked(), key .. " should start on")
+      click(cb, key)
+      check(A.DB.Get().settings[key] == false and cb and not cb:GetChecked(), key .. " off should save false")
+      click(cb, key .. " again")
+      check(A.DB.Get().settings[key] == nil and cb and cb:GetChecked(), key .. " back on should clear the key")
+    end
+    checkNoErrors("Integrations links and Use switches")
     click(sp.rows.data, "settings Data & backups")
     click(sp.tabBars.data.buttons.import, "Data & backups > Import tab")
     check(visibleButton("Import string...") and visibleButton("Undo last import"), "Data & backups lacks Import string / Undo")
