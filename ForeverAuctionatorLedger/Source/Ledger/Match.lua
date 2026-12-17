@@ -316,24 +316,28 @@ end
 -- An open posting whose duration + 30 days have passed can no longer produce mail (mail is kept
 -- 30 days). It becomes state "lost": no longer on the AH, and an expiry record (lost = true,
 -- outcome unknown) holds its deposit as lost, since the deposit only comes back on a sale.
--- Postings without a known duration are left alone. Returns how many were marked.
+-- Postings without a known duration are left alone. A posting the sale links repair gave units back to (`reopened`:
+-- RelinkSales) becomes lost the same way but books no lost deposit: its outcome is unknown, and its expiry mail may
+-- already be booked on the posting the old matching chose. Returns how many were marked.
 function M.MarkLost(now)
   local db = A.DB.Get()
   local n = 0
   for _, p in pairs(db.postings) do
     local hours = p.state == "open" and hoursOf(p)
     if hours and (p.t or 0) + hours * 3600 + M.LOST_GRACE <= now then
-      local left = p.remaining or p.qty or 0
-      local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
       p.state = "lost"
       p.endT = (p.t or 0) + hours * 3600
-      local rec = {
-        itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
-        lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,
-        t = (p.t or 0) + hours * 3600,
-      }
-      A.DB.Stamp(rec)
-      table.insert(db.failures, rec)
+      if not p.reopened then
+        local left = p.remaining or p.qty or 0
+        local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
+        local rec = {
+          itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
+          lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,
+          t = (p.t or 0) + hours * 3600,
+        }
+        A.DB.Stamp(rec)
+        table.insert(db.failures, rec)
+      end
       n = n + 1
     end
   end
@@ -407,7 +411,7 @@ function M.Relink(db, copy)
   local dropped = dropTwins(db, copy)
   local recs = {}
   for _, r in ipairs(db.sales) do
-    if not r.postingId and not r.src then recs[#recs + 1] = r end
+    if not r.postingId and not r.src and not r.noPosting then recs[#recs + 1] = r end
   end
   for _, r in ipairs(db.failures) do
     if not r.postingId and not r.src and not r.lost then recs[#recs + 1] = r end
@@ -481,7 +485,7 @@ end
 local function saleUnit(s) return s.gross / s.qty end
 local function saleTime(s) return s.mailT or s.t end
 
-function M.RelinkSales(db)
+function M.RelinkSales(db, copy)
   db = db or A.DB.Get()
   local posts, lists, linked, units, home = {}, { { list = db.sales } }, {}, {}, {}
   local function addPostings(map)
@@ -517,9 +521,16 @@ function M.RelinkSales(db)
     local ah = A.Util.AHFromCut(s.gross, s.cut)
     return ah == nil or p.ah == nil or ah == p.ah
   end
+  -- a sale and its posting share a house, where both say
+  local function atHouse(s, p) return s.house == nil or p.house == nil or s.house == p.house end
   -- units a closed posting says it sold that no sale claims, less those a span stands on
   local held = {}
   local function spare(p) return (p.soldQty or 0) - (units[p.id] or 0) - (held[p.id] or 0) end
+  -- the one safety copy of a migrate run, before the first edit
+  local backedUp = false
+  local function backup()
+    if copy and not backedUp then backedUp = true; A.DB.MigrationCopy() end
+  end
 
   -- the native postings of the sale's character and item, oldest first
   local byKey
@@ -546,19 +557,25 @@ function M.RelinkSales(db)
     return byKey[s.char .. "\n" .. (s.itemName or "")] or (s.itemID and byKey[s.char .. "\n#" .. s.itemID]) or {}
   end
 
-  -- Is sale s on posting a a mail for several postings of its price? over: the units a does not hold. Keeps the
-  -- sold units of the other postings at its price for it when they cover over.
-  local function span(s, a, over)
+  -- Is sale s on posting a a mail for several postings? over: the units a does not hold. Keeps the sold units of the
+  -- other postings for it when they cover over: those of its own price, or with mixed, those of any price when its
+  -- price lies among theirs (the old recorder spread a sale over the open postings, oldest first, at any price).
+  local function span(s, a, over, mixed)
     local unit, t = saleUnit(s), saleTime(s)
     local use, got = {}, 0
+    local lo, hi = a.unit, a.unit
     for _, q in ipairs(homes(s)) do
-      if q ~= a and sameItem(q, s.itemName, s.itemID) and priceFits(unit, q.unit) and atAH(s, q)
-         and plausible(q, "sold", t) then
+      if q ~= a and sameItem(q, s.itemName, s.itemID) and (mixed or priceFits(unit, q.unit)) and atAH(s, q)
+         and atHouse(s, q) and plausible(q, "sold", t) then
         local n = math.min(spare(q), over - got)
-        if n > 0 then use[#use + 1] = { q, n }; got = got + n end
+        if n > 0 then
+          use[#use + 1] = { q, n }; got = got + n
+          if type(q.unit) == "number" then lo, hi = math.min(lo, q.unit), math.max(hi, q.unit) end
+        end
       end
     end
     if got < over then return false end
+    if mixed and not (priceFits(unit, lo) or priceFits(unit, hi) or (unit > lo and unit < hi)) then return false end
     for _, u in ipairs(use) do held[u[1].id] = (held[u[1].id] or 0) + u[2] end
     return true
   end
@@ -619,7 +636,7 @@ function M.RelinkSales(db)
     local q, unit, t = s.qty, saleUnit(s), saleTime(s)
     local best, bestKey, take
     for _, b in ipairs(homes(s)) do
-      if b ~= a and sameItem(b, s.itemName, s.itemID) and priceFits(unit, b.unit) and atAH(s, b)
+      if b ~= a and sameItem(b, s.itemName, s.itemID) and priceFits(unit, b.unit) and atAH(s, b) and atHouse(s, b)
          and plausible(b, "sold", t) and (units[b.id] or 0) + q <= (b.qty or 0) then
         local attach = spare(b) >= q
         local open = not attach and b.state == "open" and (b.remaining or 0) >= q
@@ -643,8 +660,10 @@ function M.RelinkSales(db)
     s.mailT = t ~= o and o or nil
     h.moved = true
   end
-  -- the sale leaves posting a: the units only it consumed come back
+  -- the sale leaves posting a: the units only it consumed come back. The posting is then marked: its outcome is not
+  -- known (its expiry mail may be booked on the posting the old matching chose), so MarkLost books no lost deposit
   local function release(s, a)
+    backup()
     local e = linked[a.id]
     for i, x in ipairs(e) do
       if x == s then table.remove(e, i); break end
@@ -656,6 +675,7 @@ function M.RelinkSales(db)
       a.soldQty = a.soldQty - back
       if a.soldQty <= 0 then a.soldQty = nil end
       if a.state == "sold" then a.state, a.endT = "open", nil end
+      a.reopened = true
     end
   end
   local function place(s, b, take)
@@ -665,7 +685,9 @@ function M.RelinkSales(db)
     e[#e + 1] = s
     units[b.id] = (units[b.id] or 0) + s.qty
     if b.ah == nil then s.ah = A.Util.AHFromCut(s.gross, s.cut) end -- the posting takes the AH the cut names
+    local house, itemID, itemLink = s.house, s.itemID, s.link
     link(s, b)
+    s.house, s.itemID, s.link = house, itemID, itemLink -- they are part of a record's identity (Export): its own stay
     retime(s, b)
   end
 
@@ -691,11 +713,15 @@ function M.RelinkSales(db)
   settle()
   for _, r in ipairs(bad) do
     if r.excess and not r.done then
-      release(r.s, r.from)
-      r.s.postingId = nil
-      retime(r.s, nil)
+      local over = math.min(r.s.qty, (units[r.from.id] or 0) - (r.from.qty or 0))
       r.done = true
-      unlinked = unlinked + 1
+      -- a sale spread over postings at other prices fits none of them, but the units are there: it stays
+      if over > 0 and not span(r.s, r.from, over, true) then
+        release(r.s, r.from)
+        r.s.postingId, r.s.noPosting = nil, true -- Relink must not tie it to a running auction at another price
+        retime(r.s, nil)
+        unlinked = unlinked + 1
+      end
     end
   end
   settle() -- the units an unlinked excess gave back may be a home

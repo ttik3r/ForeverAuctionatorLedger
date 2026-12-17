@@ -251,11 +251,14 @@ local function canon(v, out)
 end
 -- ah and vk are derived (DB.MigrateAH fills a missing ah at the next migration, Versions.Pass a missing vk), so a
 -- record from an export taken before they were filled matches the filled copy. inMail and takenT (a sale's money
--- in the mail, then taken, Recorder/Mail.lua) are set after the sale is booked, so an export taken between matches
-local SKIP = { id = true, postingId = true, imp = true, mailT = true, ah = true, vk = true, inMail = true, takenT = true }
--- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee) never makes
--- two copies of it differ: an export taken while it was open matches the sold one.
-local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true }
+-- in the mail, then taken, Recorder/Mail.lua) are set after the sale is booked, so an export taken between matches.
+-- noPosting marks a sale the sale links repair left without a posting (Match.RelinkSales), after it is booked too.
+local SKIP = { id = true, postingId = true, imp = true, mailT = true, ah = true, vk = true, inMail = true, takenT = true,
+  noPosting = true }
+-- What happens to a posting after it is made (remaining, soldQty, state, endT, the auction id and fee, reopened by the
+-- sale links repair) never makes two copies of it differ: an export taken while it was open matches the sold one.
+local POSTING_SKIP = { remaining = true, soldQty = true, state = true, endT = true, auctionID = true, cancelFee = true,
+  reopened = true }
 -- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
 -- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
 -- the links) never make two copies of it differ.

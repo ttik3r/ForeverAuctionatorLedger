@@ -90,6 +90,22 @@ return function(A, eq, fresh, NOW)
   eq(s2.qty, 2, "qty")
   again(db, "overfill")
 
+  -- the money's own marks stay on a moved sale: one still in the mailbox (inMail) and one taken from it (takenT)
+  for _, field in ipairs({ "inMail", "takenT" }) do
+    fresh(); db = AHLEDGER_DB
+    a = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 })
+    sold(a, 4, a.t + 3 * H); sale(a, 4)
+    b = post({ t = a.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11 })
+    sold(b, 2, b.t + 2 * H)
+    s2 = sale(a, 2, { unit = 503, t = b.t + 3 * H })
+    s2[field] = b.t + 4 * H
+    local mark = s2[field]
+    eq(M.RelinkSales(db), 1, field .. ": the sale moves")
+    eq(s2.postingId, b.id, field .. ": to its posting")
+    eq(s2[field], mark, field .. ": and keeps its mark")
+    again(db, field)
+  end
+
   -- the same shape through the login step
   fresh(); db = AHLEDGER_DB
   a = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 })
@@ -372,4 +388,134 @@ return function(A, eq, fresh, NOW)
   s = M.RecordSale({ itemName = "Linen Cloth", qty = 7, gross = 1610, cut = 80, depositBack = 2, t = NOW, char = char })
   eq(s.postingId, dear.id, "span: a posting made after the sale is no part of it")
   eq(p2.state, "open", "span: and stays open")
+
+  -- ## An unlinked excess stays unlinked: Relink (it runs again after an import, a merge or a character key merge) would
+  -- tie it to a running auction at another price, since there only the units and the time must fit
+  do
+    fresh(); db = AHLEDGER_DB
+    local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)
+    sale(pa, 4)
+    local gone = sale(pa, 2, { unit = 503, t = pa.t + 20 * H }) -- no posting at 503 can take it
+    local running = post({ t = gone.t - 2 * H, qty = 5, remaining = 5, unit = 100, deposit = 10, duration = 3 })
+    local str = A.Export.Build(db, NOW)
+    local m, u = M.RelinkSales(db)
+    eq(m, 0, "unlinked excess: nothing moves"); eq(u, 1, "unlinked excess: the sale is unlinked")
+    eq(gone.postingId, nil, "unlinked excess: it has no posting"); eq(gone.noPosting, true, "unlinked excess: and says so")
+    eq(M.Relink(db), 0, "unlinked excess: Relink does not tie it to the running auction")
+    eq(gone.postingId, nil, "unlinked excess: it stays without a posting")
+    eq(running.state, "open", "unlinked excess: the running auction is still open"); eq(running.remaining, 5, "unlinked excess: with its units")
+    again(db, "unlinked excess")
+    -- the mark is no part of a record's identity: a copy exported before the repair merges back without a duplicate
+    local n = #db.sales
+    A.Export.Import(str, "merge")
+    eq(#db.sales, n, "unlinked excess: an export from before the repair adds no copy of the sale")
+    eq(gone.postingId, nil, "unlinked excess: and the merge's own relink leaves it without a posting")
+    -- control: without the mark Relink does tie such a sale to the running auction
+    gone.noPosting = nil
+    eq(M.Relink(db), 1, "unlinked excess: a sale that is not marked is still tied by Relink")
+  end
+
+  -- ## A posting the repair gives units back to is no lost deposit later: its expiry mail may be booked on another
+  -- posting (the old matching took the oldest open posting), and MarkLost would book the deposit a second time
+  do
+    fresh(); db = AHLEDGER_DB
+    local stale = post({ t = NOW - 90 * H, qty = 10, remaining = 10, unit = 130, deposit = 20, duration = 2 })
+    local mine = post({ t = NOW - 60 * H, qty = 6, remaining = 6, unit = 188, deposit = 12, duration = 2 })
+    local wrong = sale(stale, 6, { unit = 188, t = NOW - 55 * H }); sold(stale, 6, wrong.t)
+    local plain = post({ t = NOW - 100 * H, qty = 3, remaining = 3, unit = 50, deposit = 6, duration = 2 }) -- never touched
+    eq(M.RelinkSales(db), 1, "lost: the sale moves")
+    eq(wrong.postingId, mine.id, "lost: to its posting")
+    eq(stale.state, "open", "lost: the posting it left is open again"); eq(stale.remaining, 10, "lost: with its units")
+    local failures = #db.failures
+    eq(M.MarkLost(NOW + 40 * D), 2, "lost: both stale postings are out of the open list after their 30 days")
+    eq(stale.state, "lost", "lost: the posting that got units back is lost")
+    eq(plain.state, "lost", "lost: so is the one nobody touched")
+    eq(#db.failures, failures + 1, "lost: only the untouched posting books a lost deposit")
+    eq(db.failures[#db.failures].postingId, plain.id, "lost: it is the untouched one")
+    -- its mail still closes it normally when it comes first
+    fresh(); db = AHLEDGER_DB
+    stale = post({ t = NOW - 90 * H, qty = 10, remaining = 10, unit = 130, deposit = 20, duration = 2 })
+    mine = post({ t = NOW - 60 * H, qty = 6, remaining = 6, unit = 188, deposit = 12, duration = 2 })
+    wrong = sale(stale, 6, { unit = 188, t = NOW - 55 * H }); sold(stale, 6, wrong.t)
+    M.RelinkSales(db)
+    local f = M.RecordFailure("expired", { itemName = "Linen Cloth", itemID = 2589, qty = 10, t = ends(stale) + H })
+    eq(f.postingId, stale.id, "lost: an expiry mail that arrives in time closes the reopened posting")
+    eq(stale.state, "expired", "lost: as expired"); eq(f.depositLost, 20, "lost: with its deposit")
+  end
+
+  -- ## A moved sale keeps its own house, item id and link: they are part of a record's identity (Export), so a copy
+  -- exported before the repair would come back as a duplicate
+  do
+    fresh(); db = AHLEDGER_DB
+    local item = "|cffffffff|Hitem:2589::::::::::|h[Linen Cloth]|h|r"
+    local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1, link = item }); sold(pa, 4, pa.t + 3 * H)
+    sale(pa, 4)
+    local pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11, link = item }); sold(pb, 2, pb.t + 2 * H)
+    local moves = sale(pa, 2, { unit = 503, t = pb.t + 3 * H })
+    moves.itemID, moves.link, moves.house = nil, nil, nil -- a record the older builds wrote without them
+    local str = A.Export.Build(db, NOW)
+    eq(M.RelinkSales(db), 1, "identity: the sale moves")
+    eq(moves.postingId, pb.id, "identity: to its posting")
+    eq(moves.itemID, nil, "identity: its item id is still none"); eq(moves.link, nil, "identity: and its link")
+    eq(moves.house, nil, "identity: and its house")
+    local n = #db.sales
+    A.Export.Import(str, "merge")
+    eq(#db.sales, n, "identity: an export from before the repair adds no copy of the sale")
+    -- a posting in another house is no home for it
+    fresh(); db = AHLEDGER_DB
+    pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)
+    sale(pa, 4)
+    pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11, house = "Realm-Horde" }); sold(pb, 2, pb.t + 2 * H)
+    moves = sale(pa, 2, { unit = 503, t = pb.t + 3 * H })
+    local m, u = M.RelinkSales(db)
+    eq(m, 0, "house: a posting in another house takes no sale"); eq(pb.soldQty, 2, "house: and keeps its units")
+    eq(u, 1, "house: the sale has no home")
+  end
+
+  -- ## A sale the old recorder spread over postings at different prices fits none of them: it stays on the first
+  -- posting when the other postings' unclaimed sold units cover the rest, since the units are there
+  do
+    local function spread(unit, tail)
+      fresh(); db = AHLEDGER_DB
+      local first = post({ qty = 1, remaining = 1, unit = 220, deposit = 2 })
+      local second = post({ t = first.t + H, qty = tail, remaining = tail, unit = 240, deposit = 12 })
+      local s = sale(first, 7, { unit = unit, depositBack = 14 })
+      sold(first, 1, s.t); sold(second, tail, s.t)
+      return s, first, second
+    end
+    local s, first, second = spread(230, 6)
+    local snap = state(db)
+    local m, u = M.RelinkSales(db)
+    eq(m + u, 0, "spread: nothing moves or unlinks"); eq(state(db) == snap, true, "spread: nothing changes")
+    eq(s.postingId, first.id, "spread: the sale stays on its first posting")
+    again(db, "spread")
+    -- a posting at the sale's own price that can take it all wins over the spread
+    local clean = post({ t = first.t + 2 * H, qty = 7, remaining = 7, unit = 230, deposit = 7 })
+    m, u = M.RelinkSales(db)
+    eq(m, 1, "spread: a posting at the sale's price takes it"); eq(s.postingId, clean.id, "spread: and it is that one")
+    -- priced outside the postings' prices it is no spread
+    s, first, second = spread(300, 6)
+    m, u = M.RelinkSales(db)
+    eq(u, 1, "spread: a price outside the postings' is an excess, unlinked"); eq(s.postingId, nil, "spread: with no posting")
+    -- with too few units on the others it is no spread either
+    s, first, second = spread(230, 3)
+    m, u = M.RelinkSales(db)
+    eq(u, 1, "spread: units that do not cover it make it an excess"); eq(s.postingId, nil, "spread: with no posting")
+  end
+
+  -- ## The migration's safety copy comes before the first edit, once, and not at all when nothing changes
+  do
+    fresh(); db = AHLEDGER_DB
+    local real, took = A.DB.MigrationCopy, 0
+    A.DB.MigrationCopy = function() took = took + 1 end
+    local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)
+    sale(pa, 4)
+    eq(M.RelinkSales(db, true), 0, "copy: nothing to repair"); eq(took, 0, "copy: no safety copy when nothing changes")
+    local pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11 }); sold(pb, 2, pb.t + 2 * H)
+    local pc = post({ t = pb.t + 25 * H, qty = 1, remaining = 1, unit = 700, deposit = 5 }); sold(pc, 1, pc.t + 2 * H)
+    sale(pa, 2, { unit = 503, t = pb.t + 3 * H }); sale(pa, 1, { unit = 700, t = pc.t + 3 * H })
+    eq(M.RelinkSales(db, true), 2, "copy: two sales move"); eq(took, 1, "copy: one safety copy for both")
+    eq(M.RelinkSales(db, true), 0, "copy: a second run changes nothing"); eq(took, 1, "copy: and takes none")
+    A.DB.MigrationCopy = real
+  end
 end

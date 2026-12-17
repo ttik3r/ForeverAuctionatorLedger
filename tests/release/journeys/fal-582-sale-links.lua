@@ -6,9 +6,9 @@ local NAME, ID = "Relink Test Linen", 2589
 local HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 
 return {
-  name = "fal-sale-relink",
+  name = "fal-582-sale-links",
   title = "A save with sales on the wrong postings: the login repair moves each to its posting and leaves the right ones",
-  covers = { "fal-sale-relink" },
+  covers = { "fal-582-sale-links" },
   features = { "What gets counted", "Activity" },
   boot = { data = "empty", pro = false },
   phases = { function(P)
