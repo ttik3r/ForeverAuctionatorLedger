@@ -1,6 +1,6 @@
 -- Mob tooltips (FAL-494, FAL-377, FAL-545): hovering a mob you looted shows what a kill gave on average, its best drops and
 -- what skinning it gave (the Skinning line is On like the others, and waits for Shift when the player sets it so). Players
--- and mobs you never looted get no lines, and each line has its mode under Settings > Tooltips > Mob and node tooltips.
+-- and mobs you never looted get no lines, and each line has its mode under Settings > Prices and deals > Item tooltip lines > Mob and node tooltips.
 local DUST, ESSENCE, LEATHER = 10940, 10998, 2318
 local SKINNING = 8613
 local MERC = "Venture Co. Mercenary"
@@ -131,7 +131,7 @@ return {
     hoverMob(P, "Defias Bandit", { shift = true })
     P.expect(not rowWith(P, "Ledger"), "no Ledger block on a mob never looted", P.tooltip())
 
-    P.step("Settings > Tooltips has the mob lines under Mob and node tooltips; Skinning set to Shift waits for the key")
+    P.step("Settings > Prices and deals > Item tooltip lines has the mob lines under Mob and node tooltips; Skinning set to Shift waits for the key")
     P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
     P.eq(A.Tooltip.Config().lines.mobSkin, "always", "Skinning is On to begin with")
     local TE = P.tipEditor()

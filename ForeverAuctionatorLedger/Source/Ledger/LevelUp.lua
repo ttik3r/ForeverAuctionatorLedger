@@ -679,7 +679,7 @@ function LU.ForChar(db, target, prof, now, en, replan)
   local withData = RS and A.Modules.On("recipes")
   if not p then
     if not prof then return nil, L["no profession skill seen yet: open the profession window once"] end
-    if not (en and withData) then return nil, L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Modules)"]:format(prof) end
+    if not (en and withData) then return nil, L["nobody has %s yet: a plan from skill 1 needs Recipe sources (Settings > Crafting)"]:format(prof) end
     local res = planKept(db, me, prof, { prof = en, current = 1, target = skillNum(target) or LU.FROM_ONE_TARGET, now = now,
       recipes = RS.ClimbRecipes(db, en) }, replan)
     res.prof, res.fromOne = prof, true

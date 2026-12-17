@@ -25,142 +25,172 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 -- EllesmereUI is loaded.
 SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", label = "EllesmereUI" } }
 
--- Sidebar headings of the Settings page, grouped by task, in list order (FAL-299). A section names its heading in
--- `group`; About has none and sits on its own under a rule at the end.
-SE.SECTION_GROUPS = {
-  { key = "setup", label = L["Set up"] },
-  { key = "tools", label = L["Tools"] },
-  { key = "alerts", label = L["Alerts & info"] },
-  { key = "data", label = L["Data"] },
-}
-
--- Sections of the Settings page, in list order (grouped under SE.SECTION_GROUPS): icon file and the one-line
--- description under the title. Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
+-- Sections of the Settings page (FAL-597), in list order: seven groups by what they are for, then About. Icon file
+-- and the one-line description under the title. Every section shows in both modes; a card or a block inside one can be
+-- Goblinomics only.
 SE.SECTIONS = {
-  { key = "general", group = "setup", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = L["Goblinomics, what opens first, the time range, how gold is counted and profiles."] },
-  { key = "look", group = "setup", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = L["Skin, font, window scale and text size."] },
-  { key = "home", group = "setup", label = L["Ledger page"], icon = "Interface\\Icons\\INV_Misc_Map_01",
-    desc = L["The Ledger page's layout in each mode: Simple or Detailed."] },
-  { key = "modules", group = "setup", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
-    desc = L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] },
-  { key = "keys", group = "setup", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
-    desc = L["Keys for the window and the Sniper."] },
-  { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] },
-  { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
-    desc = L["Build the Ledger block on item tooltips."] },
-  { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = L["Mail warning and summary, price checks and debug messages."] },
-  { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = L["Characters left out of totals, item tags, Watchlist groups, and kept and ignored items."] },
-  { key = "data", group = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = L["Export, import, backups, archive, price history and erasing your records."] },
-  { key = "integrations", group = "data", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = L["The addons the Ledger works with while you play."] },
+  { key = "everyday", label = L["Everyday"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    desc = L["How the window opens and looks, its keys, and help."] },
+  { key = "selling", label = L["Selling"], icon = "Interface\\Icons\\INV_Misc_Coin_02",
+    desc = L["The cards when things sell, undercuts, the sell verdict, vendor and disenchant."] },
+  { key = "mail", label = L["Mail"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = L["Expiring mail, the summary and the mail helper."] },
+  { key = "bags", label = L["Bags and loot"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = L["The Bags page, sell badges, drops and the shopping list."] },
+  { key = "market", label = L["Prices and deals"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
+    desc = L["Tooltips, the Market page, price history, deals and price checks."] },
+  { key = "crafting", label = L["Crafting"], icon = "Interface\\Icons\\Trade_BlackSmithing",
+    desc = L["Crafts, recipes, cooldowns, crates and services."] },
+  { key = "yours", label = L["Your data"], icon = "Interface\\Icons\\INV_Misc_Note_02",
+    desc = L["Characters, lists, gold counting, profiles, backups and the addons around it."] },
   { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
     desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
 
--- The sidebar heading a section sits under, or nil (About).
-function SE.SectionGroup(key)
+SE.DEFAULT_SECTION = "everyday"
+
+-- Section keys an older version stored in settings.settingsSection, and the group that holds most of it now.
+SE.SECTION_ALIAS = { general = "everyday", look = "everyday", home = "everyday", modules = "everyday", keys = "everyday",
+  display = "everyday", goblinomics = "market", tooltips = "market", chat = "mail", alerts = "mail", de = "selling",
+  people = "yours", characters = "yours", tags = "yours", data = "yours", recorder = "yours", integrations = "yours",
+  profiles = "yours" }
+
+-- The feature cards of each section, in order. A card is one feature: a header with its title, a line on what it does
+-- now and an on/off switch, and its settings under it (a click on the header opens them). module: the module
+-- (A.Modules) the switch turns on and off; the card's key is the module's and its title the module's label. sw: the
+-- settings key the switch stands for, on a card that is no module. pro: listed only in Goblinomics mode.
+SE.CARDS = {
+  everyday = {
+    { key = "mode", label = L["Goblinomics"], sw = "goblinomics" },
+    { key = "window", label = L["Window"] },
+    { key = "look", label = L["Look"] },
+    { key = "minimap", module = "minimap" },
+    { key = "keys", label = L["Key bindings"] },
+    { key = "help", label = L["Help and what's new"] },
+  },
+  selling = {
+    { key = "cards", label = L["Auction cards"] },
+    { key = "ahpanel", module = "ahpanel" },
+    { key = "verdict", label = L["Sell verdict"] },
+    { key = "sellguard", module = "sellguard" },
+    { key = "scanspeed", module = "scanspeed" },
+    { key = "vendor", module = "vendor", pro = true },
+    { key = "disenchant", module = "disenchant" },
+  },
+  mail = {
+    { key = "mailexpiry", module = "mailexpiry" },
+    { key = "summary", label = L["Summary after collecting mail"], sw = "mailSummary" },
+    { key = "awayreport", module = "awayreport" },
+    { key = "mailhelper", module = "mailhelper" },
+  },
+  bags = {
+    { key = "bags", module = "bags" },
+    { key = "farming", module = "farming" },
+    { key = "shopping", module = "shopping" },
+  },
+  market = {
+    { key = "tooltip", module = "tooltip" },
+    { key = "market", module = "market" },
+    { key = "history", label = L["Price history"], sw = "recordPrices" },
+    { key = "sniper", label = L["Deals and the Sniper"], module = "sniper" },
+    { key = "safety", label = L["Buy safety"], pro = true },
+    { key = "pc", label = L["Price checks"], sw = "priceCheck" },
+  },
+  crafting = {
+    { key = "crafts", module = "crafts" },
+    { key = "recipes", module = "recipes" },
+    { key = "cooldowns", module = "cooldowns" },
+    { key = "crates", module = "crates" },
+    { key = "helpers", module = "helpers" },
+  },
+  yours = {
+    { key = "chars", label = L["Characters"] },
+    { key = "gold", label = L["Gold counting"] },
+    { key = "lists", label = L["Tags, groups, kept and ignored"] },
+    { key = "stats", module = "stats" },
+    { key = "profiles", label = L["Profiles"] },
+    { key = "backup", label = L["Export, import and backups"] },
+    { key = "integrations", label = L["Integrations"] },
+    { key = "debug", label = L["Debug messages"], sw = "debug" },
+    { key = "danger", label = L["Danger"] },
+  },
+}
+
+-- The card of section named key, or nil.
+function SE.CardDef(section, key)
+  for _, c in ipairs(SE.CARDS[section] or {}) do if c.key == key then return c end end
+end
+
+-- A card's title: its own label, else its module's.
+function SE.CardLabel(def) return def.label or A.Modules.Label(def.module) end
+
+-- Whether a card is listed now: a Goblinomics-only one only while that mode is on.
+function SE.CardShown(def) return not def.pro or (A.Mode and A.Mode.Pro()) or false end
+
+-- The section and card that hold a module's switch, or nil.
+function SE.ModuleCard(mod)
   for _, d in ipairs(SE.SECTIONS) do
-    if d.key == key then
-      for _, g in ipairs(SE.SECTION_GROUPS) do if g.key == d.group then return g.label end end
-    end
+    for _, c in ipairs(SE.CARDS[d.key] or {}) do if c.module == mod then return d.key, c.key end end
   end
 end
 
-SE.DEFAULT_SECTION = "general"
-
--- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
-SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", de = "chat", profiles = "general" }
-
--- A section name that also names a tab inside its section: the page opens that tab.
-SE.BLOCK_ALIAS = { mail = "mail", de = "de", profiles = "profiles" }
-
--- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
--- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
-SE.GOBLIN_TABS = {
-  { key = "sniper", label = L["Sniper"], module = "sniper" },
-  { key = "picks", label = L["Deals"], module = "sniper" },
-  { key = "crafts", label = L["Crafts"], module = "crafts" },
-  { key = "vendor", label = L["Vendor"], module = "vendor" },
-}
-SE.DEFAULT_GOBLIN_TAB = "sniper"
-
--- Tabs of the long sections, in order (the first is the default). Goblinomics keeps its tab in settings.settingsGoblinTab,
--- the others for the session. module: as in SE.GOBLIN_TABS.
-SE.TABS = {
-  general = { { key = "general", label = L["General"] }, { key = "profiles", label = L["Profiles"] } },
-  goblinomics = SE.GOBLIN_TABS,
-  chat = { { key = "alerts", label = L["Alerts"] }, { key = "mail", label = L["Mail helper"], module = "mailhelper" },
-    { key = "de", label = L["Disenchant helper"], module = "disenchant" } },
-  people = { { key = "chars", label = L["Characters"] }, { key = "tags", label = L["Tags"] },
-    { key = "groups", label = L["Watchlist groups"] }, { key = "kept", label = L["Kept items"] },
-    { key = "ignored", label = L["Ignored items"] } },
-  data = { { key = "export", label = L["Export"] }, { key = "import", label = L["Import"] }, { key = "backups", label = L["Backups"] },
-    { key = "prices", label = L["Price history"] }, { key = "danger", label = L["Danger"] } },
-}
-
--- The tab of section to show for key: key when the section has it, else its first tab (nil: no tabs).
-function SE.Tab(section, key)
-  if section == "goblinomics" then return SE.GoblinTab(key) end
-  local tabs = SE.TABS[section]
-  if not tabs then return nil end
-  for _, t in ipairs(tabs) do if t.key == key then return key end end
-  return tabs[1].key
+local function sectionLabel(key)
+  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return d.label end end
+  return key
 end
 
--- The tab entry of section named key, or nil.
-function SE.TabDef(section, key)
-  for _, t in ipairs(SE.TABS[section] or {}) do if t.key == key then return t end end
+-- Where a card is, as a player reads it: "Section > Card" ("Section" without a card).
+function SE.Place(section, card)
+  local def = card and SE.CardDef(section, card)
+  if not def then return sectionLabel(section) end
+  return L["%s > %s"]:format(sectionLabel(section), SE.CardLabel(def))
 end
 
-function SE.GoblinTab(key)
-  for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == key then return key end end
-  return SE.DEFAULT_GOBLIN_TAB
-end
-
--- Where the player changes every settings key the addon reads: { section, tab } (no tab: above the tabs of a section
--- that has them, or a section with none). The Settings page tags the
+-- Where the player changes every settings key the addon reads: { section, card }. The Settings page tags the
 -- control it builds for each key; tests check that the page and this table agree and that the source reads no
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
-  skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
-  homeLedger = { "home" }, homeGob = { "home" }, homeSame = { "home" },
-  goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
-  range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
-  settingsExpand = { "general", "general" }, bagsWaitMark = { "general", "general" }, verdictMinGain = { "general", "general" },
-  whatsNewPopup = { "general", "general" },
-  modules = { "modules" },
-  tooltip = { "tooltips" },
-  mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" }, bagBadges = { "chat", "alerts" }, bagBadgeCorner = { "chat", "alerts" },
-  priceCheckChannels = { "chat", "alerts" }, debug = { "chat", "alerts" },
-  alertSold = { "chat", "alerts" }, alertWon = { "chat", "alerts" }, alertUndercut = { "chat", "alerts" },
-  alertSound = { "chat", "alerts" }, alertPos = { "chat", "alerts" }, alertDrop = { "chat", "alerts" },
-  alertDropMin = { "chat", "alerts" }, cancelSkipsLeave = { "chat", "alerts" },
-  sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
-  sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
-  sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },
-  sniperAfford = { "goblinomics", "sniper" }, sniperReserve = { "goblinomics", "sniper" },
-  sniperSpendCap = { "goblinomics", "sniper" }, sniperBagCheck = { "goblinomics", "sniper" },
-  sniperAsk = { "goblinomics", "sniper" }, sniperAskAbove = { "goblinomics", "sniper" },
-  sniperMinVolume = { "goblinomics", "picks" },
-  sniperScanTop = { "goblinomics", "picks" },
-  craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
-  vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
-  ignoredChars = { "people", "chars" }, watchGroups = { "people", "groups" },
-  recordPrices = { "data", "prices" }, recordAllPrices = { "data", "prices" }, candleDays = { "data", "prices" }, candleWeeks = { "data", "prices" },
-  archiveMonths = { "data", "backups" },
+  goblinomics = { "everyday", "mode" }, ahGoblinomics = { "everyday", "mode" },
+  defaultTab = { "everyday", "window" }, range = { "everyday", "window" }, homeSame = { "everyday", "window" },
+  homeLedger = { "everyday", "window" }, homeGob = { "everyday", "window" }, fadeMoving = { "everyday", "window" },
+  fadeMovingPct = { "everyday", "window" },
+  skin = { "everyday", "look" }, font = { "everyday", "look" }, scale = { "everyday", "look" }, textSize = { "everyday", "look" },
+  whatsNewPopup = { "everyday", "help" },
+  alertSold = { "selling", "cards" }, alertWon = { "selling", "cards" }, alertUndercut = { "selling", "cards" },
+  alertSound = { "selling", "cards" }, alertPos = { "selling", "cards" },
+  cancelSkipsLeave = { "selling", "ahpanel" },
+  verdictMinGain = { "selling", "verdict" }, bagsWaitMark = { "selling", "verdict" },
+  vendorMargin = { "selling", "vendor" }, vendorGear = { "selling", "vendor" },
+  deEpics = { "selling", "disenchant" }, deSoulUnusable = { "selling", "disenchant" }, deSkipSold = { "selling", "disenchant" },
+  deAfterMail = { "selling", "disenchant" },
+  mailExpiryDays = { "mail", "mailexpiry" },
+  mailSummary = { "mail", "summary" }, mailToastPos = { "mail", "summary" },
+  mailRoutes = { "mail", "mailhelper" }, mailNoFallback = { "mail", "mailhelper" }, mailGold = { "mail", "mailhelper" },
+  bagBadges = { "bags", "bags" }, bagBadgeCorner = { "bags", "bags" },
+  alertDrop = { "bags", "farming" }, alertDropMin = { "bags", "farming" },
+  tooltip = { "market", "tooltip" },
+  recordPrices = { "market", "history" }, recordAllPrices = { "market", "history" }, candleDays = { "market", "history" },
+  candleWeeks = { "market", "history" },
+  dealChime = { "market", "sniper" }, flashOnDeal = { "market", "sniper" }, dealMinProfit = { "market", "sniper" },
+  sniperDefaultPct = { "market", "sniper" }, sniperBudget = { "market", "sniper" }, sniperMaxAgeDays = { "market", "sniper" },
+  sniperShowRisky = { "market", "sniper" }, sniperWheel = { "market", "sniper" }, sniperMinVolume = { "market", "sniper" },
+  sniperScanTop = { "market", "sniper" },
+  sniperAfford = { "market", "safety" }, sniperReserve = { "market", "safety" }, sniperSpendCap = { "market", "safety" },
+  sniperBagCheck = { "market", "safety" }, sniperAsk = { "market", "safety" }, sniperAskAbove = { "market", "safety" },
+  priceCheck = { "market", "pc" }, priceCheckChannels = { "market", "pc" },
+  craftBatch = { "crafting", "crafts" }, craftMinProfit = { "crafting", "crafts" },
+  ignoredChars = { "yours", "chars" },
+  includeTransfers = { "yours", "gold" }, flipsSameChar = { "yours", "gold" },
+  watchGroups = { "yours", "lists" },
+  archiveMonths = { "yours", "backup" },
+  debug = { "yours", "debug" },
 }
 
 -- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
 -- something edited where it is used.
 SE.NO_CONTROL = {
   settingsSection = "the Settings page's own selection",
-  settingsGoblinTab = "the Settings page's own selection",
+  settingsGoblinTab = "the old Settings page's Goblinomics tab: Mode.Used reads it as a sign Goblinomics was used",
   goblinHintSeen = "first-run pointer flag",
   watchKindsV = "one-time migration mark (DB.MigrateSettings): groups made by Watch these carry their kind",
   goldTab = "the Goblinomics page's last tool",
@@ -206,50 +236,39 @@ SE.NO_CONTROL = {
   marketSort = "the Market page's own view state",
   marketSortAsc = "the Market page's own view state",
   marketAH = "the AH switch at the top of the Market list (faction AH or Blackwater)",
-  window = "window position (Look > Reset window)",
-  windowSize = "window size (Look > Reset window)",
+  window = "window position (Everyday > Window > Reset window)",
+  windowSize = "window size (Everyday > Window > Reset window)",
   minimap = "minimap button position (drag it)",
   phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
   raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
   sniperStockCap = "pre-v5 key: the Sniper's stock cap, moved into db.targets by DB.MigrateTargets and dropped",
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
-  mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
+  mailPanel = "the Mail helper panel's position (drag it; Mail > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
   shoppingPos = "the Ledger Shopping List window's position (drag it; it opens where you left it)",
   helpersTab = "the old Helpers tab's switch: moved into servicesPage when the Services tab first builds",
   servicesPage = "the Services tab's own page row (the page it shows)",
   helperWin = "each helper window's position and size (drag it, drag its corner; it opens where you left it)",
   tipEditorWin = "the Tooltip Editor window's position and size (drag it, drag its corner; it opens where you left it)",
-  mailGoldPos = "the Take gold button's position (drag it; Chat & alerts > Mail helper puts it back)",
+  mailGoldPos = "the Take gold button's position (drag it; Mail > Mail helper puts it back)",
+  modules = "each module's switch is the on/off switch of its feature card (SE.CARDS module)",
 }
 
--- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode. A tab (or a section
--- name that names one, SE.BLOCK_ALIAS) comes back valid for its section; none keeps the tab the page shows.
-function SE.Target(section, tab)
-  local block = SE.BLOCK_ALIAS[section]
+-- Valid section and card for a link target: an older section key goes to its group (SE.SECTION_ALIAS); a card that
+-- is not in that section, or is Goblinomics only in Ledger mode, comes back nil (the section opens at its top).
+function SE.Target(section, card)
   section = SE.SectionKey(section)
-  if section == "goblinomics" then return section, SE.GoblinTab(tab) end
-  tab = tab or block
-  return section, tab and SE.Tab(section, tab) or nil
-end
-
--- Sections shown in the list now: the Goblinomics one only while that mode is on.
-function SE.VisibleSections()
-  local pro = A.Mode and A.Mode.Pro()
-  local list = {}
-  for _, d in ipairs(SE.SECTIONS) do
-    if pro or not d.pro then list[#list + 1] = d end
-  end
-  return list
+  local def = card and SE.CardDef(section, card)
+  return section, (def and SE.CardShown(def)) and card or nil
 end
 
 -- ## Search
--- The Settings page keeps a search index, a list of { section, tab, text, kind, under } built with the page
--- (UI/SettingsPage.lua): one record per labelled row (under: the sub-heading it sits below; head: it is one), plus one
--- per section (kind "section": its name and description), per Goblinomics tab and per module. SE.Search keeps the
--- records whose text holds every word of the query, ignoring case (SE.Fold), in index order, and skips the sections
--- the current mode hides (Goblinomics while that mode is off) and the records of rows hidden now (a record's optional
+-- The Settings page keeps a search index, a list of { section, tab (the card), text, kind, under, pro } built with the
+-- page (UI/SettingsPage.lua): one record per labelled row (under: the sub-heading it sits below; head: it is one), plus
+-- one per section (kind "section": its name and description) and per card (kind "section": its title). SE.Search keeps
+-- the records whose text holds every word of the query, ignoring case (SE.Fold), in index order, and skips the records
+-- of Goblinomics-only cards and blocks while that mode is off (rec.pro) and of rows hidden now (a record's optional
 -- shown() returns false). The same text in the same place counts once. Returns at most max hits (default
 -- SE.SEARCH_MAX), how many matched, and how many matched per place (SE.SearchPlaceKey).
 SE.SEARCH_MAX = 12
@@ -272,12 +291,16 @@ function SE.SearchWords(query)
   return words
 end
 
--- The tab a record names a place by: its tab inside a section that has tabs (SE.TABS), else none.
-local function placeTab(rec) return SE.TABS[rec.section] and rec.tab or nil end
-
--- The key of the place a record sits in: its section, and its tab in a section that has tabs.
+-- The key of the place a record sits in: its section, and its card.
 function SE.SearchPlaceKey(rec)
-  return rec.section .. "\0" .. (placeTab(rec) or "")
+  return rec.section .. "\0" .. (rec.tab or "")
+end
+
+-- Whether a record is on the page now: not in a Goblinomics-only card or block in Ledger mode (rec.pro), and its
+-- optional shown() is not false.
+local function recShown(rec)
+  if rec.pro and not (A.Mode and A.Mode.Pro()) then return false end
+  return not (rec.shown and not rec.shown())
 end
 
 function SE.Search(index, query, max)
@@ -285,10 +308,9 @@ function SE.Search(index, query, max)
   local hits, n, counts = {}, 0, {}
   if #words == 0 then return hits, 0, counts end
   max = max or SE.SEARCH_MAX
-  local shown, seen = {}, {}
-  for _, d in ipairs(SE.VisibleSections()) do shown[d.key] = true end
+  local seen = {}
   for _, rec in ipairs(index) do
-    if shown[rec.section] and type(rec.text) == "string" and not (rec.shown and not rec.shown()) then
+    if type(rec.text) == "string" and recShown(rec) then
       rec.lower = rec.lower or SE.Fold(rec.text) -- folded once per record, on its first search
       local all = true
       for _, w in ipairs(words) do
@@ -307,26 +329,19 @@ function SE.Search(index, query, max)
   return hits, n, counts
 end
 
--- The place a record sits in: "Section", or "Section > Tab".
-function SE.SearchPlace(rec)
-  local where = rec.section
-  for _, d in ipairs(SE.SECTIONS) do if d.key == rec.section then where = d.label end end
-  local t = placeTab(rec) and SE.TabDef(rec.section, rec.tab)
-  if t then where = where .. " > " .. t.label end
-  return where
-end
+-- The place a record sits in: "Section", or "Section > Card".
+function SE.SearchPlace(rec) return SE.Place(rec.section, rec.tab) end
 
--- Hits grouped by place (section, or a section's tab), in the order each place first comes: { section, tab, place
--- (SE.SearchPlace), group (the sidebar heading or nil), sec (the place's own record when it matched), rows (the
--- row records, in order), count (every match there, from SE.Search's counts, kept or not) }.
+-- Hits grouped by place (section, or a section's card), in the order each place first comes: { section, tab (the
+-- card), place (SE.SearchPlace), sec (the place's own record when it matched), rows (the row records, in order),
+-- count (every match there, from SE.Search's counts, kept or not) }.
 function SE.SearchPlaces(hits, counts)
   local out, byKey = {}, {}
   for _, rec in ipairs(hits) do
     local key = SE.SearchPlaceKey(rec)
     local p = byKey[key]
     if not p then
-      p = { section = rec.section, tab = placeTab(rec), place = SE.SearchPlace(rec),
-        group = SE.SectionGroup(rec.section), rows = {}, count = counts and counts[key] }
+      p = { section = rec.section, tab = rec.tab, place = SE.SearchPlace(rec), rows = {}, count = counts and counts[key] }
       byKey[key] = p
       out[#out + 1] = p
     end
@@ -381,11 +396,10 @@ function SE.AddonStatus(name, loadedExtra)
   return "missing"
 end
 
--- Valid, shown section key for a stored value. A mode-only section that is hidden falls back to General.
+-- Valid section key for a stored value: an older key goes to its group, an unknown one to the first section.
 function SE.SectionKey(key)
   key = SE.SECTION_ALIAS[key] or key
-  for _, d in ipairs(SE.VisibleSections()) do if d.key == key then return key end end
-  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return "general" end end
+  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return key end end
   return SE.DEFAULT_SECTION
 end
 
@@ -451,17 +465,18 @@ SE.MADE = {
 local SHARED_LINE = L["Price history and archive limits"]
 SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the default target"] }
 
--- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
--- remembers (SE.NO_CONTROL).
+-- The dialog line that names a cleared setting: a section's settings (SE.WHERE), the module switches, a place on
+-- screen, or what a page remembers (SE.NO_CONTROL).
 local RESET_WHAT = {
-  general = L["General: what opens first, time range, how gold is counted"],
-  look = L["Look: skin, scale, text size"],
-  modules = L["Modules: all back on"],
-  tooltips = L["Tooltips: lines, period, thresholds"],
-  chat = L["Chat & alerts: mail warning, summary and routes, deal chime and taskbar flash, fade while moving, price checks, debug"],
-  goblinomics = L["Goblinomics: Min profit, Sniper, Deals (not the default target), Crafts, Plan, Vendor, AH panel"],
-  data = L["Data & backups: price recording"],
+  everyday = L["Everyday: what opens first, time range, window, look"],
+  selling = L["Selling: auction cards, undercuts, sell verdict, vendor and disenchant"],
+  mail = L["Mail: warning, summary and the mail helper"],
+  bags = L["Bags and loot: sell badges and drop cards"],
+  market = L["Prices and deals: tooltips, price recording, deals, Sniper and price checks"],
+  crafting = L["Crafting: crafts per list and min profit"],
+  yours = L["Your data: gold counting and debug messages"],
 }
+local MODULES = L["Feature switches: all back on"]
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]
 local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, dePos = true, shoppingPos = true, helperWin = true, tipEditorWin = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
@@ -486,8 +501,9 @@ function SE.ResetLine(k, everything)
   if SE.SHARED[k] then return SHARED_LINE end
   local m = made(k)
   if m then return everything and m.gone or m.label end
+  if k == "modules" then return MODULES end
   local where = SE.WHERE[k]
-  local section = where and where[1] or (k == "quietV1" and "chat") -- the quiet-chat flag only sets debug
+  local section = where and where[1] or (k == "quietV1" and "yours") -- the quiet-chat flag only sets debug
   if section then
     if RESET_WHAT[section] then return RESET_WHAT[section] end
     for _, d in ipairs(SE.SECTIONS) do if d.key == section then return d.label end end
@@ -501,7 +517,7 @@ end
 function SE.ResetLines(everything)
   local rank = {}
   for i, d in ipairs(SE.SECTIONS) do rank[RESET_WHAT[d.key] or d.label] = i end
-  rank[POSITIONS], rank[VIEWS] = #SE.SECTIONS + 1, #SE.SECTIONS + 2
+  rank[MODULES], rank[POSITIONS], rank[VIEWS] = #SE.SECTIONS + 1, #SE.SECTIONS + 2, #SE.SECTIONS + 3
   local seen, clear = {}, {}
   local function add(k)
     if SE.ResetKeeps(k, everything) or made(k) then return end
@@ -561,6 +577,13 @@ function SE.SectionResetKeys(section)
   return out
 end
 
+-- The modules whose switch is a card of the section, in card order.
+function SE.SectionModules(section)
+  local out = {}
+  for _, c in ipairs(SE.CARDS[section] or {}) do if c.module then out[#out + 1] = c.module end end
+  return out
+end
+
 -- Back to defaults for one section, in place; the other sections keep their settings.
 function SE.ResetSection(s, section)
   for _, k in ipairs(SE.SectionResetKeys(section)) do s[k] = nil end
@@ -569,14 +592,12 @@ function SE.ResetSection(s, section)
 end
 
 -- A section's reset, live, with the same undo copy as the Danger block's (Restore settings from before the reset).
--- A section that is a module (its power switch in the sidebar, Tooltips) also turns that module back on, its default.
+-- The modules of its cards go back on too, their default.
 function SE.ResetSectionNow(section)
   local d = A.DB.Get()
   d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
   SE.ResetSection(d.settings, section)
-  for _, def in ipairs(SE.SECTIONS) do
-    if def.key == section and def.module then A.Modules.Set(def.module, true) end
-  end
+  for _, mod in ipairs(SE.SectionModules(section)) do A.Modules.Set(mod, true) end
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
@@ -594,7 +615,7 @@ function SE.UndoReset()
   local u = SE.UndoInfo()
   if not u then return nil, L["There are no settings to restore."] end
   if A.Profiles.Active() ~= u.profile then
-    return nil, L["Those settings belong to the profile %s. Switch back to it in Settings > General to restore them."]:format(tostring(u.profile))
+    return nil, L["Those settings belong to the profile %s. Switch back to it in Settings > Your data > Profiles to restore them."]:format(tostring(u.profile))
   end
   A.Profiles.Refill(u.settings)
   A.DB.Get().resetUndo = nil
@@ -697,7 +718,7 @@ end
 
 if StaticPopupDialogs then
   StaticPopupDialogs["FAL_ERASE_ALL"] = {
-    text = L["Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups."],
+    text = L["Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Settings > Your data > Export, import and backups."],
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function() A.DB.EraseRecords(); A.Print(L["all records erased"]) end,
@@ -764,7 +785,7 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
-  -- Clear all kept / ignored items (Settings > Characters & tags); the text names how many.
+  -- Clear all kept / ignored items (Settings > Your data > Tags, groups, kept and ignored); the text names how many.
   StaticPopupDialogs["FAL_CLEAR_KEPT"] = {
     text = L["Stop keeping these items (%s)? The sell advice may suggest selling them again."],
     button1 = ACCEPT or L["Accept"],

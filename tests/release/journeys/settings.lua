@@ -37,14 +37,29 @@ function H.clickCtl(P, page, f, o)
   return false
 end
 
--- Opens the shut cogs that hide the setting key (Body:gear: a less common setting under its parent row), outer first.
-function H.cog(P, page, key)
-  local f = H.ctl(page, key)
-  for i = #page.gears, 1, -1 do
-    local g = page.gears[i]
-    local p = f
-    while p and p ~= g.block.frame do p = p:GetParent() end
-    if p and not g.block.frame:IsShown() then H.clickCtl(P, page, g.cog) end
+-- A card of Settings opened by its section's row and its header, as the player does (P.settingsCard).
+function H.card(P, page, section, card)
+  return P.settingsCard(section, card)
+end
+
+-- The card a setting key lives in (Settings.WHERE), opened.
+function H.at(P, page, key)
+  local at = P.A.Settings.WHERE[key]
+  return P.settingsCard(at[1], at[2])
+end
+
+-- Every card of a section open, the page scrolled back to its top.
+function H.openAll(P, page, section)
+  P.click(page.rows[section])
+  for _, c in ipairs(P.A.Settings.CARDS[section] or {}) do
+    local card = page.cards[c.key]
+    if card and card.frame:IsVisible() then P.settingsCard(section, c.key) end
+  end
+  for _ = 1, 60 do
+    local before = page.scroll:GetVerticalScroll()
+    if before <= 0 then break end
+    P.wheel(page.scroll, 4)
+    if page.scroll:GetVerticalScroll() == before then break end
   end
 end
 
@@ -54,18 +69,15 @@ function H.inScroll(page, f)
   return f and f:IsVisible() and sc:IsVisible() and f:GetTop() <= sc:GetTop() + 0.5 and f:GetBottom() >= sc:GetBottom() - 0.5 or false
 end
 
--- The sidebar top to bottom as the player sees it: the visible headings in brackets (by key) and the visible
--- sections (by key). Every item must lie in its panel and clear of the next one.
+-- The sidebar top to bottom as the player sees it: the visible sections (by key). Every row must lie in its panel
+-- and clear of the next one.
 function H.sidebar(P, page, where)
   local items = {}
-  for key, head in pairs(page.groupHeads) do
-    if head.text:IsVisible() then items[#items + 1] = { "[" .. key .. "]", head.text } end
-  end
   for key, row in pairs(page.rows) do
     if row:IsVisible() then items[#items + 1] = { key, row } end
   end
   table.sort(items, function(a, b) return a[2]:GetTop() > b[2]:GetTop() end)
-  local panel = page.rows.general:GetParent()
+  local panel = page.rows.everyday:GetParent()
   local keys = {}
   for i, it in ipairs(items) do
     keys[i] = it[1]
@@ -79,10 +91,10 @@ function H.sidebar(P, page, where)
   return table.concat(keys, ",")
 end
 
--- A hit row of the search list (a setting under its place's bar), by section and label.
-function H.hitRow(page, section, text)
+-- A hit row of the search list (a setting under its place's bar), by section (and card) and label.
+function H.hitRow(page, section, text, card)
   for _, r in ipairs(page.hits.rows) do
-    if r:IsShown() and r.rec.section == section and r.rec.text == text then return r end
+    if r:IsShown() and r.rec.section == section and r.rec.text == text and (not card or r.rec.tab == card) then return r end
   end
 end
 
@@ -103,7 +115,7 @@ function H.checkRows(P, page)
   local rows = {}
   for _, e in ipairs(P.PG.frameOrder()) do
     local f = e.f
-    if f.box and f.tick and f.fs and H.inScroll(page, f) then
+    if f.box and f.tick and f.fs and f.fs:GetObjectType() == "FontString" and (f.fs:GetText() or "") ~= "" and H.inScroll(page, f) then
       local p = f
       while p and p ~= page.scroll do p = p:GetParent() end
       if p then rows[#rows + 1] = f end
@@ -135,7 +147,8 @@ function H.rowGeometry(P, page, rows, where)
     for _, x in ipairs(lefts) do if math.abs(x - f:GetLeft()) < 1 then seen = true end end
     if not seen then lefts[#lefts + 1] = f:GetLeft() end
     local nx = rows[i + 1]
-    if nx and math.abs(nx:GetTop() - f:GetTop()) < 1 then
+    -- on one line: the two rows' heights overlap (a row of two lines beside one of one line starts higher or lower)
+    if nx and math.abs(nx:GetLeft() - f:GetLeft()) > 1 and nx:GetTop() > f:GetBottom() + 0.5 and nx:GetBottom() < f:GetTop() - 0.5 then
       paired = paired + 1
       P.expect(f:GetRight() <= nx:GetLeft() + 0.5, where .. ": " .. label .. " overlaps " .. nx.fs:GetText())
     elseif nx then
@@ -186,30 +199,32 @@ return {
       P.see(A.L["Search settings"], "the search box shows its prompt")
 
       P.step("every section in Ledger mode")
-      local shown = SE.VisibleSections()
-      P.eq(#shown, #SE.SECTIONS - 1, "Ledger mode lists every section but Goblinomics")
-      for _, s in ipairs(shown) do
+      P.eq(#SE.SECTIONS, 8, "Settings has eight sections")
+      for _, s in ipairs(SE.SECTIONS) do
+        P.expect(page.rows[s.key]:IsVisible(), "the nav lists " .. s.key .. " in Ledger mode")
         P.expect(H.section(P, page, s.key), "the nav entry of " .. s.key .. " opens it")
         P.eq(st().settingsSection, s.key, "the open section is remembered")
         P.see(s.label, "the section's title is drawn")
         P.see(s.desc, "the section's description is drawn")
         P.look("settings " .. s.key)
       end
-      P.expect(not page.rows.goblinomics:IsShown(), "the Goblinomics section is not listed in Ledger mode")
+      H.section(P, page, "market")
+      P.expect(not page.cards.safety.frame:IsVisible() and page.cards.sniper.frame:IsVisible(),
+        "Ledger mode hides the Goblinomics-only card and keeps the rest")
 
       P.step("search finds a setting and a click jumps to it")
-      H.section(P, page, "general")
+      H.section(P, page, "everyday")
       local label = A.L["Text size"]
       P.type(page.search.edit, label)
       P.expect(page.hits:IsShown(), "typing in the search box shows the hits")
       local hit
       for _, row in ipairs(page.hits.rows) do
-        if row:IsShown() and row.rec.text == label and row.rec.section == "look" then hit = row end
+        if row:IsShown() and row.rec.text == label and row.rec.section == "everyday" and row.rec.tab == "look" then hit = row end
       end
       P.expect(hit ~= nil, "the search finds the Text size setting")
       if hit then
         P.click(hit)
-        P.eq(page.section, "look", "a click on the hit opens its section")
+        P.expect(page.section == "everyday" and page.cardOpen.look, "a click on the hit opens its card")
         P.expect(H.inScroll(page, H.ctl(page, "textSize")), "the click on the hit lands on the Text size setting")
         P.expect(not page.hits:IsShown(), "the hit list closes")
         P.eq(page.search:GetText(), "", "the search box is cleared")
@@ -221,55 +236,56 @@ return {
       P.expect(not page.hits:IsShown(), "Escape closes the hit list")
       P.type(page.search.edit, A.L["Goblinomics"])
       local found = false
-      for _, rec in ipairs(page.hitList or {}) do if rec.text == A.L["Goblinomics"] and rec.section == "general" then found = true end end
+      for _, rec in ipairs(page.hitList or {}) do if rec.text == A.L["Goblinomics"] and rec.section == "everyday" then found = true end end
       P.expect(found, "the Goblinomics mode switch is found by its name in Ledger mode")
       P.escape()
 
       P.step("Goblinomics mode from Settings changes the window")
-      H.section(P, page, "general")
-      local sw = H.ctl(page, "goblinomics")
-      P.expect(sw ~= nil, "the Goblinomics mode switch is tagged on the page")
-      H.clickCtl(P, page, sw)
+      local mode = H.card(P, page, "everyday", "mode")
+      P.expect(mode and mode.switch ~= nil, "the Goblinomics mode card has its switch")
+      H.clickCtl(P, page, mode.switch)
       P.eq(P.pro(), true, "the switch turns Goblinomics mode on")
       P.eq(P.view().page, "settings", "Settings stays open when the mode changes")
-      P.expect(page.rows.goblinomics:IsShown(), "the Goblinomics section appears in the list")
       P.expect(P.view().tradeTabs and P.view().tradeTabs.plan and P.view().tradeTabs.plan:IsVisible(), "the trading tools row appears")
-      H.section(P, page, "goblinomics")
-      P.see(A.L["Min profit"], "the Goblinomics section has its settings")
-      P.look("settings goblinomics")
-      local bar = page.tabBars.goblinomics
-      local n = 0
-      for _ in pairs(bar and bar.buttons or {}) do n = n + 1 end
-      P.eq(n, #SE.GOBLIN_TABS, "a button per Goblinomics tab")
-      for _, t in ipairs(SE.GOBLIN_TABS) do
-        P.settingsTab(t.key)
-        P.eq(st().settingsGoblinTab, t.key, "the " .. t.key .. " tab opens")
-        P.look("settings goblinomics " .. t.key)
+      for _, d in ipairs(SE.SECTIONS) do
+        for _, c in ipairs(SE.CARDS[d.key] or {}) do
+          if c.pro then
+            H.card(P, page, d.key, c.key)
+            P.expect(page.cards[c.key].frame:IsVisible() and page.cardOpen[c.key], "the Goblinomics card " .. c.key .. " appears and opens")
+            P.look("settings " .. d.key .. " " .. c.key)
+          end
+        end
       end
-      H.section(P, page, "general")
-      H.clickCtl(P, page, H.ctl(page, "goblinomics"))
+      H.card(P, page, "market", "sniper")
+      P.see(A.L["Min profit"], "the Sniper card has its settings")
+      H.card(P, page, "everyday", "mode")
+      H.clickCtl(P, page, page.cards.mode.switch)
       P.eq(P.pro(), false, "the switch turns it off again")
-      P.expect(not page.rows.goblinomics:IsShown(), "the Goblinomics section leaves the list")
+      H.section(P, page, "market")
+      P.expect(not page.cards.safety.frame:IsVisible(), "the Goblinomics cards leave the page")
 
-      P.step("modules switch pages off and on")
-      H.section(P, page, "modules")
-      local bags = page.moduleRows.bags
+      P.step("module switches turn pages off and on")
+      local bagSec, bagCard = SE.ModuleCard("bags")
+      H.section(P, page, bagSec)
+      local bags = page.cards[bagCard]
       P.expect(P.view().tabs.bags:IsVisible(), "the Bags tab is there")
-      H.clickCtl(P, page, bags.check)
+      H.clickCtl(P, page, bags.switch)
       P.eq(A.Modules.On("bags"), false, "the Bags module switches off")
       P.expect(not P.view().tabs.bags:IsVisible(), "the Bags tab leaves the nav")
-      H.clickCtl(P, page, bags.check)
+      H.clickCtl(P, page, bags.switch)
       P.eq(A.Modules.On("bags"), true, "the Bags module switches back on")
       P.expect(P.view().tabs.bags:IsVisible(), "the Bags tab returns")
-      local minimap = page.moduleRows.minimap
-      H.clickCtl(P, page, minimap.check)
+      local mapSec, mapCard = SE.ModuleCard("minimap")
+      H.section(P, page, mapSec)
+      local minimap = page.cards[mapCard]
+      H.clickCtl(P, page, minimap.switch)
       P.expect(not FALMinimapButton:IsShown(), "the minimap button hides when its module is off")
-      H.clickCtl(P, page, minimap.check)
+      H.clickCtl(P, page, minimap.switch)
       P.expect(FALMinimapButton:IsShown(), "and returns")
-      P.look("settings modules")
+      P.look("settings module switches")
 
-      P.step("the time range from General shows on the Ledger page")
-      H.section(P, page, "general")
+      P.step("the time range from Everyday shows on the Ledger page")
+      H.card(P, page, "everyday", "window")
       local range = H.ctl(page, "range")
       local want = A.Market.RANGES[#A.Market.RANGES]
       H.reach(P, page, range)
@@ -282,7 +298,7 @@ return {
       P.open("settings")
 
       P.step("chat and debug options agree with the slash commands")
-      H.section(P, page, "chat")
+      H.card(P, page, "yours", "debug")
       local dbg = H.ctl(page, "debug")
       H.clickCtl(P, page, dbg)
       P.eq(st().debug, true, "the Debug messages check turns debug on")
@@ -292,17 +308,18 @@ return {
       P.expect(on, "/fal debug reports the setting the box turned on")
       H.clickCtl(P, page, dbg)
       P.eq(st().debug, false, "the box turns it off again")
+      H.card(P, page, "market", "pc")
       local pc = H.ctl(page, "priceCheck")
       H.clickCtl(P, page, pc)
       P.eq(st().priceCheck, true, "the price check box turns !pc on")
       H.clickCtl(P, page, pc)
       P.expect(st().priceCheck == nil, "and off")
-      P.look("settings chat")
+      P.look("settings debug and price check")
     end,
   },
   {
     name = "settings-groups",
-    title = "A player finds their way in Settings: sidebar by task, Jump to row, search grouped by place",
+    title = "A player finds their way in Settings: the eight sections, search grouped by place",
     covers = { "fal-299-settings-groups" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
@@ -312,12 +329,11 @@ return {
       local goldHex = A.UI.Skin.Color("x", "gold"):match("^|c%x%x(%x%x%x%x%x%x)"):lower()
       local largest
       for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
-      local ledgerList = "[setup],general,look,home,modules,keys,[alerts],tooltips,chat,[data],people,data,integrations,about"
-      local goblinList = "[setup],general,look,home,modules,keys,[tools],goblinomics,[alerts],tooltips,chat,[data],people,data,integrations,about"
+      local sections = "everyday,selling,mail,bags,market,crafting,yours,about"
 
       P.step("open Settings")
       local page = H.settings(P)
-      if not P.expect(page.groupHeads and page.jump and page.hits.bars, "Settings has sidebar headings, a Jump to row and grouped search hits") then return end
+      if not P.expect(page.rows and page.hits.bars, "Settings has a sidebar and grouped search hits") then return end
 
       for _, size in ipairs({ { "normal" }, { "smallest window, largest text", 840, 498 } }) do
         local where = size[1]
@@ -327,86 +343,31 @@ return {
           P.textSize(largest.key)
         end
 
-        P.step("the sidebar groups the sections by task: " .. where)
-        P.eq(H.sidebar(P, page, where), ledgerList, where .. ": the Ledger sidebar reads")
-        for _, g in ipairs(SE.SECTION_GROUPS) do
-          local head = page.groupHeads[g.key].text
-          P.eq(head:IsVisible(), g.key ~= "tools", where .. ": the " .. g.label .. " heading shows in Ledger mode")
-          if head:IsVisible() then P.eq(P.Ids.plain(head:GetText()), g.label, where .. ": the heading reads " .. g.label) end
-        end
+        P.step("the sidebar lists the eight sections in both modes: " .. where)
+        P.eq(H.sidebar(P, page, where), sections, where .. ": the Ledger sidebar reads")
         P.look("sidebar " .. where)
         P.mode(true)
-        P.eq(H.sidebar(P, page, where), goblinList, where .. ": the Goblinomics sidebar reads")
+        P.eq(H.sidebar(P, page, where), sections, where .. ": the Goblinomics sidebar reads")
         P.look("sidebar Goblinomics " .. where)
-        P.click(page.rows.goblinomics)
-        P.eq(page.section, "goblinomics", where .. ": the Goblinomics entry opens its section")
-        P.expect(not page.jump:IsVisible(), where .. ": Goblinomics (it has tabs) shows no Jump to row")
         P.mode(false)
-        P.eq(H.sidebar(P, page, where), ledgerList, where .. ": back in Ledger mode the Tools heading is gone")
-        P.click(page.rows.integrations)
-        P.expect(page.section == "integrations" and page.rows.integrations.sel:IsVisible(), where .. ": the Integrations entry opens it and shows as selected")
-        P.look("integrations " .. where)
-
-        P.step("a long section has a Jump to row: " .. where)
-        local jump = page.jump
-        local function chips()
-          local out = {}
-          for _, c in ipairs(jump.chips) do if c:IsVisible() then out[#out + 1] = c end end
-          return out
-        end
-        if size[2] then
-          -- the long pages at this size, each on its tab (a hit click earlier may have left another tab open)
-          for _, at in ipairs({ { "chat", "alerts" }, { "general", "general" } }) do
-            local key = at[1]
-            P.click(page.rows[key])
-            if at[2] then P.settingsTab(at[2]) end
-            local cs = chips()
-            P.expect(jump:IsVisible() and jump.label:IsVisible() and #cs >= 3, key .. ": a long section shows a Jump to row of its sub-headings")
-            P.eq(P.Ids.plain(jump.label:GetText()), L["Jump to"], key .. ": the row says what it is")
-            P.expect(page.scroll:GetTop() <= jump:GetBottom() + 0.5, key .. ": the controls start under the Jump to row")
-            for i, c in ipairs(cs) do
-              P.eq(c:GetText(), c.rec.text, key .. ": a chip names its sub-heading (drawn in small caps)")
-              P.expect(c:GetLeft() >= jump.label:GetRight() and c:GetRight() <= jump:GetRight() + 0.5, key .. ": chip " .. c:GetText() .. " lies inside its row")
-              if i > 1 then
-                local prev = cs[i - 1]
-                P.expect(prev.rec.fs:GetTop() > c.rec.fs:GetTop(), key .. ": the chips follow the page order")
-                P.expect(prev:GetRight() <= c:GetLeft() + 0.5 or prev:GetBottom() >= c:GetTop() - 0.5, key .. ": chips " .. prev:GetText() .. " and " .. c:GetText() .. " do not overlap")
-              end
-            end
-            P.look("jump row " .. key)
-            for _, i in ipairs({ #cs, 2 }) do
-              local c = cs[i]
-              local name = c:GetText()
-              P.click(c)
-              local atTop = c.rec.fs:GetTop() >= page.scroll:GetTop() - 30 or page.scroll:GetVerticalScroll() >= page.scroll:GetVerticalScrollRange() - 0.5
-              P.expect(page.scroll:GetVerticalScroll() > 0 and H.inScroll(page, c.rec.fs) and atTop,
-                key .. ": the " .. name .. " chip brings its sub-heading to the top")
-              P.see(name, "the sub-heading " .. name .. " is on screen")
-            end
-            -- the search takes the room, clearing it brings the row back
-            P.type(page.search.edit, "a")
-            P.expect(page.hits:IsShown() and not jump:IsVisible(), key .. ": the Jump to row does not show over the search hits")
-            P.escape()
-            P.expect(jump:IsVisible() and page.scroll:IsVisible() and page.scroll:GetTop() <= jump:GetBottom() + 0.5,
-              key .. ": the Jump to row returns when the search is cleared")
-          end
-        end
-        P.click(page.rows.integrations)
-        -- the scroll area starts right under the heading's rule (62 px below the top of the right pane)
-        P.expect(not jump:IsVisible() and page.scroll:GetParent():GetTop() - page.scroll:GetTop() <= 62.5, where .. ": a short section (Integrations) has no Jump to row and no empty room for one")
+        P.eq(H.sidebar(P, page, where), sections, where .. ": back in Ledger mode it reads the same")
+        P.click(page.rows.yours)
+        P.expect(page.section == "yours" and page.rows.yours.sel:IsVisible(), where .. ": the Your data entry opens it and shows as selected")
+        P.look("your data " .. where)
 
         P.step("search groups hits by place: " .. where)
         local label = L["Undo last import"]
         P.type(page.search.edit, label)
         local bar = page.hits.bars[1]
         P.expect(bar:IsShown(), where .. ": a bar names the place of the hit")
-        P.eq(P.Ids.plain(bar.text:GetText()), L["Data & backups"] .. " > " .. L["Import"] .. "  " .. L["Data"], where .. ": the bar reads its section, tab and sidebar group")
+        P.eq(P.Ids.plain(bar.text:GetText()), SE.Place("yours", "backup"), where .. ": the bar reads its section and card")
         P.eq(bar.count:GetText(), tostring(bar.place.count), where .. ": the bar shows how many hits the place holds")
-        local row = H.hitRow(page, "data", label)
+        local row = H.hitRow(page, "yours", label, "backup")
         P.expect(row ~= nil, where .. ": the search finds " .. label)
         if row then
-          -- a tab starts under no sub-heading, so the row is the setting's label alone
-          P.eq(P.Ids.plain(row.text:GetText()), label, where .. ": the row names the setting")
+          -- a card starts under no sub-heading, so the row is the setting's label alone
+          local under = row.rec.under and not row.rec.head and ("  " .. row.rec.under) or ""
+          P.eq(P.Ids.plain(row.text:GetText()), label .. under, where .. ": the row names the setting")
           P.expect(row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8,
             where .. ": the row sits indented under its bar")
           local golden = {}
@@ -416,14 +377,14 @@ return {
           P.eq(table.concat(golden, ","), (label:gsub(" ", ",")), where .. ": the matching words are drawn in gold")
           P.look("search hits " .. where)
           P.click(row)
-          P.eq(page.section, "data", where .. ": a click on the row opens its section")
+          P.expect(page.section == "yours" and page.cardOpen.backup, where .. ": a click on the row opens its card")
           P.expect(H.inScroll(page, page.undoButton), where .. ": and shows the " .. label .. " button on screen")
           P.expect(not page.hits:IsShown(), where .. ": the hit list closes")
         end
         P.type(page.search.edit, label)
         P.click(page.hits.bars[1])
-        P.expect(page.section == "data" and not page.hits:IsShown() and page.scroll:GetVerticalScroll() == 0,
-          where .. ": a click on the bar opens the section at its top")
+        P.expect(page.section == "yours" and page.cardOpen.backup and not page.hits:IsShown() and H.inScroll(page, page.cards.backup.head),
+          where .. ": a click on the bar opens its card in view")
 
         -- several places: each row under the bar of its own place, the bars in sidebar order
         P.type(page.search.edit, "price")
@@ -448,18 +409,25 @@ return {
         P.expect(bars >= 2, where .. ": a query over several places draws a bar for each (" .. bars .. ")")
         P.look("search price " .. where)
 
-        -- a bar counts every match of its place, also the ones past the hits kept
-        P.type(page.search.edit, "e")
-        local full, beyond = {}, false
-        for _, rec in ipairs((SE.Search(page.index, "e", 100000))) do
-          local k = SE.SearchPlace(rec)
-          full[k] = (full[k] or 0) + 1
-        end
-        for _, b in ipairs(page.hits.bars) do
-          if b:IsShown() then
-            P.eq(b.count:GetText(), tostring(full[b.place.place]), where .. ": the bar " .. b.place.place .. " counts all its matches")
-            if full[b.place.place] > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+        -- a bar counts every match of its place, also the ones past the hits kept (the first hits are the sections' and
+        -- cards' own titles, one per place: try queries until a place holds more than the hits kept)
+        local beyond = false
+        for _, q in ipairs({ "a", "price", "the", "item", "sell" }) do
+          P.type(page.search.edit, q)
+          local full = {}
+          for _, rec in ipairs((SE.Search(page.index, q, 100000))) do
+            local k = SE.SearchPlace(rec)
+            full[k] = (full[k] or 0) + 1
           end
+          for _, b in ipairs(page.hits.bars) do
+            if b:IsShown() then
+              P.eq(b.count:GetText(), tostring(full[b.place.place]), where .. ": the bar " .. b.place.place .. " counts all its matches")
+            end
+          end
+          for _, p in ipairs(SE.SearchPlaces(page.hitList, page.hitCounts)) do
+            if full[p.place] > #p.rows + (p.sec and 1 or 0) then beyond = true end
+          end
+          if beyond then break end
         end
         P.expect(beyond, where .. ": a short query leaves a place with more matches than hits shown")
         P.escape()
@@ -467,10 +435,13 @@ return {
 
         P.step("a hit lands on its setting in every section: " .. where)
         local pickList = {}
-        for _, d in ipairs(SE.VisibleSections()) do
+        local titles = {} -- a row named like its own card counts once, as the card's hit
+        for _, rec in ipairs(page.index) do if rec.kind == "section" then titles[rec.section .. "\0" .. (rec.tab or "") .. "\0" .. rec.text] = true end end
+        for _, d in ipairs(SE.SECTIONS) do
           local mine = {}
           for _, rec in ipairs(page.index) do
-            if rec.section == d.key and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not (rec.shown and not rec.shown()) then
+            if rec.section == d.key and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not rec.pro and not (rec.shown and not rec.shown())
+              and not titles[rec.section .. "\0" .. (rec.tab or "") .. "\0" .. rec.text] then
               mine[#mine + 1] = rec
             end
           end
@@ -500,17 +471,17 @@ return {
       P.mode(true)
       local pick
       for _, rec in ipairs(page.index) do
-        if rec.section == "goblinomics" and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not pick then pick = rec end
+        if rec.pro and rec.kind ~= "section" and not rec.head and #rec.text <= 40 and not pick then pick = rec end
       end
       if P.expect(pick, "the index holds a Goblinomics setting") then
         P.type(page.search.edit, pick.text)
         local bar = page.hits.bars[1]
-        P.expect(bar and bar:IsShown() and P.Ids.plain(bar.text:GetText()):find(L["Goblinomics"], 1, true) == 1, "the bar of a Goblinomics hit names Goblinomics")
+        P.expect(bar and bar:IsShown() and P.Ids.plain(bar.text:GetText()) == SE.SearchPlace(pick), "the bar of a Goblinomics hit names its place")
         local r
         for _, h in ipairs(page.hits.rows) do if h:IsShown() and h.rec == pick then r = h end end
         if P.expect(r, "searching \"" .. pick.text .. "\" shows its hit") then
           P.click(r)
-          P.eq(page.section, "goblinomics", "the Goblinomics hit opens Goblinomics")
+          P.expect(page.section == pick.section and page.cardOpen[pick.tab], "the Goblinomics hit opens its card")
           P.see(pick.text, "the setting is on screen after the click")
         end
       end
@@ -519,7 +490,7 @@ return {
   },
   {
     name = "settings-look",
-    title = "A player tries all five skins, the text sizes, the scale and Reset window in Settings > Look",
+    title = "A player tries all five skins, the text sizes, the scale and Reset window in Settings > Everyday",
     covers = { "classic-dark-skin" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
@@ -528,7 +499,7 @@ return {
       local SE, S, UI = A.Settings, A.UI.Skin, A.UI
       local st = function() return A.DB.Get().settings end
       local page = H.settings(P)
-      H.section(P, page, "look")
+      H.card(P, page, "everyday", "look")
       local skin = H.ctl(page, "skin")
 
       P.step("the skin menu offers four skins without EllesmereUI")
@@ -570,7 +541,7 @@ return {
             P.look("classic dark " .. key)
           end
           P.open("settings")
-          H.section(P, page, "look")
+          H.card(P, page, "everyday", "look")
         end
       end
       P.expect(math.abs(S.C.gold[1] - 0.9) < 0.01, "the EllesmereUI skin takes its accent colour")
@@ -601,6 +572,7 @@ return {
       P.expect(st().scale == nil or st().scale == 1, "100% is the default scale")
       P.size(1100, 700)
       local w0 = P.window():GetWidth()
+      H.card(P, page, "everyday", "window")
       local rw = { text = A.L["Reset window"], within = page.scroll }
       if not P.has(rw) then for _ = 1, 20 do P.wheel(page.scroll, -2); if P.has(rw) then break end end end
       P.click(rw)
@@ -620,12 +592,11 @@ return {
       local original = profiles.Active()
       local records = A.DB.Counts(A.DB.Get()).total
       local page = H.settings(P)
-      H.section(P, page, "look")
+      H.card(P, page, "everyday", "look")
       P.choose(H.ctl(page, "skin"), A.UI.Themes.terminal.label)
       local function general()
         page = H.settings(P)
-        H.section(P, page, "general")
-        P.settingsTab("profiles")
+        H.card(P, page, "yours", "profiles")
       end
       local function row(name)
         for _, r in ipairs(page.profileList.rows) do
@@ -682,7 +653,7 @@ return {
   },
   {
     name = "settings-check-wrap",
-    title = "A player picks a skin, opens Settings > Chat & alerts for the first time and no row is drawn over a wrapped label",
+    title = "A player picks a skin, opens Settings > Selling and Mail for the first time and no row is drawn over a wrapped label",
     covers = { "fal-336-check-wrap" },
     features = { "Setup, profiles and settings", "Alerts and chat" },
     boot = { pro = false, size = "960x588" },
@@ -704,29 +675,30 @@ return {
               })
             end)
           end
-          H.section(P, page, "look")
+          H.card(P, page, "everyday", "look")
           P.choose(H.ctl(page, "skin"), A.UI.Themes[key].label)
           P.eq(A.UI.Skin.theme.name, key, "the window draws the " .. key .. " skin")
           P.eq(P.window():GetWidth(), 960, "the window is 960 wide")
           P.expect(P.window():GetHeight() >= 586 and P.window():GetHeight() <= 588, "the window is 960x588, not " .. P.window():GetHeight() .. " high")
-          P.expect(rawget(page.secs, "chat") == nil, "Chat & alerts is not built before this visit")
+          P.expect(rawget(page.secs, "selling") == nil and rawget(page.secs, "mail") == nil, "Selling and Mail are not built before this visit")
 
-          P.step("open Chat & alerts for the first time in the " .. key .. " skin")
-          H.section(P, page, "chat")
-          P.eq(page.section, "chat", "the Chat & alerts entry opens it")
-          P.look("settings chat first visit " .. key)
-
-          -- Each check's row holds its whole label (two lines or more), and the next check starts below the label, on
-          -- every tab of the section.
+          P.step("open Selling and Mail for the first time in the " .. key .. " skin")
           local wrapped, total = 0, 0
-          for ti, t in ipairs(A.Settings.TABS.chat) do
-            if ti > 1 then P.settingsTab(t.key) end
+          for _, sec in ipairs({ "selling", "mail" }) do
+            H.section(P, page, sec)
+            P.eq(page.section, sec, "the " .. sec .. " entry opens it")
+            P.look("settings " .. sec .. " first visit " .. key)
+            -- Each check's row holds its whole label (two lines or more), and the next check starts below the label, in
+            -- every card of the section.
+            for _, c in ipairs(A.Settings.CARDS[sec]) do
+              if page.cards[c.key] and page.cards[c.key].frame:IsVisible() then H.card(P, page, sec, c.key) end
+            end
             local checks = {}
             local function walk(f)
               if f.box and f.fs and f:IsVisible() and (f.fs:GetText() or "") ~= "" then checks[#checks + 1] = f end
               for _, c in ipairs({ f:GetChildren() }) do walk(c) end
             end
-            walk(rawget(page.secs, "chat").body)
+            walk(rawget(page.secs, sec).body)
             table.sort(checks, function(a, b) return a:GetTop() > b:GetTop() end)
             total = total + #checks
             for i, f in ipairs(checks) do
@@ -741,13 +713,13 @@ return {
               end
             end
           end
-          P.expect(total >= 5, "Chat & alerts lists its checkboxes (" .. total .. ")")
+          P.expect(total >= 5, "Selling and Mail list their checkboxes (" .. total .. ")")
           -- Chinese labels all fit on one line at this width; the other locales reach the wrapped case.
           if not GetLocale():find("^zh") then
             P.expect(wrapped >= 1, key .. ": at least one label wraps to two lines at 960x588, so the test reaches the wrapped case")
           end
-          -- the next client opens Settings on Look, so its Chat & alerts is again a first visit
-          H.section(P, page, "look")
+          -- the next client opens Settings on Look, so its Selling and Mail are again a first visit
+          H.card(P, page, "everyday", "look")
         end
       end
       return out
@@ -755,13 +727,13 @@ return {
   },
   {
     name = "settings-keys",
-    title = "In Settings > Key bindings, Escape cancels a binding, a key sets it and Clear removes it",
+    title = "In Settings > Everyday > Key bindings, Escape cancels a binding, a key sets it and Clear removes it",
     covers = {},
     features = { "Setup, profiles and settings" },
     run = function(P)
       local A, L = P.A, P.A.L
       local page = H.settings(P)
-      H.section(P, page, "keys")
+      H.card(P, page, "everyday", "keys")
       P.look("key bindings")
       local row = page.keyRows[A.Settings.ACTION]
       local function key(k)
@@ -794,12 +766,11 @@ return {
         local A = P.A
         local page = H.settings(P)
         P.step("turn on Goblinomics and choose a skin and text size")
-        H.section(P, page, "general")
-        local mode = H.ctl(page, "goblinomics")
+        local mode = H.card(P, page, "everyday", "mode").switch
         if P.pro() then P.click(mode) end
         P.click(mode)
         P.eq(P.pro(), true, "the switch turns the mode on")
-        H.section(P, page, "look")
+        H.card(P, page, "everyday", "look")
         P.choose(H.ctl(page, "skin"), A.UI.Themes.classicdark.label)
         P.click({ text = A.L["Large"], within = page.scroll })
         P.eq(A.UI.Skin.theme.name, "classicdark", "Classic dark is drawn before reload")
@@ -814,8 +785,9 @@ return {
         P.eq(A.Settings.TextSize(A.DB.Get().settings).key, "large", "the selected size is still Large")
         P.expect(A.UI.Skin.textOffset > 0, "the window paints the larger text")
         local page = H.settings(P)
-        P.expect(page.rows.goblinomics:IsShown(), "Goblinomics settings are still listed")
-        H.section(P, page, "look")
+        H.section(P, page, "market")
+        P.expect(page.cards.safety.frame:IsVisible(), "Goblinomics settings are still listed")
+        H.card(P, page, "everyday", "look")
         P.eq(P.Ids.text(H.ctl(page, "skin")), A.UI.Themes.classicdark.label, "the skin picker still shows Classic dark")
         P.look("Look settings after reload")
       end,
@@ -832,21 +804,22 @@ return {
       local settings = A.DB.Get().settings
       local fade = A.UI.WindowFade
       local page = H.settings(P)
-      H.section(P, page, "chat")
+      H.at(P, page, "flashOnDeal") -- the sections are built on a first visit
+      H.at(P, page, "fadeMoving")
       local flash, move, opacity = H.ctl(page, "flashOnDeal"), H.ctl(page, "fadeMoving"), H.ctl(page, "fadeMovingPct")
       P.step("flash and fade are opt-in")
       P.eq(A.Chime.FlashOn(settings), false, "the flash starts off")
       P.eq(fade.Enabled(settings), false, "fading starts off")
-      H.cog(P, page, "flashOnDeal")
+      H.at(P, page, "flashOnDeal")
       H.clickCtl(P, page, flash)
       P.eq(A.Chime.FlashOn(settings), true, "the Flash checkbox turns the taskbar flash on")
+      H.at(P, page, "fadeMoving")
       H.clickCtl(P, page, move)
       P.eq(fade.Enabled(settings), true, "the Fade checkbox turns fading on")
-      H.cog(P, page, "fadeMovingPct")
       H.reach(P, page, opacity)
       P.choose(opacity, "60%")
       P.eq(fade.Pct(settings), 60, "the requested opacity is saved")
-      P.look("Chat & alerts options")
+      P.look("flash and fade options")
 
       P.step("move, stop, and move again with Fade off")
       local speed, readSpeed = 0, GetUnitSpeed
@@ -860,7 +833,7 @@ return {
       P.wait(0.5)
       P.eq(win:GetAlpha(), alpha, "the window returns to its original opacity on stopping")
       speed = 7
-      H.clickCtl(P, page, move)
+      H.at(P, page, "fadeMoving"); H.clickCtl(P, page, move)
       P.wait(0.5)
       P.eq(win:GetAlpha(), alpha, "turning Fade off keeps the window opaque while moving")
       GetUnitSpeed = readSpeed
@@ -906,8 +879,7 @@ return {
       P.step("the window and the AH panel both fade while moving")
       P.slash("/fal")
       P.expect(win:IsShown() and panel:IsShown(), "the window and the AH panel are both open")
-      H.reach(P, page, move)
-      if not fade.Enabled(settings) then H.clickCtl(P, page, move) end
+      if not fade.Enabled(settings) then H.at(P, page, "fadeMoving"); H.clickCtl(P, page, move) end
       local panelAlpha, winAlpha = panel:GetAlpha(), win:GetAlpha()
       speed = 7
       GetUnitSpeed = function() return speed end
@@ -1014,86 +986,40 @@ return {
 
       P.step("a wide window: rows go two to a line")
       P.size(1280, 800)
-      H.section(P, page, "general")
-      P.settingsTab("general")
-      local rows = H.checkRows(P, page)
-      P.expect(#rows >= 3, "General shows its check rows", #rows)
-      local cols, paired = H.rowGeometry(P, page, rows, "General at 1280x800")
-      P.eq(cols, 2, "General at 1280x800 has two columns of rows")
+      H.card(P, page, "selling", "disenchant")
+      P.expect(#H.checkRows(P, page) >= 2, "the Disenchant card shows its check rows", tostring(#H.checkRows(P, page)))
+      local cols, paired = 0, 0
+      for _ = 1, 12 do -- down the page: a pair of rows can sit further down than the first screen
+        local c, n = H.rowGeometry(P, page, H.checkRows(P, page), "Disenchant at 1280x800")
+        cols, paired = math.max(cols, c), math.max(paired, n)
+        local before = page.scroll:GetVerticalScroll()
+        P.wheel(page.scroll, -2)
+        if page.scroll:GetVerticalScroll() == before then break end
+      end
+      P.eq(cols, 2, "Disenchant at 1280x800 has two columns of rows")
       P.expect(paired >= 1, "two rows share a line at 1280x800")
-      P.look("settings general wide")
+      P.look("settings disenchant wide")
 
       P.step("the smallest window: one row to a line")
       P.size(840, 498)
-      for _, place in ipairs({ { "general", "general" }, { "tooltips" }, { "chat", "alerts" }, { "data", "prices" } }) do
-        H.section(P, page, place[1])
-        if place[2] then P.settingsTab(place[2]) end
-        local where = table.concat(place, " > ") .. " at 840x498"
+      for _, at in ipairs({ { "selling", "disenchant" }, { "selling", "cards" }, { "mail", "mailhelper" }, { "bags", "bags" }, { "market", "history" } }) do
+        H.card(P, page, at[1], at[2])
+        local where = at[1] .. " > " .. at[2] .. " at 840x498"
         local n, together = H.rowGeometry(P, page, H.checkRows(P, page), where)
         P.eq(n, 1, where .. " has one column of rows")
         P.eq(together, 0, where .. " has no two rows on one line")
       end
-      P.look("settings tooltips small")
+      P.look("settings prices and deals small")
 
-      P.step("a section's tabs switch the rows")
+      P.step("a card's header opens and shuts its rows")
       P.size(1280, 800)
-      H.section(P, page, "chat")
-      local bar = page.tabBars.chat
-      for _, key in ipairs({ "mail", "de", "alerts" }) do
-        P.expect(bar.buttons[key] and bar.buttons[key]:IsVisible(), "Chat & alerts shows its " .. key .. " tab")
-      end
-      P.settingsTab("mail")
-      P.eq(A.UI.Settings().settingsChatTab or page:TabOf("chat"), "mail", "the Mail helper tab is the open one")
-      P.expect(bar.buttons.mail.selected and not bar.buttons.alerts.selected, "the Mail helper tab is lit, Alerts is not")
-      P.expect(H.inScroll(page, H.ctl(page, "mailGold")), "the mail gold row shows on the Mail helper tab")
-      P.expect(not H.ctl(page, "dealChime"):IsVisible(), "the deal chime row is hidden on the Mail helper tab")
-      P.settingsTab("alerts")
-      P.expect(bar.buttons.alerts.selected and not bar.buttons.mail.selected, "the Alerts tab is lit after its click")
-      P.expect(H.inScroll(page, H.ctl(page, "dealChime")), "the deal chime row shows on the Alerts tab")
-      P.expect(not H.ctl(page, "mailGold"):IsVisible(), "the mail gold row is hidden on the Alerts tab")
-      P.look("settings chat alerts")
-
-      P.step("a cog shows the rows behind it")
-      local flash = H.ctl(page, "flashOnDeal")
-      P.expect(not flash:IsVisible(), "Flash on a deal sits behind a cog on the deal chime row")
-      local cogs = #page.gears
-      P.expect(cogs >= 1, "the Alerts tab has cogs")
-      H.cog(P, page, "flashOnDeal")
-      P.expect(H.inScroll(page, flash), "the cog shows Flash on a deal")
-      P.expect(flash.fs:GetLeft() < flash.box:GetLeft(), "the revealed row has its name left of its box")
-      P.look("settings alerts with a cog open")
-      for _, g in ipairs(page.gears) do
-        local p = flash
-        while p and p ~= g.block.frame do p = p:GetParent() end
-        if p and g.block.frame:IsShown() then H.clickCtl(P, page, g.cog) end
-      end
-      P.expect(not flash:IsVisible(), "a second click on the cog hides Flash on a deal again")
-
-      P.step("Expand less common settings shows them all, with no cogs")
-      local function visibleCogs()
-        local n = 0
-        for _, g in ipairs(page.gears) do if g.cog:IsVisible() then n = n + 1 end end
-        return n
-      end
-      P.expect(visibleCogs() > 0, "cogs are drawn before Expand is on")
-      H.section(P, page, "general")
-      P.settingsTab("general")
-      local ex = page.expandCheck
-      P.expect(ex and ex:IsVisible() and not ex:GetChecked(), "General lists Expand less common settings, off")
-      H.clickCtl(P, page, ex)
-      P.expect(ex:GetChecked(), "the Expand switch turns on")
-      H.section(P, page, "chat")
-      P.settingsTab("alerts")
-      P.expect(H.inScroll(page, flash), "with Expand on, Flash on a deal shows")
-      P.eq(visibleCogs(), 0, "with Expand on, no cog is drawn")
-      H.section(P, page, "general")
-      P.settingsTab("general")
-      H.clickCtl(P, page, ex)
-      P.expect(not ex:GetChecked(), "the Expand switch turns off")
-      H.section(P, page, "chat")
-      P.settingsTab("alerts")
-      P.expect(visibleCogs() > 0, "the cogs come back with Expand off")
-      P.expect(not flash:IsVisible(), "Flash on a deal is behind its cog again")
+      local card = H.card(P, page, "mail", "mailhelper")
+      P.expect(page.cardOpen.mailhelper and H.reach(P, page, H.ctl(page, "mailGold")), "the open Mail helper card shows the mail gold row")
+      P.click(card.head)
+      P.expect(not page.cardOpen.mailhelper and not H.ctl(page, "mailGold"):IsVisible(), "a click on the header shuts the card and hides its rows")
+      P.click(card.head)
+      P.expect(page.cardOpen.mailhelper and H.reach(P, page, H.ctl(page, "mailGold")), "a second click opens it again")
+      P.look("settings mail helper card")
     end,
   },
   {
@@ -1107,24 +1033,24 @@ return {
       local SE = A.Settings
       local st = function() return A.DB.Get().settings end
       local page = H.settings(P)
+      local bagSec, bagCard = SE.ModuleCard("bags")
 
       P.step("a changed setting on two pages")
-      H.section(P, page, "chat")
-      P.settingsTab("alerts")
+      H.at(P, page, "debug")
       local dbg = H.ctl(page, "debug")
       H.clickCtl(P, page, dbg)
       P.eq(st().debug, true, "Debug messages is on")
-      H.section(P, page, "modules")
-      H.clickCtl(P, page, page.moduleRows.bags.check)
-      P.eq(A.Modules.On("bags"), false, "the Bags module is off on the Modules page")
+      H.section(P, page, bagSec)
+      H.clickCtl(P, page, page.cards[bagCard].switch)
+      P.eq(A.Modules.On("bags"), false, "the Bags module is off on its card")
 
       P.step("the footer sits under the page, Reset first and Done last")
-      H.section(P, page, "chat")
+      H.section(P, page, "yours")
       for _, size in ipairs({ { 1280, 800 }, { 840, 498 } }) do
         P.size(size[1], size[2])
         local where = "footer at " .. size[1] .. "x" .. size[2]
         P.expect(page.resetBtn:IsVisible() and page.reloadBtn:IsVisible() and page.doneBtn:IsVisible(), where .. " shows Reset, Reload UI and Done")
-        P.eq(page.resetBtn:GetText(), L["Reset %s"]:format(L["Chat & alerts"]), where .. ": the Reset button names the page")
+        P.eq(page.resetBtn:GetText(), L["Reset %s"]:format(L["Your data"]), where .. ": the Reset button names the page")
         P.expect(page.resetBtn:GetRight() <= page.reloadBtn:GetLeft() + 0.5, where .. ": Reset is left of Reload UI")
         P.expect(page.reloadBtn:GetRight() < page.doneBtn:GetLeft(), where .. ": Done is right of Reload UI")
         P.expect(page.resetBtn:GetTop() <= page.scroll:GetBottom() + 0.5, where .. ": the footer sits under the settings")
@@ -1140,7 +1066,7 @@ return {
       P.step("Reset asks first and Cancel changes nothing")
       local undo = A.DB.Get().resetUndo
       local asked = H.popup(P, "FAL_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
-      P.expect(asked and asked.data and asked.data.key == "chat", "Reset on Chat & alerts asks about that page")
+      P.expect(asked and asked.data and asked.data.key == "yours", "Reset on Your data asks about that page")
       P.eq(st().debug, true, "Cancel keeps Debug messages on")
       P.eq(A.DB.Get().resetUndo, undo, "Cancel keeps no undo copy")
       P.eq(A.Modules.On("bags"), false, "Cancel keeps the Bags module off")
@@ -1148,9 +1074,9 @@ return {
       P.step("Accept resets this page and keeps the other")
       H.popup(P, "FAL_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
       P.expect(not st().debug, "Accept puts Debug messages back to off")
-      P.eq(A.Modules.On("bags"), false, "the Modules page keeps its Bags setting")
-      H.section(P, page, "modules")
-      P.expect(not page.moduleRows.bags.check:GetChecked(), "the Modules page still shows Bags off")
+      P.eq(A.Modules.On("bags"), false, "the Bags page keeps its setting")
+      H.section(P, page, bagSec)
+      P.expect(not page.cards[bagCard].switch:GetChecked(), "the Bags card still shows off")
 
       P.step("Reload UI reloads once")
       local reloads, real = 0, ReloadUI
@@ -1166,13 +1092,13 @@ return {
       P.open("settings")
       P.eq(P.view().page, "settings", "the cog opens Settings again")
       -- put the world back for the other journeys' sake
-      H.section(P, page, "modules")
-      H.clickCtl(P, page, page.moduleRows.bags.check)
+      H.section(P, page, bagSec)
+      H.clickCtl(P, page, page.cards[bagCard].switch)
     end,
   },
   {
     name = "settings-tooltips-switch",
-    title = "A player turns the Tooltips module off and on from its sidebar row and the item tooltip follows",
+    title = "A player turns the Item tooltip lines module off and on from its card and the item tooltip follows",
     covers = { "fal-299-settings-density" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
@@ -1180,8 +1106,8 @@ return {
       local A = P.A
       local LINEN = 2589
       local page = H.settings(P)
-      P.expect(page.tipMaster ~= nil, "the Tooltips switch is on the page before its section was opened")
-      local row = page.rows.tooltips
+      local row = H.card(P, page, "market", "tooltip")
+      P.expect(row and row.switch ~= nil, "the Item tooltip lines card has its switch")
       local post
       -- The mock tooltip does not dispatch the game's item post call: the world fills it, then runs the add-on's hook.
       local function hoverLinen()
@@ -1208,24 +1134,23 @@ return {
         return P.tooltip() or ""
       end
 
-      P.step("Tooltips is on: the row is lit and the item tooltip has the Ledger block")
-      P.expect(row.power:IsVisible() and row.power:GetChecked() and row.name:GetAlpha() == 1, "the Tooltips row has a lit on switch")
+      P.step("Item tooltip lines is on: the card is lit and the item tooltip has the Ledger block")
+      P.expect(row.switch:IsVisible() and row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card has a lit on switch")
       P.expect(hoverLinen():find("Ledger", 1, true), "an item tooltip carries the Ledger block")
 
       P.step("the switch turns it off")
-      P.click(row.power)
-      P.eq(A.Modules.On("tooltip"), false, "the switch turns the Tooltips module off")
-      P.expect(not row.power:GetChecked(), "the switch shows off")
-      P.expect(row.name:GetAlpha() < 1, "the Tooltips row dims while it is off")
+      P.click(row.switch)
+      P.eq(A.Modules.On("tooltip"), false, "the switch turns the Item tooltip lines module off")
+      P.expect(not row.switch:GetChecked(), "the switch shows off")
+      P.eq(P.Ids.plain(row.summary:GetText() or ""), "Off", "the card's summary says it is off")
       local tip = hoverLinen()
       P.expect(not tip:find("Ledger", 1, true), "an item tooltip has no Ledger block while Tooltips are off", tip)
-      P.click(row)
       P.look("settings tooltips off")
 
       P.step("the switch turns it back on")
-      P.click(row.power)
-      P.eq(A.Modules.On("tooltip"), true, "the switch turns Tooltips back on")
-      P.expect(row.power:GetChecked() and row.name:GetAlpha() == 1, "the row is lit again")
+      P.click(row.switch)
+      P.eq(A.Modules.On("tooltip"), true, "the switch turns Item tooltip lines back on")
+      P.expect(row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card is lit again")
       P.expect(hoverLinen():find("Ledger", 1, true), "the item tooltip has its Ledger block again")
     end,
   },

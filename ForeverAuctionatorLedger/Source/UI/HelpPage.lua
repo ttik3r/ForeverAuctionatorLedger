@@ -1,5 +1,5 @@
 -- Help page: topics on the left (A.Help.TOPICS, Core/Help.lua), their questions and answers on the right, each with
--- an optional button to the place it talks about. Opened by the ? beside the cog, Settings > General and /fal help;
+-- an optional button to the place it talks about. Opened by the ? beside the cog, Settings > Everyday > Help and /fal help;
 -- /fal new opens it on What's new. Every frame is made once; a text size or skin change only places them again.
 local A = FAL
 local L = A.L
@@ -12,17 +12,13 @@ local LEFT_W, LIST_ROW, PAD = 230, 32, 14
 local CONTENT_W = 500 -- the questions and answers column, as in Settings
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- What a link button reads: "Settings > Section[ > Tab]" or "Open Page".
+-- What a link button reads: "Settings > Section[ > Card]" or "Open Page".
 local function linkText(link)
   if link.page then
     for _, p in ipairs(UI.PAGES) do if p.key == link.page then return L["Open %s"]:format(p.label) end end
     return L["Open %s"]:format(link.page)
   end
-  local where = link.settings
-  for _, d in ipairs(SE.SECTIONS) do if d.key == link.settings then where = d.label end end
-  local t = link.tab and SE.TabDef(link.settings, link.tab)
-  if t then where = L["%s > %s"]:format(where, t.label) end
-  return L["Settings > %s"]:format(where)
+  return L["Settings > %s"]:format(SE.Place(link.settings, link.tab))
 end
 
 local function linkShown(link)

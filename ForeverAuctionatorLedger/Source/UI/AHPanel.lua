@@ -2,7 +2,7 @@
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
 -- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /fal panel),
--- brings it back; switched off with the Auction House panel module (Settings > Modules).
+-- brings it back; switched off with the Auction House panel module (its card in Settings > Selling).
 -- The header over the tabs is the AH summary only, as label/value rows (Today: the net and the sales; Listed: the
 -- open auctions and how many end within 2h); nothing in it follows an item. An Undercut tab (read-only list of your
 -- auctions against the current lowest price, with time left; data Ledger/PanelHints.lua) and a Recent tab sit beside

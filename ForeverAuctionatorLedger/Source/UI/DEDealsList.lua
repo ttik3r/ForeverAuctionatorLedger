@@ -98,7 +98,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     local ah = (U.AH() or "faction")
     local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
-    if min > 0 then filters[1] = L["Deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[1] = L["Deals under %s profit are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
     local noData = (st.stale or 0) + (st.thin or 0)
     if noData > 0 then
       status[#status + 1] = L["%d no data: %d old, %d shaky"]:format(

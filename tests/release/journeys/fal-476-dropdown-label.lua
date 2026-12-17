@@ -39,16 +39,16 @@ return {
       P.step(skin .. ": Settings dropdowns")
       P.skin(skin)
       P.open("settings")
-      P.click(view.pages.settings.rows.look)
+      P.settingsCard("everyday", "look")
       local m = #dropdowns(P)
-      P.expect(m >= 2, skin .. ": Settings > Look has dropdowns", tostring(m))
+      P.expect(m >= 2, skin .. ": Settings > Everyday > Look has dropdowns", tostring(m))
       for _, b in ipairs(dropdowns(P)) do centred(P, b, skin .. " Settings") end
     end
 
     P.step("picking another value keeps the new label in the middle")
     P.skin("stone")
     P.open("settings")
-    P.click(view.pages.settings.rows.look)
+    P.settingsCard("everyday", "look")
     local skinDrop
     for _, b in ipairs(dropdowns(P)) do if P.Ids.plain(b.fs:GetText() or "") == "Stone" then skinDrop = b end end
     if not P.expect(skinDrop, "the Skin dropdown shows Stone") then return end

@@ -1,6 +1,6 @@
 -- Sold, won and undercut cards (FAL-297): the AH's own notification pops a card when a posting sells (with the money
 -- after the cut), when an auction is won, and an Auctionator scan that finds an own posting undercut pops one too.
--- Each plays a sound; Settings > Chat & alerts turns the cards and the sound off. A click closes a card, a card fades
+-- Each plays a sound; Settings > Selling > Auction cards turns the cards and the sound off. A click closes a card, a card fades
 -- on its own unless the mouse rests on it, a drag moves the stack and the spot is kept.
 local SILK, LINEN = 4306, 2589
 local EV = "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION"
@@ -170,12 +170,11 @@ return {
       "the next card pops up at the new spot")
     P.click(cards(P)[1].f)
 
-    P.step("Settings > Chat & alerts: the sold switch turns its card off")
+    P.step("Settings > Selling > Auction cards: the sold switch turns its card off")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.chat)
-    P.settingsTab("alerts")
-    P.see(L["Auction cards"], "the Auction cards heading")
+    P.settingsCard("selling", "cards")
+    P.see(L["Auction cards"], "the Auction cards card")
     toggle(P, L["Card when a posting sells"])
     P.eq(P.db().settings.alertSold, false, "the switch is saved off")
     local before = #sounds
@@ -203,7 +202,7 @@ return {
     P.eq(P.db().settings.alertUndercut, false, "the undercut switch is saved off")
     for _, c in ipairs(cards(P)) do P.expect(not c.title:find("^Won"), "no won card shows", c.title) end
 
-    P.look("Settings > Chat & alerts")
+    P.look("Settings > Selling > Auction cards")
 
     P.step("with the undercut switch off, an Undercut scan finds a lower price and raises no card")
     P.wait(3)

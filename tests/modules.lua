@@ -1,4 +1,4 @@
--- Tests for Core/Modules.lua (Settings > Modules): the registry, what a switch persists, the saved-variable migration of
+-- Tests for Core/Modules.lua (each module's card switch): the registry, what a switch persists, the saved-variable migration of
 -- the old toggles, the dependency notes, and what each module stops. Loaded by tests/run.lua; the window and the
 -- Settings page are covered in tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
@@ -242,6 +242,6 @@ return function(A, eq, fresh, NOW)
   A.Print = function(...) lines[#lines + 1] = table.concat({ ... }, " ") end
   M.Tell("crafts")
   A.Print = realPrint
-  eq(lines[1], "Crafts is off. Turn it on in Settings > Modules.", "the one line names the module and where to turn it on")
+  eq(lines[1], "Crafts is off. Turn it on in Settings > Crafting > Crafts.", "the one line names the module and where to turn it on")
   fresh()
 end

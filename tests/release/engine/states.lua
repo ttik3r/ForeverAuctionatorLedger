@@ -72,19 +72,19 @@ function States.list(A, PG)
     end, function() local w = A.UI.GetWindow(); if w.peek then w.peek:Close() end end,
       function() local w = A.UI.GetWindow(); return { w.peek and w.peek.frame or w } end)
     for _, s in ipairs(A.Settings.SECTIONS) do
-      if not s.pro or pro then
-        add("settings/" .. s.key, pro, function()
-          if view().page ~= "settings" then A.UI.ToggleSettings(view()) end
-          tick(PG); view().pages.settings:Select(s.key)
-        end, function() if view().page == "settings" then view():CloseSettings() end end)
-      end
+      add("settings/" .. s.key, pro, function()
+        if view().page ~= "settings" then A.UI.ToggleSettings(view()) end
+        tick(PG); view().pages.settings:Select(s.key)
+      end, function() if view().page == "settings" then view():CloseSettings() end end)
     end
-    if pro then
-      for _, t in ipairs(A.Settings.GOBLIN_TABS or {}) do
-        add("settings/goblinomics/" .. t.key, pro, function()
-          if view().page ~= "settings" then A.UI.ToggleSettings(view()) end
-          tick(PG); view().pages.settings:Open("goblinomics", t.key)
-        end, function() if view().page == "settings" then view():CloseSettings() end end)
+    for _, s in ipairs(A.Settings.SECTIONS) do
+      for _, c in ipairs(A.Settings.CARDS[s.key] or {}) do
+        if not c.pro or pro then
+          add("settings/" .. s.key .. "/" .. c.key, pro, function()
+            if view().page ~= "settings" then A.UI.ToggleSettings(view()) end
+            tick(PG); view().pages.settings:Open(s.key, c.key)
+          end, function() if view().page == "settings" then view():CloseSettings() end end)
+        end
       end
     end
     for _, t in ipairs(A.Help.Topics()) do

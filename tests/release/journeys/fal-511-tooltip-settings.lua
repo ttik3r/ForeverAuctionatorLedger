@@ -1,4 +1,4 @@
--- Settings > Tooltips: it opens with the Item tooltip lines switch (the Modules page's switch) above the Open Tooltip Editor
+-- Settings > Prices and deals > Item tooltip lines: the card has the Item tooltip lines switch above the Open Tooltip Editor
 -- button; in the editor the lines sit under Advice, Market, Your trades, Values, Recipes and crates and Mob and node
 -- tooltips; hovering a row says in one line what it shows; the mode that shows every time is called On.
 local LINEN = 2589
@@ -59,7 +59,7 @@ end
 
 return {
   name = "fal-511-tooltip-settings",
-  title = "A player opens Settings > Tooltips and its Tooltip Editor: the master switch, the topic headings over the lines, a help on every row, and the On/Shift/Alt/Off buttons",
+  title = "A player opens Settings > Prices and deals > Item tooltip lines and its Tooltip Editor: the master switch, the topic headings over the lines, a help on every row, and the On/Shift/Alt/Off buttons",
   covers = { "fal-511-tooltip-settings" },
   features = { "Selling" },
   boot = { pro = false },
@@ -67,14 +67,14 @@ return {
     local A = P.A
     local T, Mod = A.Tooltip, A.Modules
 
-    P.step("open Settings > Tooltips")
+    P.step("open Settings > Prices and deals > Item tooltip lines")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
-    local master = page.tipMaster
-    P.expect(master and master:IsVisible() and master:GetChecked(), "the page opens with the Item tooltip lines switch on")
-    P.eq(plain(P, master.text or master.label or master), "Item tooltip lines", "the switch is the Modules page's Item tooltip lines")
-    P.expect(page.tipEditorBtn and master:GetTop() > page.tipEditorBtn:GetTop(), "the switch sits above the Open Tooltip Editor button")
+    local card = P.settingsCard("market", "tooltip")
+    local master = card and card.switch
+    P.expect(master and master:IsVisible() and master:GetChecked(), "the card opens with the Item tooltip lines switch on")
+    P.eq(plain(P, card.name), "Item tooltip lines", "the card is the Item tooltip lines module's")
+    P.expect(page.tipEditorBtn and page.tipEditorBtn:IsVisible() and master:GetTop() > page.tipEditorBtn:GetTop(), "the switch sits above the Open Tooltip Editor button")
 
     P.step("in the Tooltip Editor the lines sit under topic headings, in order")
     local TE = P.tipEditor()
@@ -126,15 +126,13 @@ return {
     P.step("the master switch takes the Ledger lines off the item tooltips")
     hoverItem(P, LINEN, true)
     P.expect(rowStarting(P, "Ledger"), "with the lines on the item tooltip has the Ledger header", P.tooltip())
-    P.click(page.rows.tooltips)
+    P.settingsCard("market", "tooltip")
     P.click(master)
     P.eq(Mod.On("tooltip"), false, "clicking the switch turns the Item tooltip lines module off")
+    P.eq(plain(P, card.summary), "Off", "the card's summary says it is off")
     P.expect(page.tipEditorBtn:IsEnabled(), "the editor's button stays live")
     hoverItem(P, LINEN, true)
     P.expect(not rowStarting(P, "Ledger") and not rowStarting(P, "Market value"), "the item tooltip has no Ledger lines", P.tooltip())
-    P.click(page.rows.modules)
-    P.expect(page.moduleRows.tooltip.check:GetChecked() == false, "the Modules page shows the same switch off")
-    P.click(page.rows.tooltips)
     P.click(master)
     P.eq(Mod.On("tooltip"), true, "switching on again")
     hoverItem(P, LINEN, true)
