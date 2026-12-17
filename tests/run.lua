@@ -1792,6 +1792,14 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     prices[200] = 1200
     local paid = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(paid[2] and paid[2].itemName, "Other", "name falls back to the recipe name"); eq(paid[2].profit, 1140 - 1000, "row profit uses the default cut")
+    -- a cooldown craft (Transmute: Arcanite, Mooncloth) is the Cooldowns list's alone: no row, not priced, not unlearned (FAL-614)
+    Cr.Add(d7, 17187, { o = 200, q = 1, r = { { 11, 1 } }, n = "Transmute" })
+    local cdLearn = { list = { { id = 18560, itemID = 9001, row = {}, recipe = { o = 200, q = 1, r = { { 11, 1 } } } },
+      { id = 3, itemID = 9002, row = {}, recipe = { o = 200, q = 1, r = { { 11, 2 } } } } }, offer = function() return {} end }
+    local cdRows, cdSt = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt, nil, cdLearn)
+    eq(#cdRows == 2 and #cdSt.priced, 2, "a cached cooldown craft is neither a row nor priced")
+    eq(#cdSt.unlearned == 1 and cdSt.unlearned[1].recipeID, 3, "an unlearned cooldown craft is no row, an unlearned craft is")
+    d7.recipes[17187] = nil
     -- data DealMath does not trust, a material's or the product's: no row, counted (FAL-344)
     distrust[10] = true
     local nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
@@ -2774,6 +2782,60 @@ do -- settings logic: scale, text size, sections, reset, key strings
       end
     end
     for _, m in ipairs(A.Modules.LIST) do eq(onCard[m.key], true, "module " .. m.key .. " has a card") end
+  end
+  do -- ## FAL-605: the groups -> tabs model
+    for _, d in ipairs(SE.SECTIONS) do
+      local inTab = {}
+      for _, t in ipairs(d.tabs or {}) do
+        for _, ck in ipairs(t.cards) do
+          eq(inTab[ck], nil, d.key .. "/" .. ck .. " is in one tab only"); inTab[ck] = t.key
+          eq(SE.CardDef(d.key, ck) ~= nil, true, "tab " .. d.key .. "/" .. t.key .. " names a real card: " .. ck)
+        end
+      end
+      for _, c in ipairs(SE.CARDS[d.key] or {}) do
+        eq(inTab[c.key], c.tab, "card " .. d.key .. "/" .. c.key .. " is in the tab its def names")
+      end
+      for _, k in ipairs(d.essentials or {}) do
+        local w = SE.WHERE[k]
+        eq(w ~= nil and w[1] == d.key and inTab[w[2]] ~= nil, true, "essential " .. k .. " has a home card in " .. d.key)
+      end
+      eq(SE.TabKey(d.key, "no-such-tab"), (SE.Tabs(d.key)[1] or {}).key, d.key .. ": an unknown tab falls back to the first")
+      eq(SE.TabKey(d.key, nil), (SE.Tabs(d.key)[1] or {}).key, d.key .. ": no tab is the first")
+    end
+    local c1 = SE.CARDS.everyday[1]
+    local prefix = SE.SectionDef("everyday").label .. " > " .. SE.TabLabel(SE.TabDef("everyday", c1.tab))
+    eq(SE.Place("everyday"), SE.SectionDef("everyday").label, "a group alone is its name")
+    eq(SE.Place("everyday", c1.key):sub(1, #prefix), prefix, "Place reads Group > Tab")
+    local sell = SE.SectionDef("selling")
+    local tab3, card3
+    for _, t in ipairs(sell.tabs) do
+      for i, ck in ipairs(t.cards) do
+        if i > 1 and SE.CardLabel(SE.CardDef("selling", ck)) ~= SE.TabLabel(t) then tab3, card3 = t, ck end
+      end
+    end
+    eq(card3 ~= nil, true, "Selling has a card that is not first on its tab")
+    eq(SE.Place("selling", card3), sell.label .. " > " .. SE.TabLabel(tab3) .. " > " .. SE.CardLabel(SE.CardDef("selling", card3)), "Place reads Group > Tab > Card")
+    -- a card's reset keys leave out what Reset settings keeps
+    for k, w in pairs(SE.WHERE) do
+      local has = false
+      for _, rk in ipairs(SE.CardResetKeys(w[1], w[2])) do if rk == k then has = true end end
+      eq(has, not SE.ResetKeeps(k, false), "CardResetKeys holds " .. k .. " unless it is kept")
+    end
+    -- ResetKeysNow: keys back to their defaults, the given modules on
+    fresh()
+    local def = SE.Defaults()
+    local rk = SE.CardResetKeys("everyday", "look")
+    eq(#rk > 0, true, "the Look card has keys to reset")
+    local st = A.DB.Get().settings
+    for _, k in ipairs(rk) do if type(def[k]) ~= "table" then st[k] = "x-changed" end end
+    local mod = A.Modules.LIST[1].key
+    A.Modules.Set(mod, false); eq(A.Modules.On(mod), false, "the module is off before the reset")
+    SE.ResetKeysNow(rk, { mod })
+    st = A.DB.Get().settings
+    for _, k in ipairs(rk) do
+      if type(def[k]) ~= "table" then eq(st[k], def[k], "ResetKeysNow puts " .. k .. " back to its default") end
+    end
+    eq(A.Modules.On(mod), true, "ResetKeysNow turns the given module on")
   end
   eq(SE.SectionKey("market"), "market", "valid settings section kept"); eq(SE.SectionKey("nope"), "everyday", "unknown settings section is Everyday")
   for old, new in pairs({ display = "everyday", alerts = "mail", recorder = "yours", characters = "yours", tags = "yours", general = "everyday",

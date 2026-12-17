@@ -392,7 +392,9 @@ function C.AllRecipes(db)
 end
 
 -- Rows for the Sniper page's Crafts mode, most profitable first: the cached recipes that make money by the deal math
--- (C.Breakdown with opts.market), at least 1c per craft. items: Query.Items rows (own sale rate and per-day by item id
+-- (C.Breakdown with opts.market), at least 1c per craft. Cooldown crafts (Cooldowns.IsCraft: transmutes, Mooncloth) are
+-- never rows, priced or unlearned: the Cooldowns list weighs them per day and the Plan has its cooldown actions.
+-- items: Query.Items rows (own sale rate and per-day by item id
 -- or name; their AH prices the product); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil;
 -- marketOf(itemID, ah) -> m (DEDeals.ItemMarket); min: the minimum profit per craft (C.Floor; nil = 1c).
 -- unlearned (optional, the list's "Known recipes only" off): { list = RecipeSources.Unlearned, offer = function(row) ->
@@ -429,6 +431,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
   -- one craft's row; x: an RS.Unlearned entry (nil for a cached recipe)
   local function build(id, rec, x)
     if marks and marks[rec.o] ~= nil then return end
+    if A.Cooldowns.IsCraft(id) then return end -- one craft per cooldown: the Cooldowns list's, per day (FAL-614)
     local name = (nameOf and nameOf(rec.o)) or rec.n
     local own = byID[rec.o] or (name and byName[name]) or nil
     local ah = own and own.ah == "blackwater" and "blackwater" or "faction"

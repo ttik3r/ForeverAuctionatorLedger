@@ -41,13 +41,14 @@ return {
     for _, k in ipairs(keys) do
       if page.rows[k]:IsVisible() then
         P.click(page.rows[k])
-        for _, c in ipairs(A.Settings.CARDS[k] or {}) do -- every card open, so its check boxes are on the page
-          local card = page.cards[c.key]
-          if card and card.frame:IsVisible() then P.settingsCard(k, c.key) end
-        end
-        for _, h in ipairs(highlights(P, page.scroll)) do
-          total = total + 1
-          P.expect(h.a <= 0.5, "Settings " .. k .. ": a highlight draws at " .. h.a .. " on " .. P.Ids.label(h.f))
+        for _, c in ipairs(A.Settings.CARDS[k] or {}) do -- every card in turn (each tab shows its own), so its check boxes are on the page
+          if A.Settings.CardShown(c) then
+            P.settingsCard(k, c.key)
+            for _, h in ipairs(highlights(P, page.scroll)) do
+              total = total + 1
+              P.expect(h.a <= 0.5, "Settings " .. k .. ": a highlight draws at " .. h.a .. " on " .. P.Ids.label(h.f))
+            end
+          end
         end
       end
     end
