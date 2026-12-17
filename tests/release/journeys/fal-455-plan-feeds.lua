@@ -82,7 +82,7 @@ end
 return {
   name = "fal-455-plan-feeds",
   title = "The Plan suggests a ready cooldown, a crate fill and a cross-AH flip, each with its chip and confidence, opens the tool for each, and buys, crafts and posts nothing",
-  covers = { "fal-455-plan-feeds" },
+  covers = { "fal-455-plan-feeds", "fal-616-plan-cooldown-first" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -119,6 +119,9 @@ return {
     for name, n in pairs(per) do P.eq(n, 1, "one action for " .. name) end
     P.eq(per["Transmute: Arcanite on Cassiel"], 1, "Cassiel's three transmutes are one action: the group, not each recipe")
     P.eq(groups, 2, "two cooldown actions in all")
+    -- FAL-616: a ready cooldown is the first step whatever else the Plan lists
+    P.eq(pv.result.actions[1].kind, "cooldown", "the first action is a ready cooldown")
+    P.eq(pv.result.actions[2].kind, "cooldown", "the second is the other ready cooldown, before the flip and the crate")
     P.eq(cd.confidence, "low", "a cooldown with no craft on record is low confidence")
     local rc = rowFor(P, pv, cd)
     if P.expect(rc, "the cooldown has a row") then

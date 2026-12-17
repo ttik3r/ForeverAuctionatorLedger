@@ -679,6 +679,24 @@ return function(A, eq, fresh, NOW)
     -- funded by the gold: over budget lands in the rest
     local D4 = build({ cd() }, { gold = G - 1 })
     eq(#D4.steps, 0, "gold short of the materials: not funded"); eq(#D4.rest, 1, "over budget")
+    -- FAL-616: a ready cooldown is the plan's first step, whatever its net
+    local dear = cd({ cost = 2 * G, itemID = 901 })
+    local F1 = build({ dear }, { crafts = { { recipeID = 62, itemID = 902, itemName = "Bolt", cost = G, canCraft = 0 } } })
+    local fc, ff
+    for _, x in ipairs(F1.actions) do if x.kind == "craft" then fc = x else ff = x end end
+    eq(fc ~= nil and ff ~= nil and fc.net > ff.net, true, "the craft nets more than the cooldown")
+    eq(F1.actions[1].kind, "cooldown", "the cooldown ranks first anyway"); eq(F1.steps[1].kind, "cooldown", "and is the first step")
+    eq(F1.steps[2] and F1.steps[2].kind, "craft", "the craft follows")
+    local F2 = build({ cd({ cost = 2 * G }), cd({ char = "Bria-Realm", name = "Transmute", itemID = 903, cost = G }) },
+      { crafts = { { recipeID = 62, itemID = 902, itemName = "Bolt", cost = 0, canCraft = 0 } } })
+    eq(F2.actions[1].kind .. F2.actions[2].kind, "cooldowncooldown", "two ready cooldowns come before any craft")
+    eq(F2.actions[1].net >= F2.actions[2].net, true, "and go by net between themselves")
+    local F3 = build({ dear }, { slots = 1, crafts = { { recipeID = 62, itemID = 902, cost = G, canCraft = 0 } } })
+    eq(F3.steps[1].kind, "cooldown", "the cooldown takes the one free slot first"); eq(F3.left.slots, 0, "the slot is used")
+    eq(F3.rest[1] and F3.rest[1].kind .. F3.rest[1].blocked, "craftslots", "what no longer fits is left out for slots")
+    local F4 = build({ cd({ cost = 0 }) }, { haveOf = function() return 0 end, gold = 0,
+      crafts = { { recipeID = 62, itemID = 902, cost = 0, canCraft = 0 } } })
+    eq(F4.steps[1] and F4.steps[1].kind, "cooldown", "a cooldown with nothing to pay is first even with no gold")
   end
 
   -- ## Crates (FAL-455): filling crates for Merchant's Favor, worth the recipes that Favor buys
