@@ -838,11 +838,16 @@ local function merge(a, b, before, limit)
   return out
 end
 
--- True while the DE or the vendor page's call waits on a walk (no rows yet, st.pending): Plan says so too.
-function DD.Pending()
-  return (pendingOf.de and A.Modules.On("disenchant")) or (pendingOf.vendor and A.Modules.On("vendor")) or false
+-- True while a DE call or a vendor call of Plan or the AH panel waits on a walk (no rows yet, st.pending): Plan says so
+-- too. page: the Vendor page's own call too (VendorDeals.Compute's opts.page), which waits under o.pendingKey
+-- "vendorPage" so its wait (its own Min profit or Max price walk) never tells Plan a walk runs.
+function DD.Pending(page)
+  local vendor = A.Modules.On("vendor")
+  return (pendingOf.de and A.Modules.On("disenchant")) or (pendingOf.vendor and vendor) or (page and pendingOf.vendorPage and vendor) or false
 end
 
+-- o: { name (the handlers told), pendingKey (the DD.Pending flag the call's wait sets; default name), module, ttl, now,
+-- info, hard, soft, extras, extraKeys, newSt, ... } (see VendorDeals.Compute).
 function DD.SharedRows(state, o)
   local _, follows = A.History.Stamp()
   local w = state.last
@@ -861,10 +866,10 @@ function DD.SharedRows(state, o)
     if not (w and w.hard == o.hard) then
       local st = o.newSt()
       if gaveUp then
-        pendingOf[o.name] = nil
+        pendingOf[o.pendingKey or o.name] = nil
         st.failed = true
       else
-        pendingOf[o.name] = true
+        pendingOf[o.pendingKey or o.name] = true
         st.pending = true
       end
       return {}, st
@@ -881,7 +886,7 @@ function DD.SharedRows(state, o)
     acc.loadingKeys, acc.loadingIDs, acc.st.loading, w.info = {}, {}, 0, o.info
     for _, key in ipairs(again) do add(acc, key, o) end
   end
-  pendingOf[o.name] = nil
+  pendingOf[o.pendingKey or o.name] = nil
   local sig = table.concat({ o.extras, w.info, gaveUp and "failed" or "" }, "|")
   local m = state.memo
   if m and m.walk == w and m.sig == sig then return m.rows, m.st end

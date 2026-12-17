@@ -130,7 +130,7 @@ local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
 -- until no page waits on a walk (bounded), then once more for the pages to repaint.
 local function tickWalks()
   for _ = 1, 50 do
-    if not A.DEDeals.Pending() then break end
+    if not A.DEDeals.Pending(true) then break end
     PG.tick(0.1)
   end
   PG.tick(0.1)
@@ -5867,6 +5867,19 @@ do
       check(ar and pr and not overlaps(ar, pr), "can learn " .. where .. ": All recipes overlaps the profession button")
       local hr = rect(ll.list.frame)
       check(hr and nr and hr[4] <= nr[2] + 1, "can learn " .. where .. ": the rows start over the scope chips")
+      -- FAL-611: every filter control inside the list, none over another, the rows under the filter bar
+      local fcs = { ll.filterBoxes.skillMin, ll.filterBoxes.skillMax, ll.filterBoxes.maxCost, ll.filterBoxes.maxPrice,
+        ll.filterBoxes.minProfit, ll.filterBoxes.payback, ll.sourceButton, ll.clearButton }
+      for i, f in ipairs(fcs) do
+        local fr = rect(f)
+        check(visible(f) and fr and inside(fr, lr), "can learn " .. where .. ": filter control " .. i .. " is hidden or leaves the list")
+        check(fr and nr and fr[4] <= nr[2] + 1, "can learn " .. where .. ": filter control " .. i .. " sits over the scope chips")
+        check(fr and hr and fr[2] >= hr[4] - 1, "can learn " .. where .. ": the rows start over filter control " .. i)
+        for j = i + 1, #fcs do
+          local gr = rect(fcs[j])
+          check(not (fr and gr and overlaps(fr, gr)), "can learn " .. where .. ": filter control " .. i .. " overlaps " .. j)
+        end
+      end
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
@@ -6069,6 +6082,80 @@ do
     "Can learn now in a profession nobody has: no rows, and the empty text names it")
   click(menuEntry(openMenu(ll.profButton, "profession filter again"), "All professions"), "All professions"); tickSeconds(0.2)
   check(A.UI.Settings().learnProf == nil and #ll.rows == nNow and not A.UI.Settings().learnScope, "All professions should bring back the Can learn now list")
+  do -- FAL-611: the filter bar narrows both scopes by skill, craft cost, recipe price, profit, payback and source
+    local s, fb = A.UI.Settings(), ll.filterBoxes
+    local function typeIn(box, text)
+      click(box.edit, "can learn filter box")
+      box.edit:SetText("")
+      for ch in text:gmatch(".") do PG.char(ch) end
+      PG.key("Enter")
+      tickSeconds(0.6); checkNoErrors("can learn filter " .. text)
+    end
+    local function every(pred) for _, r in ipairs(ll.rows) do if not pred(r) then return false end end return #ll.rows > 0 end
+    local function chipCounts() return textOf(ll.allChip) == A.L["All recipes (%d)"]:format(#ll.rows) end
+    local function median(field)
+      local t = {}
+      for _, r in ipairs(ll.rows) do if r[field] then t[#t + 1] = r[field] end end
+      table.sort(t)
+      return t[math.floor(#t / 2) + 1], #t
+    end
+    click(ll.allChip, "All recipes for the filters"); tickSeconds(0.2)
+    local base, nVendor, nAH = #ll.rows, 0, 0
+    for _, r in ipairs(ll.rows) do
+      if r.srcKind == "vendor" then nVendor = nVendor + 1 end
+      if r.ah then nAH = nAH + 1 end
+    end
+    check(visible(fb.skillMin) and visible(fb.maxCost) and visible(ll.sourceButton) and not ll.clearButton:IsEnabled()
+      and visibleTexts():find("MAX CRAFT COST", 1, true) and visibleTexts():find("MAX RECIPE PRICE", 1, true),
+      "Can learn: the filter bar should show its boxes, with Clear filters off")
+    local mid = median("skill")
+    typeIn(fb.skillMin, tostring(mid))
+    check(s.learnSkillMin == mid and #ll.rows < base and every(function(r) return r.skill >= mid end) and chipCounts()
+      and ll.clearButton:IsEnabled(), "Skill at least " .. tostring(mid) .. ": recipes at that skill or above, counted on the chip")
+    typeIn(fb.skillMax, tostring(mid))
+    check(s.learnSkillMax == mid and every(function(r) return r.skill == mid end), "Skill " .. tostring(mid) .. " to " .. tostring(mid) .. ": that skill only")
+    typeIn(fb.skillMin, ""); typeIn(fb.skillMax, "")
+    check(s.learnSkillMin == nil and s.learnSkillMax == nil and #ll.rows == base and not ll.clearButton:IsEnabled(), "empty Skill boxes: every recipe again")
+    for _, f in ipairs({ { "cost", fb.maxCost, "learnMaxCost" }, { "price", fb.maxPrice, "learnMaxPrice" } }) do
+      local v, n = median(f[1])
+      check(v ~= nil and n < base, "the test data should have recipes with and without a " .. f[1])
+      if v then
+        typeIn(f[2], A.Util.PlainMoney(v))
+        local cap = s[f[3]]
+        check(cap and #ll.rows < base and every(function(r) return r[f[1]] and r[f[1]] <= cap end),
+          "Max " .. f[1] .. " " .. A.Util.PlainMoney(v) .. ": recipes with a known " .. f[1] .. " at or under it only")
+        typeIn(f[2], "")
+        check(s[f[3]] == nil and #ll.rows == base, "an empty Max " .. f[1] .. " box: every recipe again")
+      end
+    end
+    typeIn(fb.minProfit, "0")
+    check(s.learnMinProfit == 0 and #ll.rows < base and every(function(r) return r.profit and r.profit >= 0 end), "Min profit 0: recipes with a known profit only")
+    local pb = median("payback")
+    typeIn(fb.payback, tostring(pb))
+    check(s.learnPayback == pb and every(function(r) return r.payback and not r.climbWhy and r.payback <= pb end),
+      "Pays back at most " .. tostring(pb) .. " crafts: recipes with a known payback and a priced climb only")
+    click(ll.clearButton, "Clear filters"); tickSeconds(0.2)
+    check(s.learnMinProfit == nil and s.learnPayback == nil and #ll.rows == base and fb.minProfit:GetText() == "" and fb.payback:GetText() == "",
+      "Clear filters: every recipe again, the boxes empty")
+    click(fb.maxCost.edit, "max craft cost box")
+    for ch in ("5"):gmatch(".") do PG.char(ch) end
+    click(ll.clearButton, "Clear filters while typing"); tickSeconds(0.6)
+    check(s.learnMaxCost == nil and fb.maxCost:GetText() == "" and #ll.rows == base,
+      "Clear filters right after typing in a box: the typed amount is not saved")
+    click(menuEntry(openMenu(ll.sourceButton, "source filter"), "Vendor"), "Vendor"); tickSeconds(0.2)
+    check(s.learnSource == "vendor" and textOf(ll.sourceButton) == "Vendor" and nVendor > 0 and #ll.rows == nVendor
+      and every(function(r) return r.srcKind == "vendor" end), "Source Vendor: the " .. nVendor .. " vendor recipes only, got " .. #ll.rows)
+    click(menuEntry(openMenu(ll.sourceButton, "source filter again"), "AH"), "AH"); tickSeconds(0.2)
+    check(s.learnSource == "ah" and #ll.rows == nAH, "Source AH: the " .. nAH .. " recipes with an AH price only, got " .. #ll.rows)
+    typeIn(fb.skillMin, "9999")
+    check(#ll.rows == 0 and visibleTexts():find("Nothing matches the filters", 1, true) ~= nil, "no recipe left: the empty text names the filters")
+    dp:Refresh(); tickSeconds(0.2) -- the filters are settings: a refresh keeps them and the boxes show them
+    check(s.learnSkillMin == 9999 and fb.skillMin:GetText() == "9999" and #ll.rows == 0, "the filters should survive a refresh")
+    click(ll.clearButton, "Clear filters again"); tickSeconds(0.2)
+    check(s.learnSource == nil and s.learnSkillMin == nil and #ll.rows == base and textOf(ll.sourceButton) == "Any source", "Clear filters: the source too")
+    click(ll.nowChip, "Can learn now after the filters"); tickSeconds(0.2)
+    check(#ll.rows == nNow, "Can learn now should be back to its own list")
+  end
   do -- FAL-557: under each recipe, the item one craft makes, tabbed once; every sort keeps the pair together
     local ROBE, ROBE_OUT, OIL, OIL_OUT, ENCH = 2598, 2572, 6068, 3824, 11038
     local MADE = { [ROBE_OUT] = { "Red Linen Robe", 2 }, [OIL_OUT] = { "Shadow Oil of the Northern Mists", 1 } }
@@ -6279,9 +6366,10 @@ do
   checkNoErrors("can learn done")
 end
 
--- Crafts > Cooldowns (FAL-442): every cooldown your characters know with its profit per craft and per day, and the
--- cooldown recipes none of them has learned with the days they take to pay back; opened by the Crafts bar's Cooldowns
--- button, holds at the minimum window size and the largest text in every skin; a row opens its product in Market
+-- Crafts > Transmutes (FAL-442, FAL-615): All lists every cooldown recipe once (who knows it, profit per craft and per
+-- day, the recipe nobody has learned with the days it takes to pay back); My timers lists your characters' cooldowns,
+-- ready first. Opened by the Crafts bar's Transmutes button, holds at the minimum window size and the largest text in
+-- every skin in both views; a row opens its product in Market
 do
   local db, M, Sk, CD = A.DB.Get(), A.Modules, A.UI.Skin, A.Cooldowns
   local H = A.History
@@ -6299,28 +6387,38 @@ do
   CD.baseLen = {}
   goTo("Goblinomics", "goldmaking")
   dp:SetMode("crafts"); dp:CloseCraft(); dp.learnOpen, dp.targetsOpen, dp.cdOpen = nil, nil, nil
+  A.UI.Settings().transmutesView = nil
   M.Set("cooldowns", true); dp:Refresh(); tickSeconds(0.3)
   local cb, cl = dp.cooldownsButton, dp.cooldowns
-  check(visible(cb), "the Crafts bar should show Cooldowns")
-  click(cb, "Cooldowns"); tickSeconds(0.3); checkNoErrors("cooldowns open")
-  check(dp.cdOpen and cl.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.learn.frame:IsShown(), "Cooldowns should open over the crafts list")
+  check(visible(cb) and textOf(cb) == "Transmutes", "the Crafts bar should show Transmutes")
+  click(cb, "Transmutes"); tickSeconds(0.3); checkNoErrors("transmutes open")
+  check(dp.cdOpen and cl.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.learn.frame:IsShown(), "Transmutes should open over the crafts list")
   check(not visible(dp.minProfitButton) and not visible(dp.createButton), "Min profit and the crafts list button belong to the crafts list")
   local function rowOf(pred) for _, r in ipairs(cl.rows) do if pred(r) then return r end end end
-  local moon = rowOf(function(r) return r.name == "Mooncloth" end)
-  local transmutes = rowOf(function(r) return r.others == 2 end)
-  local salt = rowOf(function(r) return r.name == "Salt Shaker" end)
-  local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
-  check(moon and transmutes and unlearned, "Cooldowns lists the known cooldowns and the recipe nobody has learned")
+  check(cl:View() == "all" and cl.lists.all.frame:IsShown() and not cl.lists.timers.frame:IsShown(), "Transmutes opens at All")
   local nTransmute = 0
   for _, r in ipairs(cl.rows) do if r.kind == "known" and r.name:find("^Transmute") then nTransmute = nTransmute + 1 end end
-  check(nTransmute == 1 and transmutes and transmutes.group == "transmute", "the three transmutes of one character are one row, not three")
+  check(nTransmute == 3, "All lists each known transmute once, not one row per cooldown")
+  local moon = rowOf(function(r) return r.name == "Mooncloth" end)
+  local unlearned = rowOf(function(r) return r.kind == "unlearned" and r.recipeItemID == 13482 end)
+  check(moon and moon.chars and moon.chars[1] == owner and unlearned, "All lists the known recipes with who knows them and the recipe nobody has learned")
   local expectProfit = A.Market.AfterCut(PRICE[14342], nil, A.Util.Cut()) - 2 * PRICE[14256]
   check(moon and moon.profit == expectProfit and moon.perDay == math.floor(expectProfit / 4 + 0.5), "Mooncloth: profit per craft and per day over its 4 day cooldown")
   check(unlearned and unlearned.len == 86400 and unlearned.price == 15000, "the unlearned recipe takes its length from the client and its price from the data")
   local t = visibleTexts()
-  check(t:find("CHARACTER", 1, true) and t:find("RECIPE", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "Cooldowns headers not drawn")
-  check(t:find("Mooncloth", 1, true) and t:find("Ready", 1, true) and t:find("Not learned", 1, true), "Cooldowns rows: the recipe, Ready and Not learned are drawn")
-  check(salt and salt.ready and transmutes and not transmutes.ready, "a recipe whose time passed is ready, a running cooldown is not")
+  check(t:find("RECIPE", 1, true) and t:find("KNOWN BY", 1, true) and t:find("PER DAY", 1, true) and t:find("PAYS BACK", 1, true), "All headers not drawn")
+  check(t:find("Mooncloth", 1, true) and t:find("Not learned", 1, true), "All rows: the recipe and Not learned are drawn")
+  click(cl.chips.timers, "My timers"); tickSeconds(0.2); checkNoErrors("my timers")
+  check(cl:View() == "timers" and cl.lists.timers.frame:IsShown() and not cl.lists.all.frame:IsShown(), "My timers shows its own list")
+  check(A.UI.Settings().transmutesView == "timers", "the view is remembered")
+  local transmutes = rowOf(function(r) return r.others == 2 end)
+  local salt = rowOf(function(r) return r.name == "Salt Shaker" end)
+  check(transmutes and transmutes.group == "transmute" and not rowOf(function(r) return r.kind == "unlearned" end),
+    "My timers: the three transmutes of one character are one timer, no unlearned recipe")
+  check(salt and salt.ready and not transmutes.ready, "a recipe whose time passed is ready, a running cooldown is not")
+  check(cl.rows[1].ready, "ready timers come first")
+  t = visibleTexts()
+  check(t:find("CHARACTER", 1, true) and t:find("READY", 1, true) and t:find("Ready", 1, true), "My timers headers and Ready not drawn")
   local shown = rowWhere(function(d) return d.name == "Mooncloth" end)
   check(shown ~= nil, "the Mooncloth row is drawn")
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
@@ -6331,21 +6429,24 @@ do
   for _, ts in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, ts.offset) end
   for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
     for _, text in ipairs({ 0, largest }) do
-      Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
-      dp:Refresh(); tickSeconds(0.2)
-      local where = skin .. " 840x498 text +" .. text
-      checkNoErrors("cooldowns " .. where)
-      local page, lr, br = rect(dp.frame), rect(cl.frame), rect(cb)
-      check(lr and inside(lr, page), "cooldowns " .. where .. ": the list leaves the page")
-      check(br and inside(br, page), "cooldowns " .. where .. ": the Cooldowns button leaves the page")
-      for _, other in ipairs({ dp.targetsButton, dp.learnButton, dp.helpButton }) do
-        if visible(other) then check(not overlaps(br, rect(other)), "cooldowns " .. where .. ": Cooldowns overlaps " .. tostring(textOf(other))) end
+      for _, v in ipairs({ "timers", "all" }) do
+        Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
+        click(cl.chips[v], v); tickSeconds(0.2)
+        local where = skin .. " 840x498 text +" .. text .. " " .. v
+        checkNoErrors("transmutes " .. where)
+        local page, lr, br, cr = rect(dp.frame), rect(cl.list.frame), rect(cb), rect(cl.chips.timers)
+        check(lr and inside(lr, page), "transmutes " .. where .. ": the list leaves the page")
+        check(br and inside(br, page), "transmutes " .. where .. ": the Transmutes button leaves the page")
+        check(cr and inside(cr, page) and lr[4] <= cr[2] + 1, "transmutes " .. where .. ": the view chips leave the page or sit on the list")
+        for _, other in ipairs({ dp.targetsButton, dp.learnButton, dp.helpButton }) do
+          if visible(other) then check(not overlaps(br, rect(other)), "transmutes " .. where .. ": Transmutes overlaps " .. tostring(textOf(other))) end
+        end
+        check(lr and br and lr[4] <= br[2] + 1, "transmutes " .. where .. ": the list starts under the bar's buttons")
+        check(rowWhere(function(d) return d.name == "Mooncloth" end) ~= nil, "transmutes " .. where .. ": no row drawn")
+        local hw = 0
+        for i, h in ipairs(cl.list.headers) do if h:IsShown() then hw = hw + (cl.list.w[i] or 0) end end
+        check(hw <= lr[3] - lr[1] + 1, "transmutes " .. where .. ": the columns are wider than the list")
       end
-      check(lr and br and lr[4] <= br[2] + 1, "cooldowns " .. where .. ": the list starts under the bar's buttons")
-      check(rowWhere(function(d) return d.name == "Mooncloth" end) ~= nil, "cooldowns " .. where .. ": no row drawn")
-      local hw = 0
-      for i, h in ipairs(cl.list.headers) do if h:IsShown() then hw = hw + (cl.list.w[i] or 0) end end
-      check(hw <= lr[3] - lr[1] + 1, "cooldowns " .. where .. ": the columns are wider than the list")
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
@@ -6798,7 +6899,7 @@ do
     local who = "Aldric-Realm"
     CDm.Rows = function()
       return { { kind = "known", char = who, name = "Mooncloth", itemID = 9201, ready = true, readyAt = 0, cost = 100, units = 1, profit = 28400, reagents = {} },
-        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }
+        { kind = "known", char = who, name = "Transmute", itemID = 9202, ready = false, readyAt = 2e9, cost = 100, units = 1, profit = 28400, reagents = {} } }, {}
     end
     db.candlesBW = { ["9203"] = { [1] = { c = 10000 } } }
     BW.Flips = function()
@@ -6833,7 +6934,8 @@ do
     check(plain(pv.why:GetText()):find("Cooldown ready on " .. who, 1, true), "plan feeds: the detail should say why: " .. plain(pv.why:GetText()))
     checkDetail("cooldown", { "Market value", "Craft ", "post at" })
     click(pv.go, "cooldown: Open in Crafts"); tickSeconds(0.3)
-    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown(), "plan feeds: a cooldown action should open Crafts > Cooldowns, got mode " .. tostring(dp.mode))
+    check(dp.mode == "crafts" and dp.cdOpen and dp.cooldowns.frame:IsShown() and dp.cooldowns:View() == "timers",
+      "plan feeds: a cooldown action should open Crafts > Transmutes at My timers, got mode " .. tostring(dp.mode))
     dp.cdOpen = nil; dp:SetMode("plan"); tickSeconds(0.3)
     local rowCr = rowWhere(function(d) return d.kind == "crates" end)
     check(rowCr ~= nil, "plan feeds: the crate row should be drawn")
@@ -6917,8 +7019,12 @@ do
     local keptAction = pv.action
     pv:ShowDetail(vdAction); checkDetail("vendor", { "A vendor pays", "sell to a vendor", "A vendor always pays" })
     pv:ShowDetail(keptAction)
-    dp:PlanGo(vdAction); tickSeconds(0.2)
+    local vs = A.DB.Get().settings
+    vs.vendorMinProfit, vs.vendorMaxPrice = 1e12, 1 -- the page's own filters would hide every row
+    dp:PlanGo(vdAction); tickSeconds(0.2); tickWalks()
     check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
+    check(vs.vendorMinProfit == nil and vs.vendorMaxPrice == nil and dp.vd.minProfitBox.edit:GetText() == "" and dp.vd.maxPriceBox.edit:GetText() == "",
+      "a vendor action should clear the Vendor tab's Min profit and Max price so the row it names shows")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)

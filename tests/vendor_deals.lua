@@ -189,6 +189,25 @@ return function(A, eq, fresh, NOW)
   eq(#VD.Compute({}), 1, "the shared Compute keeps the row"); eq(walks, walked, "and walks no key for it")
   db.settings.vendorMaxPrice = nil
   eq(#VD.Compute({ page = true }), 1, "page Compute without its filters: the shared rows"); eq(walks, walked, "without a walk")
+  -- in game the page's own walk spreads over frames: its wait is the page's, never Plan's (DEDeals.Pending)
+  do
+    local queue, ms, savedCT, savedDPS, savedGT = {}, 0, C_Timer, debugprofilestop, GetTime
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() ms = ms + 10; return ms end -- each key one frame's worth
+    GetTime = nil
+    local function drain() while #queue > 0 do local q = queue; queue = {}; for _, fn in ipairs(q) do fn() end end end
+    db.settings.vendorMaxPrice = rows3[1].price + 1
+    local r, s = VD.Compute({ page = true })
+    eq(#r == 0 and s.pending == true, true, "frames: the page's Max price walk is pending")
+    eq(DD.Pending(), false, "frames: Plan and the AH panel are not told the page's walk runs")
+    eq(DD.Pending(true), true, "frames: the page's own wait shows with page")
+    eq(#VD.Compute({}) == 1 and DD.Pending() == false, true, "frames: Plan's own call meanwhile has its rows, and no wait")
+    drain()
+    r, s = VD.Compute({ page = true })
+    eq(#r == 1 and not s.pending and DD.Pending(true) == false, true, "frames: the page's walk done, its row shows and nothing waits")
+    db.settings.vendorMaxPrice = nil
+    C_Timer, debugprofilestop, GetTime = savedCT, savedDPS, savedGT
+  end
   -- a walk that keeps failing is given up (FAL-265), by the vendor's own count: the Disenchant walk still starts
   do
     local N, fault, calls, savedLog = A.DEDeals.MAX_FAILS, true, 0, A.UI.LogOnce

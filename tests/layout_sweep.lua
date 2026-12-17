@@ -534,13 +534,17 @@ local function modePass(ctx, cell, pro, opts)
       dp:Refresh()
       ctx.tick(1)
     end
-    -- Cooldowns (FAL-442): each cooldown with its profit per craft and per day, over the Crafts list
+    -- Transmutes (FAL-442, FAL-615): All and My timers, over the Crafts list
     if A.Modules.On("cooldowns") then
       dp.cdOpen = true
-      dp:Refresh()
-      ctx.tick(1)
-      if not dp.cooldowns.frame:IsVisible() then ctx.fail(mode .. " cooldowns", "the Cooldowns list did not open") end
-      state("cooldowns")
+      for _, v in ipairs({ "all", "timers" }) do
+        dp.cooldowns:SetView(v)
+        dp:Refresh()
+        ctx.tick(1)
+        if not dp.cooldowns.list.frame:IsVisible() then ctx.fail(mode .. " transmutes " .. v, "the Transmutes list did not open") end
+        state("transmutes " .. v)
+      end
+      dp.cooldowns:SetView("all")
       dp.cdOpen = nil
       dp:Refresh()
       ctx.tick(1)

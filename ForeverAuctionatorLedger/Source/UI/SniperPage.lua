@@ -217,9 +217,9 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   learnBtn:Hide()
   page.learnButton = learnBtn
-  -- Crafts only (Profession cooldown alerts module): Cooldowns opens each cooldown's profit per craft and per day
-  -- (UI/CooldownsList.lua).
-  local cdBtn = S.FitWidth(S.Button(bar, L["Cooldowns"], 90, "compact", function()
+  -- Crafts only (Profession cooldown alerts module): Transmutes opens every cooldown recipe's profit per craft and per day,
+  -- and your characters' timers (UI/CooldownsList.lua).
+  local cdBtn = S.FitWidth(S.Button(bar, L["Transmutes"], 90, "compact", function()
     page.cdOpen = not page.cdOpen
     if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
     page:Refresh()
@@ -1624,13 +1624,16 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "vendor" then
-      UI.Settings().vendorView = nil -- the deals section, where the row is
+      local s = UI.Settings()
+      -- the deals section, with the page's own filters off: the row the plan names may be under Min profit or over Max price
+      s.vendorView, s.vendorMinProfit, s.vendorMaxPrice = nil, nil, nil
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "cooldown" then
-      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Cooldowns list of Crafts
+      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Transmutes list of Crafts, at My timers
+      UI.Settings().transmutesView = "timers"
       self:SetMode("crafts")
-      cooldowns.list:ScrollTo(function(r) return r.kind == "known" and r.char == t.char and r.name == t.name end)
+      cooldowns.lists.timers:ScrollTo(function(r) return r.char == t.char and r.name == t.name end)
     elseif t.kind == "crate" then
       UI.Settings().cratesView = nil -- the crates section, where the row is
       self:SetMode("crates")

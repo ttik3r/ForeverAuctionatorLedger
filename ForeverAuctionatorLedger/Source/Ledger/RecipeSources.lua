@@ -694,22 +694,23 @@ function RS.Offer(row, ahPrice, favor)
   return { price = RS.Price(row, ah, favorGold), ah = ah, favor = amt, favorGold = favorGold }
 end
 
--- { profit, price, payback, ah, favor, favorGold, product, productQty, productValue } of the row (price, ah, favor, favorGold:
+-- { profit, price, payback, ah, favor, favorGold, product, productQty, productValue, cost } of the row (price, ah, favor, favorGold:
 -- RS.Offer); profit nil when a price is missing or it makes no item. product: the item one craft makes (the recipe cache's
 -- over the static data's; nil for an enchant), productQty the units of it, productValue its price per unit by `sell` (nil
--- without a price). buy, sell: Crafting.Chains.
+-- without a price), cost what one craft's materials cost by `buy` (the Crafts row's cost; nil when a material has no
+-- price). buy, sell: Crafting.Chains.
 function RS.Quote(db, row, buy, sell, ahPrice, favor)
   local rec = RS.Recipe(db, row)
-  local profit, value
+  local profit, value, cost
   if rec then
     local spell = row.spell
     local bd = A.Crafting.Breakdown(rec, buy, nil, sell, spell and { parts = function() return A.Crafting.Parts(spell) end } or nil) -- the Crafts row's cost
-    profit, value = bd.profit, bd.unitSell
+    profit, value, cost = bd.profit, bd.unitSell, bd.cost
   end
   local o = RS.Offer(row, ahPrice, favor)
   local product = rec and rec.o or row.out
   return { profit = profit, price = o.price, payback = RS.Payback(o.price, profit), ah = o.ah, favor = o.favor, favorGold = o.favorGold,
-    product = product, productQty = product and (rec and rec.q or row.outQty or 1) or nil, productValue = value }
+    product = product, productQty = product and (rec and rec.q or row.outQty or 1) or nil, productValue = value, cost = cost }
 end
 
 -- ## Text ----------------------------------------------------------------------------------------------------
@@ -855,14 +856,20 @@ function RS.SourceText(row)
   return L["New in Forever: no vendor seen yet"], false
 end
 
+-- How the recipe item is got, in a word: "trainer", "vendor" (a vendor sells it, or one was seen selling it), "drop",
+-- "quest", or nil (no source seen yet). Crafts > Can learn filters by it (FAL-611).
+function RS.SourceKind(row)
+  if row.kind == "trainer" then return "trainer" end
+  if row.seen or row.kind == "vendor" then return "vendor" end
+  if row.kind == "drop" or row.kind == "quest" then return row.kind end
+  return nil
+end
+
 -- The source in a word, for a list column too narrow for WhereText (the row's tooltip has the whole line). onAH: the
 -- recipe item has an Auctionator price, so it can be bought there too.
 function RS.SourceLabel(row, onAH)
-  local s
-  if row.kind == "trainer" then s = L["Trainer"]
-  elseif row.seen or row.kind == "vendor" then s = L["Vendor"]
-  elseif row.kind == "drop" then s = L["Drop"]
-  elseif row.kind == "quest" then s = L["Quest"] end
+  local kind = RS.SourceKind(row)
+  local s = kind and ({ trainer = L["Trainer"], vendor = L["Vendor"], drop = L["Drop"], quest = L["Quest"] })[kind]
   if onAH then return s and L["AH, %s"]:format(s) or L["AH"] end
   -- the standing goes after a known source ("Vendor, Honored"; the AH needs none); with no source seen yet the
   -- tooltip has it
@@ -901,8 +908,8 @@ end
 -- those one character knows and another can learn now, and the trainer recipes (profession spells no recipe item
 -- teaches) that make an item the same way (a trainer enchant makes none: no row; the climbs still count it). Rows
 -- { id = itemID (a trainer row: minus its spell id), itemID (a trainer row: its product), itemName,
--- prof, skill, status, chars, best, who, where, source (SourceLabel), classic, kind, ah, favor, favorGold, profit, price,
--- payback, rep (RS.Rep, a recipe item that needs a standing), product (the item one craft makes, RS.Quote; nil for an enchant),
+-- prof, skill, status, chars, best, who, where, source (SourceLabel), srcKind (SourceKind), classic, kind, ah, favor, favorGold, profit, price,
+-- payback, cost (one craft's materials, RS.Quote), rep (RS.Rep, a recipe item that needs a standing), product (the item one craft makes, RS.Quote; nil for an enchant),
 -- productQty (its units per craft) and productValue (its price per unit, nil without one) }, and for a trainer row trainer = true, spell and skillEst
 -- (the skill is an estimate, RS.TRAINER_GAP, when neither SkillUp Forever nor the data has a real one) and trainerFee (the
 -- trainer's fee from SkillUp, which is the row's price, so the payback counts it). status: "can" (chars = the characters with the profession at its skill),
@@ -960,8 +967,8 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
       local where, classic = RS.WhereText(row)
       rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
         skill = row.skill, status = status, chars = can, short = short, best = status == "skill" and b or nil, who = who, where = where,
-        source = RS.SourceLabel(row, q.ah ~= nil), classic = classic, kind = row.kind, ah = q.ah,
-        favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback,
+        source = RS.SourceLabel(row, q.ah ~= nil), srcKind = RS.SourceKind(row), classic = classic, kind = row.kind, ah = q.ah,
+        favor = q.favor, favorGold = q.favorGold, profit = q.profit, price = q.price, payback = q.payback, cost = q.cost,
         product = q.product, productQty = q.productQty, productValue = q.productValue,
         rep = RS.Rep(db, row, chars) }
     end
@@ -974,8 +981,8 @@ function RS.LearnRows(db, buy, sell, ahPrice, nameOf, favor)
       local q = RS.Quote(db, row, buy, sell, nil, nil)
       rows[#rows + 1] = { id = -spell, itemID = row.out, itemName = nameOf and nameOf(row.out) or nil, prof = row.prof,
         skill = row.skill, skillEst = row.skillEst, status = status, chars = can, best = status == "skill" and b or nil, who = who,
-        where = RS.WhereText(row), source = RS.SourceLabel(row), classic = false, kind = "trainer", trainer = true, spell = spell,
-        trainerFee = row.trainerFee, profit = q.profit, price = q.price, payback = q.payback }
+        where = RS.WhereText(row), source = RS.SourceLabel(row), srcKind = "trainer", classic = false, kind = "trainer", trainer = true, spell = spell,
+        trainerFee = row.trainerFee, profit = q.profit, price = q.price, payback = q.payback, cost = q.cost }
     end
   end
   return rows
