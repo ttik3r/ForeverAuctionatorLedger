@@ -1837,7 +1837,7 @@ local function buildSections(add, page)
       { "polestar", "Polestar", "Polestar",
         L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] },
       { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
-      { "betterbags", "BetterBags", "BetterBags", L["Optional. Its categories for the mail helper."] },
+      { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
       { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."] },
       { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Ledger's windows take its font, accent colour and panel tone."] },
     }) do

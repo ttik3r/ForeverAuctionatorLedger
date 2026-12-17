@@ -2110,7 +2110,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] = "Необязателен. Уровни навыка и плата у учителей, цвета роста навыка, что знают ваши твинки, и реагенты отслеживаемых маршрутов."
   L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] = "Необязателен. Предметы, нужные вашим заданиям и гайду, не попадают в списки продажи; «Проведи» ставит его стрелку на источник рецепта или точку на карте."
   L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] = "Необязателен. Метки продажи на его кнопках предметов и его категории для помощника почты."
-  L["Optional. Its categories for the mail helper."] = "Необязателен. Его категории для помощника почты."
   L["Optional. Its rules for the mail helper."] = "Необязателен. Его правила для помощника почты."
   L["Optional. The Ledger's windows take its font, accent colour and panel tone."] = "Необязателен. Окна Журнала берут его шрифт, акцентный цвет и тон панелей."
   L["Find one-time imports"] = "Найти разовые импорты"
