@@ -10421,6 +10421,7 @@ do
   local UIx, db = A.UI, A.DB.Get()
   local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
     post = db.settings.servicePost, range = UIx.Settings().range, char = UIx.state.char, fair = A.Market.FairPrice,
+    tipMode = db.settings.serviceTipMode, template = db.settings.servicePostTemplate, maxPost = A.Services.MAX_POST,
     list = rawget(_G, "GetChannelList"), name = rawget(_G, "GetChannelName"), send = rawget(_G, "SendChatMessage"),
     cci = C_ChatInfo and C_ChatInfo.SendChatMessage, spells = db.serviceSpells, classes = db.classes,
     page = UIx.Settings().servicesPage }
@@ -10430,11 +10431,14 @@ do
     { id = 9102, t = now - 3600, char = me, kind = "trade", amount = 10000, source = "Amy", service = "portal" },
     { id = 9103, t = now - 600, char = me, kind = "trade", amount = 20000, source = "Bob", service = "enchant", spell = 7443 },
   }
-  db.knownRecipes = { [me] = { [7443] = true } }
+  db.knownRecipes = { [me] = { [7443] = true, [7418] = true } } -- two enchants: two rows share the page (FAL-620)
   db.serviceSpells, db.classes = { [me] = { [11416] = true } }, { [me] = "PALADIN", ["Grunt-Nowhere"] = "WARRIOR" }
   db.enchants, db.settings.serviceTips, db.settings.servicePost = nil, nil, nil
+  db.settings.serviceTipMode, db.settings.servicePostTemplate = nil, nil
+  A.Services.Remember(db, 7418, { reagentSlotSchematics = { { reagents = { { itemID = 10940 } }, quantityRequired = 1 } } },
+    "Enchant Bracer - Minor Health", me)
   UIx.Settings().servicesPage = nil
-  local function price(id) return (id == 10938 and 300) or (id == 17032 and 1000) or nil end -- Rune of Portals 10s
+  local function price(id) return (id == 10938 and 300) or (id == 10940 and 150) or (id == 17032 and 1000) or nil end -- Rune of Portals 10s
   A.Market.FairPrice = price
   local homePrice = A.History.HomePrice
   A.History.HomePrice = price
@@ -10484,8 +10488,15 @@ do
     check(visible(sv.postButton), "Post to Trade is shown on Enchanting")
     -- type your own tip: the charge follows
     if ench then
-      local edit
-      for i, col in ipairs(sv.enchants.columns) do if col.key == "tip" then edit = ench.cells[i].edit end end
+      local edit, tipCol, dd
+      for i, col in ipairs(sv.enchants.columns) do if col.key == "tip" then tipCol = i end end
+      -- a row starts on Average: its menu says so and there is no box; Gold brings the box, filled with the average it used
+      dd = ench.cells[tipCol].dd
+      check(dd.frame.fs:GetText() == "Average" and not visible(ench.cells[tipCol].edit), "a new row reads Average and shows no tip box")
+      click(menuEntry(openMenu(dd.frame, "tip mode menu"), "Gold"), "Gold in the tip menu"); tickSeconds(0.2)
+      ench = rowWhere(function(d) return d.spellID == 7443 end)
+      edit = ench and ench.cells[tipCol].edit
+      check(edit and visible(edit) and edit.edit:GetText() == "2g", "Gold shows the tip box, starting from the average it used")
       click(edit.edit, "Your tip box"); edit.edit:SetText(""); PG.char("1"); PG.char("g"); PG.key("Enter"); tickSeconds(0.2)
       ench = rowWhere(function(d) return d.spellID == 7443 end)
       check(ench and ench._pgData.tip == 10000 and ench._pgData.charge == 10300, "typing 1g as Your tip sets the charge to 1g 3s")
@@ -10505,6 +10516,194 @@ do
     GetChannelList = function() return 1, "General - Elwynn Forest", false end
     click(sv.postButton, "Post to Trade (no Trade)"); tickSeconds(0.1)
     check(#sent == 1 and table.concat(PG.chat, "\n"):find("No Trade channel here", 1, true), "outside a city Post says why and sends nothing")
+    -- FAL-620: a row's tip is Average, Gold (with its box), Free or Their choice; the chat icon opens the Trade message window
+    do
+      GetChannelList = function() return 1, "General - Stormwind City", false, 2, "Trade - City", false end
+      local Sv, base = A.Services, #sent
+      local tipI, chargeI, postI
+      for i, col in ipairs(sv.enchants.columns) do
+        if col.key == "tip" then tipI = i elseif col.key == "charge" then chargeI = i elseif col.key == "post" then postI = i end
+      end
+      local function rowOf(id) return rowWhere(function(d) return d.spellID == id end) end
+      local function cell(id, i) local r = rowOf(id); return r and r.cells[i] end
+      local function menuText(id) local c = cell(id, tipI); return c and c.dd.frame.fs:GetText() end
+      local function chargeOf(id) local c = cell(id, chargeI); return c and plain(c.fs:GetText()) end
+      -- the menu and the box fit the column, side by side without overlap
+      local function fits(id, what)
+        local c = cell(id, tipI)
+        local dd, box, f = c.dd.frame, c.edit, c.frame
+        check(dd:GetLeft() >= f:GetLeft() - 0.5 and dd:GetRight() <= f:GetRight() + 0.5, what .. ": the menu stays inside the tip column")
+        if visible(box) then
+          check(box:GetLeft() >= dd:GetRight() - 0.5 and box:GetRight() <= f:GetRight() + 0.5 and box:GetWidth() >= 30,
+            what .. ": the box sits beside the menu inside the column, width " .. tostring(box:GetWidth()))
+        end
+        check(dd:GetWidth() >= 30, what .. ": the menu is wide enough to read")
+      end
+      local function pick(id, text)
+        click(menuEntry(openMenu(cell(id, tipI).dd.frame, "tip menu of " .. id), text), text .. " for " .. id); tickSeconds(0.2)
+        check(menuText(id) == text, id .. " should read " .. text .. ", got " .. tostring(menuText(id)))
+        fits(id, text)
+      end
+      local function typeIn(box, text)
+        click(box, "edit box"); box:SetText("")
+        for ch in text:gmatch(".") do PG.char(ch) end
+        PG.key("Enter"); tickSeconds(0.2)
+      end
+      local function typeTip(id, text) typeIn(cell(id, tipI).edit.edit, text); fits(id, "typed " .. text) end
+      local function tick(id, on)
+        if ((db.settings.servicePost or {})[id] or false) ~= on then click(cell(id, postI).btn, "tick " .. id); tickSeconds(0.1) end
+      end
+      local function hoverTip(f)
+        local x, y = f:GetCenter()
+        PG.mouseMove(x + 400, PG.SH - y + 300); tickSeconds(0.05)
+        PG.mouseMove(x, PG.SH - y); tickSeconds(0.25)
+        local t = visible(GameTooltip) and tipText() or ""
+        GameTooltip:Hide()
+        return t
+      end
+      local function posted() click(sv.postButton, "Post to Trade"); tickSeconds(0.1); return sent[#sent] and sent[#sent].text or "" end
+      local function expectPost(what, ...)
+        local tip, text = hoverTip(sv.postButton), posted()
+        check(tip:find(text, 1, true), what .. ": the Post to Trade tooltip should show what is sent, got " .. tip .. " vs " .. text)
+        for _, part in ipairs({ ... }) do check(text:find(part, 1, true), what .. ": the message should carry " .. part .. ", got " .. text) end
+        return text
+      end
+      check(menuText(7443) == "Gold" and menuText(7418) == "Average", "Gold on the typed row, Average on the untouched one")
+      check(visible(cell(7443, tipI).edit) and not visible(cell(7418, tipI).edit), "only the Gold row shows its box")
+      check(chargeOf(7443) == coins(10300) and chargeOf(7418) == coins(150), "charges: tip + mats, and the mats alone")
+      fits(7443, "Gold"); fits(7418, "Average")
+      -- the box's hint shows an example amount, a different one on each row, never the word gold
+      typeTip(7443, "")
+      check(menuText(7443) == "Gold" and chargeOf(7443) == coins(300) and db.settings.serviceTips[7443] == nil, "an emptied Gold box charges the mats alone")
+      pick(7418, "Gold")
+      local h1, h2 = cell(7443, tipI).edit.edit.placeholder, cell(7418, tipI).edit.edit.placeholder
+      check(visible(h1) and visible(h2), "both empty boxes show their hint")
+      check(h1:GetText() == Sv.TipExample(7443) and h2:GetText() == Sv.TipExample(7418) and h1:GetText() ~= h2:GetText(),
+        "the hints are examples that differ per row, got " .. tostring(h1:GetText()) .. " and " .. tostring(h2:GetText()))
+      check(h1:GetText() == "1g 50s" and h2:GetText() == "5g" and not (h1:GetText() .. h2:GetText()):find("gold", 1, true), "...such as 1g 50s and 5g, not the word gold")
+      typeTip(7418, "2g")
+      check(chargeOf(7418) == coins(20150) and db.settings.serviceTips[7418] == 20000, "typing 2g on the second row charges it")
+      -- Free: the charge is the mats, no box; the message says mats only
+      pick(7443, "Free")
+      check(not visible(cell(7443, tipI).edit) and chargeOf(7443) == coins(300), "Free: no box, the charge is the mats")
+      tick(7443, true); tick(7418, false)
+      expectPost("Free", Sv.Money(300) .. " (mats only)")
+      -- Their choice: the mats and a + tip marker; the message says tips welcome
+      pick(7443, "Their choice")
+      check(not visible(cell(7443, tipI).edit) and chargeOf(7443) == coins(300) .. " + tip", "Their choice: the mats and a + tip marker, got " .. tostring(chargeOf(7443)))
+      expectPost("Their choice", Sv.Money(300) .. " + tips welcome")
+      tick(7418, true)
+      local both = expectPost("two rows", Sv.Money(300) .. " + tips welcome", Sv.Money(20150), ", ")
+      check(both:find("^Enchants: "), "the message starts with the page's prefix")
+      -- Average goes back to your average and forgets the amount; Gold gives the amount back by typing
+      pick(7418, "Average")
+      check(db.settings.serviceTips[7418] == nil and (db.settings.serviceTipMode or {})[7418] == nil, "Average forgets the row's amount and mode")
+      check(not visible(cell(7418, tipI).edit) and chargeOf(7418) == coins(150), "Average: no box, the charge is the mats and your average tip")
+      tick(7418, false)
+      pick(7443, "Gold")
+      check(visible(cell(7443, tipI).edit), "Gold brings the box back")
+      typeTip(7443, "1g")
+      check(db.settings.serviceTips[7443] == 10000 and chargeOf(7443) == coins(10300), "typing 1g on Gold charges it")
+      -- no mats and Free: the row reads Free and is posted, not skipped
+      do
+        db.serviceSpells[me][A.Other.SUMMON_ID] = true; A.Data.Changed(); UIx.ChangedNow(); tickSeconds(0.3)
+        if sv.pageTabs.summon and visible(sv.pageTabs.summon) then
+          click(sv.pageTabs.summon, "Summons page"); tickSeconds(0.2)
+          local function summonRow() return rowWhere(function(d) return d.key == "summon" end) end
+          local si = {}
+          for i, col in ipairs(sv.prices.summon.columns) do si[col.key] = i end
+          local function chooseOnSummons(text)
+            click(menuEntry(openMenu(summonRow().cells[si.tip].dd.frame, "Summons tip menu"), text), text .. " on Summons"); tickSeconds(0.2)
+          end
+          check(summonRow(), "the Summons row")
+          if summonRow() then
+            chooseOnSummons("Free")
+            check(plain(summonRow().cells[si.charge].fs:GetText()) == "Free", "a Free row with no mats shows Free as its charge")
+            if not (db.settings.servicePost or {}).summon then click(summonRow().cells[si.post].btn, "tick summon"); tickSeconds(0.1) end
+            local text = posted()
+            check(text:find("^Summons: ") and text:find(" free$"), "a Free row with no mats posts as free, got " .. text)
+            chooseOnSummons("Their choice")
+            check(plain(summonRow().cells[si.charge].fs:GetText()) == "+ tip", "no mats and Their choice: just the marker")
+            check(posted():find(" tips welcome$"), "...and it posts tips welcome")
+            chooseOnSummons("Average")
+            click(summonRow().cells[si.post].btn, "untick summon"); tickSeconds(0.1)
+          end
+          click(sv.pageTabs.enchant, "Enchanting page"); tickSeconds(0.2)
+        else
+          check(false, "the Summons page tab should show once Ritual of Summoning is known")
+        end
+        db.serviceSpells[me][A.Other.SUMMON_ID] = nil; A.Data.Changed(); UIx.ChangedNow(); tickSeconds(0.3)
+      end
+      -- the chat icon: beside the (?), left of Pop out, only on a page that posts
+      local msgB, help, pop = sv.msgButton, hp.helpButton, hp.popButton
+      check(visible(msgB), "the chat icon shows on Enchanting")
+      check(help:GetRight() <= msgB:GetLeft() + 0.5 and msgB:GetRight() <= pop:GetLeft() + 0.5, "the tab's buttons read (?), chat icon, Pop out")
+      local _, my = msgB:GetCenter(); local _, py = pop:GetCenter()
+      check(math.abs(my - py) < 8, "the chat icon is on the buttons' row")
+      for _, key in ipairs(sv.pages) do
+        if visible(sv.pageTabs[key]) then check(sv.pageTabs[key]:GetRight() <= help:GetLeft() + 0.5, "page tab " .. key .. " ends before the (?) with the chat icon shown") end
+      end
+      check(hoverTip(msgB):find("Trade message: preview and edit", 1, true), "the chat icon's tooltip names the Trade message window")
+      click(sv.pageTabs.overview, "Overview"); tickSeconds(0.2)
+      check(not visible(msgB), "Overview has no chat icon")
+      click(sv.pageTabs.disenchanting, "Disenchanting"); tickSeconds(0.2)
+      check(not visible(msgB) and visible(hp.actionButton), "Disenchanting has no chat icon, only its helper button")
+      click(sv.pageTabs.enchant, "Enchanting page"); tickSeconds(0.2)
+      check(visible(msgB) and help:GetRight() <= msgB:GetLeft() + 0.5 and not visible(hp.actionButton), "back on Enchanting the icon is back beside the (?)")
+      -- the window: the page, the exact message, its length; typing the wording updates it; nothing is sent by it
+      tick(7443, true); tick(7418, true)
+      local sentBefore = #sent
+      click(msgB, "chat icon"); tickSeconds(0.2)
+      local dlg = _G.FALServicesMessage
+      check(dlg and dlg:IsShown() and dlg.inst == sv, "the chat icon opens the Trade message window for this helper")
+      if dlg and dlg:IsShown() then
+        local shown = plain(dlg.preview:GetText())
+        check(plain(dlg.pageName:GetText()) == "Enchanting" and dlg.edit.edit:GetText() == "Enchants: {list}", "the window names the page and starts on the default wording")
+        check(shown:find("^Enchants: ") and plain(dlg.count:GetText()) == #shown .. " / " .. Sv.MAX_POST .. " bytes", "the preview and its length: " .. shown)
+        local entries = shown:sub(#"Enchants: " + 1)
+        typeIn(dlg.edit.edit, "WTS enchants {list} /w me")
+        check(plain(dlg.preview:GetText()) == "WTS enchants " .. entries .. " /w me", "typing the wording updates the preview, got " .. plain(dlg.preview:GetText()))
+        check(db.settings.servicePostTemplate and db.settings.servicePostTemplate.enchant == "WTS enchants {list} /w me", "the wording is saved for the page")
+        check(#sent == sentBefore, "the window sends nothing by itself")
+        click(dlg.closeButton, "Close (Trade message)"); tickSeconds(0.1)
+        check(not dlg:IsShown(), "Close closes the window")
+        local text = posted()
+        check(#sent == sentBefore + 1 and text == "WTS enchants " .. entries .. " /w me", "Post to Trade sends the previewed message, got " .. text)
+        -- a pipe is plain text only: the box shows what is kept
+        click(msgB, "chat icon again"); tickSeconds(0.2)
+        click(dlg.edit.edit, "wording box"); PG.char("|"); PG.char("x"); PG.key("Enter"); tickSeconds(0.2)
+        check(not dlg.edit.edit:GetText():find("|", 1, true) and dlg.edit.edit:GetText() == "WTS enchants {list} /w mex", "a pipe is dropped from the wording, got " .. dlg.edit.edit:GetText())
+        -- too long for one message: the sign says how many rows are left out
+        Sv.MAX_POST = 50; dlg:Refresh(); tickSeconds(0.1)
+        check(plain(dlg.cut:GetText()):find("1 of 2 rows left out", 1, true) and tonumber(plain(dlg.count:GetText()):match("^(%d+)")) <= 50,
+          "a too-long message shows the cut sign and stays inside the limit, got " .. plain(dlg.cut:GetText()) .. " / " .. plain(dlg.count:GetText()))
+        Sv.MAX_POST = saved.maxPost; dlg:Refresh(); tickSeconds(0.1)
+        check(plain(dlg.cut:GetText()) == "", "no cut sign while everything fits")
+        click(dlg.reset, "Reset to default"); tickSeconds(0.1)
+        check(dlg.edit.edit:GetText() == "Enchants: {list}" and not (db.settings.servicePostTemplate or {}).enchant
+          and plain(dlg.preview:GetText()) == shown, "Reset goes back to the default wording")
+        click(dlg.closeButton, "Close (Trade message)"); tickSeconds(0.1)
+      end
+      -- the Pop out window has its own icon at the right end of the row, and opens the same window on its helper
+      click(hp.popButton, "Pop out (Services, icon)"); tickSeconds(0.3)
+      local pw = UIx.HelperWindow("services")
+      local pi = pw and pw.inst
+      if pi and pi.msgButton then
+        check(visible(pi.msgButton) and math.abs(pi.msgButton:GetRight() - pi.frame:GetRight()) < 1.5, "the pop-out window shows the icon at the right end of its row")
+        for _, key in ipairs(pi.pages) do
+          if visible(pi.pageTabs[key]) then check(pi.pageTabs[key]:GetRight() <= pi.msgButton:GetLeft() + 0.5, "pop-out page tab " .. key .. " keeps clear of the icon") end
+        end
+        click(pi.msgButton, "pop-out chat icon"); tickSeconds(0.2)
+        check(dlg and dlg:IsShown() and dlg.inst == pi, "the pop-out icon opens the window on the pop-out helper")
+        if dlg then click(dlg.closeButton, "Close (Trade message, pop-out)"); tickSeconds(0.1) end
+      else
+        check(false, "the pop-out window should build the Services helper with its chat icon")
+      end
+      UIx.CloseHelperWindow("services")
+      Sv.MAX_POST = saved.maxPost
+      for i = #sent, base + 1, -1 do sent[i] = nil end
+      tick(7418, false)
+    end
     -- Portals: its own rows, a Rune of Portals as mats, a tip typed there changes that row only, Post sends its rows only
     click(sv.pageTabs.portal, "Portals page"); tickSeconds(0.2); checkNoErrors("Services Portals")
     check(sv.page == "portal" and sv.pageTabs.portal.selected and not sv.pageTabs.enchant.selected, "the Portals tab shows Portals")
@@ -10516,8 +10715,11 @@ do
     local pl = sv.prices.portal
     check(pl and pl.columns[2].title == "Portal", "the portal list's first column is Portal")
     if port then
-      local edit, tick
-      for i, col in ipairs(pl.columns) do if col.key == "tip" then edit = port.cells[i].edit end end
+      local edit, tick, tipCol
+      for i, col in ipairs(pl.columns) do if col.key == "tip" then tipCol = i end end
+      click(menuEntry(openMenu(port.cells[tipCol].dd.frame, "portal tip menu"), "Gold"), "Gold on the portal"); tickSeconds(0.2)
+      port = rowWhere(function(d) return d.key == "portal:11416" end)
+      edit = port.cells[tipCol].edit
       click(edit.edit, "portal Your tip box"); edit.edit:SetText(""); PG.char("5"); PG.char("s"); PG.key("Enter"); tickSeconds(0.2)
       port = rowWhere(function(d) return d.key == "portal:11416" end)
       check(port and port._pgData.charge == 1500, "typing 5s on the portal sets its charge to 15s")
@@ -10546,6 +10748,7 @@ do
   db.other, db.knownRecipes, db.enchants = saved.other, saved.known, saved.enchants
   db.serviceSpells, db.classes, UIx.Settings().servicesPage = saved.spells, saved.classes, saved.page
   db.settings.serviceTips, db.settings.servicePost = saved.tips, saved.post
+  db.settings.serviceTipMode, db.settings.servicePostTemplate, A.Services.MAX_POST = saved.tipMode, saved.template, saved.maxPost
   A.Market.FairPrice, UIx.state.char, A.History.HomePrice = saved.fair, saved.char, homePrice
   GetChannelList, GetChannelName, SendChatMessage = saved.list, saved.name, saved.send
   if C_ChatInfo then C_ChatInfo.SendChatMessage = saved.cci end

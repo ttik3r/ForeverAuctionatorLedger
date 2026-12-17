@@ -944,7 +944,8 @@ local function servicesPass(ctx, cell)
   local O = A.Other
   local saved = { other = db.other, known = db.knownRecipes, enchants = db.enchants, tips = db.settings.serviceTips,
     range = UIx.Settings().range, spells = db.serviceSpells, classes = db.classes, lock = db.lockpicking,
-    page = UIx.Settings().servicesPage }
+    page = UIx.Settings().servicesPage, mode = db.settings.serviceTipMode, template = db.settings.servicePostTemplate,
+    post = db.settings.servicePost }
   db.other, db.enchants, db.knownRecipes = {}, {}, { [me] = {} }
   db.settings.serviceTips = {}
   -- every service on record, and every service spell known: each page has rows in both halves
@@ -967,6 +968,18 @@ local function servicesPass(ctx, cell)
     db.enchants[spell] = { n = "Enchant " .. SHOPPING_NAMES[i], r = { { 900 + i, 20 } }, kb = { [me] = true } }
     db.settings.serviceTips[spell] = 99999990000
   end
+  -- FAL-620: the rows of every price list cycle through the four tip modes (the menu with its box, Free, Their choice and its
+  -- marker), all ticked, each page with the longest wording: the Trade message window has the most to show
+  local Sv = A.Services
+  db.settings.serviceTipMode, db.settings.servicePostTemplate, db.settings.servicePost = {}, {}, {}
+  local modes = { "free", "any", "gold", "avg" }
+  for _, p in ipairs(Sv.PAGES) do
+    db.settings.servicePostTemplate[p] = "WWWW {list} ZZZZ" -- wording as wide as the box shows: the mock flags an edit box's text that scrolls
+    for n, row in ipairs(Sv.PriceList(db, me, function() return 1234567 end, now, p)) do
+      Sv.SetTipMode(row.key, modes[n % 4 + 1])
+      Sv.SetTicked(row.key, true)
+    end
+  end
   UIx.SetRange("all")
   if not UIx.OpenHelperWindow("services") then
     ctx.fail("helper services", "the Services helper window did not open")
@@ -982,10 +995,18 @@ local function servicesPass(ctx, cell)
       PG.mouseMove(2, 2)
       ctx.state({ page = "helper services (" .. s[3] .. ", " .. s[1] .. "x" .. s[2] .. ")", skin = cell.skin, size = cell.size,
         textSize = cell.textSize }, { f })
+      if Sv.CanPost(s[3]) then
+        UIx.OpenServicesMessage(f.inst)
+        ctx.tick(1)
+        ctx.state({ page = "helper services message (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize },
+          { _G.FALServicesMessage })
+        _G.FALServicesMessage:Hide()
+      end
     end
     UIx.CloseHelperWindow("services")
   end
   db.other, db.knownRecipes, db.enchants, db.settings.serviceTips = saved.other, saved.known, saved.enchants, saved.tips
+  db.settings.serviceTipMode, db.settings.servicePostTemplate, db.settings.servicePost = saved.mode, saved.template, saved.post
   db.serviceSpells, db.classes, db.lockpicking = saved.spells, saved.classes, saved.lock
   UIx.Settings().servicesPage = saved.page
   UIx.SetRange(saved.range)

@@ -56,7 +56,7 @@ local function helpSpec(page)
     prices = {
       { formula = L["Charge = mats now + your tip"] },
       { term = L["Mats now"], text = L["at today's prices"] },
-      { term = L["Your tip"], text = L["leave it empty to use your average tip for that enchant"] },
+      { term = L["Your tip"], text = L["Average (your average tip for that enchant), Gold (an amount you type), Free (mats only) or Their choice (tips welcome)"] },
     }
   else
     prices = { ROWS[page] }
@@ -66,12 +66,136 @@ local function helpSpec(page)
     else
       prices[#prices + 1] = { formula = L["Charge = your tip"] }
     end
-    prices[#prices + 1] = { term = L["Your tip"], text = L["leave it empty to use your average tip for that row"] }
+    prices[#prices + 1] = { term = L["Your tip"], text = L["Average (your average tip for that row), Gold (an amount you type), Free (mats only) or Their choice (tips welcome)"] }
+  end
+  if Sv.CanPost(page) then
+    prices[#prices + 1] = { term = L["Trade message"], text = L["the chat icon shows what Post to Trade sends and lets you change its wording"] }
   end
   spec.sections = { { heading = L["What counts as a service"], rows = counts }, { heading = L["Price list"], rows = prices } }
   spec.foot = page == "enchant" and L["Post to Trade sends the ticked enchants: one message per press."]
     or L["Post to Trade sends the ticked rows: one message per press."]
   return spec
+end
+
+-- ## The Trade message window (FAL-620)
+-- The chat icon of a page that posts opens it: the page's name, the wording around the ticked rows (Services.Template:
+-- plain text, {list} where the rows go, saved per page), Reset to default, and a preview of the exact message Post to
+-- Trade would send now with its length against the chat limit and a sign when rows are left out. One window for both
+-- hosts of the helper (the tab and the pop-out window): it follows the instance that opened it. It sends nothing.
+local MSG_ICON = "Interface\\ChatFrame\\UI-ChatIcon-Chat-Up"
+local MSG_W, MSG_PAD = 480, 14
+local msgDialog
+
+local function wrapped(parent, font, color, w)
+  local fs = S.Text(parent, font, "LEFT", color)
+  fs:SetWordWrap(true)
+  fs:SetJustifyV("TOP")
+  fs:SetWidth(w)
+  return fs
+end
+
+local function buildMessage()
+  local Sv = A.Services
+  local d = S.Dialog("FALServicesMessage", MSG_W, 260, L["Trade message"])
+  local inner = MSG_W - 2 * MSG_PAD
+  d.pageName = S.Text(d, S.FONT, "LEFT", S.C.muted)
+  d.hint = wrapped(d, S.FONT_SMALL, S.C.dim, inner)
+  d.hint:SetText(L["{list} stands for the ticked rows. Wording without it ends with the rows."])
+  d.reset = S.FitWidth(S.Button(d, L["Reset to default"], 100, nil, function()
+    d.edit.edit:ClearFocus()
+    if d.inst then Sv.SetTemplate(d.inst.page, "") end
+    d:Refresh()
+  end), 100)
+  -- the preview follows each keystroke; the box keeps what was typed until it loses focus, then shows the wording in use
+  d.edit = S.SearchBox(d, "", function(text)
+    if d.syncing or not d.inst then return end
+    Sv.SetTemplate(d.inst.page, text)
+    d:Refresh(true)
+  end, 0)
+  d.edit.edit:SetMaxLetters(120)
+  d.edit.edit:HookScript("OnEnterPressed", function(e) e:ClearFocus() end)
+  d.edit.edit:HookScript("OnEditFocusLost", function() d:Refresh() end)
+  d.previewHead = S.Label(d, L["Preview"])
+  d.preview = wrapped(d, S.FONT, nil, inner)
+  d.count = S.Text(d, S.FONT_SMALL, "LEFT", S.C.dim)
+  d.cut = wrapped(d, S.FONT_SMALL, nil, inner)
+
+  function d:Layout()
+    local function at(fs, y) fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", self, "TOPLEFT", MSG_PAD, -y) end
+    -- a wrapped text takes the height of its lines, so nothing of it is cut
+    local function lines(fs, min)
+      local h = math.max(min or 1, math.ceil(fs:GetStringHeight()))
+      fs:SetHeight(h)
+      return h
+    end
+    local y = 40
+    at(self.pageName, y); y = y + math.ceil(self.pageName:GetStringHeight()) + 8
+    at(self.hint, y); y = y + lines(self.hint) + 6
+    self.reset:ClearAllPoints()
+    self.reset:SetPoint("TOPRIGHT", self, "TOPRIGHT", -MSG_PAD, -y)
+    self.edit:ClearAllPoints()
+    self.edit:SetPoint("TOPLEFT", self, "TOPLEFT", MSG_PAD, -y)
+    self.edit:SetPoint("RIGHT", self.reset, "LEFT", -6, 0)
+    y = y + math.ceil(self.reset:GetHeight()) + 14
+    at(self.previewHead, y); y = y + math.ceil(self.previewHead:GetStringHeight()) + 6
+    at(self.preview, y)
+    local _, size = S.Fonts.base:GetFont()
+    y = y + lines(self.preview, 4 * math.ceil((size or 12) * 1.25)) + 8 -- room for four lines
+    at(self.count, y); y = y + math.ceil(self.count:GetStringHeight()) + 4
+    at(self.cut, y)
+    if self.cut:GetText() ~= "" then y = y + lines(self.cut) + 4 else self.cut:SetHeight(1) end
+    self:SetHeight(y + MSG_PAD)
+  end
+
+  -- Fills the window from its instance's page: the wording, the preview and its count. keepBox: the box is being typed in.
+  function d:Refresh(keepBox)
+    local inst = self.inst
+    if not inst or not self:IsShown() then return end
+    local page = inst.page
+    if not Sv.CanPost(page) then self:Hide(); return end
+    self.pageName:SetText(Sv.PageLabel(page))
+    if not keepBox and not self.edit.edit:HasFocus() then
+      self.syncing = true
+      self.edit:SetText(Sv.Template(page))
+      self.syncing = false
+    end
+    local text, why, info = Sv.PostText(inst.priceRows or {}, Sv.Ticked(), nil, page)
+    self.preview:SetText(text or S.Color(why, "dim"))
+    self.count:SetText(L["%d / %d bytes"]:format(info.bytes, Sv.MAX_POST))
+    self.cut:SetText(info.cut > 0 and S.Color(L["%d of %d rows left out: too long for one message."]:format(info.cut, info.entries), "orange") or "")
+    self:Layout()
+  end
+
+  S.OnTextSize(function() if d:IsShown() then d:Layout() end end)
+  d:HookScript("OnShow", function() d:Refresh() end)
+  msgDialog = d
+  return d
+end
+
+-- Opens the window for inst (a Services helper showing a page that posts).
+function UI.OpenServicesMessage(inst)
+  local d = msgDialog or buildMessage()
+  d.inst = inst
+  if d:IsShown() then d:Refresh() else d:Show() end
+end
+
+-- The helper's rows or page changed: the window, when it shows that helper, follows.
+local function refreshMessage(inst)
+  if msgDialog and msgDialog.inst == inst and msgDialog:IsShown() then msgDialog:Refresh() end
+end
+
+local TIP_CHOICES = { { value = "avg", text = L["Average"] }, { value = "gold", text = L["Gold"] },
+  { value = "free", text = L["Free"] }, { value = "any", text = L["Their choice"] } }
+
+-- The Charge column's text: the charge, with Free and Their choice said (a free row with no mats says Free; a Their
+-- choice row adds a + tip marker to its mats, or stands alone with no mats).
+local function chargeText(d)
+  if d.mode == "free" and d.charge == 0 then return L["Free"] end
+  if d.mode == "any" and d.charge then
+    local marker = S.Color(L["+ tip"], "dim")
+    return d.charge > 0 and (money(d.charge) .. " " .. marker) or marker
+  end
+  return money(d.charge)
 end
 
 function UI.CreateServicesHelper(parent)
@@ -94,6 +218,22 @@ function UI.CreateServicesHelper(parent)
   pageBar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   obj.barInset = 0 -- room the tab keeps at the right of the row for its buttons (SetBarInset)
   pageBar:SetHeight(S.Compact("barH"))
+  -- The chat icon (the Trade message window) ends the row on a page that posts. In the pop-out window it sits at the row's
+  -- right edge and the pages keep clear of it; on the tab (obj.msgDocked) the tab places it beside its (?) and counts it
+  -- in the inset.
+  local msg = S.IconButton(f, MSG_ICON, 18, function() UI.OpenServicesMessage(obj) end)
+  msg:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -math.max(0, math.floor((S.Compact("barH") - 18) / 2)))
+  msg:HookScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
+    if tip then
+      tip:Title(L["Trade message: preview and edit"])
+      tip:Line(L["See the message Post to Trade sends and change its wording."], nil, true)
+      tip:Show()
+    end
+  end)
+  msg:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  msg:Hide()
+  obj.msgButton = msg
   local function pageLabel(key)
     return key == "overview" and L["Overview"] or key == "disenchanting" and L["Disenchanting"] or Sv.PageLabel(key)
   end
@@ -299,10 +439,20 @@ function UI.CreateServicesHelper(parent)
       cols[#cols + 1] = { key = "mats", title = L["Mats now"], width = 66, align = "RIGHT", drop = 1,
         text = function(d) return money(d.mats) end }
     end
-    cols[#cols + 1] = { key = "tip", title = L["Your tip"], width = 100, nosort = true, kind = "edit", placeholder = L["gold"],
+    -- Your tip: a menu of how the row is tipped (Average, Gold, Free, Their choice), and the amount's box beside it while
+    -- the row is Gold. Picking Gold on an Average row starts from the average it was using.
+    cols[#cols + 1] = { key = "tip", title = L["Your tip"], width = 124, nosort = true, kind = "choice", choices = TIP_CHOICES,
+      choice = function(d) return d.mode end,
+      pick = function(d, mode)
+        if mode == "gold" and d.mode == "avg" and d.tip then Sv.SetTip(d.key, d.tip) end
+        Sv.SetTipMode(d.key, mode)
+        obj:Refresh()
+      end,
+      editShown = function(d) return d.mode == "gold" end,
+      placeholder = function(d) return Sv.TipExample(d.key) end,
       value = function(d) return d.tip and U.PlainMoney(d.tip) or "" end,
-      commit = function(d, text) Sv.SetTip(d.key, A.Cost.ParseMoney(text)); obj:Refresh() end }
-    cols[#cols + 1] = { key = "charge", title = L["Charge"], width = 70, align = "RIGHT", text = function(d) return money(d.charge) end }
+      commit = function(d, text) Sv.SetTipMode(d.key, "gold"); Sv.SetTip(d.key, A.Cost.ParseMoney(text)); obj:Refresh() end }
+    cols[#cols + 1] = { key = "charge", title = L["Charge"], width = 70, align = "RIGHT", text = chargeText }
     local list = UI.CreateList(right, cols, po)
     po.list = list
     list.frame:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
@@ -313,14 +463,19 @@ function UI.CreateServicesHelper(parent)
   end
   obj.services, obj.feed = services, feed
 
-  -- The tab's buttons share this row: keep w pixels at its right free of the tabs.
-  function obj:SetBarInset(w)
-    if w == self.barInset then return end
-    self.barInset = w
+  -- The row's pages keep clear of the tab's buttons (barInset) and of the chat icon when it sits in the row itself.
+  local function placeBar()
+    local w = obj.barInset + ((msg:IsShown() and not obj.msgDocked) and (msg:GetWidth() + 6) or 0)
     pageBar:ClearAllPoints()
     pageBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
     pageBar:SetPoint("RIGHT", f, "RIGHT", -w, 0)
     placePages()
+  end
+  -- The tab's buttons share this row: keep w pixels at its right free of the tabs.
+  function obj:SetBarInset(w)
+    if w == self.barInset then return end
+    self.barInset = w
+    placeBar()
   end
 
   function obj:Layout()
@@ -348,7 +503,8 @@ function UI.CreateServicesHelper(parent)
     self.page, self.helpSpec, self.action = page, helpSpec(page), nil
     for key, b in pairs(self.pageTabs) do b:Hide(); b:SetSelected(key == page) end
     for _, key in ipairs(self.pages) do pageTab(key):SetSelected(key == page); pageTab(key):Show() end
-    placePages()
+    msg:SetShown(Sv.CanPost(page))
+    placeBar()
 
     local onDE = page == "disenchanting"
     tileBox:SetShown(not onDE); body:SetShown(not onDE)
@@ -358,6 +514,7 @@ function UI.CreateServicesHelper(parent)
       deBox:Show()
       self.helpSpec, self.action = d.helpSpec, d.action
       d:Refresh()
+      refreshMessage(self)
       return
     end
 
@@ -386,6 +543,7 @@ function UI.CreateServicesHelper(parent)
       sortList(list)
     end
     self.enchants = self.prices.enchant
+    refreshMessage(self)
     placeTiles()
     placeLists()
   end

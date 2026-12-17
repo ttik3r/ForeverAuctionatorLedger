@@ -220,9 +220,21 @@ function Sv.Pages(db, char, now)
   return out
 end
 
+-- A row's tip mode (FAL-620): "avg" (your average tip for the row, the default), "gold" (settings.serviceTips[key],
+-- as saved before the modes: an amount with no mode is Gold), "free" (the charge is the mats alone) or "any" (the
+-- customer's choice: the post asks for the mats and welcomes a tip). settings.serviceTipMode[key] holds "gold", "free"
+-- or "any"; Average is no entry.
+local function modeOf(st, key)
+  local m = type(st.serviceTipMode) == "table" and st.serviceTipMode[key]
+  if m == "gold" or m == "free" or m == "any" then return m end
+  if type(st.serviceTips) == "table" and st.serviceTips[key] ~= nil then return "gold" end
+  return "avg"
+end
+
 -- The price list of a page (nil: Enchanting) for char (nil: any of your characters): rows { key, name, mats (what
--- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), tip (your saved tip for
--- the key, else your average tip for that row of all time to the silver, else nil: none, or under 50c),
+-- the materials cost now by priceOf, 0 for a service with none, nil when one has no price), mode (the row's tip mode,
+-- Sv.TipMode: "avg", "gold", "free" or "any"), tip (Gold: your saved tip, nil while the box is empty; Average: your
+-- average tip for that row of all time to the silver, nil for none or under 50c; Free and Their choice: nil),
 -- charge (mats + tip, nil without mats) }.
 -- Enchanting: the enchants known, key = spellID (a number, also in row.spellID). Water & Food: the items of the
 -- conjure spells known. Portals: the portals known, a Rune of Portals each. Summons: Ritual of Summoning. Lockboxes:
@@ -233,13 +245,16 @@ function Sv.PriceList(db, char, priceOf, now, page)
   local saved = db.settings and db.settings.serviceTips or {}
   local by = Sv.Summary(db, "all", nil, now or time(), page).byService
   local function add(key, name, mats)
-    local tip = saved[key]
-    if tip == nil then
+    local mode = modeOf(db.settings or {}, key)
+    local tip
+    if mode == "gold" then
+      tip = saved[key]
+    elseif mode == "avg" then
       local b = by[type(key) == "number" and "enchant:" .. key or key]
       if b then tip = math.floor(b.tips / b.times / 100 + 0.5) * 100 end -- a price to post: "4g 87s", never "4g 87s 12c"
       if tip == 0 then tip = nil end
     end
-    local row = { key = key, name = name, mats = mats, tip = tip, charge = mats and (mats + (tip or 0)) or nil }
+    local row = { key = key, name = name, mats = mats, mode = mode, tip = tip, charge = mats and (mats + (tip or 0)) or nil }
     rows[#rows + 1] = row
     return row
   end
@@ -279,17 +294,44 @@ function Sv.PriceList(db, char, priceOf, now, page)
   return rows
 end
 
--- Saves your tip for a price list row (key: an enchant's spell ID or a row key); nil or below 0 clears it (back to
--- your average).
+-- Saves your tip for a price list row (key: an enchant's spell ID or a row key) and makes the row Gold; nil or below 0
+-- clears the amount (a row that was never set to Gold goes back to your average).
 function Sv.SetTip(key, copper)
   local st = A.DB.Get().settings
   copper = tonumber(copper)
   if copper and copper >= 0 then
     st.serviceTips = st.serviceTips or {}
     st.serviceTips[key] = math.floor(copper)
+    local m = st.serviceTipMode and st.serviceTipMode[key]
+    if m == "free" or m == "any" then st.serviceTipMode[key] = "gold" end
   elseif st.serviceTips then
     st.serviceTips[key] = nil
   end
+end
+
+Sv.TIP_MODES = { "avg", "gold", "free", "any" }
+function Sv.TipMode(key) return modeOf(A.DB.Get().settings, key) end
+
+-- Picks a row's tip mode. Free and Their choice keep a saved amount for when the row goes back to Gold; Average drops it.
+function Sv.SetTipMode(key, mode)
+  local st = A.DB.Get().settings
+  if mode == "avg" then
+    if st.serviceTips then st.serviceTips[key] = nil end
+    if st.serviceTipMode then st.serviceTipMode[key] = nil end
+  elseif mode == "gold" or mode == "free" or mode == "any" then
+    st.serviceTipMode = st.serviceTipMode or {}
+    st.serviceTipMode[key] = mode
+  end
+end
+
+-- The example amount a Gold row's empty tip box shows (the box's hint): one of a few, picked by the row key, so rows differ
+-- and a redraw never changes a row's.
+local EXAMPLES = { "50s", "2g", "1g 50s", "25s", "5g" }
+Sv.TIP_EXAMPLES = EXAMPLES
+function Sv.TipExample(key)
+  local h = 0
+  for i = 1, #tostring(key) do h = (h * 31 + tostring(key):byte(i)) % 1000003 end
+  return EXAMPLES[h % #EXAMPLES + 1]
 end
 
 -- The rows ticked for posting (settings.servicePost[key] = true; an enchant's key is its spell ID).
@@ -311,28 +353,107 @@ function Sv.Money(copper)
   return table.concat(out, " ")
 end
 
--- One Trade message of a page's ticked rows that have a charge above 0 (page nil: Enchanting), in list order: "Enchants: A
--- 1g 20s, B 35s"; a portal goes by its place ("Portals: Stormwind 5s"). Cut at maxLen (default MAX_POST) bytes on a
--- whole entry, so a multibyte name is never split. Returns the text, or nil and why: nothing ticked with a price, or
--- the first ticked entry alone is too long.
+-- What a page's Trade message says around its list of rows (FAL-620): settings.servicePostTemplate[page], plain text with
+-- {list} where the ticked rows go. No template: the page's prefix and {list}. A template with no {list} gets the list
+-- at its end, so the rows are never lost.
+local TOKEN = "{list}"
+local MAX_TEMPLATE = 120 -- bytes: leaves most of a message to the rows
+Sv.MAX_TEMPLATE = MAX_TEMPLATE
+
+-- Plain one-line text: no "|" (a chat escape: link, colour, texture), no control or line-break characters, trimmed, at
+-- most MAX_TEMPLATE bytes cut on a character boundary.
+function Sv.CleanTemplate(text)
+  text = tostring(text or ""):gsub("|", ""):gsub("%c+", " ")
+  text = text:match("^%s*(.-)%s*$")
+  if #text > MAX_TEMPLATE then
+    local cut = MAX_TEMPLATE
+    while cut > 0 do
+      local b = text:byte(cut + 1)
+      if b and b >= 0x80 and b < 0xC0 then cut = cut - 1 else break end
+    end
+    text = text:sub(1, cut):match("^(.-)%s*$")
+  end
+  return text
+end
+
+-- True for a page that posts (not Overview or Disenchanting).
+function Sv.CanPost(page) return PREFIX[page] ~= nil end
+
+function Sv.DefaultTemplate(page) return (PREFIX[page] or PREFIX.enchant) .. TOKEN end
+
+-- The template in use for page: the saved one, else the default.
+function Sv.Template(page)
+  local all = A.DB.Get().settings.servicePostTemplate
+  local saved = type(all) == "table" and Sv.CleanTemplate(all[page])
+  return saved and saved ~= "" and saved or Sv.DefaultTemplate(page)
+end
+
+-- Saves page's template, cleaned; empty, or the default's own text, clears it. Returns the template now in use.
+function Sv.SetTemplate(page, text)
+  local st = A.DB.Get().settings
+  local clean = Sv.CleanTemplate(text)
+  if clean == "" or clean == Sv.DefaultTemplate(page) then
+    if st.servicePostTemplate then st.servicePostTemplate[page] = nil end
+  else
+    st.servicePostTemplate = st.servicePostTemplate or {}
+    st.servicePostTemplate[page] = clean
+  end
+  return Sv.Template(page)
+end
+
+-- The text before and after the list: a template without {list} puts it at the end; a second {list} is dropped.
+local function around(template)
+  local s, e = template:find(TOKEN, 1, true)
+  if not s then return template .. (template ~= "" and " " or ""), "" end
+  return template:sub(1, s - 1), (template:sub(e + 1):gsub("{list}", ""))
+end
+
+-- What one row says: "A 1g 20s"; Free: "A free", or "A 12g (mats only)" with mats; Their choice: "A tips welcome", or
+-- "A 12g + tips welcome". A portal goes by its place.
+local function entryText(r, page)
+  local name = page == "portal" and A.Other.PortalPlace(r.name, A.Util.SpellName) or r.name
+  if r.mode == "free" then
+    return name .. " " .. (r.charge > 0 and (Sv.Money(r.charge) .. " " .. L["(mats only)"]) or L["free"])
+  elseif r.mode == "any" then
+    return name .. " " .. (r.charge > 0 and (Sv.Money(r.charge) .. " + " .. L["tips welcome"]) or L["tips welcome"])
+  end
+  return name .. " " .. Sv.Money(r.charge)
+end
+
+-- A row that has something to ask: a price above 0, or a Free or Their choice row with a known price (mats may be 0).
+local function postable(r)
+  return r.charge ~= nil and (r.charge > 0 or r.mode == "free" or r.mode == "any")
+end
+
+-- One Trade message of a page's ticked rows that have something to ask (page nil: Enchanting), in list order, inside the
+-- page's template ("Enchants: A 1g 20s, B 35s"). Cut at maxLen (default MAX_POST) bytes on a whole entry, the
+-- template's own text counted first, so a multibyte name is never split. Returns the text, or nil and why: nothing
+-- ticked with a price, or the first ticked entry alone is too long. The third value says what the message holds:
+-- { entries = rows to post, shown = rows in the text, cut = rows left out for length, bytes = the text's length }.
 function Sv.PostText(rows, ticked, maxLen, page)
   page = page or "enchant"
   maxLen = maxLen or Sv.MAX_POST
-  local text, n, any = PREFIX[page] or PREFIX.enchant, 0, false
+  local head, tail = around(Sv.Template(page))
+  local body, n, total, over = "", 0, 0, false
   for _, r in ipairs(rows) do
-    if ticked[r.key or r.spellID] and r.charge and r.charge > 0 then -- a row with no materials and no tip: nothing to ask
-      any = true
-      local name = page == "portal" and A.Other.PortalPlace(r.name, A.Util.SpellName) or r.name
-      local entry = (n > 0 and ", " or "") .. name .. " " .. Sv.Money(r.charge)
-      if #text + #entry > maxLen then break end
-      text, n = text .. entry, n + 1
+    if ticked[r.key or r.spellID] and postable(r) then
+      total = total + 1
+      if not over then
+        local entry = (n > 0 and ", " or "") .. entryText(r, page)
+        if #head + #tail + #body + #entry > maxLen then over = true else body, n = body .. entry, n + 1 end
+      end
     end
   end
-  if n > 0 then return text end
-  if page == "enchant" then
-    return nil, any and L["The first ticked enchant is too long for one message."] or L["Tick an enchant with a price to post."]
+  local info = { entries = total, shown = n, cut = total - n, bytes = 0 }
+  if n > 0 then
+    local text = head .. body .. tail
+    info.bytes = #text
+    return text, nil, info
   end
-  return nil, any and L["The first ticked row is too long for one message."] or L["Tick a row with a price to post."]
+  if page == "enchant" then
+    return nil, total > 0 and L["The first ticked enchant is too long for one message."] or L["Tick an enchant with a price to post."], info
+  end
+  return nil, total > 0 and L["The first ticked row is too long for one message."] or L["Tick a row with a price to post."], info
 end
 
 -- The Trade channel's name in this client's language: the second of the server's channels (General, Trade, ...),

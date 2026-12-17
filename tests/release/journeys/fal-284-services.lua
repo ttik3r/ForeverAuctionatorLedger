@@ -73,9 +73,11 @@ return {
     P.expect(not (hp.actionButton and hp.actionButton:IsShown()), "Services has no action button on the top row")
     P.unhover()
 
-    P.step("the player types their own tip: the charge follows")
+    P.step("the player picks Gold for the row and types their own tip: the charge follows")
     local col = {}
     for i, c in ipairs(sv.enchants.columns) do col[c.key] = i end
+    P.choose(ench.cells[col.tip].dd.frame, "Gold")
+    ench = rowOf(P, sv.enchants, function(d) return d.spellID == 7443 end)
     P.type(ench.cells[col.tip].edit.edit, "1g", { enter = true })
     ench = rowOf(P, sv.enchants, function(d) return d.spellID == 7443 end)
     P.eq(ench and ench.data.tip, 10000, "Your tip is saved")

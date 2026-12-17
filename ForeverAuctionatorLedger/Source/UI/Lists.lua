@@ -63,14 +63,16 @@ local function columnSeq(list, saved)
   return seq
 end
 
--- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
+-- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit", "choice".
 -- col: key, title, weight | width, align, kind, firstAsc, nosort, drop (a fixed column that may hide when the list is
 -- too narrow for every column; the highest drop goes first), shown() -> bool (false hides the column: header,
 -- cells and width; call list:Reflow() after what it reads changes), text(row) -> string,
 -- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar), color (bar: a Skin colour name; default
 -- green / orange / red by the value, for rates),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
--- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
+-- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder (a text, or a function of the row);
+-- choice: a dropdown of choices = { { value, text }, ... } with choice(row) -> the picked value and pick(row, value), and
+-- an edit box beside it (the edit fields above) while editShown(row) is true; the dropdown takes the whole cell otherwise.
 -- A row with row.span = a column key (a divider line) draws that column's cell up to the row's end, over the cells
 -- right of it. An item column with col.flush starts the text of a row with row.noIcon at the cell's left edge (the icon's
 -- room is not kept), for a column that mixes item rows with plain text.
@@ -140,7 +142,57 @@ local function relayout(list, row)
     if cell.spark then cell.spark:SetHeight(h - 10) end
     if cell.btn then cell.btn:SetHeight(math.min(S.theme.btnH, h - 2)) end
     if cell.edit then cell.edit:SetHeight(math.min(cell.edit._skinH or 24, h - 2)) end
+    if cell.dd then cell.dd.frame:SetHeight(math.min(S.theme.btnH, h - 2)) end
   end
+end
+
+-- A cell's edit box commits its text after Enter or when it loses focus, unless it is as it was shown.
+local function hookEdit(cell, row, col)
+  local function commit()
+    local text = cell.edit:GetText()
+    if row.data and text ~= cell.shown and col.commit then
+      cell.shown = text
+      col.commit(row.data, text)
+    end
+  end
+  cell.edit.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
+  cell.edit.edit:HookScript("OnEditFocusLost", commit)
+end
+
+-- The least room an edit box beside a choice's dropdown keeps (a "12g 50s" amount at the normal text size); a longer
+-- amount, or a larger text, gets the room its text needs (the box's and the edit's insets on both sides included).
+local CHOICE_EDIT_W = 58
+
+-- Sets a choice cell up for its row: the dropdown with the picked choice, and the edit box beside it, or alone.
+-- Returns the room (px, padding included) the cell needs.
+local function placeChoice(cell, col, data)
+  local dd = cell.dd
+  dd.Update()
+  local b = dd.frame
+  local fs = b.fs
+  local full = math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2 * b.padSide
+  local edit = col.editShown(data)
+  b:ClearAllPoints()
+  b:SetPoint("LEFT", cell.frame, "LEFT", 0, 0)
+  cell.edit:SetShown(edit)
+  if edit then
+    local room = CHOICE_EDIT_W
+    local shown = cell.shown or ""
+    if shown == "" then shown = cell.edit.edit.placeholder:GetText() or "" end -- the example an empty box shows
+    if shown ~= "" then
+      local m = cell.measure
+      if not m then m = S.Text(cell.frame, S.FONT); m:Hide(); cell.measure = m end
+      m:SetText(shown)
+      room = math.max(room, math.ceil((m.GetUnboundedStringWidth or m.GetStringWidth)(m) or 0) + 30)
+    end
+    b:SetWidth(full)
+    cell.edit:ClearAllPoints()
+    cell.edit:SetPoint("LEFT", b, "RIGHT", 4, 0)
+    cell.edit:SetPoint("RIGHT", cell.frame, "RIGHT", -2, 0)
+    return full + 4 + room + 2
+  end
+  b:SetPoint("RIGHT", cell.frame, "RIGHT", -2, 0)
+  return full + 2
 end
 
 local function makeCell(list, row, col)
@@ -188,15 +240,13 @@ local function makeCell(list, row, col)
     cell.edit = S.SearchBox(f, col.placeholder or "")
     cell.edit:SetPoint("LEFT", f, "LEFT", 0, 0)
     cell.edit:SetPoint("RIGHT", f, "RIGHT", -2, 0)
-    local function commit()
-      local text = cell.edit:GetText()
-      if row.data and text ~= cell.shown and col.commit then
-        cell.shown = text
-        col.commit(row.data, text)
-      end
-    end
-    cell.edit.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
-    cell.edit.edit:HookScript("OnEditFocusLost", commit)
+    hookEdit(cell, row, col)
+  elseif kind == "choice" then
+    cell.dd = S.Dropdown(f, { width = 56, items = function() return col.choices end,
+      get = function() return row.data and col.choice(row.data) end,
+      set = function(v) if row.data then col.pick(row.data, v) end end })
+    cell.edit = S.SearchBox(f, "")
+    hookEdit(cell, row, col)
   else
     cell.fs = S.Text(f, S.FONT, col.align or "LEFT")
     cell.fs:SetPoint("LEFT", f, "LEFT", 0, 0)
@@ -234,6 +284,12 @@ local function fillCell(cell, col, data)
   elseif kind == "edit" then
     cell.shown = col.value(data) or ""
     cell.edit:SetText(cell.shown)
+  elseif kind == "choice" then
+    cell.shown = col.value(data) or ""
+    cell.edit:SetText(cell.shown)
+    local hint = col.placeholder
+    cell.edit.edit.placeholder:SetText(type(hint) == "function" and hint(data) or hint or "")
+    cell.need = placeChoice(cell, col, data)
   elseif kind == "bar" then
     local v = col.value(data)
     cell.bar:SetShown(v ~= nil)
@@ -344,6 +400,13 @@ local function initRow(list, row, data)
       -- the label (a Sniper Confirm names the units and the exact price) plus the button's 12 px text margins and
       -- the cell's 2 px inset
       grew = noteWidth(list, i, col, cell.btn.fs, 26) or grew
+    elseif col.width and col.kind == "choice" then
+      -- the dropdown's label (and the edit box beside it) plus the cell's padding
+      local need = math.ceil(cell.need + PAD + PAD / 2) + 1
+      if need > (list.fit[i] or 0) then
+        list.fit[i] = need
+        grew = need > (list.w[i] or 0) or grew
+      end
     end
   end
   if grew and not list.filling then list:Reflow() end
