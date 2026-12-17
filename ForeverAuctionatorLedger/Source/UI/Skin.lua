@@ -57,6 +57,7 @@ end
 -- rows keep their own heights.
 S.LAYOUT = {
   winPad = 6, winBottom = 6, titleH = 24, navH = 32, navGap = 6, tabPad = 20, -- 20: Goblinomics' 11 tabs fit at 960 px
+  pagePad = 8, -- the pages' inset left and right inside a view wider than the default (UI/LedgerView.lua; the nav row keeps winPad)
   headerH = 24, kpiH = 74,
 }
 
