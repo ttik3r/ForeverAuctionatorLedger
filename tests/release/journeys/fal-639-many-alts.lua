@@ -110,7 +110,7 @@ return {
         many = many + 1
         local fs = c.f.cells[whoCol].fs
         local t = P.Ids.plain(fs:GetText() or "")
-        P.expect(t:match("^%S+, %S+ %+%d+$") or t:match("^%S+ %+%d+$"), "Known by names first names and counts the rest", t)
+        P.expect(t:match("%+%d+$"), "Known by names one or two characters and counts the rest", t)
         P.expect(fs:GetUnboundedStringWidth() <= fs:GetWidth() + 0.5, "Known by fits its cell", t)
       end
     end

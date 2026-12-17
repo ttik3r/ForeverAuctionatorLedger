@@ -471,7 +471,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, marketOf, min, unlearned)
     priced[#priced + 1] = r
     if good then
       r.knownBy = C.KnownBy(db, id, rec, chars, knowers)
-      r.who = #r.knownBy > 0 and RS.FirstNames(r.knownBy, 2) or nil
+      r.who = #r.knownBy > 0 and RS.FirstNames(r.knownBy, chars, 2) or nil
       rows[#rows + 1] = r
     end
   end

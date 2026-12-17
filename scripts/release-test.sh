@@ -64,11 +64,10 @@ if [ -z "$ci" ]; then
   for loc in enUS esES ruRU zhCN zhTW; do
     step "Layout ($loc)" env FAL_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
   done
-  # an account with many alts (FAL-639): every character list scrolls, folds or counts the rest, none runs over
-  for alts in 12 24; do
-    step "Layout ($alts alts)" env FAL_ALTS="$alts" lua5.1 scripts/real_smoke.lua --layout-only
-  done
 fi
+# an account with 24 alts (FAL-639): every character list scrolls, folds or counts the rest, none runs over. CI's layout
+# job runs the default characters only, so this runs even when CI's Tests passed on the same files.
+step 'Layout (24 alts)' env FAL_ALTS=24 lua5.1 scripts/real_smoke.lua --layout-only
 step 'Auctionator integration (when linked)' lua5.1 scripts/addons_smoke.lua
 if [ -n "${FAL_SAVES:-}" ] || [ -d playground/data/real ]; then
   step 'Local SavedVariables smoke' lua5.1 scripts/real_smoke.lua

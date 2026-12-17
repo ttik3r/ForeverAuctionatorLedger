@@ -189,7 +189,7 @@ function UI.CreateCooldownsList(parent, anchor)
     end
     local shownAll = {}
     for _, r in ipairs(all) do
-      if r.chars then r.who, r.whoShort = A.RecipeSources.FirstNames(r.chars, 2), A.RecipeSources.FirstNames(r.chars, 1) end
+      if r.chars then r.who, r.whoShort = A.RecipeSources.FirstNames(r.chars, chars, 2), A.RecipeSources.FirstNames(r.chars, chars, 1) end
       local w = setmetatable({ itemID = r.recipeItemID or r.itemID, noIcon = not r.recipeItemID or nil }, { __index = r })
       if r.itemID then
         local n = nameOf(r.itemID)
