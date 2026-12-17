@@ -12,7 +12,7 @@ return {
     P.step("the editor's button stays live with the module off")
     P.open("settings")
     local page = P.view().pages.settings
-    P.settingsCard("market", "tooltip")
+    P.settingsCard("tooltips", "tooltip")
     P.expect(page.tipEditorBtn and page.tipEditorBtn:IsEnabled(), "Open Tooltip Editor stays live with the module off")
     P.step("turn the game sell price line Off")
     P.tipLine("sellPrice", "off")

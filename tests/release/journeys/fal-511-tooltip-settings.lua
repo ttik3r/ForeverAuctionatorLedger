@@ -1,4 +1,4 @@
--- Settings > Prices and deals > Item tooltip lines: the card has the Item tooltip lines switch above the Open Tooltip Editor
+-- Settings > Tooltips > Tooltip Editor: the card has the Item tooltip lines switch above the Open Tooltip Editor
 -- button; in the editor the lines sit under Advice, Market, Your trades, Values, Recipes and crates and Mob and node
 -- tooltips; hovering a row says in one line what it shows; the mode that shows every time is called On.
 local LINEN = 2589
@@ -59,7 +59,7 @@ end
 
 return {
   name = "fal-511-tooltip-settings",
-  title = "A player opens Settings > Prices and deals > Item tooltip lines and its Tooltip Editor: the master switch, the topic headings over the lines, a help on every row, and the On/Shift/Alt/Off buttons",
+  title = "A player opens Settings > Tooltips > Tooltip Editor and its Tooltip Editor: the master switch, the topic headings over the lines, a help on every row, and the On/Shift/Alt/Off buttons",
   covers = { "fal-511-tooltip-settings" },
   features = { "Selling" },
   boot = { pro = false },
@@ -67,10 +67,10 @@ return {
     local A = P.A
     local T, Mod = A.Tooltip, A.Modules
 
-    P.step("open Settings > Prices and deals > Item tooltip lines")
+    P.step("open Settings > Tooltips > Tooltip Editor")
     P.open("settings")
     local page = P.view().pages.settings
-    local card = P.settingsCard("market", "tooltip")
+    local card = P.settingsCard("tooltips", "tooltip")
     local master = card and card.switch
     P.expect(master and master:IsVisible() and master:GetChecked(), "the card opens with the Item tooltip lines switch on")
     P.eq(plain(P, card.name), "Item tooltip lines", "the card is the Item tooltip lines module's")
@@ -126,7 +126,7 @@ return {
     P.step("the master switch takes the Ledger lines off the item tooltips")
     hoverItem(P, LINEN, true)
     P.expect(rowStarting(P, "Ledger"), "with the lines on the item tooltip has the Ledger header", P.tooltip())
-    P.settingsCard("market", "tooltip")
+    P.settingsCard("tooltips", "tooltip")
     P.click(master)
     P.eq(Mod.On("tooltip"), false, "clicking the switch turns the Item tooltip lines module off")
     P.eq(plain(P, card.summary), "Off", "the card's summary says it is off")

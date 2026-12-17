@@ -144,9 +144,9 @@ return {
     P.expect(not rowStarting(P, "Trend 7d"), "Trend 7d is gone", P.tooltip())
     P.expect(rowStarting(P, "Trend 1d") and rowStarting(P, "Trend 30d"), "Trend 1d and Trend 30d stay", P.tooltip())
 
-    P.step("Settings > Prices and deals > Item tooltip lines: the Period help names each Trend line's own span")
+    P.step("Settings > Tooltips > Tooltip Editor: the Period help names each Trend line's own span")
     P.open("settings")
-    local card = P.settingsCard("market", "tooltip")
+    local card = P.settingsCard("tooltips", "tooltip")
     if not card then return end
     local tip
     local label = textIn(P, card.frame, "Period")

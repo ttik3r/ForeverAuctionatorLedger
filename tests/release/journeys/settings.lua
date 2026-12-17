@@ -199,7 +199,7 @@ return {
       P.see(A.L["Search settings"], "the search box shows its prompt")
 
       P.step("every section in Ledger mode")
-      P.eq(#SE.SECTIONS, 8, "Settings has eight sections")
+      P.eq(#SE.SECTIONS, 9, "Settings has nine sections")
       for _, s in ipairs(SE.SECTIONS) do
         P.expect(page.rows[s.key]:IsVisible(), "the nav lists " .. s.key .. " in Ledger mode")
         P.expect(H.section(P, page, s.key), "the nav entry of " .. s.key .. " opens it")
@@ -318,7 +318,7 @@ return {
   },
   {
     name = "settings-groups",
-    title = "A player finds their way in Settings: the eight sections, search grouped by place",
+    title = "A player finds their way in Settings: the nine sections, search grouped by place",
     covers = { "fal-299-settings-groups" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
@@ -328,7 +328,7 @@ return {
       local goldHex = A.UI.Skin.Color("x", "gold"):match("^|c%x%x(%x%x%x%x%x%x)"):lower()
       local largest
       for _, t in ipairs(SE.TEXT_SIZES) do if not largest or t.offset > largest.offset then largest = t end end
-      local sections = "everyday,selling,mail,bags,market,crafting,yours,about"
+      local sections = "everyday,selling,mail,bags,market,tooltips,crafting,yours,about"
 
       P.step("open Settings")
       local page = H.settings(P)
@@ -342,7 +342,7 @@ return {
           P.textSize(largest.key)
         end
 
-        P.step("the sidebar lists the eight sections in both modes: " .. where)
+        P.step("the sidebar lists the nine sections in both modes: " .. where)
         P.eq(H.sidebar(P, page, where), sections, where .. ": the Ledger sidebar reads")
         P.look("sidebar " .. where)
         P.mode(true)
@@ -1112,7 +1112,7 @@ return {
       local A = P.A
       local LINEN = 2589
       local page = H.settings(P)
-      local row = H.card(P, page, "market", "tooltip")
+      local row = H.card(P, page, "tooltips", "tooltip")
       P.expect(row and row.switch ~= nil, "the Item tooltip lines card has its switch")
       local post
       -- The mock tooltip does not dispatch the game's item post call: the world fills it, then runs the add-on's hook.

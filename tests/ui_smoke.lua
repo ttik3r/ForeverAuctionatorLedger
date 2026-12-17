@@ -3205,7 +3205,7 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
   local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
   local soldRow = rowWhere(function(d) return d.kind == "sold" end)
   check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
-  do -- FAL-493: a list row's item tooltip gets the Ledger block unless Settings > Prices and deals > Item tooltip lines turns it off
+  do -- FAL-493: a list row's item tooltip gets the Ledger block unless Settings > Tooltips > Tooltip Editor turns it off
     local saveTDP, saveEnum = TooltipDataProcessor, Enum
     local post
     TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
@@ -8269,16 +8269,31 @@ do
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
   end
   C_AddOns.GetAddOnInfo, PG.loaded.Baganator = getInfo0, nil
-  -- Settings > Prices and deals > Item tooltips (FAL-538, FAL-552): the card's button opens the Tooltip Editor, a window of
+  -- Settings > Tooltips > Tooltip Editor (FAL-538, FAL-552): the card's button opens the Tooltip Editor, a window of
   -- its own with the lines and their On / Shift / Alt / Off buttons on the left and a live preview on the right
-  openCard(sp, "market", "tooltip")
+  openCard(sp, "tooltips", "tooltip")
   do
     local T = A.Tooltip
     local TE = A.UI.TooltipEditor
     local L = A.L
-    SE.ResetSectionNow("market"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
-    check(sp.tipEditorBtn and visible(sp.tipEditorBtn), "Settings > Prices and deals > Item tooltips has no Open Tooltip Editor button")
+    SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2) -- earlier steps left their own settings
+    check(sp.tipEditorBtn and visible(sp.tipEditorBtn), "Settings > Tooltips > Tooltip Editor has no Open Tooltip Editor button")
     check(not TE.Shown(), "the editor is open before its button was clicked")
+    -- FAL-623: the tree lists Tooltips right after Prices and deals, with one tab, Tooltip Editor, that Prices and deals lacks
+    do
+      check(sp.rows.tooltips and sp.rows.market:GetTop() > sp.rows.tooltips:GetTop() and sp.rows.tooltips:GetTop() > sp.rows.crafting:GetTop(),
+        "Tooltips is not between Prices and deals and Crafting in the tree")
+      check(sp.section == "tooltips" and sp.tabRows.tooltips.tooltip:IsShown() and #SE.Tabs("tooltips") == 1 and sp.tabRows.market.tooltip == nil,
+        "Tooltips shows its one tab, and Prices and deals has none for it")
+      A.DB.Get().settings.settingsSection, A.DB.Get().settings.settingsTab = "market", "tooltip" -- saved by an older version
+      sp:Refresh(); tickSeconds(0.2)
+      check(sp.section == "tooltips" and sp.tab == "tooltip" and visible(sp.tipEditorBtn), "an old saved Prices and deals > tooltip tab did not open Tooltips > Tooltip Editor")
+      sp.search.edit:SetText("Open Tooltip Editor"); PG.fire(sp.search.edit, "OnTextChanged", true); tickSeconds(0.4)
+      local landed
+      for _, b in ipairs(sp.hits.bars) do if b:IsShown() and b.rec.section == "tooltips" then landed = true end end
+      check(landed, "searching Open Tooltip Editor did not find the Tooltips group")
+      sp.search.edit:SetText(""); PG.fire(sp.search.edit, "OnTextChanged", true); tickSeconds(0.2)
+    end
     -- FAL-552: the card's button and /fal tooltips each open the editor; /fal help lists the command
     do
       check(sp.tipEditorBtn:GetHeight() > 28, "the card's button should be larger than a normal button")
@@ -8720,7 +8735,7 @@ do
     check(not TE.Shown(), "Escape does not close the Tooltip Editor")
     check(win:IsShown() and visible(sp.tipEditorBtn), "Escape over the Tooltip Editor closed the window behind it too")
     A.UI.Settings().tipEditorWin = nil
-    SE.ResetSectionNow("market"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2)
+    SE.ResetSectionNow("tooltips"); A.DB.Get().resetUndo = nil; sp:Refresh(); tickSeconds(0.2)
   end
   -- display: skin, scale, text size
   openCard(sp, "everyday", "look")
@@ -9077,6 +9092,7 @@ do
       if d.tabs then
         check(sp.sectionChanged(d.key) == 0, where .. ": group " .. d.key .. " counts " .. sp.sectionChanged(d.key) .. " changes on fresh data")
         check((sp.rows[d.key].count:GetText() or "") == "", where .. ": the " .. d.key .. " row shows a count on fresh data")
+        onSettings(d.key); tickSeconds(0.1) -- a tab's count is painted while its group is open (FAL-623)
         for _, t in ipairs(SE.Tabs(d.key)) do
           check(sp.tabChanged(d.key, t) == 0 and (sp.tabRows[d.key][t.key].count:GetText() or "") == "", where .. ": tab " .. d.key .. "/" .. t.key .. " counts a change on fresh data")
         end
@@ -9682,7 +9698,7 @@ do
 
   -- review fixes: the sell price option never greys; actions gate with their block; one action width per section
   do
-    A.Modules.Set("tooltip", false); open("market", "tooltip")
+    A.Modules.Set("tooltip", false); open("tooltips", "tooltip")
     -- FAL-552: the Tooltip Editor's button stays live with the module off (the editor holds the sell price line, which
     -- works with the Ledger lines off); the rows under it grey
     local listRows = checkBox("Ledger rows in the item tooltips of Ledger's own lists")
@@ -9695,7 +9711,7 @@ do
     -- headings and every row has a (?) that says what it shows
     do
       local T, Mod = A.Tooltip, A.Modules
-      Mod.Set("tooltip", true); open("market", "tooltip")
+      Mod.Set("tooltip", true); open("tooltips", "tooltip")
       local master = sp.cards.tooltip.switch
       check(master and visible(master) and master:GetChecked() and sp.cards.tooltip.name:GetText() == "Item tooltip lines", "the Item tooltip lines card opens without its switch on")
       check(master and sp.tipEditorBtn and master:GetTop() > sp.tipEditorBtn:GetTop(), "the Item tooltip lines switch sits above the editor's button")
@@ -9703,7 +9719,7 @@ do
       for _, text in ipairs({ T.LINE.verdict.label, T.LINE.mobWorth.label, A.L["Disenchant priced at"], A.L["Game sell price line"] }) do
         local hit
         for _, h in ipairs((SE.Search(sp.index, text))) do if h.text == text then hit = h end end
-        check(hit and hit.section == "market" and hit.tab == "tooltip", "searching " .. text .. " does not land on the Item tooltip lines card")
+        check(hit and hit.section == "tooltips" and hit.tab == "tooltip", "searching " .. text .. " does not land on the Item tooltip lines card")
       end
       -- the Period, Trend threshold and Low supply rows say what they do in their label's tooltip
       do
@@ -9714,7 +9730,7 @@ do
         }
         for label, help in pairs(want) do
           local tip = labelTip(sp, label)
-          check(tip:gsub("%s+", " "):find((plain(help):gsub("%s+", " ")), 1, true), "Settings > Prices and deals > Item tooltip lines: the " .. label .. " row's label tooltip lacks its help, got: " .. tip)
+          check(tip:gsub("%s+", " "):find((plain(help):gsub("%s+", " ")), 1, true), "Settings > Tooltips > Tooltip Editor: the " .. label .. " row's label tooltip lacks its help, got: " .. tip)
         end
         GameTooltip:Hide(); PG.mouseMove(2, 2)
       end
@@ -9761,7 +9777,7 @@ do
       check(sp.tipEditorBtn:IsEnabled(), "the editor's button should stay live with the switch off")
       check(not visibleTexts():find("Item tooltip lines is off", 1, true), "the page says the module is off in a banner as well as on its switch")
       check(sp.cards.tooltip.summary:GetText() == "Off", "the card header does not say Item tooltip lines is off")
-      open("market", "tooltip")
+      open("tooltips", "tooltip")
       check(not sp.cards.tooltip.switch:GetChecked(), "the switch is not off when the card is opened again")
       Mod.Set("tooltip", true); tickSeconds(0.3) -- turned on from elsewhere (a command, a profile)
       check(sp.cards.tooltip.switch:GetChecked() and checkBox("Ledger rows in the item tooltips of Ledger's own lists"):IsEnabled(), "the switch and the rows do not follow the module")
@@ -10033,7 +10049,7 @@ do
 
     -- the Item tooltip lines switch on its card: off greys the card's name and rows, on brings both back
     local card = sp.cards.tooltip
-    openCard(sp, "market", "tooltip")
+    openCard(sp, "tooltips", "tooltip")
     check(visible(card.switch) and card.switch:GetChecked() and card.name:GetAlpha() == 1, "the Item tooltip lines card lacks its lit switch")
     click(reveal(sp, card.switch), "Item tooltip lines switch off"); tickSeconds(0.3)
     check(not A.Modules.On("tooltip") and not card.switch:GetChecked() and card.name:GetAlpha() < 1 and card.summary:GetText() == "Off", "the switch did not turn the module off and grey its card")
@@ -10041,18 +10057,18 @@ do
     check(last and not last:IsEnabled(), "the Item tooltip lines rows stay live with the module off")
     click(reveal(sp, card.switch), "Item tooltip lines switch on"); tickSeconds(0.3)
     check(A.Modules.On("tooltip") and card.switch:GetChecked() and card.name:GetAlpha() == 1 and last:IsEnabled(), "the switch did not bring the card back")
-    -- Reset Prices and deals also turns the module back on, so the switch lights again
+    -- Reset Tooltips also turns the module back on, so the switch lights again
     local undoT, mktKeys = A.DB.Get().resetUndo, {}
-    for _, k in ipairs(SE.SectionResetKeys("market")) do mktKeys[k] = sset[k] end
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do mktKeys[k] = sset[k] end
     click(reveal(sp, card.switch), "Item tooltip lines switch off again"); tickSeconds(0.3)
     popups = {}
-    click(sp.resetBtn, "Reset Prices and deals"); tickSeconds(0.2)
+    click(sp.resetBtn, "Reset Tooltips"); tickSeconds(0.2)
     local pt = lastPopup()
-    check(pt and pt.which == "FAL_RESET_SECTION" and pt.data and pt.data.key == "market", "Reset Prices and deals did not ask first")
-    check(not A.Modules.On("tooltip"), "Reset Prices and deals turned the module on before Accept")
+    check(pt and pt.which == "FAL_RESET_SECTION" and pt.data and pt.data.key == "tooltips", "Reset Tooltips did not ask first")
+    check(not A.Modules.On("tooltip"), "Reset Tooltips turned the module on before Accept")
     if pt then StaticPopupDialogs[pt.which].OnAccept(nil, pt.data); tickSeconds(0.3) end
-    check(A.Modules.On("tooltip") and card.switch:GetChecked() and card.name:GetAlpha() == 1 and last:IsEnabled(), "Reset Prices and deals left the Item tooltip lines switch off")
-    for _, k in ipairs(SE.SectionResetKeys("market")) do sset[k] = mktKeys[k] end
+    check(A.Modules.On("tooltip") and card.switch:GetChecked() and card.name:GetAlpha() == 1 and last:IsEnabled(), "Reset Tooltips left the Item tooltip lines switch off")
+    for _, k in ipairs(SE.SectionResetKeys("tooltips")) do sset[k] = mktKeys[k] end
     A.DB.Get().resetUndo = undoT; A.Data.Changed(); tickSeconds(0.2)
 
     -- a search hit on a row inside a card opens the card and lands on the row
@@ -10068,7 +10084,7 @@ do
     check(sp.section == "market" and sp.cards.sniper.frame:IsVisible() and visible(flash) and inSettingsScroll(flash), "the hit did not open the card and land on Flash on a deal")
 
     -- one grid per column: boxes share a right edge in each of the two columns
-    for _, place in ipairs({ { "market", "sniper" }, { "market", "tooltip" }, { "market", "history" }, { "everyday", "window" } }) do
+    for _, place in ipairs({ { "market", "sniper" }, { "tooltips", "tooltip" }, { "market", "history" }, { "everyday", "window" } }) do
       open(place[1], place[2])
       local edges = {}
       for _, e in ipairs(PG.frameOrder()) do
@@ -12855,10 +12871,10 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local allListed = "everyday,selling,mail,bags,market,crafting,yours,about"
+  local allListed = "everyday,selling,mail,bags,market,tooltips,crafting,yours,about"
   local function shutAll() sp:Refresh(); tickSeconds(0.1) end
 
-  -- Ledger mode: eight sections; the Goblinomics-only cards are not listed; Window has a live Opens on
+  -- Ledger mode: nine sections; the Goblinomics-only cards are not listed; Window has a live Opens on
   check(listed() == allListed, "Ledger mode section list, got " .. listed())
   shutAll()
   openCard(sp, "everyday", "window")
@@ -16869,7 +16885,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   sp:ClearSearch()
   checkNoErrors("settings search")
 
-  -- ## FAL-597: the sidebar of eight sections, the search grouped by place
+  -- ## FAL-597: the sidebar of nine sections, the search grouped by place
   do
     local left = sp.rows.everyday:GetParent()
     local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -16887,7 +16903,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       end
       return table.concat(keys, ",")
     end
-    local sections = "everyday,selling,mail,bags,market,crafting,yours,about"
+    local sections = "everyday,selling,mail,bags,market,tooltips,crafting,yours,about"
     for _, size in ipairs({ { 840, 498, "large" }, { 1200, 800, "normal" } }) do
       win:SetSize(size[1], size[2])
       Sk.ApplyTextSize(SE.TextOffset({ textSize = size[3] })); tickSeconds(0.2)

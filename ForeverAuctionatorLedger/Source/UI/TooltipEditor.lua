@@ -1,4 +1,4 @@
--- The Tooltip Editor (FAL-552): a window of its own, opened from Settings > Prices and deals > Item tooltip lines. Left, every Ledger line with its
+-- The Tooltip Editor (FAL-552): a window of its own, opened from Settings > Tooltips > Tooltip Editor. Left, every Ledger line with its
 -- On / Shift / Alt / Off buttons, the presets, a filter, the switches around the block and Reset. Right, a live preview:
 -- a real tooltip of the addon's own (GameTooltipTemplate, T.SkipTooltip: the hooks leave it alone) for one of eight
 -- samples (soulbound gear, BoE, trade good, consumable, recipe, crate, a mob, a node) or an item shift-clicked or dropped on it, under
@@ -1273,8 +1273,8 @@ local function build()
   f:Hide()
   S.EscapeClosesAlone(f, NAME)
 
-  backBtn = fitBtn(S.Button(f, L["‹ Settings"], 80, nil, function() TE.Close(); UI.OpenSettings("market", "tooltip") end), 80)
-  backBtn:HookScript("OnEnter", function(self) rowTip(self, L["Back to Settings > Prices and deals > Item tooltip lines"]) end)
+  backBtn = fitBtn(S.Button(f, L["‹ Settings"], 80, nil, function() TE.Close(); UI.OpenSettings("tooltips", "tooltip") end), 80)
+  backBtn:HookScript("OnEnter", function(self) rowTip(self, L["Back to Settings > Tooltips > Tooltip Editor"]) end)
   backBtn:HookScript("OnLeave", hideTip)
 
   left = CreateFrame("Frame", nil, f)

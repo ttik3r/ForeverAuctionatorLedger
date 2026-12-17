@@ -87,7 +87,7 @@ return {
     P.step("a disabled check box dims and ignores a click")
     P.open("settings")
     local page = P.view().pages.settings
-    P.settingsCard("market", "tooltip")
+    P.settingsCard("tooltips", "tooltip")
     local hint = L["Ledger rows in the item tooltips of Ledger's own lists"]
     local found = P.find({ text = hint })
     local box = found and found.f
