@@ -1036,6 +1036,17 @@ local function buildSections(add, page)
       page.expandCheck = o:key("settingsExpand"):check(L["Expand less common settings"],
         function() return st().settingsExpand == true end, function(v) st().settingsExpand = v and true or nil end)
       o:sub(L["Shows every setting behind a cog without a click."])
+      o:head(L["Sell verdict"])
+      o:key("verdictMinGain"):textField(L["AH must beat vendor by"],
+        function() return A.Util.PlainMoney(A.Verdict.MinGain(st())) end,
+        function(text)
+          local v = text:match("^%s*$") and A.Verdict.DEFAULT_MIN_GAIN or A.Cost.ParseMoney(text)
+          if not v then return end -- not an amount: the field shows the saved value again
+          v = math.min(v, 1e12)
+          if v == A.Verdict.DEFAULT_MIN_GAIN then v = nil end
+          if v ~= st().verdictMinGain then st().verdictMinGain = v; A.Data.Changed() end
+        end)
+      o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."])
       o:head(L["My Bags"])
       o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
         function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
