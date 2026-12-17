@@ -16216,7 +16216,11 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     check(not visibleTexts():find(item.text:sub(1, 40), 1, true), "the window shows the entry's whole text; its line is the subject only")
     local x, y = entry:GetCenter()
     PG.mouseMove(x, PG.SH - y); tickSeconds(0.25)
-    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 40), 1, true), "hovering an entry did not show it whole")
+    -- FAL-584: the entry as a help tooltip: its intro, then its nested items as rows (wrapped, so short prefixes)
+    check(visible(GameTooltip) and tipText():find(item.text:sub(1, 20), 1, true), "hovering an entry did not show its intro")
+    local first = item.sections and item.sections[1].rows[1]
+    first = type(first) == "table" and (first.text or first.formula) or first
+    check(not first or tipText():find(first:sub(1, 16), 1, true), "hovering an entry did not show its rows")
     GameTooltip:Hide()
   end
   click(wn and wn.fullNotes, "Full notes"); tickSeconds(0.3)

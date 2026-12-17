@@ -113,10 +113,20 @@ local function versionTitle(r)
   return L["Version "] .. tostring(r.version) .. (r.date and r.date ~= "" and (" (" .. r.date .. ")") or "")
 end
 
--- The whole entry: its subject, then the rest (no space before a rest that goes on with punctuation: "**Mail**, too").
+-- The whole entry: its subject, then the rest (no space before a rest that goes on with punctuation: "**Mail**, too"),
+-- then its tooltip rows (docs/tooltip-style.md), one per line: a heading, then "- row" or "- Term: text".
 function H.Full(item)
-  if item.text == "" then return item.subject end
-  return item.subject .. (item.text:find("^[,.;:!?)]") and "" or " ") .. item.text
+  local out = item.subject
+  if item.text ~= "" then out = out .. (item.text:find("^[,.;:!?)]") and "" or " ") .. item.text end
+  for _, sec in ipairs(item.sections or {}) do
+    if sec.heading then out = out .. "\n  " .. sec.heading end
+    for _, row in ipairs(sec.rows) do
+      local text = type(row) == "string" and row or row.formula or (row.term .. ": " .. row.text)
+      out = out .. "\n  - " .. text
+    end
+  end
+  if item.foot then out = out .. "\n  " .. item.foot end
+  return out
 end
 
 -- The topics, the What's new one filled from A.WhatsNew (newest release first) on first use.

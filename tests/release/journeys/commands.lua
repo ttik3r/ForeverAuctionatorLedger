@@ -50,7 +50,9 @@ return {
       P.eq(page.topic, A.Help.NEW, "the nav selects the release notes")
       local release = A.WhatsNew[1]
       seeText(P, L["Version "] .. release.version)
-      P.see(A.Help.Full(release.items[1]), "What's new keeps the original release note")
+      for line in A.Help.Full(release.items[1]):gmatch("[^\n]+") do -- the subject and intro, then one line per row
+        P.see(line:gsub("^%s*%-?%s*", ""), "What's new keeps the original release note")
+      end
 
       P.step("find support links in Settings > About")
       P.open("settings")

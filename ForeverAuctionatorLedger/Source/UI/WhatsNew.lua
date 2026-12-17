@@ -28,15 +28,19 @@ local function makeRow(d, kind)
     row.dot = row:CreateTexture(nil, "ARTWORK")
     row.dot:SetSize(BULLET, BULLET)
     S.SetColor(row.dot, C.accent)
+    -- The whole entry as a help tooltip (docs/tooltip-style.md): the subject as its title, the rest as its intro, its
+    -- nested items as sections; the fixes line lists the fixes' subjects
     row:SetScript("OnEnter", function(self)
       local tip = S.Tip(self, "ANCHOR_RIGHT")
       if not tip then return end
-      if self.data.kind == "item" then
-        tip:Title(self.data.item.subject)
-        if self.data.item.text ~= "" then tip:Line(self.data.item.text, nil, true) end
+      local item = self.data.item
+      if item then
+        tip:Help({ title = item.subject, intro = item.text ~= "" and item.text or nil, sections = item.sections,
+          foot = item.foot })
       else
-        tip:Title(L["Fixes"])
-        for _, item in ipairs(self.data.items) do tip:Line("- " .. item.subject, nil, true) end
+        local rows = {}
+        for i, fix in ipairs(self.data.items) do rows[i] = fix.subject end
+        tip:Help({ title = L["Fixes"], sections = { { rows = rows } } })
       end
       tip:Show()
     end)

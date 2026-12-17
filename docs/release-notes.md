@@ -20,9 +20,10 @@ CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
 - Plain words, no dashes as punctuation, no marketing. Name no date or version for work that has not shipped.
 
 CHANGELOG.md has the groups under plain `###` headings, without the top line and the emoji. Each entry starts with
-its subject in bold, then one or two plain sentences: what the player sees and where ("Settings > Tooltips > Sell
-verdict"), never the code behind it. The in-game What's new (`/fal new`) is generated from it, and the game's font
-has no emoji.
+its subject in bold, then one plain sentence, what the player sees and where ("Settings > Tooltips > Sell verdict"),
+never the code behind it, then its details as nested items in the tooltip style
+([tooltip-style.md](tooltip-style.md)). The in-game What's new (`/fal new`) is generated from it and shows each entry
+as a help tooltip; the game's font has no emoji.
 
 ## GitHub release
 
