@@ -1181,7 +1181,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["%s %s. Can learn: %s"] = "%s %s. Puede aprender: %s"
   L["Recipe costs %s"] = "La receta cuesta %s"
   L["No profit: a price is missing, or it makes no item"] = "Sin beneficio: falta un precio o no fabrica ningún objeto"
-  L["Item details"] = "Detalles del objeto"
+  L["Market graph"] = "Gráfico del mercado"
   -- UI/CooldownsList.lua, Ledger/Cooldowns.lua
   L["My timers"] = "Mis temporizadores"
   L["Ready"] = "Listo"

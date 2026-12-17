@@ -1,5 +1,5 @@
 -- A click on an item in Crafts and Bags opens the item peek, not the Market tab (FAL-469): a Crafts > Cooldowns row, the
--- craft detail's Item details button, and a Bags row each show the item beside the window and the page stays.
+-- craft detail's Market graph button, and a Bags row each show the item beside the window and the page stays.
 local MOON, FELCLOTH, BOLT = 18560, 14256, 14342
 local PRICE = { [FELCLOTH] = 20000, [BOLT] = 120000 }
 local DAY = 86400
@@ -25,7 +25,7 @@ end
 return {
   name = "peek-clicks",
   title = "A player clicks an item in Crafts Cooldowns, a craft's detail and Bags and the item peek opens beside the window",
-  covers = { "peek-clicks" },
+  covers = { "peek-clicks", "fal-612-market-graph" },
   features = { "Goblinomics tools", "Activity" },
   boot = { pro = true },
   run = function(P)
@@ -55,17 +55,17 @@ return {
     end
     P.click(page.cooldownsButton)
 
-    P.step("the craft detail's Item details button")
+    P.step("the craft detail's Market graph button")
     local crow, d = rowOf(P, page.clist, function(d) return d.itemID == BOLT or d.name == "Mooncloth" or d.itemName == "Mooncloth" end)
     if not crow then crow, d = rowOf(P, page.clist, function(d) return d.itemID ~= nil end) end
     if P.expect(crow, "the crafts list has a craft to open") then
       P.click(crow)
       P.expect(page.craftDetail.frame:IsVisible(), "the craft's detail opens")
-      P.see("Item details")
+      P.see("Market graph")
       P.notSee("Open in Market")
       local product = page.craftDetail.row and page.craftDetail.row.itemID
-      P.click({ text = "Item details", within = page.craftDetail.frame })
-      peeked(P, "goldmaking", product, "Item details")
+      P.click({ text = "Market graph", within = page.craftDetail.frame })
+      peeked(P, "goldmaking", product, "Market graph")
       P.expect(page.craftDetail.frame:IsVisible(), "the craft's detail is still open")
       P.click(page.craftDetail.back)
     end

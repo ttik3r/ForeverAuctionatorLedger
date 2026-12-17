@@ -60,7 +60,7 @@ function UI.CreateCratesList(parent, anchor)
       else
         tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
       end
-      tip:Hint("shift", L["put the crate and its cheapest bundle on the Auctionator List \"%s\""]:format(F.CRATE_LIST))
+      tip:Hint("shift", UI.ShiftHint(L["put the crate and its cheapest bundle on the Auctionator List \"%s\""]:format(F.CRATE_LIST)))
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
@@ -89,7 +89,7 @@ function UI.CreateCratesList(parent, anchor)
       end
       if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
-      tip:Hint("shift", L["put it on the Auctionator List \"%s\""]:format(F.WRIT_LIST))
+      tip:Hint("shift", UI.ShiftHint(L["put it on the Auctionator List \"%s\""]:format(F.WRIT_LIST)))
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist

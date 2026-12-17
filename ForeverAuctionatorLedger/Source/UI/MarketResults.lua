@@ -401,7 +401,7 @@ function UI.CreateMarketResults(parent, mv)
         if not d or d.kind ~= "item" then return end
         if button == "RightButton" then
           mv:RowMenu(d, self)
-        elseif not UI.TakeItemClick(d.itemID) then -- an item box with focus takes a shift-click
+        elseif not (UI.TakeItemClick(d.itemID) or UI.SearchItemClick((d.vk and d.link) or d.itemID, d.displayName)) then -- an item box with focus takes a shift-click; the AH open: the Shopping tab searches it
           mv.keyIntent = true
           mv:Select(d.key)
         end

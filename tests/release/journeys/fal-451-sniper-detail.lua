@@ -61,7 +61,7 @@ end
 return {
   name = "fal-451-sniper-detail",
   title = "A Sniper player clicks a scan result, a Recommended deal and a Flips row and reads why each is a deal",
-  covers = { "fal-451-sniper-detail" },
+  covers = { "fal-451-sniper-detail", "fal-612-market-graph" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)
@@ -122,10 +122,10 @@ return {
     checksListed(P, A, dp.detail, "scan listing")
     P.look("Sniper scan with its detail pane", { P.window() })
 
-    P.step("the pane's Item details opens the item's peek, and reading the pane buys nothing")
+    P.step("the pane's Market graph opens the item's peek, and reading the pane buys nothing")
     P.click(dp.detail.item)
     local peek = P.window().peek
-    P.expect(peek and peek.frame:IsVisible(), "Item details opens the item's peek")
+    P.expect(peek and peek.frame:IsVisible(), "Market graph opens the item's peek")
     P.click({ text = A.L["Close"], within = peek.frame })
     P.expect(not peek.frame:IsVisible() and dp.detail.frame:IsVisible(), "the pane is still there after the peek closes")
     P.eq(P.calls(nil, start + 1), 0, "reading the pane made no purchase or post call")

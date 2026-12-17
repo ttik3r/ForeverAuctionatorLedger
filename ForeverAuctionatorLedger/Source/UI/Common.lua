@@ -319,6 +319,21 @@ function UI.SearchOnAH(name)
   if not ok then A.Print(L["can't search the AH: %s"]:format(tostring(why))) end
 end
 
+-- A Shift-click on an item while the AH is open (FAL-612) searches it on Auctionator's Shopping tab: from a row of any
+-- page of the window, a bag item or a chat link. item: a link or an item id; name: the row's item name when neither
+-- gives one. False, and nothing done, while Shift is up, the AH is closed or a chat box takes the link.
+function UI.SearchItemClick(item, name)
+  if not (IsShiftKeyDown and IsShiftKeyDown()) or not UI.AHOpen() or UI.ChatBoxActive() then return false end
+  local link = type(item) == "string" and item or nil
+  local id = type(item) == "number" and item or A.Util.ItemIDFromLink(link)
+  if not (link or id or name) then return false end
+  UI.SearchOnAH(A.Util.NameFromLink(link) or (id and A.Market.NameOf(id)) or name)
+  return true
+end
+
+-- The Shift hint of a row whose Shift-click does something else while the AH is closed (other: that action).
+function UI.ShiftHint(other) return UI.AHOpen() and L["search the AH"] or other end
+
 -- After sending a named list: what happened on Auctionator's side, when it is not in sync yet.
 local function shoppingSyncNote(why, listName)
   if not why then return end

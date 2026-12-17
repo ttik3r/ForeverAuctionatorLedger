@@ -4053,6 +4053,41 @@ if arow then
   IsShiftKeyDown = oldShift
 end
 
+-- FAL-612: with the AH open a Shift-click on an item searches it on Auctionator's Shopping tab and the page stays: a row of
+-- any page (Activity here) and a bag or chat link while the window is open. With the AH closed it searches nothing.
+if arow then
+  goTo("Activity", "activity")
+  local api = Auctionator.API.v1
+  local oldShift, oldSearch, searched = IsShiftKeyDown, api.MultiSearchExact, nil
+  api.MultiSearchExact = function(_, names) searched = names end
+  IsShiftKeyDown = function() return true end
+  PG.ensureAH(); local wasOpen = A.UI.AHOpen()
+  if wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2) end
+  local r = rowWhere(function(d) return d.itemName ~= nil and type(d.itemID) == "number" end)
+  check(r, "no Activity item row to shift-click")
+  if r then
+    local d = r._pgData
+    local want = A.Util.NameFromLink(d.link) or A.Market.NameOf(d.itemID) or d.itemName
+    click(r, "activity row (shift, AH closed)")
+    check(searched == nil, "a Shift-click with the AH closed must not search the AH")
+    AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3)
+    goTo("Activity", "activity")
+    r = rowWhere(function(x) return x.itemID == d.itemID and x.itemName ~= nil end)
+    click(r, "activity row (shift, AH open)")
+    check(searched and searched[1] == want, "a Shift-click with the AH open should search " .. tostring(want) .. " on the Shopping tab, got " .. tostring(searched and searched[1]))
+    check(view.page == "activity", "a Shift-click with the AH open must leave the page as it was, not " .. tostring(view.page))
+    searched = nil
+    HandleModifiedItemClick("|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r"); tickSeconds(0.1)
+    check(searched and searched[1] == "Linen Cloth", "a shift-clicked bag or chat link with the AH open should search it on the Shopping tab")
+    check(view.page == "activity", "a shift-clicked link with the AH open must not switch the window to Market")
+    AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  end
+  do local w = A.UI.GetWindow(); if w and w.peek and w.peek.frame:IsShown() then w.peek:Close() end end
+  IsShiftKeyDown, api.MultiSearchExact = oldShift, oldSearch
+  if wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2) end
+  checkNoErrors("shift-click search")
+end
+
 -- Activity multi-select: Ctrl-click toggles, Shift-click extends a range, the footer sums, Clear drops it
 do
   goTo("Activity", "activity")
@@ -4549,9 +4584,9 @@ do
       check(pt:find("open the Blackwater and scan there", 1, true), "Flips: the pane should say where to buy")
       local shown, keptShow = nil, UIm.PeekItem
       UIm.PeekItem = function(id) shown = id end
-      click(dp.detail.item, "Item details"); tickSeconds(0.2)
+      click(dp.detail.item, "Market graph"); tickSeconds(0.2)
       UIm.PeekItem = keptShow
-      check(shown == 2589, "Flips: Item details should open the item, got " .. tostring(shown))
+      check(shown == 2589, "Flips: Market graph should open the item, got " .. tostring(shown))
     end
     click(dp.riskyButton, "Hide low-trust"); tickSeconds(0.2)
     check(#dp.flips == 3 - low, "Flips: hiding risky should drop the low-trust rows again")
@@ -4892,9 +4927,9 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
     do -- a key that is no item (a pet) has no item peek to open
       dp.detail:Show({ kind = "flip", itemID = nil, facts = { { key = "lowest", label = "Buy at Blackwater", text = "1g" } } }, "A Pet")
       tickSeconds(0.1)
-      check(not dp.detail.item:IsShown(), "Item details must be hidden for a row with no item")
+      check(not dp.detail.item:IsShown(), "Market graph must be hidden for a row with no item")
       dp:RefreshDetail(); dp.detailRow = nil; dp:RefreshDetail(); tickSeconds(0.1)
-      check(dp.detail.item:IsShown(), "Item details should come back for a row with an item")
+      check(dp.detail.item:IsShown(), "Market graph should come back for a row with an item")
     end
     check(dp.rlist.frame:GetWidth() < listW and dp.rlist.frame:GetRight() <= dp.detail.frame:GetLeft() + 1,
       "the pane should narrow the results, not cover them")
@@ -5272,7 +5307,7 @@ do
   end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
-    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Item details peeks at the product
+    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Market graph peeks at the product
     click(crow, "crafts row"); tickSeconds(0.3); checkNoErrors("craft detail")
     local cd = dp.craftDetail
     check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
@@ -5312,9 +5347,9 @@ do
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
     do
       local row = dp.craftDetail.row
-      click(visibleButton("Item details"), "craft detail Item details"); tickSeconds(0.2)
+      click(visibleButton("Market graph"), "craft detail Market graph"); tickSeconds(0.2)
       check(view.page == "goldmaking" and win.peek and win.peek.frame:IsVisible() and win.peek:Key() == tostring(row.itemID),
-        "craft detail Item details should peek at the product and keep the page")
+        "craft detail Market graph should peek at the product and keep the page")
       win.peek:Close()
     end
     goTo("Crafts", "goldmaking")
