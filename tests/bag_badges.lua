@@ -1,6 +1,6 @@
 -- Tests for bag badges (Source/Ledger/BagBadges.lua, FAL-563): the code each way shows, the way the Bags page would
 -- give an item, and the verdict cache (priced once per item, again after the bags, the AH, the records or the modules
--- change; the old way shows while it is priced again).
+-- change; the old way shows while it is priced again), and BetterBags' item buttons drawing them (FAL-585).
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local BB, SA = A.BagBadges, A.SellAdvisor
@@ -147,5 +147,85 @@ return function(A, eq, fresh, NOW)
   eq(BB.Action(link(600)), nil, "no badge with the setting off")
 
   BB.Compute, BI.Refresh = realCompute, realRefresh
+  fresh()
+
+  -- ## BetterBags (FAL-585): its item buttons get the badge from the item data each draw gives them
+  db = A.DB.Get()
+  local realLibStub, realHook, realAH = LibStub, hooksecurefunc, A.Util.AH
+  local ah
+  A.Util.AH = function() return ah end
+  BB.Compute = function() return way end
+  local pending = {}
+  BB.after = function(_, fn) pending[#pending + 1] = fn end
+  local function settle() while #pending > 0 do table.remove(pending, 1)() end end
+  function hooksecurefunc(owner, name, fn)
+    local orig = owner[name]
+    owner[name] = function(...) local r = orig(...); fn(...); return r end
+  end
+  local itemFrame = { itemProto = {}, activeItems = {} }
+  local bbAddon = { GetModule = function(_, name) return name == "ItemFrame" and itemFrame or nil end }
+  local ace = { GetAddon = function(_, name) return name == "BetterBags" and bbAddon or nil end }
+  LibStub = function(name) return name == "AceAddon-3.0" and ace or nil end
+  local function fontString()
+    local fs = { shown = false }
+    function fs:SetText(t) self.text = t end
+    function fs:GetText() return self.text end
+    function fs:SetTextColor() end
+    function fs:ClearAllPoints() end
+    function fs:SetPoint(p) self.point = p end
+    function fs:Show() self.shown = true end
+    function fs:Hide() self.shown = false end
+    return fs
+  end
+  local function newItem()
+    local it = setmetatable({ button = { CreateFontString = function() return fontString() end },
+      frame = { IsShown = function() return true end } }, { __index = itemFrame.itemProto })
+    itemFrame.activeItems[it] = true
+    return it
+  end
+  local function data(id, bag, slot) return { bagid = bag, slotid = slot, itemInfo = { itemLink = link(id), isBound = false } } end
+  local function badge(it) local fs = it.button.falBadge; return fs and fs.shown and fs.text or nil end
+  local drawn = newItem()
+  drawn.currentData = data(700, 0, 1) -- drawn before the badges went on
+  way = "ah"
+  db.settings.bagBadges = true
+  local ok = pcall(BB.Apply)
+  eq(ok, true, "a BetterBags whose item buttons lack SetItemFromData: no error")
+  settle()
+  eq(badge(drawn), nil, "a BetterBags whose item buttons lack SetItemFromData: no badge")
+  function itemFrame.itemProto:SetItemFromData(_, d) self.currentData = d end
+  function itemFrame.itemProto:ResetVisuals() self.currentData = nil end
+  BB.Apply(); settle()
+  eq(badge(drawn), "AH", "a button BetterBags drew before the badges went on gets one")
+  local it = newItem()
+  it:SetItemFromData({}, data(701, 0, 2)); settle()
+  eq(badge(it), "AH", "a BetterBags draw gets the badge")
+  it.button.falBadge:Hide()
+  it:SetItemFromData({}, data(701, 0, 2))
+  eq(badge(it), "AH", "BetterBags drawing the button again keeps it")
+  ah = "blackwater"
+  way = "vendor"
+  BB.Invalidate(); settle()
+  eq(badge(it), "V", "a reprice redraws BetterBags' buttons")
+  way = "ah"
+  BB.Invalidate(); settle()
+  eq(badge(it), "BW", "BW at the Blackwater AH")
+  it:SetItemFromData({}, { bagid = 0, slotid = 2, isItemEmpty = true })
+  eq(badge(it), nil, "an empty slot has none")
+  it:SetItemFromData({}, data(701, 0, 2))
+  it:ResetVisuals()
+  eq(badge(it), nil, "BetterBags blanking the button takes it away")
+  it:SetItemFromData({}, data(701, 0, 2))
+  A.Modules.Set("bags", false)
+  eq(badge(it) or badge(drawn), nil, "the Bags module off takes them away")
+  A.Modules.Set("bags", true); settle()
+  eq(badge(it), "BW", "back with the Bags module")
+  db.settings.bagBadges = nil
+  BB.Apply()
+  eq(badge(it) or badge(drawn), nil, "off takes them away")
+  it:SetItemFromData({}, data(701, 0, 2))
+  eq(badge(it), nil, "no badge drawn while off")
+  LibStub, hooksecurefunc, A.Util.AH = realLibStub, realHook, realAH
+  BB.Compute, BB.after = realCompute, realAfter
   fresh()
 end
