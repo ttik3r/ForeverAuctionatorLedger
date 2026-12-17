@@ -1,6 +1,7 @@
 -- The sale, won and undercut cards (centred on the stack's line since FAL-599) sit flush against any screen edge or corner (FAL-485): the stack hangs from the corner
--- nearest to where it is dropped and grows away from that edge, however wide or tall it is. The cards have an even border
--- in every skin, are 25% larger than the game's own highlight text, wrap a long item name instead of cutting it, and a
+-- nearest to where it is dropped and grows away from that edge, however wide or tall it is. The cards wear the skin's title
+-- plaque frame on all four sides (FAL-607: Stone a bronze bevel, Classic the tooltip border, the others a thin line), are
+-- 25% larger than the game's own highlight text, wrap a long item name instead of cutting it, and a
 -- sale reads "2s 75c · mail in ~1h" without "after the cut".
 local SILK, LINEN = 4306, 2589
 local EV = "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION"
@@ -26,7 +27,7 @@ end
 
 return {
   name = "fal-485-toast-edge",
-  title = "The sold, won and undercut cards sit flush in every corner of the screen, wrap long names and share one border",
+  title = "The sold, won and undercut cards sit flush in every corner of the screen, wrap long names and wear the skin's frame",
   covers = { "fal-485-toast-edge" },
   features = { "Alerts and chat" },
   boot = { pro = false },
@@ -36,7 +37,12 @@ return {
     local U = A.Util
     local sw, sh = UIParent:GetRight(), UIParent:GetTop()
 
-    P.game("an own auction of Silk Cloth, 1 for 2s 90c; sounds are muted", function()
+    P.game("the game's BackdropTemplate, which Classic's tooltip border needs; an own auction of Silk Cloth, 1 for 2s 90c; sounds are muted", function()
+      BackdropTemplateMixin = BackdropTemplateMixin or {}
+      P.PG.templates.BackdropTemplate = P.PG.templates.BackdropTemplate or { apply = function(f)
+        function f:SetBackdrop(b) self.backdrop = b end
+        function f:SetBackdropBorderColor(r, g, b, a) self.backdropBorder = { r, g, b, a } end
+      end }
       P.db().owned = { [U.Char()] = { t = time(), list = {
         { auctionID = 77, itemID = SILK, qty = 1, buyout = 290, status = 0, ilvl = 0, suffix = 0 } } } }
       P.db().settings.alertSound = false
@@ -59,10 +65,30 @@ return {
     local _, bigSmall = first.detail:GetFont()
     P.expect(math.abs(bigSmall - baseSmall * 1.25) <= 1, "the line under it is 25% larger: " .. tostring(bigSmall) .. " against " .. tostring(baseSmall))
 
-    P.step("the border is one even line on all four sides in every skin")
+    P.step("the border is the skin's title plaque frame on all four sides in every skin")
+    local function near(a, b) return math.abs(a - b) < 0.5 end
     for _, skin in ipairs(A.UI.Themes.order) do
       P.skin(skin)
-      P.eq(first.panel.edge.kind, "line", skin .. ": the card's border is an even line, not a bevel")
+      local p, sp = first.panel, A.UI.Skin.theme.plaque
+      local tip = p.tip and p.tip:IsShown()
+      local cl, cb, cw, ch = first:GetRect()
+      if sp.edge == "tooltip" then
+        if P.expect(tip, skin .. ": the card wears the stock tooltip border") then
+          local l, b, w, h = p.tip:GetRect()
+          P.expect(near(l, cl) and near(b, cb) and near(w, cw) and near(h, ch), skin .. ": the tooltip border lies on all four edges of the card")
+        end
+      else
+        P.expect(not tip, skin .. ": no tooltip border")
+        local e = p.edge
+        if sp.edge == "bevel" then
+          P.expect(e.kind == "bevel" and e.c1 == sp.light and e.c2 == sp.dark and e.innerColor == sp.trim,
+            skin .. ": the card's border is the plaque's bevel and trim", tostring(e.kind))
+        else
+          P.expect(e.kind == "line" and e.c1 == sp.border, skin .. ": the card's border is the plaque's even line", tostring(e.kind))
+        end
+        local fl, fb, fw, fh = p.bg:GetRect()
+        P.expect(near(fl, cl) and near(fb, cb) and near(fw, cw) and near(fh, ch), skin .. ": the fill covers the card up to the border")
+      end
     end
     P.skin("stone")
     P.click(first)
