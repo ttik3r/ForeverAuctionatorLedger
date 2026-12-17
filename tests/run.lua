@@ -3343,6 +3343,7 @@ dofile("tests/farming.lua")(A, eq, fresh, NOW)
 dofile("tests/place_points.lua")(A, eq, fresh, NOW)
 dofile("tests/rename.lua")(A, eq, fresh, NOW)
 dofile("tests/char_keys.lua")(A, eq, fresh, NOW)
+dofile("tests/surname_realm_key.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -3830,9 +3831,9 @@ do
   eq(U.Char(), "Aldric Stonehand-Hardcore", "one real realm recorded (Unknown skipped): that one")
   U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
   AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-RP"] = { [1] = 1 } }
-  eq(U.Char(), "Aldric-Stonehand", "two other realms recorded: no guess")
+  eq(U.Char(), "Aldric Stonehand-PvP", "two other realms recorded: no guess among them, this client's ruleset (FAL-593)")
   U.ResetCharCache(); AHLEDGER_DB.gold = {}; AHLEDGER_DB.lastChar = nil
-  eq(U.Char(), "Aldric-Stonehand", "no record of the full name: the client's answer")
+  eq(U.Char(), "Aldric Stonehand-PvP", "no record of the full name: the surname joins the first name on this ruleset (FAL-593)")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
