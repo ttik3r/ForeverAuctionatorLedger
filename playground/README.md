@@ -17,6 +17,7 @@ open http://localhost:8000/playground/
 - Art: `python3 playground/fetch_art.py` (repo root, about 0.8 MB) downloads the item and spell icons, the tiled rock, marble and dialog backgrounds, the auctioneer coin stack on the nav's Shopping list button, the AH panel's side tab frame, and converts the addon's `Media/Cog.tga` into `art/` (git-ignored: the images are Blizzard's). Item icons are cropped by `SetTexCoord`; `data/icons.lua` names the real icon of each fake item. Anything not downloaded keeps a drawn stand-in (`texStyle` in `wow/render.lua`, `drawItemIcon` and `drawSlate` in `app.js`); other textures (borders, buttons, checkmarks) are always stand-ins. `Media/Goblinomics.tga` is drawn from the committed `playground/media/goblinomics.png` (the `IMAGES` table in `app.js`).
 - `?skin=blizzard` picks a skin (stone, blizzard = Classic, terminal).
 - `?locale=zhCN` runs the add-on in another client language (esES, ruRU, zhCN, zhTW; default enUS).
+- `?alts=24` adds characters up to that count (more than 5; surnamed and bare names), each with gold, worth, bags, professions and a share of the other alts' records, to see every character list with many alts. Headless: `FAL_ALTS=24 lua5.1 scripts/real_smoke.lua --layout-only`.
 - Screenshots go in `screenshots/` (git-ignored).
 
 ## Real Auctionator (optional)

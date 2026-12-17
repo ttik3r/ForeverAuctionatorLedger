@@ -300,12 +300,18 @@ function Driver.new(ctx)
     end
     return out
   end
-  -- Clicks the open menu's entry `label` (exact, else the first that starts with it).
+  -- Clicks the open menu's entry `label` (exact, else the first that starts with it); a long menu scrolls (UI.OpenMenu),
+  -- and the wheel brings an entry below its fold into view, as a player would.
   function P.pick(label)
-    local hit
-    for _, e in ipairs(P.menu()) do if e.label == label then hit = e; break end end
-    if not hit then
-      for _, e in ipairs(P.menu()) do if e.label:sub(1, #label) == label then hit = e; break end end
+    local function find()
+      for _, e in ipairs(P.menu()) do if e.label == label then return e end end
+      for _, e in ipairs(P.menu()) do if e.label:sub(1, #label) == label then return e end end
+    end
+    local hit = find()
+    local m = PG.menu
+    while not hit and P.menuOpen() and m._entries and m._off < #m._entries - m._vis do
+      P.wheel(m, -1)
+      hit = find()
     end
     if not hit then
       local names = {}

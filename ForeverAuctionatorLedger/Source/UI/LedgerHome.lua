@@ -48,17 +48,16 @@ local WINDOW_NAME = { [1] = L["24 hours"], [3] = L["3 days"], [7] = L["7 days"] 
 local WINDOW_SHORT = { [1] = L["24h"], [3] = L["72h"], [7] = L["7d"] }
 
 -- ## Wealth ----------------------------------------------------------------------
+-- The character rows that fit show; with more characters the wheel scrolls them (FAL-639), Total and Stock stay put.
 function UI.LedgerWealth(parent, ctx)
   local p = S.Panel(parent, { title = L["Wealth"] })
   local W = { panel = p, rows = {} }
-  local MAXR = 10
   local head = CreateFrame("Frame", nil, p)
   W.head = head
   head.trend = S.Text(head, S.FONT_LABEL, "CENTER", C.muted); head.trend:SetText(L["TREND"])
   head.total = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted); head.total:SetText(L["TOTAL"])
   head.delta = S.Text(head, S.FONT_LABEL, "RIGHT", C.muted)
-  local function row(i)
-    if W.rows[i] then return W.rows[i] end
+  local function newRow()
     local r = button(p)
     r.name = S.Text(r, S.FONT_SMALL)
     r.spark = S.Sparkline(r, 60, 12)
@@ -76,10 +75,13 @@ function UI.LedgerWealth(parent, ctx)
       tip:Line(L["Δ = records + stock value change"], "dim", true)
       tip:Show()
     end)
-    W.rows[i] = r
     return r
   end
-  local total = row(MAXR + 1)
+  local function row(i)
+    if not W.rows[i] then W.rows[i] = newRow() end
+    return W.rows[i]
+  end
+  local total = newRow()
   total.rule = total:CreateTexture(nil, "ARTWORK")
   total.rule:SetHeight(1)
   total.rule:SetPoint("TOPLEFT", total, "TOPLEFT", SP.xs, 0)
@@ -142,7 +144,8 @@ function UI.LedgerWealth(parent, ctx)
     held.items[i] = it
   end
   held.foot = S.Text(held, S.FONT_SMALL, "LEFT", C.muted); held.foot:SetWordWrap(false)
-  local data, H, window
+  local data, H, window, names, fill
+  W.scroll = S.RowScroller(p, function() W:Layout() end)
 
   local function placeRow(r, y, w, inset)
     local lh = rowH()
@@ -212,16 +215,19 @@ function UI.LedgerWealth(parent, ctx)
     head.trend:ClearAllPoints(); head.trend:SetPoint("RIGHT", head, "RIGHT", -SP.s - 2 * SP.xs - dw - math.ceil(w * 0.22), 0); head.trend:SetWidth(math.max(70, textW(head.trend)))
     head.delta:SetText(L["Δ %s"]:format(UI.ShortRangeName(UI.Range()) or ""))
     local y = headY + lh
-    local shown = math.min(#data.rows, fit, MAXR)
-    for i = 1, MAXR do
-      local r = W.rows[i]
-      if r then r:SetShown(i <= shown) end
-      if i <= shown then
-        r = row(i)
+    local shown = math.min(#data.rows, fit)
+    local off = W.scroll:Set(#data.rows, shown)
+    for i = 1, math.max(shown, #W.rows) do
+      local d = i <= shown and data.rows[off + i] or nil
+      local r = d and row(i) or W.rows[i]
+      r:SetShown(d ~= nil)
+      if d then
+        fill(r, d, A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
         placeRow(r, y, w)
         y = y + lh
       end
     end
+    W.scroll:Place(headY + lh, shown * lh)
     placeRow(total, y + 2, w)
     y = y + lh + 4
     stock:ClearAllPoints()
@@ -232,8 +238,7 @@ function UI.LedgerWealth(parent, ctx)
     W.shown = shown
   end
 
-  local names
-  local function fill(r, d, title)
+  function fill(r, d, title)
     r.d = d
     r.name:SetText(title)
     r.total:SetText(U.CoinsCompact(d.value))
@@ -248,10 +253,6 @@ function UI.LedgerWealth(parent, ctx)
     H = DD.HeldBlock(storage, window)
     names = {}
     for _, d in ipairs(data.rows) do names[#names + 1] = d.char end
-    for i, d in ipairs(data.rows) do
-      if i > MAXR then break end
-      fill(row(i), d, A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
-    end
     fill(total, data.total, L["Total"])
     stock:SetShown(capitalLine ~= nil)
     stock.summary, stock.R = capitalLine, capitalR

@@ -66,7 +66,8 @@ end
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit", "choice".
 -- col: key, title, weight | width, align, kind, firstAsc, nosort, drop (a fixed column that may hide when the list is
 -- too narrow for every column; the highest drop goes first), shown() -> bool (false hides the column: header,
--- cells and width; call list:Reflow() after what it reads changes), text(row) -> string,
+-- cells and width; call list:Reflow() after what it reads changes), text(row) -> string, short(row) -> the shorter
+-- text a text cell shows when text's does not fit its width (a flexible column: "Ysmera +2" for "Ysmera, Cassiel +1"),
 -- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar), color (bar: a Skin colour name; default
 -- green / orange / red by the value, for rates),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
@@ -103,6 +104,14 @@ local function flexMin(list)
   return list.tall and list.opts.tallMinFlex or list.opts.minFlex or MIN_FLEX
 end
 
+-- A text cell's text: col.text, or col.short when that does not fit the cell (measured again on each relayout).
+local function setText(cell, col, data)
+  cell.fs:SetText(col.text(data) or "")
+  if not col.short then return end
+  local w = cell.fs:GetWidth() or 0
+  if w > 0 and (cell.fs:GetUnboundedStringWidth() or 0) > w then cell.fs:SetText(col.short(data) or "") end
+end
+
 local function relayout(list, row)
   if not row.cells then return end
   local h = list.rowH
@@ -125,6 +134,7 @@ local function relayout(list, row)
     cell.frame:ClearAllPoints()
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
     cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)
+    if col.short and row.data then setText(cell, col, row.data) end
     if cell.icon then
       local icon = (list.tall and S.RowH(list.baseH) or h) - 8 -- two lines tall, the icon stays the size of a one-line row's
       cell.icon:SetSize(icon, icon)
@@ -297,7 +307,7 @@ local function fillCell(cell, col, data)
     cell.fs:SetText(v and string.format("%.0f%%", v * 100) or (col.empty and col.empty(data)) or S.Color("-", "dim"))
     fitBar(cell)
   else
-    cell.fs:SetText(col.text(data) or "")
+    setText(cell, col, data)
   end
 end
 

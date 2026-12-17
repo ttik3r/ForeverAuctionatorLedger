@@ -170,6 +170,17 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(known, ","), "C-Realm,E-Realm", "knows it: our scan and the recipe cache's knowers")
   eq(table.concat(can, ","), "A-Realm", "can learn: the skill it needs and not known (B is short of skill, D has no Tailoring)")
   eq(RS.Names(known, RS.Chars(db)), "C, E", "one realm: names without it")
+  -- FAL-639: a Known by cell has room for first names only; the third and later are a count
+  local four = { "Thalindra Moonwhisper-Normal", "Valdrin Stormcaller-PvP", "Bram-Normal", "Cassiel-Normal" }
+  eq(RS.FirstNames(four, four, 2), "Thalindra, Valdrin +2", "first names, surname and realm dropped, the rest counted")
+  eq(RS.FirstNames({ "Thalindra Moonwhisper-Normal" }), "Thalindra", "one character: its first name")
+  -- a first name two of the account's characters share is no name: theirs fall back to the short name that tells them apart
+  local kors = { "Kor-Normal", "Kor-PvP" }
+  eq(RS.FirstNames(kors, kors), "Kor-Normal, Kor-PvP", "the same name on two rulesets keeps the ruleset")
+  local acct = { "Thalindra Moonwhisper-Normal", "Thalindra Stormcaller-Normal", "Bram-Normal" }
+  eq(RS.FirstNames(acct, acct, 2), "Thalindra Moonwhisper, Thalindra Stormcaller +1", "a shared first name keeps the surname")
+  eq(RS.FirstNames({ "Thalindra Moonwhisper-Normal", "Bram-Normal" }, acct), "Thalindra Moonwhisper, Bram",
+    "the name is shared with a character outside the cell: still the surname; Bram's own is unique")
 
   -- ## Profit and payback
   eq(RS.Payback(1000, 300), 4, "payback rounds up")

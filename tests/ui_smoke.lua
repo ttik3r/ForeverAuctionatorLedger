@@ -239,8 +239,19 @@ local function openMenu(opener, what)
   end
   return entries
 end
+-- The row showing entry `text`; a long menu scrolls (UI.OpenMenu), so the wheel over it brings an entry below the
+-- fold into view, as a player would.
 local function menuEntry(entries, text)
-  for _, r in ipairs(entries) do if r.txt:GetText() == text then return r end end
+  local function find() for _, r in ipairs(entries) do if r:IsShown() and r.txt:GetText() == text then return r end end end
+  local m = PG.menu
+  if not (m and m:IsShown() and m._entries and #m._entries > m._vis) then return find() end
+  local x, y = m:GetCenter()
+  PG.wheel(x, PG.SH - y, #m._entries) -- from the top
+  for _ = 0, #m._entries - m._vis do
+    local r = find()
+    if r then return r end
+    PG.wheel(x, PG.SH - y, -1)
+  end
 end
 local function visibleSearch()
   for _, e in ipairs(PG.frameOrder()) do
@@ -1712,6 +1723,62 @@ do -- FAL-459: after a text size and a skin change every Ledger panel's first ro
   end
   lp:SetLayout(layout0); tickSeconds(0.3)
   checkNoErrors("panel heads follow the text size and skin")
+end
+do -- FAL-639: Net worth (Simple) and Wealth (Detailed) show the characters that fit; the wheel over the panel brings
+  -- every other one into view while Total stays put, and the thumb beside the rows shows there is more
+  local Sk, DD = A.UI.Skin, A.DeskData
+  local layout0 = DD.Layout(A.UI.Settings(), A.Mode.Pro())
+  local w0, h0 = win:GetSize()
+  win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
+  for _, layout in ipairs({ "simple", "detailed" }) do
+    click(lp.layoutButtons[layout], layout .. " layout"); tickSeconds(0.3)
+    local box = layout == "simple" and lp.worth or lp.wealth
+    local panel, rows, scroll = box.panel, box.rows, box.scroll
+    local totalRow = layout == "simple" and panel.totalLabel or lp.wealth.total
+    local function shownChars(seen)
+      local n = 0
+      for _, r in ipairs(rows) do
+        if visible(r) and r.d then n = n + 1; seen[r.d.char] = true end
+      end
+      return n
+    end
+    local seen = {}
+    local fit = shownChars(seen)
+    check(fit > 0 and fit < scroll.total, string.format("%s at 840x498, largest text: the test needs hidden characters (%d of %d shown)",
+      layout, fit, scroll.total))
+    check(visible(scroll.thumb), layout .. ": the scroll thumb should show while characters are hidden")
+    local top0 = totalRow:GetTop()
+    local x, y = rows[1]:GetCenter() -- the player's pointer over the rows
+    for _ = 1, scroll.total do PG.wheel(x, PG.SH - y, -1); tickSeconds(0.05); shownChars(seen) end
+    local n = 0
+    for _ in pairs(seen) do n = n + 1 end
+    check(n == scroll.total, string.format("%s: the wheel should bring every character into view (%d of %d seen)", layout, n, scroll.total))
+    check(math.abs(totalRow:GetTop() - top0) < 0.5, layout .. ": Total should stay put while the rows scroll")
+    for _ = 1, scroll.total do PG.wheel(x, PG.SH - y, 1) end
+    tickSeconds(0.05)
+    check(scroll.offset == 0, layout .. ": the wheel up should go back to the first character")
+    checkNoErrors(layout .. ": scrolling the character rows")
+  end
+  win:SetSize(w0, h0); Sk.ApplyTextSize(0)
+  lp:SetLayout(layout0); tickSeconds(0.3)
+end
+do -- FAL-639: a menu taller than 3/4 of the screen scrolls (a character list with 24 alts ran off the screen); the wheel
+  -- reaches its last entry
+  local picked
+  A.UI.OpenMenu(lp.layoutButtons.simple, function(_, root)
+    for i = 1, 40 do root:CreateButton("Alt " .. i, function() picked = i end) end
+  end)
+  tickSeconds(0.05)
+  local m = PG.menu
+  check(m and m:IsShown() and m:GetHeight() <= PG.SH * 0.75 + 6 and m:GetBottom() >= 0 and m:GetTop() <= PG.SH,
+    "a 40-entry menu should fit 3/4 of the screen: " .. tostring(m and m:GetHeight()))
+  local x, y = m:GetCenter()
+  for _ = 1, 40 do PG.wheel(x, PG.SH - y, -1) end
+  local last
+  for _, r in ipairs(m._rows) do if r:IsShown() and r.txt:GetText() == "Alt 40" then last = r end end
+  check(last ~= nil, "the wheel should bring the menu's last entry into view")
+  if last then click(last, "the last menu entry") end
+  check(picked == 40, "the scrolled-to entry should be the one picked: " .. tostring(picked))
 end
 checkNoErrors("ledger open")
 

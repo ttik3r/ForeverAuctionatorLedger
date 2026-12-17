@@ -1029,6 +1029,23 @@ function RS.Names(chars, all, max)
   return table.concat(names, ", ")
 end
 
+-- The same for a list cell, first names only ("Aldric, Bram +3"): Forever names are "Name Surname-Realm", and a row's
+-- tooltip names each character in full (FAL-639: two full names did not fit a Known by cell). A first name two of all
+-- (the account's characters; default chars) share shows as RS.Names would ("Kor-PvP", "Thalindra Moonwhisper").
+local function firstName(c) return (c:match("^(.-)%-") or c):match("^%S+") or c end
+function RS.FirstNames(chars, all, max)
+  all, max = all or chars, max or 2
+  local count = {}
+  for _, c in ipairs(all) do local f = firstName(c); count[f] = (count[f] or 0) + 1 end
+  local names = {}
+  for i, c in ipairs(chars) do
+    if i > max then names[#names] = names[#names] .. " +" .. (#chars - max); break end
+    local f = firstName(c)
+    names[#names + 1] = (count[f] or 0) > 1 and A.Inventory.ShortName(c, all) or f
+  end
+  return table.concat(names, ", ")
+end
+
 -- ## Views -------------------------------------------------------------------------------------------------------
 
 -- What a recipe item's tooltip shows, or nil when it is not a profession recipe we know of: { row, where, classic,

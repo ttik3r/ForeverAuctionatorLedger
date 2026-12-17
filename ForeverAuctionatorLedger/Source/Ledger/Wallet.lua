@@ -87,8 +87,10 @@ local function mailAt(r, day)
   return d and day - d <= W.MAIL_DAYS and r.days[d] or 0
 end
 
--- Every day from the first snapshot to today for db[store]: array { uday, value, chars }.
-local function full(db, store, char, now, realm)
+-- Every day from the first snapshot to today for db[store]: array { uday, value }, with breakdown also chars, more and
+-- moreValue: chars holds the W.MAX_BREAKDOWN characters with the most that day, more and moreValue count and sum the
+-- others (FAL-639).
+local function full(db, store, char, now, realm, breakdown)
   local chars = W.Chars(db, char, store, realm)
   local first
   local sorted = {}
@@ -101,18 +103,30 @@ local function full(db, store, char, now, realm)
   end
   if not first then return {} end
   local today = W.DayOf(now)
-  local out, cursor = {}, {}
+  local out, cursor, order = {}, {}, {}
   for i = 1, #chars do cursor[i] = 1 end
+  local fold, per = breakdown and #chars > W.MAX_BREAKDOWN, nil
+  local function richer(a, b) if per[a] ~= per[b] then return per[a] > per[b] end return a < b end
   for d = first, today do
-    local total, per = 0, {}
+    local total = 0
+    per = breakdown and {} or nil
     for i, c in ipairs(chars) do
       local days = sorted[i]
       while days[cursor[i] + 1] and days[cursor[i] + 1] <= d do cursor[i] = cursor[i] + 1 end
       local v = db[store][c][days[cursor[i]]] or 0 -- before the first snapshot: the first value
       total = total + v
-      per[c] = v
+      if per then per[c] = v; order[i] = c end
     end
-    out[#out + 1] = { uday = d, value = total, chars = #chars <= W.MAX_BREAKDOWN and per or nil }
+    local p = { uday = d, value = total, chars = per }
+    if fold then
+      table.sort(order, richer)
+      p.more, p.moreValue = #order - W.MAX_BREAKDOWN, 0
+      for i = W.MAX_BREAKDOWN + 1, #order do
+        p.moreValue = p.moreValue + per[order[i]]
+        per[order[i]] = nil
+      end
+    end
+    out[#out + 1] = p
   end
   return out
 end
@@ -136,9 +150,9 @@ local function cut(points, startT, now)
 end
 
 -- Gold per day from max(startT, first snapshot) to today:
--- { uday, t, value, change, chars = { [char] = copper } }. realm: as in W.Chars.
+-- { uday, t, value, change, chars = { [char] = copper }, more, moreValue } (see full). realm: as in W.Chars.
 function W.Series(db, char, startT, now, realm)
-  return cut(full(db, "gold", char, now, realm), startT, now)
+  return cut(full(db, "gold", char, now, realm, true), startT, now)
 end
 
 -- What a comparison of the wallet with the records since the start of UTC day `day` needs, per character with a gold
@@ -180,7 +194,7 @@ function W.NetWorth(db, char, startT, now, realm)
     local items = byDay[p.uday] or ((firstDay and p.uday < firstDay) and firstItems or 0)
     local mail = 0
     for _, r in ipairs(mails) do mail = mail + mailAt(r, p.uday) end
-    p.gold, p.items, p.mail, p.value, p.chars = p.value, items, mail, p.value + items + mail, nil
+    p.gold, p.items, p.mail, p.value = p.value, items, mail, p.value + items + mail
   end
   return cut(g, startT, now)
 end
