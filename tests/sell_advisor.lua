@@ -29,12 +29,12 @@ return function(A, eq, fresh, NOW)
   eq(wm and wm.gain, 190, "worth waiting for by the difference")
   eq(V.WaitMark(wv, 1000, 0.05), nil, "usual AH equal to today's: vendor still wins, no mark")
   eq(V.WaitMark(wv, 950, 0.05), nil, "usual AH net under the vendor price: no mark")
-  eq(V.WaitMark(wv, 1001, 0.05).gain, 1, "usual net 1c over the vendor price: marked")
+  eq(V.WaitMark(wv, 1001, 0.05).gain > 0.9 and V.WaitMark(wv, 1001, 0.05).gain < 1, true, "usual net 0.95c over the vendor price: marked, nets stay fractional")
   eq(V.WaitMark(wv, nil, 0.05), nil, "no usual price: no mark"); eq(V.WaitMark(wv, 0, 0.05), nil, "usual 0: no mark")
   eq(V.WaitMark(nil, 1200, 0.05), nil, "no verdict: no mark")
   eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 100 }), 2000, 0.05), nil, "AH best: no mark")
   eq(V.WaitMark(V.Compute({ chance = 0.5, de = 5000, canDE = true, vendor = 100 }), 2000, 0.05), nil, "DE best: no mark")
-  eq(V.WaitMark(wv, 1200).net, 1200 - math.floor(1200 * U.Cut("faction")) - 50, "no cut given: the faction AH's")
+  eq(V.WaitMark(wv, 1200).net, 1200 - 1200 * U.Cut("faction") - 50, "no cut given: the faction AH's")
   -- the usual price: the mean of the daily lows over USUAL_DAYS, from USUAL_MIN_DAYS days of data
   local M = A.Market
   local function days(n, low) local t = {}; for i = 1, n do t[i] = { day = i, low = low + i } end; return t end
@@ -49,19 +49,24 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
   eq(r.best, "ah", "faction cut keeps AH")
 
-  -- ## AH held back (FAL-591): a min gain over the vendor, and never for junk with no sale evidence
-  -- AH 900 (market 1000 - 50 cut - 50 deposit risk) against vendor 850: a 50c gain
+  -- ## AH held back (FAL-591, FAL-603): a margin over the vendor, and never for junk with no sale evidence
+  local function near(got, want, msg) eq(got ~= nil and math.abs(got - want) < 1e-9, true, msg .. ": " .. tostring(got) .. " vs " .. want) end
+  -- AH 900 (market 1000 - 50 cut - 50 deposit risk) against vendor 850: a 50c gain, 5.9% of the vendor price
   local base = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 850 }
   local function with(t) local o = {}; for k, x in pairs(base) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
-  r = V.Compute(with({ minGain = 100 }))
-  eq(r.best, "vendor", "AH 50c over the vendor, under a 1s min gain: vendor"); eq(r.net, 850, "at the vendor price")
+  r = V.Compute(with({ margin = 0.1 }))
+  eq(r.best, "vendor", "AH 50c over the vendor, under a 10% margin: vendor"); eq(r.net, 850, "at the vendor price")
   eq(r.ahHeld and r.ahHeld.net, 900, "held AH keeps its net"); eq(r.ahHeld and r.ahHeld.gain, 50, "and its gain over the vendor")
-  eq(r.ahHeld and r.ahHeld.why, "gain", "held for the min gain"); eq(r.runner, nil, "a held AH is no runner-up")
+  eq(r.ahHeld and r.ahHeld.why, "margin", "held for the margin"); eq(r.runner, nil, "a held AH is no runner-up")
+  eq(r.gate, 0.1, "the margin the verdict was held to")
   eq(T.VerdictWord(r) and T.VerdictWord(r):find("VENDOR", 1, true) ~= nil, true, "the verdict word shows with a held AH")
-  eq(RUtext(r):find("min gain", 1, true) ~= nil, true, "runner-up row says the AH lost on the min gain: " .. RUtext(r))
-  eq(V.Compute(with({ minGain = 50 })).best, "ah", "a gain equal to the min gain: AH")
-  eq(V.Compute(with({ minGain = 0 })).best, "ah", "min gain 0: off")
-  eq(V.Compute(with({})).ahHeld, nil, "no min gain given: nothing held")
+  eq(RUtext(r):find("margin", 1, true) ~= nil, true, "runner-up row says the AH lost on the margin: " .. RUtext(r))
+  eq(V.Compute(with({ margin = 50 / 850 })).best, "ah", "a gain equal to the margin: AH")
+  eq(V.Compute(with({ margin = 50 / 850 + 0.001 })).best, "vendor", "a gain just under the margin: vendor")
+  eq(V.Compute(with({ margin = 0 })).best, "ah", "margin 0: off, the AH wins whenever it nets more")
+  eq(V.Compute(with({})).ahHeld, nil, "no margin given: nothing held")
+  eq(V.Compute(with({ margin = -1 })).gate, 0, "a negative margin is none")
+  eq(V.Compute(with({ vendor = 900, margin = 0 })).best, "vendor", "a tie: vendor, margin or none")
   r = V.Compute(with({ vendor = 10, junk = true }))
   eq(r.best, "vendor", "junk: vendor though the AH nets 890c more"); eq(r.ahHeld and r.ahHeld.why, "junk", "held as junk")
   eq(RUtext(r):find("never sold", 1, true) ~= nil, true, "runner-up row says you never sold one: " .. RUtext(r))
@@ -71,18 +76,143 @@ return function(A, eq, fresh, NOW)
   eq(#rows == 2 and rows[1].text:find("beats", 1, true) ~= nil and rows[2].text:find("never sold", 1, true) ~= nil, true,
     "FAL-592: DE over vendor, then the held AH: both rows")
   eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
-  eq(V.Compute(with({ vendor = 950, junk = true, minGain = 100 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
-  -- the wait mark needs the same min gain, and never marks junk
-  wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, minGain = 200 })
-  eq(V.WaitMark(wv, 1200, 0.05), nil, "usual AH 190c over the vendor, under a 2s min gain: no mark")
-  eq(V.WaitMark(wv, 1300, 0.05) ~= nil, true, "usual AH 2s 85c over: marked")
+  eq(V.Compute(with({ vendor = 950, junk = true, margin = 0.25 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
+  eq(V.Compute(with({ vendor = false, margin = 0.25 })).best, "ah", "no vendor: no margin to beat")
+  -- the wait mark needs the same margin, and never marks junk
+  wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, margin = 0.2 })
+  eq(wv.gate, 0.2, "the wait mark reads the verdict's margin")
+  eq(V.WaitMark(wv, 1200, 0.05) ~= nil, true, "usual AH nets 1090, over the vendor's 1080 needed: marked")
+  eq(V.WaitMark(wv, 1180, 0.05), nil, "usual AH nets 1071 against the 1080 the 20% margin needs: no mark")
+  wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, margin = 0.25 })
+  eq(V.WaitMark(wv, 1200, 0.05), nil, "usual AH 190c over the vendor, under a 25% margin: no mark")
+  eq(V.WaitMark(wv, 1300, 0.05) ~= nil, true, "usual AH 285c over: marked")
   eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, junk = true }), 5000, 0.05), nil,
     "junk: no wait mark")
-  -- the setting: off (0) unset (FAL-596: when in doubt the AH wins), a set amount holds
-  eq(V.MinGain(nil), 0, "no settings: off"); eq(V.MinGain({}), 0, "unset: off")
-  eq(V.Compute({ chance = 0.9, market = 87, cut = 0.05, deposit = 1, vendor = 20, minGain = V.MinGain({}) }).best, "ah",
-    "a reagent at 87c against a 20c vendor, no setting: AH")
-  eq(V.MinGain({ verdictMinGain = 0 }), 0, "0: off"); eq(V.MinGain({ verdictMinGain = 2500 }), 2500, "a set amount")
+  -- the settings (FAL-603): the defaults, and every switch
+  local s = V.Settings(nil)
+  eq(V.DEFAULT_MARGIN, 25, "the default margin is 25%")
+  eq(s.margin, 0.25, "no settings: a 25% margin")
+  eq(s.priceNow and s.deMargin and s.relist and s.stackChance and s.junk, true, "no settings: every policy on")
+  eq(V.Settings({}).margin, 0.25, "unset: the default")
+  eq(V.Settings({ verdictMargin = 0 }).margin, 0, "0: off"); eq(V.Settings({ verdictMargin = 40 }).margin, 0.4, "a set percent")
+  eq(V.Settings({ verdictMargin = 5000 }).margin, 10, "capped at 1000%")
+  eq(V.Settings({ verdictMargin = -5 }).margin, 0.25, "negative: the default"); eq(V.Settings({ verdictMargin = "x" }).margin, 0.25, "text: the default")
+  eq(V.Settings({ verdictMargin = 0 / 0 }).margin, 0.25, "NaN: the default")
+  for key, field in pairs({ verdictPriceNow = "priceNow", verdictDEMargin = "deMargin", verdictRelist = "relist",
+    verdictStackChance = "stackChance", verdictJunk = "junk" }) do
+    local off = V.Settings({ [key] = false })
+    eq(off[field], false, key .. " false: off")
+    eq(V.Settings({ [key] = true })[field], true, key .. " true: on")
+    for k2, f2 in pairs({ verdictPriceNow = "priceNow", verdictDEMargin = "deMargin", verdictRelist = "relist",
+      verdictStackChance = "stackChance", verdictJunk = "junk" }) do
+      if k2 ~= key then eq(off[f2], true, key .. " false leaves " .. f2 .. " on") end
+    end
+  end
+  eq(V.Compute({ chance = 0.9, market = 87, cut = 0.05, deposit = 1, vendor = 20, margin = V.Settings({}).margin }).best, "ah",
+    "a reagent at 87c against a 20c vendor, default settings: AH")
+
+  -- ## Nets stay fractional (FAL-603): no flooring of the cut, no rounding of the deposit loss
+  r = V.Compute({ chance = 0.7, market = 19, cut = 0.05, deposit = 3 })
+  near(r.net, 19 * 0.95 - 3 * 0.3, "AH net: 19c less 5% less 30% of a 3c deposit"); near(r.options.ah.cut, 0.95, "the cut is 0.95c, not 0")
+  near(r.options.ah.depositLoss, 0.9, "the deposit loss is 0.9c, not 1")
+  near(V.Compute({ chance = 1, de = 13, canDE = true, cut = 0.05 }).net, 12.35, "DE net is 13c less 5%")
+  -- under 20c the old verdict floored the cut to 0 and let the AH win by a copper: a 10c item against a 10c vendor
+  eq(V.Compute({ chance = 0.9, market = 10, cut = 0.05, deposit = 0, vendor = 10 }).best, "vendor", "10c at the AH after its cut is under a 10c vendor")
+
+  -- ## Price now (FAL-603): P = min(V, max(C, V - MAD)), the AH way priced at today's price, never under V - MAD
+  local bandage = { market = 12, current = 10, mad = 2, vendor = 10, deposit = 6, chance = 0.9, cut = 0.05, margin = 0.25, priceNow = true,
+    relist = true, deMargin = true }
+  local function bag(t) local o = {}; for k, x in pairs(bandage) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
+  r = V.Compute(bag({}))
+  eq(r.best, "vendor", "Linen Bandage, the AH and the vendor both pay 10c: vendor"); eq(r.options.ah.price, 10, "priced at today's 10c")
+  eq(r.options.ah.market, 12, "the market value is kept")
+  near(r.options.ah.net, 10 * 0.95 - 6 * 0.1 / 0.9, "bandage AH net: 9.5c less the relist deposit loss")
+  eq(r.ahHeld, nil, "an AH under the vendor is not 'held': it just loses")
+  r = V.Compute(bag({ priceNow = false, margin = 0 }))
+  eq(r.best, "ah", "price now and margin off: the bandage is AH again, as before the fix"); eq(r.options.ah.price, 12, "priced at the market value")
+  r = V.Compute(bag({ priceNow = false }))
+  eq(r.best .. "/" .. tostring(r.ahHeld and r.ahHeld.why), "vendor/margin", "price now off, 25% margin: 10.7c is under 12.5c")
+  eq(V.Compute(bag({ current = 20 })).options.ah.price, 12, "today's price over the value: the value")
+  eq(V.Compute(bag({ current = 1 })).options.ah.price, 10, "a dump at 1c: never under V - MAD")
+  eq(V.Compute(bag({ current = false })).options.ah.price, 12, "no current price: the value")
+  eq(V.Compute(bag({ mad = false })).options.ah.price, 12, "no volatility: the value")
+  eq(V.Compute(bag({ current = 11 })).options.ah.price, 11, "today's price between V - MAD and V: today's price")
+  r = V.Compute({ market = 24, current = 24, mad = 3, vendor = 13, deposit = 7, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
+  eq(r.best, "ah", "Linen Cloth: V 24, C 24, vendor 13: AH"); eq(r.options.ah.price, 24, "priced at the value")
+  r = V.Compute({ market = 87, current = 87, mad = 8, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
+  eq(r.best, "ah", "Earthroot: V 87, C 87, vendor 20: AH")
+  r = V.Compute({ market = 87, current = 1, mad = 8, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
+  eq(r.best, "ah", "Earthroot dumped to 1c: still AH"); eq(r.options.ah.price, 79, "priced at V - MAD")
+
+  -- ## Relist (FAL-603): with a chance from real data, the deposit of every failed post until it sells
+  local rl = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, relist = true }
+  r = V.Compute(rl)
+  near(r.options.ah.depositLoss, 100, "real data, 50%: one failed post a sale on average, deposit x 0.5 / 0.5"); near(r.net, 850, "AH net 850")
+  eq(r.relist, true, "the verdict says it relisted")
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, relist = true, noData = true })
+  near(r.options.ah.depositLoss, 50, "no data (the prior): deposit x (1 - chance)"); eq(r.relist, nil, "not relisted")
+  near(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100 }).options.ah.depositLoss, 50, "relist off: deposit x (1 - chance)")
+  near(V.Compute({ chance = 0.9, market = 1000, cut = 0.05, deposit = 90, relist = true }).options.ah.depositLoss, 10, "90%: deposit / 9")
+  near(V.Compute({ chance = 1, market = 1000, cut = 0.05, deposit = 90, relist = true }).options.ah.depositLoss, 0, "a sure sale loses nothing")
+  near(V.Compute({ chance = 0.01, market = 1000, cut = 0.05, deposit = 100, relist = true }).options.ah.depositLoss, 1000, "capped at the item's price")
+  near(V.Compute({ chance = 0, market = 1000, cut = 0.05, deposit = 100, relist = true }).options.ah.depositLoss, 1000, "never sells: the whole price")
+  near(V.Compute({ chance = 0, market = 1000, cut = 0.05, deposit = 100 }).options.ah.depositLoss, 100, "never sells, relist off: one deposit")
+  -- the wait mark loses the same relist deposits
+  wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, relist = true })
+  eq(wv.best, "vendor", "relist: 850 under the vendor's 900"); near(V.WaitMark(wv, 1200, 0.05).net, 1200 * 0.95 - 100, "usual AH net with the relist loss")
+
+  -- ## Disenchant margin (FAL-603): DE nets 209 against a 200c vendor
+  local dm = { chance = 0.5, vendor = 200, de = 220, canDE = true, cut = 0.05, margin = 0.25, deMargin = true }
+  r = V.Compute(dm)
+  eq(r.best, "vendor", "DE 9c over the vendor, under the margin: vendor"); eq(r.deHeld and r.deHeld.why, "margin", "DE held for the margin")
+  near(r.deHeld.net, 209, "the held DE keeps its net"); near(r.deHeld.gain, 9, "and its gain"); eq(r.runner, nil, "a held DE is no runner-up")
+  eq(r.options.de.eligible, false, "and no longer a candidate")
+  dm.deMargin = false
+  r = V.Compute(dm)
+  eq(r.best .. "/" .. tostring(r.deHeld), "de/nil", "margin off for DE: it wins by 9c")
+  dm.deMargin, dm.de = true, 260
+  eq(V.Compute(dm).best, "vendor", "DE nets 247c, under the 250c the margin needs: vendor")
+  dm.de = 280
+  eq(V.Compute(dm).best, "de", "DE nets 266c: over 250c, DE")
+  dm.margin = 0
+  dm.de = 220
+  eq(V.Compute(dm).best, "de", "margin 0: DE wins whenever it nets more")
+  eq(V.Compute({ chance = 0.5, vendor = 200, de = 220, canDE = nil, cut = 0.05, margin = 0.25, deMargin = true }).deHeld, nil, "no enchanter: nothing held")
+  -- the AH and DE are held apart: a held AH leaves DE to beat the vendor
+  r = V.Compute({ chance = 0.5, market = 1000, deposit = 100, cut = 0.05, vendor = 850, de = 2000, canDE = true, margin = 0.1, deMargin = true })
+  eq(r.best .. "/" .. tostring(r.runner) .. "/" .. tostring(r.ahHeld and r.ahHeld.why), "de/vendor/margin", "DE passes the margin, the AH is held")
+
+  -- ## Stack (FAL-603): a stack of 20 sells only the units the horizon's demand takes; the rest are worth the vendor price
+  local stk = { market = 24, vendor = 13, deposit = 7, chance = 0.85, cut = 0.05, stack = 20, stackChance = true, margin = 0.25 }
+  local unitNet = 24 * 0.95 - 7 * 0.15
+  local share = A.DealMath.Sold(-math.log(0.15), 1, 20, 0) / 20
+  r = V.Compute(stk)
+  near(r.stackShare, share, "the share of the stack expected to sell: DealMath.Sold of the demand the chance implies")
+  eq(share > 0.05 and share < 0.15, true, "about 1.8 of 20 units: " .. share)
+  near(r.options.ah.net, share * unitNet + (1 - share) * 13, "the per-unit net: sold units at the AH's net, the rest at the vendor price")
+  near(r.options.ah.unitNet, unitNet, "the net of a unit that sells is kept"); near(r.options.ah.sold, share * 20, "units expected to sell")
+  eq(r.options.ah.stack, 20, "of 20")
+  eq(r.best .. "/" .. tostring(r.ahHeld and r.ahHeld.why), "vendor/margin", "the stack's AH gain is too small to pass the margin")
+  stk.stack = 1
+  eq(V.Compute(stk).best .. "/" .. tostring(V.Compute(stk).stackShare), "ah/nil", "one unit: the verdict as before, the AH")
+  stk.stack = 20; stk.stackChance = false
+  r = V.Compute(stk)
+  eq(r.best, "ah", "the stack setting off: as before"); near(r.net, unitNet, "the unit net"); eq(r.stackShare, nil, "no share")
+  stk.stackChance = true; stk.vendor = nil
+  r = V.Compute(stk)
+  near(r.net, share * unitNet, "no vendor buys the rest: they count 0"); eq(r.best, "ah", "the AH is the only way")
+  stk.vendor, stk.margin = 13, 0
+  r = V.Compute(stk)
+  eq(r.best, "ah", "margin 0: the stack's AH wins by its few sold units")
+  near(r.net, share * unitNet + (1 - share) * 13, "net x 20 is the stack's total")
+  -- more units listed ahead sell more of the stack (the queue share of the model)
+  stk.listed = 400
+  eq(V.Compute(stk).stackShare > share, true, "more listed units: the demand that makes one unit sell at 85% is bigger")
+  eq(V.Compute({ chance = 0, market = 24, vendor = 13, deposit = 7, cut = 0.05, stack = 20, stackChance = true }).net, 13, "chance 0: the whole stack at the vendor price")
+  -- a wait mark for a stack applies the share too
+  wv = V.Compute({ market = 24, vendor = 30, deposit = 7, chance = 0.85, cut = 0.05, stack = 20, stackChance = true })
+  eq(wv.best, "vendor", "a 30c vendor: vendor")
+  near(V.WaitMark(wv, 100, 0.05).net, wv.stackShare * (100 * 0.95 - 7 * 0.15) + (1 - wv.stackShare) * 30, "wait mark: the stack's share of the usual price's net")
 
   -- ## Disenchant: picked only when a character is known to disenchant. The DE value (gross mat prices)
   -- nets the same cut as the AH option.
@@ -340,7 +470,7 @@ return function(A, eq, fresh, NOW)
   eq(v.duration, 3, "never posted: priced as a 24 h post")
   eq(v.deposit, 60, "formula deposit 5% x 12 of vendor 100")
   local c0 = A.SellChance.Chance(500, { db = db, now = NOW, ah = "faction" })
-  eq(v.net, 1000 - 50 - math.floor(60 * (1 - c0.chance) + 0.5), "AH net with the formula deposit at SellChance's prior estimate")
+  near(v.net, 1000 - 50 - 60 * (1 - c0.chance), "AH net with the formula deposit at SellChance's prior estimate")
   eq(v.depositSource, "formula", "formula deposit"); eq(v.confidence, "inferred", "never posted: SellChance's prior estimate")
   eq(v.chance, c0.chance, "the prior estimate, not a fixed 50%"); eq(v.hours, c0.horizon, "for SellChance's horizon")
   -- one 2 h posting of 4 with a 160 deposit: 3 sold, 1 expired
@@ -358,8 +488,9 @@ return function(A, eq, fresh, NOW)
   eq(A.Verdict.DURATION_HOURS[v.duration], v.hours, "deposit duration and chance hours match")
   eq(c.chance > 0 and c.chance < 1, true, "a real chance (" .. c.chance .. ")")
   eq(v.depositSource, "recorded", "learned deposit used"); eq(v.deposit, 480, "deposit 160 / 4 units at 2 h, x12 for 24 h")
-  eq(v.options.ah.depositLoss, math.floor(480 * (1 - c.chance) + 0.5), "deposit 480 x (1 - chance)")
-  eq(v.net, 1000 - 50 - v.options.ah.depositLoss, "AH net with own history")
+  eq(v.relist, true, "a chance from real data: the deposit is lost until it sells")
+  near(v.options.ah.depositLoss, math.min(480 * (1 - c.chance) / c.chance, 1000), "deposit 480 x (1 - chance) / chance, capped at the price")
+  near(v.net, 1000 - 50 - v.options.ah.depositLoss, "AH net with own history")
   local facNet = v.net
   -- At Blackwater every input is the Blackwater one: Auctionator's price counts only while it is the neutral AH's
   local homeCurrent = H.Current
@@ -368,7 +499,8 @@ return function(A, eq, fresh, NOW)
   v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
   local cBW = A.SellChance.Chance(500, { db = db, now = NOW, ah = "blackwater" })
   eq(v.confidence, "inferred", "faction postings do not give a Blackwater sell chance")
-  eq(v.options.ah.net, 1000 - 150 - math.floor(2400 * (1 - cBW.chance) + 0.5), "blackwater: 15% cut and 5x deposit at the prior estimate")
+  eq(v.relist, nil, "the prior is no data: no relist")
+  near(v.options.ah.net, 1000 - 150 - 2400 * (1 - cBW.chance), "blackwater: 15% cut and 5x deposit at the prior estimate")
   H.Current = homeCurrent
   H.Bump() -- Auctionator's reading changed: ValueOf's cache rebuilds
   A.Data.Changed()
@@ -423,7 +555,7 @@ return function(A, eq, fresh, NOW)
   eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
   A.DEDeals.Skill = oldSkill
   db.canDE = nil
-  -- FAL-591: junk with no sale evidence says vendor, the rest needs the min gain (settings.verdictMinGain, off unset)
+  -- FAL-591: junk with no sale evidence says vendor, the rest needs the margin (settings.verdictMargin, 25% unset)
   local JQ, plainGI, plainPrice = 0, GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID
   GetItemInfo = function(id)
     if (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return "Rag", nil, JQ, 5, 1, "", "", 1, "", 0, 10 end
@@ -443,12 +575,47 @@ return function(A, eq, fresh, NOW)
   v = verdict(7)
   eq(SA.IsJunk({ itemID = 505, classID = 7 }), false, "a white trade good is not junk")
   eq(v.best, "ah", "white trade good, AH far over the vendor: AH"); eq(v.ahHeld, nil, "nothing held")
-  db.settings.verdictMinGain = 50000
+  db.settings.verdictMargin = 1000
   v = verdict(7)
-  eq(v.best .. "/" .. tostring(v.ahHeld and v.ahHeld.why), "vendor/gain", "under a 5g min gain: vendor")
-  db.settings.verdictMinGain = 0
+  eq(v.best .. "/" .. tostring(v.ahHeld), "ah/nil", "a price 50x the vendor's passes even a 1000% margin")
+  Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 100 end return plainPrice(_, id) end
+  H.Bump(); v = verdict(7)
+  eq(v.best .. "/" .. tostring(v.ahHeld and v.ahHeld.why), "vendor/margin", "10x the vendor price, under a 1000% margin: vendor")
+  db.settings.verdictMargin = nil
+  Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 500 end return plainPrice(_, id) end
+  H.Bump()
   JQ = 0
-  eq(verdict(7).best, "vendor", "min gain off: grey with no sale evidence still vendors")
+  eq(verdict(7).best, "vendor", "grey with no sale evidence still vendors")
+  db.settings.verdictMargin, db.settings.verdictJunk = 0, false
+  v = verdict(7)
+  eq(v.best .. "/" .. tostring(v.ahHeld), "ah/nil", "the junk rule off: the grey Rag goes to the AH")
+  db.settings.verdictMargin, db.settings.verdictJunk = nil, nil
+  -- FAL-603: a stack's AH net counts the units expected to sell; price now never prices under V - MAD
+  JQ = 1
+  local one = verdict(7)
+  local function stack(n) A.Data.Changed(); return SA.Evaluate({ itemID = 505, classID = 7, count = n }, SA.Context(db, NOW, "faction")) end
+  v = stack(20)
+  eq(v.best == "ah" and v.options.ah.stack == 20 and v.stackShare ~= nil and v.stackShare > 0 and v.stackShare < 1, true, "a stack of 20: the AH, with a share expected to sell")
+  eq(v.net < one.net and v.net > 10, true, "its per-unit net is under a single unit's, over the vendor price of the rest")
+  eq(stack(1).net, one.net, "a stack of one: the single unit's net")
+  db.settings.verdictStackChance = false
+  eq(stack(20).net, one.net, "the stack switch off: the single unit's net"); eq(stack(20).stackShare, nil, "no share")
+  db.settings.verdictStackChance = nil
+  local day = A.Market.DayOf(NOW, A.Market.Day0())
+  local lows = { 400, 450, 500, 550, 600 } -- median 500, MAD 50: volatility 10%
+  H.History = function() local h = {}; for i, low in ipairs(lows) do h[i] = { day = day - 6 + i, low = low } end return h end
+  Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 300 end return plainPrice(_, id) end
+  H.Bump(); A.Data.Changed()
+  v = verdict(7)
+  eq(v.options.ah.market, 500, "the market value is the median of the daily lows")
+  eq(v.options.ah.price, 450, "today's 300 is under the value less its volatility: priced at 450")
+  db.settings.verdictPriceNow = false
+  v = verdict(7)
+  eq(v.options.ah.price, 500, "price now off: the value")
+  db.settings.verdictPriceNow = nil
+  H.History = function() return {} end
+  Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 500 end return plainPrice(_, id) end
+  H.Bump(); A.Data.Changed(); JQ = 0
   -- FAL-592: scans alone are no evidence (an expired listing reads as cleared): a grey item you never sold stays vendor
   local realChance = A.SellChance.Chance
   A.SellChance.Chance = function(i, o)
@@ -482,7 +649,7 @@ return function(A, eq, fresh, NOW)
   eq(SA.ItemLoaded(505), true, "its GET_ITEM_INFO_RECEIVED prices it again")
   eq(verdict(4).best, "vendor", "loaded as grey: vendor")
   GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID = gi, avp
-  db.settings.verdictMinGain = nil
+  db.settings.verdictMargin, db.settings.verdictJunk = nil, nil
   GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID = plainGI, plainPrice
   H.Bump(); A.Data.Changed()
   -- the tooltip: flags from its lines, held in the bags, the quest log from the client once it loaded
@@ -614,8 +781,8 @@ return function(A, eq, fresh, NOW)
   eq(got.groups[1].action, "ah", "AH group first"); eq(got.groups[2].action, "vendor", "vendor group next")
   eq(got.groups[2].items[1].count, 5, "stacks merged")
   eq(got.groups[2].total, 1250 + 40, "vendor total 5 x 250 and the bound item's 40")
-  eq(got.groups[1].total, facNet, "AH total")
-  eq(got.total, facNet + 1250 + 40, "bag total")
+  eq(got.groups[1].total, U.Round(facNet), "AH total, rounded to a whole copper")
+  eq(got.total, U.Round(facNet) + 1250 + 40, "bag total")
   eq(got.skipped.soulbound, 1, "bound item nothing pays for skipped"); eq(got.skipped.openable, 1, "openable skipped")
   eq(got.skipped.quest, 1, "quest starter skipped, not priced at its vendor price")
   eq(got.unpriced, 1, "worthless item counted")

@@ -1,5 +1,5 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
--- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
+-- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: twelve sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
 -- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
@@ -1036,21 +1036,6 @@ local function buildSections(add, page)
       page.expandCheck = o:key("settingsExpand"):check(L["Expand less common settings"],
         function() return st().settingsExpand == true end, function(v) st().settingsExpand = v and true or nil end)
       o:sub(L["Shows every setting behind a cog without a click."])
-      o:head(L["Sell verdict"])
-      o:key("verdictMinGain"):textField(L["AH must beat vendor by"],
-        function() local v = A.Verdict.MinGain(st()); return v == 0 and "0" or A.Util.PlainMoney(v) end,
-        function(text)
-          local v = text:match("^%s*$") and A.Verdict.DEFAULT_MIN_GAIN or A.Cost.ParseMoney(text)
-          if not v then return end -- not an amount: the field shows the saved value again
-          v = math.min(v, 1e12)
-          if v == A.Verdict.DEFAULT_MIN_GAIN then v = nil end
-          if v ~= st().verdictMinGain then st().verdictMinGain = v; A.Data.Changed() end
-        end)
-      o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. At 0, the default, the AH wins whenever it nets more. Type 50s or 2s to raise it. Grey items and white gear you never sold on the AH always say vendor."])
-      o:head(L["My Bags"])
-      o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
-        function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
-      o:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])
       o:head(L["Help"])
       o:key("whatsNewPopup"):check(L["Show what's new after an update"],
         function() return st().whatsNewPopup ~= false end, function(v) if v then st().whatsNewPopup = nil else st().whatsNewPopup = false end end)
@@ -1247,6 +1232,47 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.lowSupply = v end))
       o:help(L["Fewer units than this on the AH, on average, count as low supply."])
     end, nil, true)
+  end)
+
+  -- Sell verdict ----------------------------------------------------------------
+  -- How the AH / vendor / disenchant word on item tooltips and My Bags rows is worked out (Verdict.Settings reads these).
+  add("verdict", function(b)
+    local function change() A.Data.Changed() end
+    -- a switch that is on unless false: off stores false, on stores nothing
+    local function onCheck(key, label, help)
+      b:key(key):check(label, function() return st()[key] ~= false end,
+        function(v) if v then st()[key] = nil else st()[key] = false end; change() end)
+      b:sub(help)
+    end
+    b:key("verdictMargin"):textField(L["AH must beat vendor by"],
+      function() return ("%g%%"):format(st().verdictMargin or A.Verdict.DEFAULT_MARGIN) end,
+      function(text)
+        local v
+        if text:match("^%s*$") then v = A.Verdict.DEFAULT_MARGIN
+        else v = tonumber(text:match("^%s*(%d[%d%.]*)%s*%%?%s*$") or text:match("^%s*(%.%d+)%s*%%?%s*$")) end
+        if not v then return end -- not a percent: the field shows the saved value again
+        v = math.min(v, 1000)
+        if v == A.Verdict.DEFAULT_MARGIN then v = nil end
+        if v ~= st().verdictMargin then st().verdictMargin = v; change() end
+      end)
+    b:sub(L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."])
+    onCheck("verdictDEMargin", L["Disenchant needs the same margin"],
+      L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."])
+    onCheck("verdictPriceNow", L["Price the AH at today's listings"],
+      L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings. Off: always the usual price."])
+    onCheck("verdictRelist", L["Count relisting for items that rarely sell"],
+      L["When your sales or AH scans show an item sells rarely, the lost deposit counts every repost until it sells (never more than the item is worth). Off: one posting's deposit."])
+    onCheck("verdictJunk", L["Grey items and white gear you never sold say vendor"],
+      L["Grey items and white weapons and armor you never sold on the AH go to the vendor, whatever the AH pays. Off: they get a verdict like any other item."])
+    b:head(L["Tooltips"])
+    onCheck("trendSmooth", L["Trend rows ignore one-day misprices"],
+      L["Compares the typical price of the first three days with the last three, and skips days priced under the vendor's, so one 1c listing does not read as +900%."])
+    b:head(L["My Bags"])
+    onCheck("verdictStackChance", L["My Bags: not every unit of a stack sells"],
+      L["A stack's AH value counts only the units expected to sell in time. The rest are worth the vendor price when a vendor buys them. Off: every unit counts as sold."])
+    b:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
+      function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; change() end)
+    b:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])
   end)
 
   -- Chat & alerts ---------------------------------------------------------------

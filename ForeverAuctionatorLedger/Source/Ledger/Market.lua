@@ -613,6 +613,19 @@ function M.CurrentPrice(key)
   return H.HomePrice(d.kind == "item" and d.itemID or nil, key)
 end
 
+-- Auctionator's current price of an item key at an AH: the home price (M.CurrentPrice) at the faction AH; at Blackwater
+-- (ah = "blackwater") only while it is the neutral AH (Auctionator keeps no Blackwater prices), else nil.
+function M.CurrentAt(key, ah)
+  if ah ~= "blackwater" then return M.CurrentPrice(key) end
+  local H = A.History
+  if not H then return nil end
+  local cur, neutral
+  local d = M.ParseKey(key)
+  if d.kind == "item" and H.Current then cur, neutral = H.Current(d.itemID) end
+  if not cur and H.PriceByKey then cur, neutral = H.PriceByKey(key) end
+  return neutral and cur or nil
+end
+
 -- ValueOf's results: valid while the db and Auctionator's data and our candles (History.Stamp) stay, each for a
 -- minute of `now`. Records do not change a value.
 local valueCache, valueDB, valueStamp = {}, nil, nil
@@ -635,16 +648,10 @@ function M.ValueOf(key, now, db, ah)
   if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
   local v
   if bw then
-    local cur, neutral
-    if H then
-      local d = M.ParseKey(key)
-      if d.kind == "item" and H.Current then cur, neutral = H.Current(d.itemID) end
-      if not cur and H.PriceByKey then cur, neutral = H.PriceByKey(key) end
-    end
-    v = M.ComputeValue(nil, (db.candlesBW or {})[key], neutral and cur or nil, now, M.Day0())
+    v = M.ComputeValue(nil, (db.candlesBW or {})[key], M.CurrentAt(key, ah), now, M.Day0())
   else
     v = M.ComputeValue(H and H.History(key, M.DayOf(now, M.Day0()) - M.VALUE_DAYS + 1) or {}, (db.candles or {})[key],
-      M.CurrentPrice(key), now, M.Day0())
+      M.CurrentAt(key, ah), now, M.Day0())
   end
   valueCache[ck] = { t = now, v = v }
   return v

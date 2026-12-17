@@ -390,7 +390,7 @@ local function ago(now, t)
   return L["%sd"]:format(math.floor(s / 86400))
 end
 
-local function money(c) return U.CoinsShort(c) end
+local function money(c) return U.CoinsShort(U.Round(c or 0)) end -- the verdict's nets are fractional copper
 local function num(x) return tostring(U.Round(x)) end
 
 local function lbl(s) return C_GREY .. s .. C_END end
@@ -724,15 +724,15 @@ local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de =
   destroy = C_DOWN .. L["DESTROY"] }
 
 -- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
--- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591) says what it would net and why it
--- lost, its gain over the vendor right: its own row, or a second one under the runner-up when disenchant beat the vendor.
+-- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591, FAL-603) says what it would net and
+-- why it lost, its gain over the vendor right: its own row, or a second one under the runner-up when disenchant beat the vendor.
 function T.RunnerUpText(v)
   local runner = v and v.runner and { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
   local h = v and v.ahHeld
   if not h then return runner end
   local held = { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but you never sold one"]
-    or L["AH would net %s, under your min gain"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
+    or L["AH would net %s, under your margin"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
   if runner then return { runner, held } end
   return held
 end

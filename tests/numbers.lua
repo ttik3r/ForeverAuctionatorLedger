@@ -147,6 +147,10 @@ return function(A, eq, fresh, NOW)
   eq(U.AH(), "faction", "the faction AH is open")
   eq(U.GameDeposit(900, 3), 333, "the client's deposit for the item")
   eq(U.GameDeposit(901, 3), nil, "no answer from the client: nil")
+  C_AuctionHouse.CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 20 and 6660 or nil end
+  eq(U.GameDeposit(900, 3, 20), 333, "FAL-603: the client is asked for the whole stack, the answer is per unit")
+  eq(U.GameDeposit(900, 3), nil, "one unit asked: not the stack's answer")
+  C_AuctionHouse.CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 1 and 333 or nil end
   local savedValue = M.ValueOf
   M.ValueOf = function() return { value = 5000 } end
   local SA = A.SellAdvisor

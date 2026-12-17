@@ -173,10 +173,10 @@ function RS.Action(inp)
     confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah), noData = it.exposure.noData })
   if V and V.best == "vendor" and V.options.ah then
     if V.noData then -- the deposit risk is the prior's: no percent to print
-      return "vendor", L["Vendor %s beats %s expected on the AH"]:format(U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net)), V
+      return "vendor", L["Vendor %s beats %s expected on the AH"]:format(U.CoinsShort(U.Round(V.net)), U.CoinsShort(U.Round(V.options.ah.net))), V
     end
     return "vendor", L["Vendor %s beats %s expected on the AH and %s deposit risk"]:format(
-      U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
+      U.CoinsShort(U.Round(V.net)), U.CoinsShort(U.Round(V.options.ah.net)), pct(1 - V.chance)), V
   end
   if tips(e.long, e.short) then
     return "longer", L["24h postings sold %s, 2h and 8h ones %s"]:format( pct(e.long.sellThrough),

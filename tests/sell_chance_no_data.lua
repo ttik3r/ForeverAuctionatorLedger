@@ -104,7 +104,7 @@ return function(A, eq, fresh, NOW)
   -- the verdict computes with the prior
   local v = SA.Evaluate({ itemID = ID, name = NAME }, SA.Context(db, NOW))
   near(v.chance, prior, "verdict: the deposit loss reads the prior"); eq(v.noData, true, "verdict: flagged no data")
-  near(v.options.ah.depositLoss, math.floor(v.deposit * (1 - prior) + 0.5), "verdict: the deposit loss uses the prior")
+  near(v.options.ah.depositLoss, v.deposit * (1 - prior), "verdict: the deposit loss uses the prior")
   GetItemInfo, A.Market.ValueOf = saveGI, saveValue
   -- Capital: break-even reads the prior, the panel says no data
   do

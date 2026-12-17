@@ -35,7 +35,7 @@ SE.SECTION_GROUPS = {
 }
 
 -- Sections of the Settings page, in list order (grouped under SE.SECTION_GROUPS): icon file and the one-line
--- description under the title. Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
+-- description under the title. Goblinomics is listed only in Goblinomics mode, so Ledger mode shows eleven of the twelve.
 SE.SECTIONS = {
   { key = "general", group = "setup", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = L["Goblinomics, what opens first, the time range, how gold is counted and profiles."] },
@@ -51,6 +51,8 @@ SE.SECTIONS = {
     desc = L["Sniper, Deals, Crafts, Plan, Vendor and the AH panel."] },
   { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01", module = "tooltip",
     desc = L["Build the Ledger block on item tooltips."] },
+  { key = "verdict", group = "alerts", label = L["Sell verdict"], icon = "Interface\\Icons\\INV_Misc_Coin_01",
+    desc = L["How the AH, vendor and disenchant advice is worked out, on item tooltips and in My Bags."] },
   { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Mail warning and summary, price checks and debug messages."] },
   { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
@@ -132,10 +134,12 @@ SE.WHERE = {
   homeLedger = { "home" }, homeGob = { "home" }, homeSame = { "home" },
   goblinomics = { "general", "general" }, ahGoblinomics = { "general", "general" }, defaultTab = { "general", "general" },
   range = { "general", "general" }, includeTransfers = { "general", "general" }, flipsSameChar = { "general", "general" },
-  settingsExpand = { "general", "general" }, bagsWaitMark = { "general", "general" }, verdictMinGain = { "general", "general" },
+  settingsExpand = { "general", "general" },
   whatsNewPopup = { "general", "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
+  verdictMargin = { "verdict" }, verdictPriceNow = { "verdict" }, verdictDEMargin = { "verdict" }, verdictRelist = { "verdict" },
+  verdictStackChance = { "verdict" }, verdictJunk = { "verdict" }, trendSmooth = { "verdict" }, bagsWaitMark = { "verdict" },
   mailExpiryDays = { "chat", "alerts" }, deEpics = { "chat", "de" }, deSoulUnusable = { "chat", "de" }, deSkipSold = { "chat", "de" }, deAfterMail = { "chat", "de" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat", "alerts" }, mailToastPos = { "chat", "alerts" }, priceCheck = { "chat", "alerts" }, dealChime = { "chat", "alerts" }, flashOnDeal = { "chat", "alerts" }, fadeMoving = { "chat", "alerts" }, fadeMovingPct = { "chat", "alerts" }, bagBadges = { "chat", "alerts" }, bagBadgeCorner = { "chat", "alerts" },
   priceCheckChannels = { "chat", "alerts" }, debug = { "chat", "alerts" },
   alertSold = { "chat", "alerts" }, alertWon = { "chat", "alerts" }, alertUndercut = { "chat", "alerts" },

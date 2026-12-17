@@ -102,7 +102,7 @@ function DH.Pick(slots, o)
     if o.skillOK and not o.skillOK(s) then return skip("skill") end
     used[key] = (used[key] or 0) + n
     list[#list + 1] = { bag = s.bag, slot = s.slot, itemID = s.itemID, link = s.link, quality = q,
-      bound = s.bound and true or false, net = opt.net or 0, count = n }
+      bound = s.bound and true or false, net = U.Round(opt.net or 0), count = n }
   end
 
   for _, s in ipairs(slots) do judge(s) end

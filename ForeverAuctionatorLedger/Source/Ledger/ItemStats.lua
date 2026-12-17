@@ -143,10 +143,41 @@ function IS.Downsample(values, n)
   return out
 end
 
+-- Median of k (1..3) values of t from index a, without sorting or allocating.
+local function median3(t, a, k)
+  if k == 1 then return t[a] end
+  if k == 2 then return (t[a] + t[a + 1]) / 2 end
+  local x, y, z = t[a], t[a + 1], t[a + 2]
+  return x + y + z - math.max(x, y, z) - math.min(x, y, z)
+end
+
+local lows = {} -- scratch of the trend's daily lows, reused by every call
+
+-- Percent change over the daily lows: smooth = the median of the first 3 points against the median of the last 3
+-- (the two halves when there are under 6), skipping lows under vendor (a vendor buys at that price: a misprice).
+-- nil without 2 points left. Not smooth = the first point against the last.
+local function trendPct(pts, smooth, vendor)
+  local n = 0
+  for i = 1, #pts do
+    local low = pts[i].low
+    if not (smooth and vendor and low < vendor) then n = n + 1; lows[n] = low end
+  end
+  if n < 2 then return nil end
+  local first, last
+  if smooth then
+    local k = n >= 6 and 3 or math.floor(n / 2)
+    first, last = median3(lows, 1, k), median3(lows, n - k + 1, k)
+  else
+    first, last = lows[1], lows[n]
+  end
+  return first > 0 and (last - first) / first * 100 or 0
+end
+
 -- history: oldest-first { t, low, available } (History.History). cfg: { trendThreshold, lowSupply }.
+-- smooth (settings.trendSmooth, on by default in MarketFor), vendor (the item's vendor price): see trendPct.
 -- Returns { enough, n, need } or, with enough history,
 -- { enough, n, pct, dir ("up"|"down"|"stable"), prices, volumes, listedNow, avgListed, lowSupply, lastT (newest point's time) }.
-function IS.Market(history, startT, cfg)
+function IS.Market(history, startT, cfg, smooth, vendor)
   local pts = {}
   for _, h in ipairs(history or {}) do
     if h.low and (not startT or (h.t or 0) >= startT) then pts[#pts + 1] = h end
@@ -163,8 +194,7 @@ function IS.Market(history, startT, cfg)
       sum = sum + p.available; cnt = cnt + 1
     end
   end
-  local first, last = pts[1].low, pts[#pts].low
-  R.pct = first > 0 and (last - first) / first * 100 or 0
+  R.pct = trendPct(pts, smooth, vendor) or 0
   local thr = cfg.trendThreshold or 5
   R.dir = R.pct >= thr and "up" or (R.pct <= -thr and "down" or "stable")
   R.listedNow = pts[#pts].available
@@ -241,7 +271,9 @@ end
 -- Market side; nil when the item has no history at all (not in Auctionator's database).
 function IS.MarketFor(dbKey, period, cfg, now)
   if not dbKey then return nil end
-  local key = table.concat({ "m", dbKey, period, cfg.trendThreshold or 5, cfg.lowSupply or 5 }, "|")
+  local settings = A.DB.Get().settings
+  local smooth = not (settings and settings.trendSmooth == false)
+  local key = table.concat({ "m", dbKey, period, cfg.trendThreshold or 5, cfg.lowSupply or 5, smooth and "s" or "r" }, "|")
   return IS.Cached(key, now, function()
     local hist = A.History and A.History.History(dbKey) or {}
     if #hist == 0 then return false end
@@ -249,7 +281,12 @@ function IS.MarketFor(dbKey, period, cfg, now)
     for i = #hist, 1, -1 do
       if hist[i].low then lastT = hist[i].t; break end
     end
-    return IS.Market(hist, IS.MarketStartT(period, now, lastT), cfg)
+    local vendor
+    if smooth and A.History and A.History.VendorPrice then
+      local id = tonumber(dbKey) -- a gear key is no plain item id
+      vendor = id and A.History.VendorPrice(id)
+    end
+    return IS.Market(hist, IS.MarketStartT(period, now, lastT), cfg, smooth, vendor)
   end) or nil
 end
 
