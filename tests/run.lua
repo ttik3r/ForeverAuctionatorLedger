@@ -2061,9 +2061,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
-    AHLEDGER_DB.targets = { items = { [100] = { keep = 5, recipe = 500 } }, sets = {} }
     A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
-    eq((AHLEDGER_DB.targets.items[100] or {}).keep, 5, "targets survive erase records")
     fresh()
   end
 
@@ -2113,6 +2111,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(I.Owned(d4, 999, NOW, "A-R"), nil, "owned nothing")
     A.Query.SetIgnored(d4.settings, "A-R", true)
     eq(I.Owned(d4, 100, NOW, "B-R").total, 7 + 1 + 3, "owned skips ignored characters")
+    local held, listed = I.Holdings(d4, NOW)
+    eq(held[100], 7 + 1, "holdings: bags, bank and mail of the characters not ignored"); eq(listed[100], 3, "holdings: live auctions only")
+    eq(I.Have(d4, NOW)[100], 7 + 1 + 3, "have: held plus listed")
     A.Query.SetIgnored(d4.settings, "A-R", false)
     local val, unp = I.Value(d4, "A-R", function(id) return id == 100 and 10 or nil end, NOW)
     eq(val, 250, "value of holdings"); eq(unp, 1, "value counts unpriced items")
@@ -2743,13 +2744,26 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
+  eq(#SE.SECTIONS, 9, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
-    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,crafting,yours,about", "the sections, in sidebar order")
+    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,tooltips,crafting,yours,about", "the sections, in sidebar order")
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
     eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
+    -- FAL-623: Tooltips is a group of its own after Prices and deals, with one tab, Tooltip Editor
+    do
+      local keys = {}
+      for _, d in ipairs(SE.SECTIONS) do keys[#keys + 1] = d.key end
+      eq(table.concat(keys, ","), "everyday,selling,mail,bags,market,tooltips,crafting,yours,about", "Tooltips sits right after Prices and deals")
+      local t = SE.Tabs("tooltips")
+      eq(#t == 1 and t[1].key or "", "tooltip", "Tooltips has one tab")
+      eq(SE.TabLabel(t[1]), "Tooltip Editor", "its tab is the Tooltip Editor")
+      for _, tab in ipairs(SE.Tabs("market")) do eq(tab.key ~= "tooltip", true, "Prices and deals has no tooltip tab") end
+      eq(SE.SectionKey("tooltips"), "tooltips", "the stored Tooltips section stays")
+      local sec, card = SE.Target("market", "tooltip")
+      eq(sec .. "/" .. tostring(card), "tooltips/tooltip", "an old link to the market tooltip card lands on Tooltips")
+    end
     -- a Goblinomics-only card is listed only in that mode; a link to it opens its section at the top in Ledger mode
     for _, c in ipairs({ { "market", "safety" } }) do
       eq(SE.CardDef(c[1], c[2]).pro, true, c[1] .. "/" .. c[2] .. " is a Goblinomics card")
@@ -2839,7 +2853,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   end
   eq(SE.SectionKey("market"), "market", "valid settings section kept"); eq(SE.SectionKey("nope"), "everyday", "unknown settings section is Everyday")
   for old, new in pairs({ display = "everyday", alerts = "mail", recorder = "yours", characters = "yours", tags = "yours", general = "everyday",
-    modules = "everyday", tooltips = "market", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
+    modules = "everyday", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
     eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
   end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
@@ -2855,8 +2869,6 @@ do -- settings logic: scale, text size, sections, reset, key strings
   st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "market"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
-  local tset = A.Targets.AddSet(AHLEDGER_DB, "Raid", "2027-02-01")
-  A.Targets.SetKeep(AHLEDGER_DB, 100, 20, { set = tset }); A.Targets.SetCap(AHLEDGER_DB, 40)
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
@@ -2864,7 +2876,6 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == A.DB.TOOLTIP_LINES_V, true, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
   eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
-  eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
   eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
   eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "market", "reset keeps the selected settings section")
@@ -2876,8 +2887,6 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
   eq(st.phaseMarkers == nil and st.goblinomics == nil, true,
     "reset everything clears the markers and mode")
-  eq(AHLEDGER_DB.targets.items[100].keep == 20 and AHLEDGER_DB.targets.sets[tset] ~= nil and A.Targets.Cap(AHLEDGER_DB) == 40, true,
-    "reset everything is settings-only: the Targets stay")
   eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
   eq(st.settingsSection == "market" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
   eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
@@ -2905,10 +2914,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
-    eq(has(lines.keep, "Records, price history, tags, My list, kept and ignored items, Targets and the default target"), true, "Kept names kept items, the Targets and the default target")
-    for _, l in ipairs(lines.clear) do
-      eq(not l:lower():find("default target", 1, true) or l:find("not the default target", 1, true) ~= nil, true, "no Cleared line says the default target goes: " .. l)
-    end
+    eq(has(lines.keep, "Records, price history, tags, My list, kept and ignored items"), true, "Kept names kept and ignored items")
   end
 
   -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
@@ -3031,8 +3037,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     table.sort(bad)
     eq(table.concat(bad, ","), "", "Reset " .. d.key .. ": only its own keys go back to their defaults")
-    eq(A.Modules.On("tooltip"), d.key == "market",
-      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Prices and deals, the section whose card holds it")
+    eq(A.Modules.On("tooltip"), d.key == "tooltips",
+      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Tooltips, the section whose card holds it")
     local made = next(before.watchGroups) ~= nil and next(before.ignoredChars) ~= nil
     eq(made and same(st.watchGroups, before.watchGroups) and same(st.ignoredChars, before.ignoredChars)
       and st.goblinomics == true and st.candleDays == 90, true,
@@ -3415,8 +3421,6 @@ dofile("tests/tools_card.lua")(A, eq, fresh, NOW)
 dofile("tests/de_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/vendor_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/convert_deals.lua")(A, eq, fresh, NOW)
-dofile("tests/craft_stock.lua")(A, eq, fresh, NOW)
-dofile("tests/targets.lua")(A, eq, fresh, NOW)
 dofile("tests/list_names.lua")(A, eq, fresh, NOW)
 dofile("tests/level_up.lua")(A, eq, fresh, NOW)
 dofile("tests/suffix_price.lua")(A, eq, fresh, NOW)

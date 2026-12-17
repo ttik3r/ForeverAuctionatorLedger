@@ -1,6 +1,6 @@
 -- Item tooltips: with Shift held a crafted item says what it costs to make, who knows the recipe and the profit after the
 -- cut; every item says how many are listed at the AH and how old that price is, and shows its vendor price. Each line has
--- its own mode under Settings > Prices and deals > Item tooltip lines.
+-- its own mode under Settings > Tooltips > Tooltip Editor.
 local POTION, LINEN = 13446, 2589
 
 local post

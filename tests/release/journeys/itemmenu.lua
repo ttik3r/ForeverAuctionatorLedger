@@ -470,11 +470,11 @@ local function rowOf(P, list, pred)
 end
 
 -- Every Auctionator list the Ledger keeps for a tool (Disenchant, Vendor, Crates, Crafts, Writs) with its length: a
--- left-click on a deal row writes one of them, a right-click must not. Targets and Shopping are the add-on's own.
+-- left-click on a deal row writes one of them, a right-click must not. Shopping is the add-on's own.
 local function toolLists(P)
   local out = {}
   for name, list in pairs(P.PG.data.shoppingLists) do
-    if name ~= "(FAL) Targets" and name ~= SHOP then out[#out + 1] = name .. "=" .. #list end
+    if name ~= SHOP then out[#out + 1] = name .. "=" .. #list end
   end
   table.sort(out)
   return table.concat(out, ",")

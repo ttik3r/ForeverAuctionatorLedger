@@ -4,7 +4,7 @@
 -- Account-wide, outside settings (neither Reset touches it), in backups and the export string. Nothing is mirrored to
 -- Auctionator any more: the Shopping list window's Search on AH button starts a temporary Auctionator search with every
 -- entry (S.Terms, History.SearchAdvanced). The old permanent Auctionator list "Ledger Shopping" is deleted once
--- (S.CleanupMirror, db.shoppingMirrorGone). The Targets list ("(FAL) Targets") is a different list; the two never mix.
+-- (S.CleanupMirror, db.shoppingMirrorGone).
 -- Nothing here buys or posts. An item is searched by its exact name with no price cap.
 local A = FAL
 local L = A.L

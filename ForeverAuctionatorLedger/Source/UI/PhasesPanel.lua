@@ -1,5 +1,5 @@
 -- Stats > Phases: your markers and the before/after price compare around the chosen marker for the watched
--- items. Numbers come from Ledger/Phases.lua. Raid prep is a dated target set (Ledger/Targets.lua).
+-- items. Numbers come from Ledger/Phases.lua.
 -- UI.BuildPhases(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = FAL
 local L = A.L
@@ -99,12 +99,6 @@ function UI.BuildPhases(page, ctx, section, H)
     end })
   clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, -24)
   clist.frame:SetPoint("BOTTOMRIGHT", cbox, "BOTTOMRIGHT", 0, 0)
-  local statusFS = S.Text(ph, S.FONT_DISABLE_SMALL, "LEFT")
-  statusFS:SetPoint("BOTTOMLEFT", ph, "BOTTOMLEFT", 2, 0)
-  statusFS:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
-  statusFS:SetWordWrap(true)
-  statusFS:SetText(L["Raid prep is a dated target set: Crafts or Sniper > Targets."])
-
   function ph.Refresh()
     local db, now = A.DB.Get(), time()
     local st = db.settings

@@ -76,6 +76,8 @@ return {
     if not P.expect(water, "the water the mage conjures is in the price list") then return end
     P.eq(water.data.charge, 2000, "its charge is the average tip: water has no mats")
     P.expect(not cols(pl).mats, "Water & Food has no Mats now column")
+    P.choose(water.cells[cols(pl).tip].dd.frame, "Gold")
+    water = rowOf(P, pl, function(d) return d.key == "conjure:8079" end)
     P.type(water.cells[cols(pl).tip].edit.edit, "25s", { enter = true })
     water = rowOf(P, pl, function(d) return d.key == "conjure:8079" end)
     P.eq(water and water.data.charge, 2500, "the charge is Your tip")

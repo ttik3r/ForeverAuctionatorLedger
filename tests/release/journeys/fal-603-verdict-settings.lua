@@ -99,7 +99,7 @@ return {
     run = function(P)
       local A = P.A
       local sets = function() return P.db().settings end
-      P.step("Settings > Prices and deals > Item tooltip lines: show the runner-up row")
+      P.step("Settings > Tooltips > Tooltip Editor: show the runner-up row")
       P.tipLine("runnerUp", "always")
       P.escape()
 
@@ -278,7 +278,7 @@ return {
     run = function(P)
       local A = P.A
       local sets = function() return P.db().settings end
-      P.step("Settings > Prices and deals > Item tooltip lines: show the 7 day trend")
+      P.step("Settings > Tooltips > Tooltip Editor: show the 7 day trend")
       P.tipLine("trend7d", "always")
       P.escape()
 

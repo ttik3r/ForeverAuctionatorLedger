@@ -1,7 +1,7 @@
--- Tests for AHL-160: Sniper recommendations (Ledger/SniperPicks.lua), the stock cap in the buy list
--- (SellChance.BuyList room) and the Sniper scanning recommendations after the snipe list. Loaded by tests/run.lua.
+-- Tests for AHL-160: Sniper recommendations (Ledger/SniperPicks.lua) and the Sniper scanning recommendations after
+-- the snipe list. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
-  local P, SC = A.SniperPicks, A.SellChance
+  local P = A.SniperPicks
 
   -- ## Compute: filters and the counts of why items dropped out
   fresh()
@@ -17,7 +17,6 @@ return function(A, eq, fresh, NOW)
     ["7"] = { 600, 0, 1000, 14, nil },            -- volume unknown
     ["8"] = { 800, 0, 1000, 14, 20 },             -- 80% of usual: not cheap at 70%
     ["9"] = { 690, 0, 1000, 14, 20 },             -- 69%: cheap, but 950 - 690 = 260 profit
-    ["10"] = { 300, 0, 1000, 14, 20 },            -- held 20: at the cap
     ["11"] = { 650, 0, 1000, 14, 50 },            -- picked: profit 300, high volume
     ["12"] = { 600, 0, 1000, 14, 20, true },      -- as cheap as 1: but yesterday's low was already that low (held 2 days)
   }
@@ -27,10 +26,10 @@ return function(A, eq, fresh, NOW)
     if not d then return { days = 0 } end
     return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3], held = d[6] }
   end
-  local held = { [10] = 20, [11] = 3 }
-  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "g:12:200", "p:55", "n:Thing" }
+  local held = { [11] = 3 }
+  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "g:12:200", "p:55", "n:Thing" }
   local function run(extra, fn)
-    local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300, keepOf = function() return 20 end,
+    local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300,
       qualityOf = qualityOf, currentOf = function(k) return data[k] and data[k][1] end,
       ageOf = function(id) local d = data[tostring(id)]; return d and d[2] end,
       heldOf = function(id) return held[id] end, roiOf = function() return nil end }
@@ -49,22 +48,16 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].itemID, 1, "picks: best profit first")
   eq(by[12], nil, "picks: a cheap price that held since yesterday is the new price, not a dip")
   eq(st.settled, 1, "picks: the held low has its own reason in the counts")
-  eq(st.seen, 12, "picks: only plain item keys are looked at")
+  eq(st.seen, 11, "picks: only plain item keys are looked at")
   eq(st.noPrice, 1, "picks: no current price counted")
   eq(st.stale, 2, "picks: yesterday and unknown age count as not seen today")
   eq(st.noHistory, 1, "picks: thin price history counted")
   eq(st.lowVolume, 2, "picks: low and unknown volume counted")
   eq(st.notCheap, 1, "picks: above the buy share counted")
   eq(st.lowProfit, 1, "picks: profit under the minimum counted")
-  eq(st.held, 1, "picks: at the stock cap counted")
   eq(st.picked, 2, "picks: picked count")
 
-  -- no keep (cap off, no target) lets a held item through, so does a target above the holdings; a lower buy share
-  -- and minimum profit change what passes
-  _, by = run({ keepOf = function() return nil end })
-  eq(by[10] ~= nil, true, "picks: stock cap off lets a held item through")
-  _, by = run({ keepOf = function(id) return id == 10 and 25 or 20 end })
-  eq(by[10] ~= nil, true, "picks: a target above the holdings lets a held item through")
+  -- a lower buy share and minimum profit change what passes
   _, by = run({ pct = 0.62 })
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
@@ -140,7 +133,6 @@ return function(A, eq, fresh, NOW)
   -- ## Settings defaults and bounds
   eq(P.MinVolume({}), 5, "settings: min volume default")
   eq(P.MinProfit({}), 10000, "settings: min profit default 1g")
-  eq(A.Targets.Cap(A.DB.Get()), 20, "settings: stock cap default")
   eq(P.ScanTop({ sniperScanTop = 0 }), 50, "settings: scan top below 1 falls back to the default")
   eq(P.MinProfit({ sniperMinProfit = 0 }), 0, "settings: Min profit 0 means any profit")
   eq(P.MaxPrice({}), nil, "settings: no Max price is no limit")
@@ -148,30 +140,7 @@ return function(A, eq, fresh, NOW)
   eq(P.MaxPrice({ sniperMaxPrice = 500.7 }), 500, "settings: Max price is whole copper")
   eq(P.MaxPrice({ sniperMaxPrice = "5g" }), nil, "settings: a Max price that is not a number is no limit")
 
-  -- ## Buy list: the stock cap (room) limits units across rows; DE and vendor hits are never capped
-  local function hit(id, unit, qty, commodity, extra)
-    local h = { itemID = id, unitPrice = unit, qty = qty, estProfitUnit = 100, commodity = commodity,
-      buyout = not commodity and unit * qty or nil, auctionID = id * 100 + qty }
-    for k, v in pairs(extra or {}) do h[k] = v end
-    return h
-  end
-  local build = SC.Build(db, NOW)
-  local function units(r) local out = {}; for _, x in ipairs(r.rows) do out[#out + 1] = x.units end; return table.concat(out, ",") end
-  local room = { [60] = 5, [61] = 3, [62] = 0 }
-  local r = SC.BuyList({ hit(60, 10, 4, true), hit(60, 11, 4, true) }, { build = build, now = NOW, room = function(id) return room[id] end })
-  eq(units(r), "4,1", "room: commodity rows share 5 units of room")
-  r = SC.BuyList({ hit(61, 10, 4, false) }, { build = build, now = NOW, room = function(id) return room[id] end })
-  eq(units(r), "0", "room: a single auction of 4 does not fit 3 units of room")
-  r = SC.BuyList({ hit(62, 10, 2, true) }, { build = build, now = NOW, room = function(id) return room[id] end })
-  eq(units(r), "0", "room: no room left buys nothing")
-  eq(r.rows[1].capped, true, "room: the capped row says so")
-  eq(#A.Plan.FromBuys(r.rows, { stop = {}, cut = 0.05, hours = 48 }), 0, "room: Plan funds no capped buy")
-  r = SC.BuyList({ hit(61, 10, 4, false) }, { build = build, now = NOW, room = function() return 3 end })
-  eq(#A.Plan.FromBuys(r.rows, { stop = {}, cut = 0.05, hours = 48 }), 0, "room: Plan funds no single auction over the room")
-  r = SC.BuyList({ hit(63, 10, 2, true) }, { build = build, now = NOW, room = function(id) return room[id] end })
-  eq(units(r), "2", "room: nil room = no cap")
-
-  -- ## Sniper: Scan works through the snipe list, then the recommendations; the buy list keeps to the stock cap
+  -- ## Sniper: Scan works through the snipe list, then the recommendations
   local SN = A.Sniper
   local calls, results = {}, {}
   local savedAH, savedEnum, savedTime, savedScanIDs = C_AuctionHouse, Enum, GetTime, P.ScanIDs
@@ -224,24 +193,14 @@ return function(A, eq, fresh, NOW)
   eq(SN.Start({ 700 }), true, "scan: an explicit list (Disenchant, Vendor) gets no recommendations")
   eq(SN.Status().recommended, 0, "scan: explicit list has no recommendations")
 
-  -- stock cap: 18 held + cap 20 leaves room for 2 units of a commodity listing of 5
+  -- what you hold never limits the buy list: 18 held, the whole listing of 5 is bought
   db = A.DB.Get()
   db.inv = { ["Hero-Realm"] = { bags = { [400] = 18 }, t = {} } }
   A.Data.Changed()
   results[400] = { { unitPrice = 500, quantity = 5, auctionID = 41 } }
   SN.Start({ 400 }); SN.Step(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 400)
   local buy = SN.BuyList({ budget = 1e9 })
-  eq(buy.rows[1] and buy.rows[1].units, 2, "cap: buys only the 2 units the cap leaves")
-  A.Targets.SetCap(db, 0)
-  buy = SN.BuyList({ budget = 1e9 })
-  eq(buy.rows[1] and buy.rows[1].units, 5, "cap off: buys the whole listing")
-  A.Targets.SetCap(db, 10)
-  buy = SN.BuyList({ budget = 1e9 })
-  eq(buy.rows[1] and buy.rows[1].inBudget, false, "cap: holding more than the cap buys nothing")
-  A.Targets.SetKeep(db, 400, 21)
-  buy = SN.BuyList({ budget = 1e9 })
-  eq(buy.rows[1] and buy.rows[1].units, 3, "target: an item's own keep overrides the cap (21 - 18 held)")
-  A.Targets.SetKeep(db, 400, nil); A.Targets.SetCap(db, nil)
+  eq(buy.rows[1] and buy.rows[1].units, 5, "held units: the whole listing is bought")
 
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   SN.SetValueProvider(nil); SN.SetAgeProvider(nil)

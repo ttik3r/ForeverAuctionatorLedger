@@ -19,11 +19,12 @@ local RAIL_W, DETAIL_W, RAIL_SHARE, DETAIL_SHARE = 200, 300, 0.22, 0.28
 local WIDE_W = 760 -- the least page width (at the normal text size) for the rail and the three columns
 local GAP = 8
 local PAD = 6
-local BAR_H = 8
+local BAR_H = 12
+local PIN_HEAD = 6 -- the square head of a train pin, over the bar
+local STATUS_TEX = "Interface\\TargetingFrame\\UI-StatusBar" -- the client's status bar fill, tinted per step
 -- a step's colour on the skill bar and its row's tick: the skin's category colours in turn
 local STEP_KEYS = { "catAh", "catTrade", "catQuest", "catVendor", "catMail", "catLoot", "catSpend", "catOther" }
 local function stepColour(i) return C[STEP_KEYS[(i - 1) % #STEP_KEYS + 1]] or C.catOther end
-local CAPS = { 75, 150, 225, 300 }
 -- the game's own skill-up colours: they mean the same in every skin
 local SKILL = { orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.82, 0.1 }, green = { 0.25, 0.75, 0.25 }, grey = { 0.5, 0.5, 0.5 } }
 local COLOUR_TEXT = { orange = L["orange"], yellow = L["yellow"], green = L["green"], grey = L["grey"] }
@@ -171,7 +172,7 @@ function UI.CreateLevelUpPage(parent, ctx)
   box.edit:HookScript("OnEditFocusLost", commitTarget)
   obj.targetBox = box
   local capBtns = {}
-  for i, cap in ipairs(CAPS) do
+  for i, cap in ipairs(LU.CAPS) do
     capBtns[i] = S.FitWidth(S.Button(head, tostring(cap), 34, "compact", function()
       if not obj.sel then return end
       obj.targets[selId(obj.sel)] = cap
@@ -336,6 +337,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not tip then return end
     tip:Title(st.name or "")
     tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from))
+    if st.train then tip:Line(LU.TrainText(st.train) .. ": " .. L["your cap stops you there until you do"], "red", true) end
     tip:Data(L["Cost"], coins(st.gross))
     if st.learnFirst then tip:Data(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
     if st.itemID then
@@ -383,17 +385,35 @@ function UI.CreateLevelUpPage(parent, ctx)
     r:SetScript("OnLeave", hideTip)
     return r
   end)
-  -- the skill bar at the top of the route: one part per step, hover for the step, click to pick it (its row lights up)
+  -- the skill bar at the top of the route: a recessed track with one part per step (hover for the step, click to pick it:
+  -- its row lights up), a pin at each skill the route trains the next rank at (FAL-618), its rank over the bar
   local bar = CreateFrame("Frame", nil, route)
   bar.track = bar:CreateTexture(nil, "BACKGROUND")
   bar.track:SetAllPoints()
-  S.SetColor(bar.track, C.text, 0.09)
+  S.SetColor(bar.track, { 0, 0, 0 }, 0.5)
+  bar.edge = {}
+  for i, pt in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+    local e = bar:CreateTexture(nil, "BORDER")
+    e:SetPoint(pt[1], bar, pt[1], 0, 0)
+    e:SetPoint(pt[2], bar, pt[2], 0, 0)
+    if i <= 2 then e:SetHeight(1) else e:SetWidth(1) end
+    S.SetColor(e, C.border, 1)
+    bar.edge[i] = e
+  end
   obj.skillBar = bar
   local segs = pool(function()
     local t = CreateFrame("Button", nil, bar)
     t:SetHitRectInsets(0, 0, -4, -4)
     t.fill = t:CreateTexture(nil, "ARTWORK")
     t.fill:SetAllPoints()
+    t.gloss = t:CreateTexture(nil, "ARTWORK", nil, 1) -- a light top half: the fill reads as a raised bar
+    t.gloss:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+    t.gloss:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+    t.gloss:SetHeight(math.floor((BAR_H - 2) / 2))
+    t.gloss:SetColorTexture(1, 1, 1, 1)
+    local ok = t.gloss.SetGradient and CreateColor
+      and pcall(t.gloss.SetGradient, t.gloss, "VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.22))
+    if not ok then t.gloss:SetColorTexture(1, 1, 1, 0.1) end
     t.top = t:CreateTexture(nil, "OVERLAY")
     t.top:SetHeight(2)
     t.top:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
@@ -420,6 +440,34 @@ function UI.CreateLevelUpPage(parent, ctx)
   end)
   obj.skillSegs = segs
   local ticks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.muted) end)
+  -- a train pin: a line through the bar under a square head with a dark rim, over the step parts; hover says why
+  local pins = pool(function()
+    local p = CreateFrame("Frame", nil, bar)
+    p:SetFrameLevel(bar:GetFrameLevel() + 5)
+    p:SetSize(PIN_HEAD + 4, BAR_H + PIN_HEAD + 3)
+    p.line = p:CreateTexture(nil, "ARTWORK")
+    p.line:SetWidth(2)
+    p.line:SetPoint("BOTTOM", p, "BOTTOM", 0, 0)
+    p.line:SetHeight(BAR_H + 1)
+    p.rim = p:CreateTexture(nil, "BORDER")
+    p.rim:SetSize(PIN_HEAD + 2, PIN_HEAD + 2)
+    p.rim:SetPoint("TOP", p, "TOP", 0, 0)
+    p.rim:SetColorTexture(0, 0, 0, 0.85)
+    p.head = p:CreateTexture(nil, "ARTWORK")
+    p.head:SetSize(PIN_HEAD, PIN_HEAD)
+    p.head:SetPoint("CENTER", p.rim, "CENTER", 0, 0)
+    p:SetScript("OnEnter", function(self)
+      local tip = S.Tip(self, "ANCHOR_TOP")
+      if not tip then return end
+      tip:Title(LU.RANKS[self.skill] or tostring(self.skill))
+      tip:Line(LU.TrainText(self.skill) .. ": " .. L["your cap stops you there until you do"], nil, true)
+      tip:Show()
+    end)
+    p:SetScript("OnLeave", hideTip)
+    return p
+  end)
+  obj.trainPins = pins
+  local ranks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.gold) end)
 
   -- ## To learn, under the route (FAL-608): each recipe the route learns, where to get it and its price
   local function whereOf(lr, full)
@@ -760,7 +808,9 @@ function UI.CreateLevelUpPage(parent, ctx)
     if res.stuckAt and #res.steps > 0 then
       out[#out + 1] = L["No recipe gives skill-ups at %d: learn more %s recipes to plan past it."]:format(res.stuckAt, res.prof or res.key)
     end
-    if res.capped then out[#out + 1] = L["Capped at %d: train for more."]:format(res.capped) end
+    if #(res.train or {}) > 0 then
+      out[#out + 1] = L["Train at %s on the way: your cap stops the climb there until you do."]:format(LU.TrainList(res.train))
+    end
     return out
   end
 
@@ -777,15 +827,6 @@ function UI.CreateLevelUpPage(parent, ctx)
     if (res.fees or 0) > 0 then parts[#parts + 1] = L["incl. recipes %s"]:format(coins(res.fees)) end
     if res.estimate then parts[#parts + 1] = S.Color(L["estimate"], "orange") end
     return table.concat(parts, "   ")
-  end
-
-  local function maxOf(s)
-    if not s then return nil end
-    for _, ch in ipairs(obj.roster) do
-      if ch.char == s.char then
-        for _, p in ipairs(ch.profs) do if p.key == s.key then return p.max end end
-      end
-    end
   end
 
   -- the header row; returns its height
@@ -846,14 +887,11 @@ function UI.CreateLevelUpPage(parent, ctx)
     waysBtn:SetPoint("RIGHT", charsDrop.frame, "LEFT", -4, 0)
     local rowH = second and 2 * h + 4 or h
     if not planned then return rowH end
-    -- a plan from skill 1 has no trainer cap: every cap button
-    local max = maxOf(obj.sel) or (res.fromOne and 300) or res.capped or 300
-    local limit = 300
-    for _, c in ipairs(CAPS) do if c > max then limit = c; break end end
+    -- every cap from where the plan starts: past the trainer cap the plan trains the ranks on the way (FAL-618)
     local right = W - listW - (second and 0 or ctlW + 8)
     local prev, used, full = box, edge, false
     for _, b in ipairs(capBtns) do
-      if b.cap >= res.from and b.cap <= limit then
+      if b.cap >= res.from then
         local gap = prev == box and 8 or 3
         -- the cap buttons give way to the buttons at the right when the row is too narrow for both (largest text)
         if not full and used + gap + b:GetWidth() <= right - 4 then
@@ -998,7 +1036,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4 + lvW + 9, -5)
       setStepIcon(r.icon, st)
       r.icon:Show()
-      local badges = ""
+      local badges = st.train and "  " .. S.Color(LU.TrainText(st.train), "red") or ""
       if st.kept then badges = badges .. "  " .. S.Color(L["kept"], "gold") end
       if st.estimate then badges = badges .. "  " .. S.Color(L["est."], "orange") end
       if st.learnFirst then
@@ -1041,46 +1079,77 @@ function UI.CreateLevelUpPage(parent, ctx)
   end
 
   -- The skill bar over the route's rows, w wide: from the plan's start to its end, one part per step in its colour (kept
-  -- steps dimmer under a gold edge), the start, the step ends with room and the end marked under it.
+  -- steps dimmer under a gold edge), a pin at each skill the route trains a rank at (the rank over it, the player's cap in
+  -- red), the train skills, the start, the end and the step ends with room marked under it. Skins with textures fill the
+  -- parts with the client's status bar texture; the flat skins with flat colour.
   local function paintBar(w, res)
-    segs:Reset(); ticks:Reset()
+    segs:Reset(); ticks:Reset(); pins:Reset(); ranks:Reset()
     local th = fontH(S.Fonts.small)
+    local train = res.train or {}
+    local topH = #train > 0 and th + PIN_HEAD + 5 or 0
     bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -4)
+    bar:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -(4 + topH))
     bar:SetSize(w, BAR_H)
+    local textured = S.theme.tex and next(S.theme.tex) ~= nil
     local start = res.from
-    local stop = math.max(res.to, res.target and math.min(res.target, res.capped or res.target) or res.to)
+    local stop = math.max(res.to, res.target or res.to)
     local span = math.max(1, stop - start)
-    local function px(v) return (v - start) / span * w end
+    local function px(v) return 1 + (v - start) / span * (w - 2) end
     for i, st in ipairs(res.steps) do
       local t = segs:Get()
       t.i, t.st = i, st
-      t:SetPoint("TOPLEFT", bar, "TOPLEFT", px(st.from), 0)
-      t:SetSize(math.max(1, px(st.to) - px(st.from) - 1), BAR_H)
-      S.SetColor(t.fill, stepColour(i), st.kept and 0.55 or 0.95)
+      t:SetPoint("TOPLEFT", bar, "TOPLEFT", px(st.from), -1)
+      t:SetSize(math.max(1, px(st.to) - px(st.from) - 1), BAR_H - 2)
+      local c, a = stepColour(i), st.kept and 0.55 or 0.95
+      if textured then
+        t.fill:SetTexture(STATUS_TEX)
+        t.fill:SetVertexColor(c[1], c[2], c[3], a)
+      else
+        t.fill:SetVertexColor(1, 1, 1, 1)
+        t.fill:SetColorTexture(c[1], c[2], c[3], a)
+      end
+      t.gloss:SetShown(textured and true or false)
       t.top:SetShown(st.kept and true or false)
       S.SetColor(t.top, C.gold, 1)
     end
-    local lastR = -1000
-    local function tick(v, align)
-      local fs = ticks:Get()
-      fs:SetText(tostring(v))
+    -- labels: each keeps 6 px from the ones placed before it, the first placed win
+    local function placer()
+      local placed = {}
+      return function(left, width)
+        for _, p in ipairs(placed) do if left < p[2] + 6 and left + width + 6 > p[1] then return false end end
+        placed[#placed + 1] = { left, left + width }
+        return true
+      end
+    end
+    local function label(pl, fs, v, align, text, y)
+      fs:SetText(text)
       local tw = math.ceil(fs:GetStringWidth() or 20)
       local x = px(v)
       local left = align == "LEFT" and x or align == "RIGHT" and x - tw or x - tw / 2
       left = math.max(0, math.min(w - tw, left))
-      if left < lastR + 6 then fs:Hide(); return end
-      fs:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", left, -2)
+      if not pl(left, tw) then fs:Hide(); return end
       fs:SetWidth(tw + 2)
-      lastR = left + tw
+      if y then fs:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", left, y) else fs:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", left, -2) end
     end
-    tick(start, "LEFT")
+    local under, over, trainAt = placer(), placer(), {}
+    for _, s in ipairs(train) do
+      trainAt[s] = true
+      local mine = s == res.cap and not res.fromOne -- a plan from 1 has no cap yet
+      local p = pins:Get()
+      p.skill = s
+      p:SetPoint("BOTTOM", bar, "BOTTOMLEFT", px(s), -1)
+      S.SetColor(p.line, mine and C.red or C.gold, 1)
+      S.SetColor(p.head, mine and C.red or C.gold, 1)
+      label(under, ticks:Get(), s, nil, mine and S.Color(L["%d = your cap"]:format(s), "red") or tostring(s))
+      label(over, ranks:Get(), s, nil, LU.RANKS[s] or tostring(s), PIN_HEAD + 4)
+    end
+    label(under, ticks:Get(), start, "LEFT", tostring(start)) -- gives way to a train label: the summary has the start
+    label(under, ticks:Get(), stop, "RIGHT", tostring(stop))
     for _, st in ipairs(res.steps) do
-      if st.to < stop and px(stop) - px(st.to) > 30 then tick(st.to) end
+      if st.to < stop and not trainAt[st.to] then label(under, ticks:Get(), st.to, nil, tostring(st.to)) end
     end
-    tick(stop, "RIGHT")
     route.body:ClearAllPoints()
-    route.body:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -(4 + BAR_H + 2 + th + 6))
+    route.body:SetPoint("TOPLEFT", route.head, "BOTTOMLEFT", 0, -(4 + topH + BAR_H + 2 + th + 6))
     route.body:SetPoint("BOTTOMRIGHT", route, "BOTTOMRIGHT", -PAD, PAD)
   end
 
@@ -1166,6 +1235,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       line(("%s x%d"):format(A.Market.NameOf(e[1]) or ("#" .. e[1]), n), p and coins(p * n) or S.Color("-", "dim"), e[1])
     end
     if st.learnFirst then line(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
+    if st.train then line(S.Color(LU.TrainText(st.train), "red"), "") end
     y = y + 4
     label(L["Step"])
     line(L["Cost"], coins(st.gross))

@@ -1,11 +1,12 @@
 -- SkillUp Forever (FAL-497): Crafts > Can learn shows the real skill a trainer asks and the trainer's fee as the recipe's price,
 -- with its payback, and offers it under Can learn now; a climb that crafts a trainer recipe nobody knows adds its fee once,
 -- and its tooltip says so; the Level up planner uses SkillUp's skill-up colours for recipes the profession windows gave none.
--- Without SkillUp, or while it is loading, nothing changes. SkillUp Forever is mocked by its public API (version 1).
-local TRAINER = 8483 -- Tailoring trainer recipe, the game data's skill is an estimate (~115): 4305 x3, 2324 x2, 4291 -> 6795
+-- Without SkillUp, or while it is loading, the data's own trainer skills and fees stand (those players saw in Forever,
+-- FAL-625). SkillUp Forever is mocked by its public API (version 1).
+local TRAINER = 12052 -- Tailoring trainer recipe no player saw at a trainer (skill ~170): 4339 x3, 10285 x2, 8343 -> 10002
 local FA = 16112 -- First Aid 180, vendor recipe: a profession nobody has, climbed with trainer recipes
 local SQUIRREL = 90001 -- a cached Engineering recipe no profession window gave colours for
-local PRICE = { [4305] = 100, [2324] = 50, [4291] = 20, [6795] = 3000, [6451] = 5000, [4401] = 4000, [4359] = 100, [4382] = 100 }
+local PRICE = { [4339] = 100, [10285] = 50, [8343] = 20, [10002] = 3000, [6451] = 5000, [4401] = 4000, [4359] = 100, [4382] = 100 }
 local TRAINER_FEE, FA_FEE = 5000, 100
 
 local function rowOf(P, list, pred)
@@ -107,7 +108,7 @@ return {
     P.choose(learn.profButton, "First Aid")
     local fa, faRow = rowOf(P, list, function(x) return x.itemID == FA end)
     if not P.expect(fa, "the First Aid recipe is listed") then return end
-    P.eq(faRow.climbFee, nil, "no trainer fees in the climb without SkillUp's answer")
+    P.expect(faRow.climbFee and faRow.climbFee > 0, "without SkillUp the climb carries the trainer fees players saw in Forever", tostring(faRow.climbFee))
     local first
     for spell in pairs(RS.Data().trainer) do -- the lowest recipe is taught at skill 1, the others at the estimate
       local st = RS.StaticTrainer(spell)

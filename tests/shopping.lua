@@ -22,8 +22,7 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   local n
   eq(type(db.shopping) == "table" and #db.shopping, 0, "a new save has an empty shopping list")
-  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator List has its own name, apart from (FAL) Targets")
-  eq(Sh.LIST_NAME ~= A.Targets.LIST_NAME, true, "it is not the Targets list")
+  eq(Sh.LIST_NAME, "Ledger Shopping", "the old Auctionator List has its own name")
   local v0 = Sh.Version()
 
   -- ## Add, remove, toggle, clear change only the saved list: nothing goes to Auctionator
@@ -101,6 +100,7 @@ return function(A, eq, fresh, NOW)
   local function frame() while timers[ran + 1] do ran = ran + 1; timers[ran]() end end
   local existing = true
   H.DeleteShoppingList = function(list, opts)
+    for _, gone in ipairs(A.ListNames.GONE) do if list == gone then return false end end -- ListNames' own deletion
     if ahWait and opts and opts.background then return nil, H.WAIT_AH end
     deletes[#deletes + 1] = list; deleteOpts = opts
     if existing then existing = false; return true end
@@ -224,7 +224,7 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Empty", { "999" })
     eq(lists["Empty"], nil, "a group with no named item creates no list"); eq(#said, 1, "and says so")
     -- every list the Ledger fills on its own is refused, whatever group carries its name
-    for _, own in ipairs({ "Ledger Shopping", "(FAL) Targets", "(FAL) AH panel", "(FAL) Crafts", "(FAL) Disenchant", "(FAL) Vendor",
+    for _, own in ipairs({ "Ledger Shopping", "(FAL) AH panel", "(FAL) Crafts", "(FAL) Disenchant", "(FAL) Vendor",
       "(FAL) Craft Vendor", "(FAL) Level up" }) do
       said = {}
       A.UI.SendToShoppingList(own, { "100" })

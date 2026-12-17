@@ -287,9 +287,6 @@ return function(A, eq, fresh, NOW)
   eq(L.byID[40].cost, 50, "the craft loop uses the recorded cost and today's price for the rest")
   eq(L.byID[40].estimated, true, "the craft loop marks the item estimated")
   eq(L.estimated, true, "and the total")
-  local p, src = A.CraftStock.Profit({ o = 40, q = 1, r = { { 10, 2 } } }, { loop = L, marketOf = pf, costOf = pf })
-  eq(p, 45, "craft profit from your sales: 950 / 10 - 50")
-  eq(src, "sales", "from sales with some reagents at today's prices")
 
   -- ## Most profitable item ranks by profit -------------------------------------------------------------------
   fresh(); db = A.DB.Get()

@@ -76,7 +76,7 @@ return {
       A.Data.Changed(); A.ItemStats.Invalidate()
     end)
 
-    P.step("Settings > Prices and deals > Item tooltip lines: show the sell chance and speed lines")
+    P.step("Settings > Tooltips > Tooltip Editor: show the sell chance and speed lines")
     P.tipLine("rate", "always")
     P.tipLine("rateSpeed", "always")
     P.escape()

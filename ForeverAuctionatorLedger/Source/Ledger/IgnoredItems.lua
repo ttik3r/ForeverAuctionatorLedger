@@ -100,7 +100,7 @@ function I.Parse(db, arg)
   arg = (A.Util.ReadableString(arg, "slash") or ""):match("^%s*(.-)%s*$")
   if arg == "" then return "list" end
   if arg:lower() == "clear" then return "clear" end
-  local id = A.CraftStock.ResolveItem(db, arg)
+  local id = A.Crafting.ResolveItem(db, arg)
   if id then return "item", id end
   return nil
 end

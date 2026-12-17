@@ -2,9 +2,9 @@
 section: changed
 ---
 - **Settings has a new layout (FAL-605).**
-  Seven groups in a list on the left, each opening into tabs.
+  Nine groups in a list on the left, each opening into tabs.
   - **Groups:** General, Selling, Mail, Bags and loot, Prices and deals,
-    Crafting, Your data.
+    Tooltips, Crafting, Your data, About.
   - **Tabs**
     - **Start tab:** General, Selling, Prices and deals and Your data open on
       Essentials, the settings players change most; the other groups on their

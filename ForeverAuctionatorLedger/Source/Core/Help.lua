@@ -56,7 +56,7 @@ H.TOPICS = {
       a = L["Nothing was posted or sold for over 3 days, so the number may be out of date."] },
     { q = L["What do AH, VENDOR and DISENCHANT mean in tooltips?"],
       a = L["The way to sell the item that nets the most, given your sell chance."],
-      link = { settings = "market", tab = "tooltip" } },
+      link = { settings = "tooltips", tab = "tooltip" } },
   } },
   { key = "sniper", title = L["Sniper buying"], q = {
     { q = L["Where is the Sniper?"],

@@ -3,7 +3,7 @@
 -- read live, and picks the next one. Never casts, uses or equips anything: the button (UI/DEHelper.lua) is the
 -- player's own press and this file only decides what it points at.
 -- An item is skipped when it is: locked; kept (Ledger/Kept.lua, a profession tool, an item Polestar says a quest or
--- guide step needs, units Targets holds back) or ignored
+-- guide step needs, units a SkillUp route holds back) or ignored
 -- (A.IgnoredItems, when this build has it); in an Equipment Manager set; soulbound (unless settings.deSoulUnusable and
 -- the client says this character cannot use it); account-bound; an epic (unless settings.deEpics); worth more sold than
 -- disenchanted (unless settings.deSkipSold is off); or beyond this character's Enchanting skill or Disenchant.

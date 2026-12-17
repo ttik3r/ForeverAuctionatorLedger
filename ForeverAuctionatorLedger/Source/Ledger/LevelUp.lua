@@ -35,6 +35,24 @@ A.LevelUp = LU
 LU.LIST_NAME = A.ListNames.LEVEL_UP
 LU.COLOURS = { "orange", "yellow", "green", "grey" }
 LU.SKILL_UPS = { orange = 1, yellow = 0.75, green = 0.25, grey = 0 }
+-- The trainer caps, and the rank a trainer teaches at each to raise it (FAL-618): Apprentice stops at 75, Journeyman at
+-- 150, Expert at 225, Artisan at 300.
+LU.CAPS = { 75, 150, 225, 300 }
+LU.RANKS = { [75] = L["Journeyman"], [150] = L["Expert"], [225] = L["Artisan"] }
+
+-- "train Journeyman at 75" (the rank a trainer teaches at that cap), or "train at 75" for a cap with no known rank.
+function LU.TrainText(skill)
+  local rank = LU.RANKS[skill]
+  return rank and L["train %s at %d"]:format(rank, skill) or L["train at %d"]:format(skill)
+end
+
+-- The skills of a plan's train list (R.train) as "75, 150, 225".
+function LU.TrainList(train)
+  local parts = {}
+  for i, s in ipairs(train or {}) do parts[i] = tostring(s) end
+  return table.concat(parts, ", ")
+end
+
 local RANK = { orange = 1, yellow = 2, green = 3, grey = 4 }
 -- Resale (FAL-561): the AH price counts at 80% (prices may drop before your units sell), and the plan sells at most a
 -- quarter of the units the AH takes in a week of each product; the rest go to a vendor.
@@ -392,8 +410,8 @@ function LU.RecipeName(id, rec)
 end
 
 local function heldMap(db, now)
-  if A.CraftStock and A.CraftStock.Holdings then
-    local ok, inv = pcall(A.CraftStock.Holdings, db, now)
+  if A.Inventory and A.Inventory.Holdings then
+    local ok, inv = pcall(A.Inventory.Holdings, db, now)
     if ok and type(inv) == "table" then return inv end
   end
   return {}
@@ -426,7 +444,8 @@ end
 -- It may also carry fee (copper, what learning the recipe costs: FAL-608): the plan pays it once, with the recipe's
 -- first step, and it is part of that step's gross, so of the net (curve.fee[s] is the fees paid on the way to s). The choice
 -- of the recipe for a skill point looks at the craft only, not at the fee.
--- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
+-- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap: FAL-618, the plan goes past it to
+-- the target and marks where to train), recipes (default
 -- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
 -- costOf, marketOf, chanceOf, volumeOf, vendorOf, verdictOf, cut (default LU.Sources), curve (a table: Plan fills curve.net[s] with the net cost of
 -- the climb from `current` to each skill s it reaches, curve.est[s] whether that climb has an estimate step and curve.fee[s]
@@ -434,10 +453,11 @@ end
 -- kept (FAL-568: a saved route, { { id, from, to } } by from: at each skill a kept step covers, its recipe is crafted
 -- whatever is cheaper, as long as it is a candidate that still gives skill-ups there; at the first that is not, that
 -- kept step and all later ones are let go and R.dropped says why) }.
--- Returns { prof, from, to (skill the plan reaches), target, capped (max when the target was above it),
+-- Returns { prof, from, to (skill the plan reaches), target, cap (max), train (FAL-618: the skills the route trains the next
+--   rank at, in order: the cap, then each later rank's cap the route reaches; a step starts at each, st.train = that skill),
 --   reached (already at the target), stuckAt (no recipe gives skill-ups there), why ("no skill", "no recipes"),
 --   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross (reagents and the recipe's fee),
---     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate, kept (on a kept step), r (the
+--     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate, kept (on a kept step), train, r (the
 --     recipe's reagents per craft, the stored table: do not change it), ahUnits and vendorUnits (units of the product the
 --     credit counts at the AH and at a vendor; nil without a volume cap) } }, gross,
 --   credit, net, fees, estimate, kept (steps kept), dropped = { index (into opts.kept), at (skill), name, why ("grey": no
@@ -448,12 +468,18 @@ function LU.Plan(db, opts)
   opts = opts or {}
   local now = opts.now or time()
   local R = { prof = opts.prof, target = skillNum(opts.target), steps = {}, gross = 0, credit = 0, net = 0, fees = 0,
-    reagents = {}, buy = {}, estimate = false, kept = 0, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
+    reagents = {}, buy = {}, estimate = false, kept = 0, train = {}, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
   local s = skillNum(opts.current)
   R.from, R.to = s, s
   if not (s and R.target) then R.why = "no skill"; return R end
+  R.target = math.min(R.target, LU.CAPS[#LU.CAPS]) -- no skill past the last cap: a typed 350 plans to 300
   local goal, max = R.target, skillNum(opts.max)
-  if max and max > 0 and goal > max then goal, R.capped = max, max end
+  R.cap = max and max > 0 and max or nil
+  local trainAt = {}
+  if R.cap and goal > R.cap then
+    trainAt[R.cap] = true
+    for _, c in ipairs(LU.CAPS) do if c > R.cap and c < goal then trainAt[c] = true end end
+  end
   if s >= goal then R.reached = true; return R end
 
   local def = opts.costOf and opts.marketOf and opts.chanceOf and opts.cut and opts or LU.Sources(db, now)
@@ -546,10 +572,17 @@ function LU.Plan(db, opts)
       end
     end
     if not best then R.stuckAt = s; break end
-    if not (step and step.recipeID == best.id and step.kept == isKept) then
-      if step then done = done + closeStep(step, math.ceil(step.exp - 1e-9), used) end
+    if not (step and step.recipeID == best.id and step.kept == isKept and not trainAt[s]) then
+      local carry = 0
+      if step then
+        local crafts = math.ceil(step.exp - 1e-9)
+        -- a split at a train skill on the same recipe: what the first half's last craft gives past it carries over,
+        -- so the two halves craft what the unsplit step would (FAL-618)
+        if step.recipeID == best.id and step.kept == isKept then carry = step.exp - crafts end
+        done = done + closeStep(step, crafts, used)
+      end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
-        from = s, exp = 0, estimate = false, kept = isKept }
+        from = s, exp = carry, estimate = false, kept = isKept, train = trainAt[s] and s or nil }
       if best.fee and best.fee > 0 and not feePaid[best.id] then
         feePaid[best.id] = true
         step.fee, fees = best.fee, fees + best.fee
@@ -570,6 +603,7 @@ function LU.Plan(db, opts)
     end
   end
   R.to = s
+  for _, st in ipairs(R.steps) do if st.train then R.train[#R.train + 1] = st.train end end
 
   local want, order = {}, {}
   used = {}
@@ -896,7 +930,8 @@ local function planOne(db, char, prof, target, now, en, replan, held, noData, re
     opts.prof, opts.current, opts.max = prof, e.cur, e.max
   else
     if not (en and RS and A.Modules.On("recipes")) then return nil, noData end
-    opts.prof, opts.current, opts.target = en, 1, skillNum(target) or LU.FROM_ONE_TARGET
+    -- a profession just learned is Apprentice: the plan trains each rank on the way (FAL-618)
+    opts.prof, opts.current, opts.target, opts.max = en, 1, skillNum(target) or LU.FROM_ONE_TARGET, LU.CAPS[1]
   end
   local cached = recipes or LU.Recipes(db)
   local keep = {}
@@ -937,7 +972,7 @@ end
 -- routes take their reagents in list order (when each went on the list): each its own character's units first, then the
 -- others' by name. A plan counts what the routes listed before it left.
 
--- Units per character not ignored, of its bags, bank and mail: { [char] = { [itemID] = n } } (CraftStock.Holdings by character).
+-- Units per character not ignored, of its bags, bank and mail: { [char] = { [itemID] = n } } (Inventory.Holdings by character).
 function LU.HeldByChar(db)
   local out, Q = {}, A.Query
   for char, t in pairs(type(db.inv) == "table" and db.inv or {}) do
@@ -1238,7 +1273,7 @@ function LU.SummaryText(r)
     out = L["%s %d to %d: cost %s%s"]:format(r.prof or L["profession"], r.from, r.to, C(r.gross), r.estimate and L[" (estimate)"] or "")
   end
   if r.stuckAt then out = out .. L["; no recipe gives skill-ups at %d"]:format(r.stuckAt) end
-  if r.capped then out = out .. L["; capped at %d (train for more)"]:format(r.capped) end
+  if #(r.train or {}) > 0 then out = out .. L["; train at %s on the way"]:format(LU.TrainList(r.train)) end
   return out
 end
 
@@ -1286,7 +1321,10 @@ function LU.Slash(arg)
     A.Print("  " .. L["kept: the route whose reagents you put on the list; /fal levelup replan plans again at today's prices"])
   end
   if noPlan then return end
-  for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
+  for _, st in ipairs(res.steps) do
+    if st.train then A.Print("  " .. LU.TrainText(st.train)) end
+    A.Print("  " .. LU.StepText(st))
+  end
   if list then
     local n, perr, _, skipped = LU.ListPlan(db, res)
     A.Print(LU.ListText(n, perr, skipped))

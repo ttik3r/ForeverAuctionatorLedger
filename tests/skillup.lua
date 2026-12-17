@@ -191,7 +191,8 @@ return function(A, eq, fresh, NOW)
   -- ## Trainer rows: the learn skill and the fee ------------------------------------------------------------------
   fresh()
   local db = AHLEDGER_DB
-  local spell = 2153 -- a trainer recipe whose data skill is the placeholder estimate
+  local spell -- a trainer recipe the data has neither a real skill nor a fee for: its skill is the placeholder estimate
+  for sp, raw in pairs(RS.Data().trainer) do if not raw[7] and not raw[8] and raw[4] and (not spell or sp < spell) then spell = sp end end
   local st = RS.StaticTrainer(spell)
   eq(st and st.skillEst, true, "the static row has an estimated skill")
   eq(st.cost, nil, "and no price")
@@ -232,14 +233,14 @@ return function(A, eq, fresh, NOW)
   -- the data's own real skill stays when SkillUp is silent about the spell; its answer wins when it has one
   local D = RS.Data()
   local realSpell
-  for sp, raw in pairs(D.trainer) do if raw[7] and (not realSpell or sp < realSpell) then realSpell = sp end end
-  local realSkill = D.trainer[realSpell][7]
+  for sp, raw in pairs(D.trainer) do if raw[7] and raw[8] and (not realSpell or sp < realSpell) then realSpell = sp end end
+  local realSkill, realFee = D.trainer[realSpell][7], D.trainer[realSpell][8]
   install()
   eq(RS.Trainer(realSpell).skill, realSkill, "SkillUp silent: the data's real skill")
   fake.req[realSpell] = { skill = realSkill + 5, source = "trainer" }
   SU.Reset()
   eq(RS.Trainer(realSpell).skill, realSkill + 5, "SkillUp's skill wins over the data's")
-  eq(RS.Trainer(realSpell).cost, nil, "no fee: no price")
+  eq(RS.Trainer(realSpell).cost, realFee, "SkillUp gives no fee: the fee players saw in Forever")
 
   -- ## Thresholds: observed > SkillUp > static > estimate -----------------------------------------------------------
   db.recipes = {
@@ -346,7 +347,7 @@ return function(A, eq, fresh, NOW)
   SU.Reset()
   local nWith = 0
   for _, x in ipairs(climbRows(src)) do if x.climbFee then nWith = nWith + 1 end end
-  eq(nWith, 0, "without SkillUp no climb has a fee")
+  eq(nWith > 0, true, "without SkillUp the climbs carry the trainer fees players saw in Forever: " .. nWith)
   feeInstall()
   local checked = 0
   for _, x in ipairs(climbRows(src)) do
@@ -696,7 +697,7 @@ return function(A, eq, fresh, NOW)
   -- the bag advice: units held back up to what a route needs, outside the totals
   fresh()
   db = AHLEDGER_DB
-  local SA, TG = A.SellAdvisor, A.Targets
+  local SA = A.SellAdvisor
   local ah = { best = "ah", net = 100 }
   local function track(r) fake.routes = r; quietly(fire) end
   local function bags(n) return { { itemID = 100, count = n, verdict = ah } } end
@@ -711,12 +712,6 @@ return function(A, eq, fresh, NOW)
   eq(list[2].holdWhy, "SkillUp route: Tailoring to 150", "with the route as the reason")
   list, G = result(3)
   eq(G.total, 0, "fewer than the route needs: all kept"); eq(SA.KeepGroup(G).count, 3, "3 kept"); eq(list[1].held and list[1].holdWhy, "SkillUp route: Tailoring to 150", "the whole stack carries the reason")
-  -- Targets holds more: its own reason (none) stays
-  db.inv = { [A.Util.Char()] = { bags = { [100] = 6 }, bank = {}, mail = {} } }
-  TG.SetKeep(db, 100, 5)
-  list, G = result(6)
-  eq(SA.KeepGroup(G).count, 5, "Targets' keep of 5 beats the route's 4"); eq(list[#list].holdWhy, nil, "and the reason is Targets'")
-  TG.SetKeep(db, 100, nil)
   -- an item the route does not need
   track({ { profession = "Tailoring", target = 150, items = { { itemID = 101, need = 4 } } } })
   list, G = result(6)

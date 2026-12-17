@@ -71,22 +71,6 @@ return function(A, eq, fresh, NOW)
   eq(M.TogglePin(s, "100", DB.Get(), NOW), false, "toggle unpins it again")
   eq(W.GroupOf(s, "100"), nil, "unpinned item is in no group")
 
-  -- Targets: a set's items go to a watch group of the set's name, once
-  fresh()
-  local db = DB.Get()
-  s = db.settings
-  local T = A.Targets
-  local sid = T.AddSet(db, "Raid prep", "2027-02-01")
-  T.SetKeep(db, 13457, 20, { set = sid }); T.SetKeep(db, 13444, 10, { set = sid }); T.SetKeep(db, 500, 5)
-  W.Add(s, "13457")
-  local added = T.WatchSet(db, s, sid, NOW)
-  local rg = W.Find(s, "Raid prep")
-  eq(rg ~= nil, true, "set group created")
-  eq(added, 2, "every item of the set added (the first one moved from Ungrouped), none outside it")
-  eq(W.GroupOf(s, "13457"), rg, "first item moved into the group")
-  eq(T.WatchSet(db, s, sid, NOW), 0, "second pin adds nothing")
-  eq(groupsOf(s), "ungrouped=Ungrouped g1=Raid prep", "one Raid prep group only")
-
   -- export round trip keeps the groups; merge: local wins, missing groups are created
   fresh()
   s = DB.Get().settings

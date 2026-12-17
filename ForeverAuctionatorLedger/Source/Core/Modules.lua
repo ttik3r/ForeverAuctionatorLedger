@@ -69,7 +69,7 @@ M.LIST = {
     note = L["Records cooldowns and says what's ready at login (/fal cd).\nPrices them per day in Crafts."],
     uses = { { "crafts", L["no Cooldowns list"] } } },
   { key = "recipes", group = "around", label = L["Recipe sources"],
-    note = L["Where to learn each recipe, and who knows it or can learn it.\nRecords vendor recipes when you open a vendor."],
+    note = L["Where to learn each recipe, and who knows it or can learn it.\nComes with the vendors, drops and trainer fees players saw in Forever; vendors you open add to it."],
     uses = { { "crafts", L["no Can learn list"] }, { "tooltip", L["no recipe lines on item tooltips"] } } },
   { key = "scanspeed", group = "around", label = L["Sell speed from scans"],
     note = L["Rates how fast your items sell from Auctionator's scans.\nFeeds the sell chance. Never scans the AH itself."] },

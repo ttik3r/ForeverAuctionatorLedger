@@ -62,14 +62,18 @@ SE.SECTIONS = {
       { key = "shopping", cards = { "shopping" } },
     } },
   { key = "market", label = L["Prices and deals"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = L["Tooltips, the Market page, price history, deals and price checks."],
+    desc = L["The Market page, price history, deals and price checks."],
     tabs = {
-      { key = "tooltip", cards = { "tooltip" } },
       { key = "market", label = L["Market and price history"], cards = { "market", "history" } },
       { key = "sniper", label = L["Deals and the Sniper"], cards = { "sniper", "safety" } },
       { key = "pc", label = L["Price checks"], cards = { "pc" } },
     },
     essentials = { "recordAllPrices", "dealMinProfit", "dealChime", "sniperDefaultPct", "sniperBudget", "sniperAsk" } },
+  { key = "tooltips", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Scroll_03",
+    desc = L["The lines on item tooltips and the Tooltip Editor."],
+    tabs = {
+      { key = "tooltip", label = L["Tooltip Editor"], cards = { "tooltip" } },
+    } },
   { key = "crafting", label = L["Crafting"], icon = "Interface\\Icons\\Trade_BlackSmithing",
     desc = L["Crafts, recipes, cooldowns, crates and services."],
     tabs = {
@@ -99,7 +103,7 @@ SE.ESSENTIALS = "essentials" -- the key of a group's Essentials tab
 
 -- Section keys an older version stored in settings.settingsSection, and the group that holds most of it now.
 SE.SECTION_ALIAS = { general = "everyday", look = "everyday", home = "everyday", modules = "everyday", keys = "everyday",
-  display = "everyday", goblinomics = "market", tooltips = "market", chat = "mail", alerts = "mail", de = "selling",
+  display = "everyday", goblinomics = "market", chat = "mail", alerts = "mail", de = "selling",
   people = "yours", characters = "yours", tags = "yours", data = "yours", recorder = "yours", integrations = "yours",
   profiles = "yours" }
 
@@ -265,7 +269,7 @@ SE.WHERE = {
   mailRoutes = { "mail", "mailhelper" }, mailNoFallback = { "mail", "mailhelper" }, mailGold = { "mail", "mailhelper" },
   bagBadges = { "bags", "bags" }, bagBadgeCorner = { "bags", "bags" },
   alertDrop = { "bags", "farming" }, alertDropMin = { "bags", "farming" },
-  tooltip = { "market", "tooltip" },
+  tooltip = { "tooltips", "tooltip" },
   recordPrices = { "market", "history" }, recordAllPrices = { "market", "history" }, candleDays = { "market", "history" },
   candleWeeks = { "market", "history" },
   dealChime = { "market", "sniper" }, flashOnDeal = { "market", "sniper" }, dealMinProfit = { "market", "sniper" },
@@ -310,8 +314,10 @@ SE.NO_CONTROL = {
   activityView = "the Activity page's own view switch",
   farmingView = "the Farming page's own view switch",
   bagsView = "the Bags page's own view switch (Sell action, Stash)",
-  serviceTips = "edited where it is used: the Services helper's Your tip column",
+  serviceTips = "edited where it is used: the Services helper's Your tip column (the amount of a Gold row)",
+  serviceTipMode = "edited where it is used: the Services helper's Your tip menu (Gold, Free, Their choice; Average is no entry)",
   servicePost = "edited where it is used: the Services helper's ticks (what Post to Trade posts)",
+  servicePostTemplate = "edited where it is used: the Services helper's Trade message window (the wording around the rows)",
   bagsWindow = "the Bags page's own change window switch (24h, 72h, 7d)",
   bagsNoPct = "the Bags page's own % chip",
   bagsNoNames = "the Bags page's own person chip (Stash character names)",
@@ -351,8 +357,8 @@ SE.NO_CONTROL = {
   windowSize = "window size (General > Window > Reset window)",
   minimap = "minimap button position (drag it)",
   phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
-  raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
-  sniperStockCap = "pre-v5 key: the Sniper's stock cap, moved into db.targets by DB.MigrateTargets and dropped",
+  raidTargets = "key of the removed Targets (raid prep counts), dropped by DB.MigrateSettings",
+  sniperStockCap = "key of the removed Targets (the Sniper's stock cap), dropped by DB.MigrateSettings",
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Mail > Mail helper puts it back)",
@@ -369,7 +375,7 @@ SE.NO_CONTROL = {
 -- Valid section and card for a link target: an older section key goes to its group (SE.SECTION_ALIAS); a card that
 -- is not in that section, or is Goblinomics only in Ledger mode, comes back nil (the section opens at its top).
 function SE.Target(section, card)
-  section = SE.SectionKey(section)
+  section = SE.SectionKey(SE.MovedTab(section, card))
   local def = card and SE.CardDef(section, card)
   return section, (def and SE.CardShown(def)) and card or nil
 end
@@ -507,6 +513,13 @@ function SE.AddonStatus(name, loadedExtra)
   return "missing"
 end
 
+-- FAL-623: the Item tooltip lines tab moved from Prices and deals to the Tooltips group; a saved or linked
+-- (market, tooltip) lands there.
+function SE.MovedTab(section, tab)
+  if section == "market" and tab == "tooltip" then return "tooltips", "tooltip" end
+  return section, tab
+end
+
 -- Valid section key for a stored value: an older key goes to its group, an unknown one to the first section.
 function SE.SectionKey(key)
   key = SE.SECTION_ALIAS[key] or key
@@ -560,7 +573,7 @@ function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 -- Things you made by hand, kept in settings, in the order the reset dialogs list them. "Reset settings" keeps them;
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
--- clearing it changes every total, which a fresh look should not. Tags, the snipe list, Targets with the stock cap (db.targets)
+-- clearing it changes every total, which a fresh look should not. Tags, the snipe list
 -- and kept and ignored items (db.kept, db.ignoredItems) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
@@ -574,7 +587,7 @@ SE.MADE = {
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = L["Price history and archive limits"]
-SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the default target"] }
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), the module switches, a place on
 -- screen, or what a page remembers (SE.NO_CONTROL).
@@ -583,7 +596,8 @@ local RESET_WHAT = {
   selling = L["Selling: auction cards, undercuts, sell verdict, vendor and disenchant"],
   mail = L["Mail: warning, summary and the mail helper"],
   bags = L["Bags and loot: sell badges and drop cards"],
-  market = L["Prices and deals: tooltips, price recording, deals, Sniper and price checks"],
+  market = L["Prices and deals: price recording, deals, Sniper and price checks"],
+  tooltips = L["Tooltips: the item tooltip lines switch and the lines' settings"],
   crafting = L["Crafting: crafts per list and min profit"],
   yours = L["Your data: gold counting, debug messages and Use SkillUp Forever and Polestar"],
 }
