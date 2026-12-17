@@ -1636,8 +1636,8 @@ local function buildSections(add, page)
     b:feature("shopping")
   end)
 
-  -- Prices and deals -------------------------------------------------------------
-  add("market", function(b)
+  -- Tooltips ---------------------------------------------------------------------
+  add("tooltips", function(b)
     -- The switch is the module "Item tooltip lines" (A.Modules): off dims the settings under the editor.
     b:feature("tooltip", {
       top = function(o)
@@ -1673,7 +1673,10 @@ local function buildSections(add, page)
           tipSet(function(cfg, v) cfg.lowSupply = v end))
         o:help(L["Fewer units than this on the AH, on average, count as low supply."])
       end })
+  end)
 
+  -- Prices and deals -------------------------------------------------------------
+  add("market", function(b)
     b:feature("market")
 
     local function recording() return st().recordPrices ~= false end
@@ -2496,42 +2499,50 @@ function UI.CreateSettingsPage(parent, ctx)
   local function layoutList()
     local RULE_H = 8
     local tabs = page.section and SE.Tabs(page.section) or {}
-    local nG, nT = #SE.SECTIONS, #tabs
-    local rowH, tabH, avail = LIST_ROW, TAB_ROW, (left:GetHeight() or 0) - 8
-    local want = nG * LIST_ROW + nT * TAB_ROW
-    if avail > 0 and want + RULE_H > avail then
-      local k = (avail - RULE_H) / want
-      rowH = math.max(MIN_LIST_ROW, math.floor(LIST_ROW * k))
-      tabH = math.max(MIN_TAB_ROW, math.floor(TAB_ROW * k))
-    end
+    local avail = (left:GetHeight() or 0) - 8
     for _, set in pairs(page.tabRows) do for _, r in pairs(set) do r:Hide() end end
-    local y = -4
-    for _, d in ipairs(SE.SECTIONS) do
-      if d.key == "about" then
-        endRule:ClearAllPoints()
-        endRule:SetPoint("TOPLEFT", left, "TOPLEFT", 9, y - 3)
-        endRule:SetPoint("TOPRIGHT", left, "TOPRIGHT", -9, y - 3)
-        y = y - RULE_H
-      end
-      local row = page.rows[d.key]
-      row:SetHeight(rowH)
-      row.icon:SetSize(math.min(24, rowH - 2), math.min(24, rowH - 2))
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
-      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
-      y = y - rowH
-      if d.key == page.section then
-        for _, t in ipairs(tabs) do
-          local tr = page.tabRows[d.key][t.key]
-          tr:ClearAllPoints()
-          tr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
-          tr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
-          tr:Show() -- placed and shown before its name is measured
-          local th = math.max(tabH, math.ceil(tr.name:GetStringHeight() or 0) + 6)
-          tr:SetHeight(th)
-          y = y - th
+    -- Places every row for these heights and returns the height used. A tab row grows past tabH when its name wraps
+    -- (large text), so the first pass measures and the loop below shrinks the rows until the tree fits.
+    local function place(rowH, tabH)
+      local y = -4
+      for _, d in ipairs(SE.SECTIONS) do
+        if d.key == "about" then
+          endRule:ClearAllPoints()
+          endRule:SetPoint("TOPLEFT", left, "TOPLEFT", 9, y - 3)
+          endRule:SetPoint("TOPRIGHT", left, "TOPRIGHT", -9, y - 3)
+          y = y - RULE_H
+        end
+        local row = page.rows[d.key]
+        row:SetHeight(rowH)
+        row.icon:SetSize(math.min(24, rowH - 2), math.min(24, rowH - 2))
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
+        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
+        y = y - rowH
+        if d.key == page.section then
+          for _, t in ipairs(tabs) do
+            local tr = page.tabRows[d.key][t.key]
+            tr:ClearAllPoints()
+            tr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, y)
+            tr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, y)
+            tr:Show() -- placed and shown before its name is measured
+            local th = math.max(tabH, math.ceil(tr.name:GetStringHeight() or 0) + 6)
+            tr:SetHeight(th)
+            y = y - th
+          end
         end
       end
+      return -y
+    end
+    local rowH, tabH = LIST_ROW, TAB_ROW
+    local used = place(rowH, tabH)
+    local k = 1
+    for _ = 1, 4 do
+      if avail <= 0 or used <= avail or (rowH <= MIN_LIST_ROW and tabH <= MIN_TAB_ROW) then break end
+      k = k * (avail - RULE_H) / (used - RULE_H)
+      rowH = math.max(MIN_LIST_ROW, math.floor(LIST_ROW * k))
+      tabH = math.max(MIN_TAB_ROW, math.floor(TAB_ROW * k))
+      used = place(rowH, tabH)
     end
   end
   layoutList()
@@ -3129,6 +3140,7 @@ function UI.CreateSettingsPage(parent, ctx)
   function page:Select(key, keepScroll, tab)
     key = SE.SectionKey(key)
     if not tab and key == st().settingsSection then tab = st().settingsTab end
+    key, tab = SE.MovedTab(key, tab) -- FAL-623: a saved (market, tooltip) is the Tooltips group now
     tab = SE.TabKey(key, tab)
     self.section, self.tab = key, tab
     st().settingsSection, st().settingsTab = key, tab

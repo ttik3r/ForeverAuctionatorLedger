@@ -2743,13 +2743,26 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
+  eq(#SE.SECTIONS, 9, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "everyday", "no settings section is Everyday")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
-    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,crafting,yours,about", "the sections, in sidebar order")
+    eq(keys(SE.SECTIONS), "everyday,selling,mail,bags,market,tooltips,crafting,yours,about", "the sections, in sidebar order")
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
     eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
+    -- FAL-623: Tooltips is a group of its own after Prices and deals, with one tab, Tooltip Editor
+    do
+      local keys = {}
+      for _, d in ipairs(SE.SECTIONS) do keys[#keys + 1] = d.key end
+      eq(table.concat(keys, ","), "everyday,selling,mail,bags,market,tooltips,crafting,yours,about", "Tooltips sits right after Prices and deals")
+      local t = SE.Tabs("tooltips")
+      eq(#t == 1 and t[1].key or "", "tooltip", "Tooltips has one tab")
+      eq(SE.TabLabel(t[1]), "Tooltip Editor", "its tab is the Tooltip Editor")
+      for _, tab in ipairs(SE.Tabs("market")) do eq(tab.key ~= "tooltip", true, "Prices and deals has no tooltip tab") end
+      eq(SE.SectionKey("tooltips"), "tooltips", "the stored Tooltips section stays")
+      local sec, card = SE.Target("market", "tooltip")
+      eq(sec .. "/" .. tostring(card), "tooltips/tooltip", "an old link to the market tooltip card lands on Tooltips")
+    end
     -- a Goblinomics-only card is listed only in that mode; a link to it opens its section at the top in Ledger mode
     for _, c in ipairs({ { "market", "safety" } }) do
       eq(SE.CardDef(c[1], c[2]).pro, true, c[1] .. "/" .. c[2] .. " is a Goblinomics card")
@@ -2839,7 +2852,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   end
   eq(SE.SectionKey("market"), "market", "valid settings section kept"); eq(SE.SectionKey("nope"), "everyday", "unknown settings section is Everyday")
   for old, new in pairs({ display = "everyday", alerts = "mail", recorder = "yours", characters = "yours", tags = "yours", general = "everyday",
-    modules = "everyday", tooltips = "market", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
+    modules = "everyday", chat = "mail", people = "yours", data = "yours", de = "selling" }) do
     eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
   end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
@@ -3031,8 +3044,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     table.sort(bad)
     eq(table.concat(bad, ","), "", "Reset " .. d.key .. ": only its own keys go back to their defaults")
-    eq(A.Modules.On("tooltip"), d.key == "market",
-      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Prices and deals, the section whose card holds it")
+    eq(A.Modules.On("tooltip"), d.key == "tooltips",
+      "Reset " .. d.key .. ": the item tooltip switch is on only after Reset Tooltips, the section whose card holds it")
     local made = next(before.watchGroups) ~= nil and next(before.ignoredChars) ~= nil
     eq(made and same(st.watchGroups, before.watchGroups) and same(st.ignoredChars, before.ignoredChars)
       and st.goblinomics == true and st.candleDays == 90, true,

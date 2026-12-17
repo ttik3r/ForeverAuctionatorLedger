@@ -58,7 +58,7 @@ return {
     local b = A.SellChance.Build(P.db(), time())
     if not P.expect(not b.byItem[THIN], "the player never posted the bolt in the playground") then return end
 
-    P.step("Settings > Prices and deals > Item tooltip lines: show the sell chance line")
+    P.step("Settings > Tooltips > Tooltip Editor: show the sell chance line")
     P.tipLine("rate", "always")
     P.escape()
 

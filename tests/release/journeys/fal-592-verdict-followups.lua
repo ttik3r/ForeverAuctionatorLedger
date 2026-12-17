@@ -189,7 +189,7 @@ return {
     boot = { pro = true },
     run = function(P)
       local A = P.A
-      P.step("Settings > Prices and deals > Item tooltip lines: show the runner-up row")
+      P.step("Settings > Tooltips > Tooltip Editor: show the runner-up row")
       P.tipLine("runnerUp", "always")
       P.escape()
 

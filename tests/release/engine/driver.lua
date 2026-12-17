@@ -188,13 +188,13 @@ function Driver.new(ctx)
   end
 
   -- ---------------------------------------------------------------- the Tooltip Editor (FAL-552)
-  -- Opens it the way a player does: Settings > Prices and deals > Item tooltip lines, then its button. Returns UI.TooltipEditor, or nil.
+  -- Opens it the way a player does: Settings > Tooltips > Tooltip Editor, then its button. Returns UI.TooltipEditor, or nil.
   function P.tipEditor()
     local TE = A.UI.TooltipEditor
     if TE.Shown() then return TE end
     P.open("settings")
     local page = P.view().pages.settings
-    P.settingsCard("market", "tooltip")
+    P.settingsCard("tooltips", "tooltip")
     P.click(page.tipEditorBtn)
     if not TE.Shown() then P.emit("missing-control", "fail", "open the Tooltip Editor", "its button did not open it"); return nil end
     return TE

@@ -2,7 +2,7 @@
 -- Shift or Alt and the hint shows only while rows are hidden. The AH lowest price is a
 -- row of the market value, the vendor row is left to the game's Sell Price line, the AH net sits beside it, and every row
 -- is a grey label with its value on the right. A line the player changed keeps its mode after the update. The equipped
--- comparison gets no Ledger block, and Settings > Prices and deals > Item tooltip lines turns the block off in Ledger's own lists.
+-- comparison gets no Ledger block, and Settings > Tooltips > Tooltip Editor turns the block off in Ledger's own lists.
 local SWORD, LINEN = 15210, 2589
 
 local post
@@ -209,9 +209,9 @@ return {
       P.unhover()
       P.open("settings")
       local page = P.view().pages.settings
-      P.settingsCard("market", "tooltip")
+      P.settingsCard("tooltips", "tooltip")
       local check = P.find({ text = "Ledger rows in the item tooltips of Ledger's own lists", within = page.scroll })
-      if P.expect(check, "Settings > Prices and deals > Item tooltip lines has the check") then
+      if P.expect(check, "Settings > Tooltips > Tooltip Editor has the check") then
         reach(P, page, check.f)
         P.click(check.f)
       end

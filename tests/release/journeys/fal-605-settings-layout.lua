@@ -1,4 +1,4 @@
--- The new Settings layout (FAL-605): a player opens Settings with the cog and reads the seven groups in the list on
+-- The new Settings layout (FAL-605): a player opens Settings with the cog and reads the eight groups in the list on
 -- the left, opens each group on its first tab (Essentials where it has one) and its tabs of cards (most with a switch),
 -- changes a setting in three groups, reads the counts beside them and the Changed list, puts settings back with the
 -- arrow, a right-click on the name and a card's Reset link, hovers a name for its help, and finds no Modules page,
@@ -39,7 +39,7 @@ end
 
 return {
   name = "fal-605-settings-layout",
-  title = "A player reads Settings' seven groups and their tabs, changes settings, sees the counts and the Changed list, and puts them back",
+  title = "A player reads Settings' eight groups and their tabs, changes settings, sees the counts and the Changed list, and puts them back",
   covers = { "fal-605-settings-layout" },
   features = { "Setup, profiles and settings" },
   boot = { pro = false },
@@ -58,20 +58,20 @@ return {
       return n
     end
 
-    P.step("the cog opens Settings with its seven groups in a list on the left")
+    P.step("the cog opens Settings with its eight groups in a list on the left")
     P.open("settings")
     local page = P.view().pages.settings
     P.eq(P.view().page, "settings", "the cog opens Settings")
     P.eq(cogs(), 1, "the window shows one cog: the one that opened Settings")
-    local want = { "General", "Selling", "Mail", "Bags and loot", "Prices and deals", "Crafting", "Your data" }
+    local want = { "General", "Selling", "Mail", "Bags and loot", "Prices and deals", "Tooltips", "Crafting", "Your data" }
     local rows = groups(page)
     for i, label in ipairs(want) do
       P.eq(rows[i] and rows[i].label, L[label], "group " .. i .. " of the list reads " .. label)
       P.expect(rows[i] and rows[i].row:GetRight() <= page.scroll:GetLeft(), label .. " is in the list on the left of the settings")
     end
-    P.eq(rows[8] and rows[8].key, "about", "About closes the list under the seven groups")
-    P.eq(#rows, 8, "nothing else is in the list: no Modules page and no old sections")
-    for _, old in ipairs({ "modules", "general", "look", "home", "keys", "display", "tooltips", "alerts", "chat", "data" }) do
+    P.eq(rows[9] and rows[9].key, "about", "About closes the list under the eight groups")
+    P.eq(#rows, 9, "nothing else is in the list: no Modules page and no old sections")
+    for _, old in ipairs({ "modules", "general", "look", "home", "keys", "display", "alerts", "chat", "data" }) do
       P.expect(page.rows[old] == nil, "the list has no " .. old .. " entry")
     end
     P.notSee("Modules", "no Modules entry is on screen")
