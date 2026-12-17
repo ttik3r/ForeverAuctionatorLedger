@@ -78,7 +78,7 @@ local SALE_LOOKBACK = 34 * 86400
 -- The wallet change of the characters in spans (Wallet.Span) against what the records say, each character over its own
 -- span: held, the records' net, and the sale money still in the mail. A record counts for a character from the start of
 -- its span; a character with no snapshot has no span and no records counted. A sale counts when its money was taken
--- (takenT); one with no take time at its sale time (t), as sales always did; one still in the mail (inMail, no takenT)
+-- (takenT); one with no take time at its mail time (mailT, the time the mail was first seen, set on sales moved to their posting), else at its sale time (t), since an old sale's money came with its mail; one still in the mail (inMail, no takenT)
 -- not at all, its money is not in the wallet yet.
 local function reconcile(db, spans, char, now, extra)
   local from, minFrom, held = {}, nil, 0
@@ -100,7 +100,7 @@ local function reconcile(db, spans, char, now, extra)
   for _, r in ipairs(Q.Filter(view.sales, { start = minFrom - SALE_LOOKBACK }, char, now, scope)) do
     local g, f = of(r)
     if g then
-      local t = r.takenT or r.t or 0
+      local t = r.takenT or r.mailT or r.t or 0
       if r.inMail and not r.takenT then
         if t >= f then inMail = inMail + (r.gross or 0) - (r.cut or 0) + (r.depositBack or 0) end
       elseif t >= f then

@@ -7641,13 +7641,25 @@ do
   -- the search index covers every section, so reading it builds the ones the mode never showed
   check(#sp.index > 20, "the search index is too small")
   for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "reading the search index should build the section " .. d.key) end
-  -- integrations: only the addons that run alongside; every one-time import lives in Data & backups
+  -- integrations: every addon that runs alongside, with its state; every one-time import lives in Data & backups
+  local getInfo0 = C_AddOns.GetAddOnInfo
+  PG.loaded.Baganator = true
+  C_AddOns.GetAddOnInfo = function(name)
+    if name == "BetterBags" then return name, name, "", false, "DISABLED" end
+    return nil, nil, nil, false, "MISSING"
+  end
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
-    for _, w in ipairs({ "Auctionator", "Find one-time imports" }) do
+    for _, w in ipairs({ "Auctionator", "SkillUp Forever", "Polestar", "Baganator", "BetterBags", "Bagnon", "EllesmereUI",
+      "Find one-time imports" }) do
       check(t3:find(w, 1, true), "Integrations is missing " .. w)
     end
+    local function state(key) local a = sp.addons[key]; return a and a[2]:GetText() end
+    check(tostring(state("baganator")):find("^Loaded"), "a loaded Baganator should read Loaded, got " .. tostring(state("baganator")))
+    check(state("betterbags") == "Disabled", "a disabled BetterBags should read Disabled, got " .. tostring(state("betterbags")))
+    check(state("bagnon") == "Not installed", "a missing Bagnon should read Not installed, got " .. tostring(state("bagnon")))
+    check(not t3:find("Installed, not loaded", 1, true), "Integrations should say Disabled, not Installed, not loaded")
     for _, w in ipairs({ "Journalator history", "TSM Accounting", "Undo last import", "posting history" }) do
       check(not t3:find(w, 1, true), "Integrations should not hold the import " .. w)
     end
@@ -7666,6 +7678,7 @@ do
     A.Data.Changed(); PG.tick(0)
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
   end
+  C_AddOns.GetAddOnInfo, PG.loaded.Baganator = getInfo0, nil
   -- Settings > Tooltips (FAL-538, FAL-552): the section's button opens the Tooltip Editor, a window of its own with the
   -- lines and their On / Shift / Alt / Off buttons on the left and a live preview on the right
   click(sp.rows.tooltips, "settings Tooltips")
@@ -8455,6 +8468,21 @@ do
     enter("50s"); check(sset.dealMinProfit == 5000, "min profit per deal: 50s is not 5000 copper")
     enter("200000000g"); check(sset.dealMinProfit == nil, "min profit per deal: an amount the floor reads as off is not stored")
     enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
+  end
+
+  -- FAL-591: Settings > General > Sell verdict: AH must beat vendor by, 1s by default, 0 turns it off, empty is the default
+  do
+    open("general", "general")
+    check(visibleTexts():find("AH must beat vendor by", 1, true), "General has no AH must beat vendor by field")
+    local e = sp.keys.verdictMinGain.control.edit
+    check(e:GetText() == "1s", "AH must beat vendor by does not show the 1s default: " .. tostring(e:GetText()))
+    local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
+    enter("5s"); check(sset.verdictMinGain == 500 and A.Verdict.MinGain(sset) == 500, "min gain: 5s is not 500 copper")
+    enter("lots"); tickSeconds(0.2)
+    check(sset.verdictMinGain == 500 and e:GetText() == "5s", "min gain: junk changed the saved value or the field")
+    enter("0"); check(sset.verdictMinGain == 0 and A.Verdict.MinGain(sset) == 0, "min gain: 0 does not turn it off")
+    enter(""); check(sset.verdictMinGain == nil and e:GetText() == "1s", "min gain: empty does not go back to the 1s default")
+    checkNoErrors("verdict min gain setting")
   end
 
   -- FAL-564: Cancel undercut skips ones better left up: off, a click turns it on, a second turns it off
@@ -10644,8 +10672,10 @@ end
 do
   local panel = A.UI.AHPanelFrame()
   -- no character disenchants here: the demo gear has a disenchant value, and these checks are about the AH and vendor
-  local oldCanDE, oldKnows = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant
-  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = nil, function() return false end
+  -- groups. No min gain either (FAL-591): Linen Cloth (55c, vendor 10c) stays the AH row these checks click
+  local bset = A.DB.Get().settings
+  local oldCanDE, oldKnows, oldGain = A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain = nil, function() return false end, 0
   local oldC, oldV = C_Container, Auctionator.API.v1.GetVendorPriceByItemID
   local slots = {
     { itemID = 2589, stackCount = 20, hyperlink = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" },
@@ -11356,7 +11386,7 @@ do
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
-  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant = oldCanDE, oldKnows
+  A.DB.Get().canDE, A.SellAdvisor.KnowsDisenchant, bset.verdictMinGain = oldCanDE, oldKnows, oldGain
 end
 
 -- FAL-350: random-suffix gear on the AH panel's Bags tab is priced per suffix. The Bear version has an Auctionator price

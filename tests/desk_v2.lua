@@ -394,6 +394,11 @@ return function(A, eq, fresh, NOW)
     late.takenT = nil
     A.Data.Changed()
     eq(DD.Sources(db, "7d", nil, now, HERE).unexplained, 4000, "a sale with no take time counts at its sale time")
+    -- a sale moved back to its posting (mailT set) with no take time: its money came with the mail, so it counts then
+    late.t, late.mailT = since - 3600, since + 3600
+    A.Data.Changed()
+    eq(DD.Sources(db, "7d", nil, now, HERE).unexplained, 0, "an old sale with no take time counts at its mail time, the money day")
+    late.mailT = nil
     db.sales[#db.sales] = nil
     WD.Record(db, "Hero", 15000, now)
     -- a sale in the window whose money is still in the mail is not unexplained

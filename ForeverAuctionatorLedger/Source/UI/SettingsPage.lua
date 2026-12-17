@@ -1036,6 +1036,17 @@ local function buildSections(add, page)
       page.expandCheck = o:key("settingsExpand"):check(L["Expand less common settings"],
         function() return st().settingsExpand == true end, function(v) st().settingsExpand = v and true or nil end)
       o:sub(L["Shows every setting behind a cog without a click."])
+      o:head(L["Sell verdict"])
+      o:key("verdictMinGain"):textField(L["AH must beat vendor by"],
+        function() return A.Util.PlainMoney(A.Verdict.MinGain(st())) end,
+        function(text)
+          local v = text:match("^%s*$") and A.Verdict.DEFAULT_MIN_GAIN or A.Cost.ParseMoney(text)
+          if not v then return end -- not an amount: the field shows the saved value again
+          v = math.min(v, 1e12)
+          if v == A.Verdict.DEFAULT_MIN_GAIN then v = nil end
+          if v ~= st().verdictMinGain then st().verdictMinGain = v; A.Data.Changed() end
+        end)
+      o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."])
       o:head(L["My Bags"])
       o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
         function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
@@ -1799,9 +1810,10 @@ local function buildSections(add, page)
   end)
 
   -- Integrations ----------------------------------------------------------------
-  -- The addons the Ledger works with while you play. The one-time imports are in Data & backups.
+  -- Every addon the Ledger works with while you play. The one-time imports are in Data & backups.
   add("integrations", function(b)
-    -- Addon heading: name on the left, install state on the right, a muted line on what we use it for.
+    -- Addon heading: name on the left, its state on the right (Loaded and its version, Disabled or Not installed), a
+    -- muted line on what we use it for.
     local function addon(title, name, uses, loadedExtra)
       local head = S.Heading(b.f, "", "section", { rule = false })
       head:SetText(title)
@@ -1811,7 +1823,7 @@ local function buildSections(add, page)
         local s, version = SE.AddonStatus(name, loadedExtra)
         local text, color = L["Not installed"], C.muted
         if s == "loaded" then text, color = L["Loaded"] .. (version and (" " .. version) or ""), C.green
-        elseif s == "installed" then text, color = L["Installed, not loaded"], C.orange end
+        elseif s == "installed" then text, color = L["Disabled"], C.orange end
         state:SetText(text)
         state:SetTextColor(color[1], color[2], color[3])
       end)
@@ -1829,6 +1841,20 @@ local function buildSections(add, page)
     page.addons = {}
     page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and Auctionator Lists."],
       function() return A.History and A.History.Available() end) }
+    -- key, title, folder name, what we use it for
+    for _, a in ipairs({
+      { "skillup", "SkillUp Forever", "SkillUpForever",
+        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] },
+      { "polestar", "Polestar", "Polestar",
+        L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] },
+      { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
+      { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] },
+      { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."] },
+      { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Ledger's windows take its font, accent colour and panel tone."] },
+    }) do
+      b:gap(6)
+      page.addons[a[1]] = { addon(a[2], a[3], a[4]) }
+    end
     b:gap(10)
     b:action(L["Find one-time imports"], function() UI.OpenSettings("data", "import") end, { w = 180,
       note = function() return L["Journalator and TradeSkillMaster imports are in Data & backups."] end })

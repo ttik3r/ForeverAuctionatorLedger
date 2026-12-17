@@ -2,7 +2,7 @@
 
 Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `FAL.API.v1` (check `FAL and FAL.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
 
-The global was called `AHLedger` up to 0.1.6.1 (FAL-571). From 0.1.6.2 it is `FAL`, and through 0.1.6.2 `AHLedger` stays as another name for the same table, so addons, WeakAuras and macros written against `AHLedger.API.v1` keep working; it is gone in 0.1.7. Look the table up as `FAL or AHLedger` to work with a Ledger from before 0.1.6.2 too (FAL-571).
+The global was called `AHLedger` up to 0.1.6.1 (FAL-571). From 0.1.7 it is `FAL`, and through 0.1.7 `AHLedger` stays as another name for the same table, so addons, WeakAuras and macros written against `AHLedger.API.v1` keep working; it is gone in 0.1.8. Look the table up as `FAL or AHLedger` to work with a Ledger from before 0.1.7 too (FAL-571).
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
@@ -34,7 +34,7 @@ Cost basis, first match wins: the user's manual override, the weighted average o
 ## Example
 
 ```lua
-local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.6.2 (FAL-571)
+local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
 local api = ledger and ledger.API and ledger.API.v1
 if api then
   local unit, when = api.GetLastSold(itemID)

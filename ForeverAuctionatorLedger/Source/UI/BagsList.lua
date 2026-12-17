@@ -90,7 +90,10 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
       or L["Held for Target x%d%s"]):format(it.count, worth), "blue")
   else
     tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
-    if v.runner then
+    if v.ahHeld then
+      tip:Line((v.ahHeld.why == "junk" and L["AH would net %s, but no sales seen"] or L["AH would net %s, under your min gain"])
+        :format(U.CoinsShort(v.ahHeld.net * it.count)), "dim")
+    elseif v.runner then
       tip:Line(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), "dim")
     end
     if v.wait then

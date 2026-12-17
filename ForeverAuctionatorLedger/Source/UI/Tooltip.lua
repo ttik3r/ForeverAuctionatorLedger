@@ -248,7 +248,8 @@ local PRESET_ROWS = {
   { { "rate" }, "off", "always", "always" },
   { { "market" }, "shift", "always", "always" },
   { { "disenchant", "marketVolatility", "marketVolume", "trendVol", "rateStop" }, "shift", "shift", "shift" },
-  { { "runnerUp", "convert", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
+  { { "convert" }, "off", "always", "always" },
+  { { "runnerUp", "rateSpeed", "marketLowest", "otherAH", "sellThrough", "sold", "failed", "bought", "paid", "flips", "postHint" },
     "off", "shift", "shift" },
   { { "sparks" }, "off", "off", "shift" },
   { { "craftCost", "recipeWhere", "recipeWho", "recipeProfit", "crate" }, "alt", "alt", "alt" },
@@ -676,8 +677,14 @@ local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de =
   destroy = C_DOWN .. L["DESTROY"] }
 
 -- "AH beats vendor 12s" with the margin right: the verdict's runner-up. v = Verdict.Compute result;
--- nil without a runner-up (nothing to compare).
+-- nil without a runner-up (nothing to compare). An AH held back (v.ahHeld, FAL-591) says what it would net and why it
+-- lost instead, its gain over the vendor right.
 function T.RunnerUpText(v)
+  local h = v and v.ahHeld
+  if h then
+    return { text = C_GREY .. (h.why == "junk" and L["AH would net %s, but no sales seen"]
+      or L["AH would net %s, under your min gain"]):format(money(h.net)) .. C_END, right = C_GREY .. "+" .. money(h.gain) .. C_END }
+  end
   if not (v and v.runner) then return nil end
   return { text = L["%s%s %sbeats%s %s %s"]:format(VERDICT_WORD[v.best], C_END, C_GREY, C_END, WAY_NAME[v.runner], money(v.runnerNet)),
     right = C_UP .. "+" .. money(v.margin) .. C_END }
@@ -685,13 +692,13 @@ end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the runner-up row, except
+-- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up or a held-back AH, like the runner-up row, except
 -- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
 -- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
 -- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and (v.runner or v.kept or v.bound or v.destroy)) then return nil end
+  if not (v and (v.runner or v.ahHeld or v.kept or v.bound or v.destroy)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 

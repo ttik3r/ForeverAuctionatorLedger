@@ -1,8 +1,9 @@
 -- Bag badges on the item buttons (FAL-563; the codes and verdicts: Ledger/BagBadges.lua). The game's bags (the classic
 -- ContainerFrame_Update, or each container frame's UpdateItems), its bank slots while the bank is open
--- (BankFrameItemButton_Update; the bank bags are container frames), and Baganator through its public corner widget API
--- (Baganator.API.RegisterCornerWidget and RequestItemButtonsRefresh, API/Main.lua in Baganator): each call runs under
--- pcall with type checks, and a Baganator without them gets no badge.
+-- (BankFrameItemButton_Update; the bank bags are container frames), Baganator through its public corner widget API
+-- (Baganator.API.RegisterCornerWidget and RequestItemButtonsRefresh, API/Main.lua in Baganator), and BetterBags (FAL-585)
+-- through its ItemFrame module (frames/item.lua in BetterBags): each call runs under pcall with type checks, and a
+-- Baganator or BetterBags without them gets no badge.
 -- Nothing is hooked or registered until the badges are first on. A badge is one font string per button, made the
 -- first time that button has one, at settings.bagBadgeCorner; it is redrawn when the game redraws the button and on
 -- BagBadges.Notify, and hidden when the badges go off. Reads only; no OnUpdate.
@@ -144,6 +145,68 @@ local function baganator()
   return ok and api or nil
 end
 
+-- BetterBags' ItemFrame module when its item buttons have the methods hooked here, else nil. Every bag and bank item
+-- button of both its designs (classic and Next, next/content.lua Bind) is an ItemFrame item: a table whose methods come
+-- from ItemFrame.itemProto (frames/item.lua: itemFrame.itemProto = {} at line 95, _DoCreate's setmetatable), drawn by
+-- itemProto:SetItemFromData(ctx, data) (line 635) for an item or an empty slot, every draw including one whose inputs
+-- did not change (its item/Updated message, line 740, skips that draw and empty slots), and blanked by
+-- itemProto:ResetVisuals (line 1119: a release, a free-slot stack, a change of what the button shows). item.button is
+-- the interaction button over the drawn one (_DoCreate, line 1333: BetterBags puts its item level text on it too),
+-- item.frame its holder, item.currentData the ItemData drawn (bagid, slotid, isItemEmpty, itemInfo.itemLink and
+-- isBound, data/items.lua), ItemFrame.activeItems every item button made (weak keys; its RefreshItemLevelColors walks it).
+local function betterBags()
+  local ok, f = pcall(function()
+    local ace = type(LibStub) ~= "nil" and LibStub("AceAddon-3.0", true)
+    if type(ace) ~= "table" or type(ace.GetAddon) ~= "function" then return nil end
+    local addon = ace:GetAddon("BetterBags", true)
+    if type(addon) ~= "table" or type(addon.GetModule) ~= "function" then return nil end
+    local f = addon:GetModule("ItemFrame", true)
+    local proto = type(f) == "table" and f.itemProto
+    if type(proto) == "table" and type(proto.SetItemFromData) == "function" then return f end
+    return nil
+  end)
+  return ok and f or nil
+end
+
+-- One BetterBags item button, from the item data it shows (data, else the one it drew last).
+function BI.UpdateBetterBags(item, data)
+  if type(item) ~= "table" or type(item.button) ~= "table" then return end
+  local btn = item.button
+  if not A.BagBadges.On() then
+    if btn.falBadge then btn.falBadge:Hide() end
+    return
+  end
+  if type(data) ~= "table" then data = item.currentData end
+  local info = type(data) == "table" and not data.isItemEmpty and data.itemInfo
+  local link = type(info) == "table" and info.itemLink
+  draw(btn, type(link) == "string" and A.BagBadges.Action(link, info.isBound == true, data.bagid, data.slotid) or nil)
+end
+
+local function hideBetterBags(item)
+  local btn = type(item) == "table" and item.button
+  if type(btn) == "table" and btn.falBadge then btn.falBadge:Hide() end
+end
+
+-- Post-hook BetterBags' item draw (and its reset) on the prototype every item button reads its methods from.
+local function registerBetterBags()
+  if hooked.betterbags then return end
+  local f = betterBags()
+  if not f then return end
+  hooked.betterbags = f
+  hooksecurefunc(f.itemProto, "SetItemFromData", function(item, _, data) BI.UpdateBetterBags(item, data) end)
+  if type(f.itemProto.ResetVisuals) == "function" then hooksecurefunc(f.itemProto, "ResetVisuals", hideBetterBags) end
+end
+
+-- Redraw the BetterBags item buttons it has put in a bag window (shown holders, open or closed bags: one it shows
+-- again unchanged is not drawn again).
+local function refreshBetterBags()
+  local items = hooked.betterbags.activeItems
+  if type(items) ~= "table" then return end
+  for item in pairs(items) do
+    if type(item) == "table" and shown(item.frame) then BI.UpdateBetterBags(item) end
+  end
+end
+
 -- Baganator's corner widget: its own settings place it (first in the corner of settings.bagBadgeCorner) and its item
 -- details (link, bound) price it.
 local function registerBaganator()
@@ -186,6 +249,7 @@ function BI.Install()
     hooked.bank = true
   end
   registerBaganator()
+  registerBetterBags()
 end
 
 -- Ask Baganator to redraw its corner widgets: only while our widget sits in one of its corners, and only the widgets
@@ -202,7 +266,7 @@ local function refreshBaganator()
 end
 
 -- Redraw the badges on what is open (BagBadges.Notify): the shown container frames, the bank's slots while it is
--- open, and Baganator's buttons; when the badges are off, hide every badge made.
+-- open, Baganator's and BetterBags' buttons; when the badges are off, hide every badge made.
 function BI.Refresh()
   if A.BagBadges.On() then
     BI.Install()
@@ -215,6 +279,7 @@ function BI.Refresh()
         if b then BI.UpdateBankButton(b) end
       end
     end
+    if hooked.betterbags then refreshBetterBags() end
   else
     for btn in pairs(marked) do btn.falBadge:Hide() end
   end

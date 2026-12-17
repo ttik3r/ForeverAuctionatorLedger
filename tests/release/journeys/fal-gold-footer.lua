@@ -11,7 +11,7 @@ end
 return {
   name = "fal-gold-footer",
   title = "A player sells on the AH and meets a new alt: Not explained stays 0, the mail's gold is named, then taken",
-  covers = { "fal-gold-footer" },
+  covers = { "fal-gold-footer", "fal-589-footer-old-sales" },
   features = { "What gets counted", "Selling" },
   boot = { data = "empty", pro = false },
   run = function(P)
