@@ -2,7 +2,7 @@
 -- character knows as an absolute time: AHLEDGER_DB.cooldowns[char][id] = { name, readyAt, len, est }, kept while the
 -- cooldown is ready. len = the cooldown's length in seconds (the client's, else the longest time left seen, est = true).
 -- id is the recipe id (or the recipe name when the client gives no id). Shows in `/fal cd`, as one ready line at login
--- (the Profession cooldown alerts module) and, priced, in the Crafts tool's Cooldowns list (CD.Rows: profit per
+-- (the Profession cooldown alerts module) and, priced, in the Crafts tool's Transmutes list (CD.Rows: profit per
 -- cooldown and per day, and for a recipe nobody knows yet the days its price takes to pay back). Pure functions, no frames.
 local A = FAL
 local L = A.L
@@ -195,22 +195,27 @@ function CD.IsCraft(spell)
   return CD.SHARED[spell] ~= nil or CD.ALONE[spell] == true or baseLen(spell) > 0
 end
 
--- Rows of the Cooldowns list: one per cooldown recipe a character knows, then the cooldown recipes (in the recipe data of
--- the professions your characters have) that none of them knows yet when unlearned is true. buy, sell: Crafting.Chains;
--- ahPrice(itemID) -> the Auctionator price of a recipe item; nameOf(itemID) -> a recipe item's name or nil (loading).
--- favor: RS.FavorRate, to price a recipe a vendor sells for Merchant's Favor (its gold value is the price when lowest).
--- Row: { id, kind = "known" | "unlearned", char (known), name, itemID (the product), readyAt, ready, len, est, profit
--- (copper per craft after the AH cut, nil without prices), cost, net (what the product sells for after the cut),
--- perDay, reason (why there is no profit), units (the product's units per craft) and reagents ({ { itemID, count } }, the
--- recipe's materials); unlearned rows add recipeItemID, price (what the recipe costs), payback (days),
--- prof, skill, where, classic, source }. Unsorted.
--- A known row stands for all the recipes of one character that share a cooldown (CD.Groups): the one that earns the most
--- per day (others = how many more share it), with the group's time. An unlearned recipe that shares a cooldown with one
--- you know has payback from gain = its per day minus the best known one's (no payback when it adds nothing), and sibling
--- names that one.
+-- Rows of the Transmutes list (FAL-615). Returns timers, recipes:
+-- timers: one row per cooldown of each character (CD.Groups), then, when unlearned is true, the cooldown recipes of the
+-- recipe data (any profession) that none of your characters knows yet.
+-- recipes: one row per cooldown recipe: those your characters know (each once, chars = who knows it) and, when unlearned
+-- is true, the recipe data's: the unlearned rows of timers (the same tables) and those a character knows that has no
+-- cooldown recorded yet.
+-- buy, sell: Crafting.Chains; ahPrice(itemID) -> the Auctionator price of a recipe item; nameOf(itemID) -> a recipe
+-- item's name or nil (loading). favor: RS.FavorRate, to price a recipe a vendor sells for Merchant's Favor (its gold
+-- value is the price when lowest).
+-- Row: { id, kind = "known" | "unlearned", char (a known timer), chars (a known recipe), name, itemID (the product),
+-- readyAt, ready (timers), len, est, profit (copper per craft after the AH cut, nil without prices), cost, net (what the
+-- product sells for after the cut), perDay, reason (why there is no profit), units (the product's units per craft) and
+-- reagents ({ { itemID, count } }, the recipe's materials); unlearned rows add recipeItemID, price (what the recipe
+-- costs), payback (days), prof, skill, where, classic, source }. Unsorted.
+-- A known timer stands for all the recipes of one character that share a cooldown (CD.Groups): the one that earns the
+-- most per day (others = how many more share it), with the group's time. An unlearned recipe that shares a cooldown with
+-- one you know has payback from gain = its per day minus the best known one's (no payback when it adds nothing), and
+-- sibling names that one.
 function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
   local C, RS = A.Crafting, A.RecipeSources
-  local rows, byRecipe, byName = {}, {}, nil
+  local rows, recipes, byKey, byRecipe, byName = {}, {}, {}, {}, nil
   local function quote(rec)
     local q = byRecipe[rec]
     if not q then
@@ -239,6 +244,18 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
       local q = rec and quote(rec)
       c.q, c.perDay = q, q and CD.PerDay(q.profit, c.len)
       if type(c.id) == "number" then knownSpell[c.id] = true end
+      local key = type(c.id) == "number" and c.id or tostring(c.name)
+      local k = byKey[key]
+      if not k then
+        k = { kind = "known", name = tostring(c.name), itemID = q and q.itemID, len = c.len, est = c.est, perDay = c.perDay,
+          profit = q and q.profit, cost = q and q.cost, net = q and q.net, group = g.key, units = q and q.units,
+          reagents = q and q.reagents, reason = q and q.reason or L["not cached: open its profession window"], chars = {} }
+        byKey[key] = k
+        recipes[#recipes + 1] = k
+      elseif c.len and (not k.len or (k.est and not c.est)) then
+        k.len, k.est, k.perDay = c.len, c.est, c.perDay -- the client's length over a guess
+      end
+      k.chars[#k.chars + 1] = g.char
       -- the group's best: the most per day, else a priced one, else the first
       if not best or (c.perDay or -1) > (best.perDay or -1) or (not best.perDay and not c.perDay and q and q.profit and not (bestQ and bestQ.profit)) then
         best, bestQ = c, q
@@ -256,20 +273,21 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
   local D = unlearned and RS.Data()
   if D then
     local chars = RS.Chars(db)
-    local profs, knowers, skills = {}, {}, {}
-    for _, p in ipairs(D.profs) do
-      for _, c in ipairs(chars) do
-        if C.Skill(db, c, p) then profs[p] = true; break end
-      end
-    end
+    local knowers, skills = {}, {}
     for itemID, raw in pairs(D.recipes) do
-      -- cheapest tests first: a profession of yours, a product and materials, a spell the client gives a cooldown
-      local len = profs[D.profs[raw[1]]] and raw[5] and raw[7] and not knownSpell[raw[4]] and baseLen(raw[4]) or 0
+      -- cheapest tests first: a product and materials, a spell no recorded cooldown names, one the client gives a cooldown
+      local len = raw[5] and raw[7] and not knownSpell[raw[4]] and baseLen(raw[4]) or 0
       if len > 0 then
         local row = RS.Get(db, itemID)
         local known = RS.Who(db, row, chars, knowers, skills)
-        local rec = #known == 0 and RS.Recipe(db, row)
-        if rec then
+        local rec = RS.Recipe(db, row)
+        if rec and #known > 0 then
+          -- known, with no cooldown recorded yet: in the recipes, not the timers
+          local q = quote(rec)
+          recipes[#recipes + 1] = { kind = "known", name = rec.n or (nameOf and nameOf(itemID)) or L["Item %s"]:format(itemID),
+            itemID = q.itemID, len = len, perDay = CD.PerDay(q.profit, len), profit = q.profit, cost = q.cost, net = q.net,
+            group = CD.SHARED[raw[4]], units = q.units, reagents = q.reagents, reason = q.reason, chars = known }
+        elseif rec then
           local q = quote(rec)
           local amt = favor and RS.FavorCost(row, favor.name)
           local favorGold = amt and math.floor(amt * favor.gold + 0.5)
@@ -279,17 +297,23 @@ function CD.Rows(db, now, buy, sell, ahPrice, nameOf, unlearned, favor)
           local sib = CD.SHARED[raw[4]] and siblingBest[CD.SHARED[raw[4]]]
           local gain = perDay and (sib and perDay - sib.perDay or perDay)
           local where, classic = RS.WhereText(row)
-          rows[#rows + 1] = { kind = "unlearned", name = nameOf and nameOf(itemID) or L["Item %s"]:format(itemID), itemID = q.itemID,
+          local u = { kind = "unlearned", name = nameOf and nameOf(itemID) or L["Item %s"]:format(itemID), itemID = q.itemID,
             recipeItemID = itemID, len = len, profit = q.profit, cost = q.cost, net = q.net, reason = q.reason, perDay = perDay,
             price = price, payback = CD.PaybackDays(price, gain), gain = gain, sibling = sib and sib.name, group = CD.SHARED[raw[4]],
             favor = amt, favorGold = favorGold, prof = row.prof, skill = row.skill, where = where,
             classic = classic, source = RS.SourceLabel(row) }
+          rows[#rows + 1] = u
+          recipes[#recipes + 1] = u
         end
       end
     end
   end
   for i, r in ipairs(rows) do r.id = i end
-  return rows
+  local n = #rows
+  for _, r in ipairs(recipes) do
+    if not r.id then n = n + 1; r.id = n end
+  end
+  return rows, recipes
 end
 
 -- The Profession cooldown alerts module (A.Modules, "cooldowns"): off, nothing records a cooldown, the login line is
