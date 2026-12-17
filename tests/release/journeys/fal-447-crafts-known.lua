@@ -2,7 +2,10 @@
 -- product; Known recipes only (on) can be switched off to also list recipes none of your characters knows, marked Unlearned,
 -- with the recipe's price and the crafts that pay it back; a craft's detail has Sale options: the AH after the cut against
 -- what a vendor pays, and which is better.
-local ALCH = 9305 -- the Alchemy 225 recipe Transmute: Mithril to Truesilver, vendor 80s; the dummy data has prices for it
+-- the Alchemy 150 recipe Free Action Potion, vendor 18s, nobody knows. Not a transmute: cooldown crafts are no Crafts
+-- rows since FAL-614 (#574). The dummy AH prices the potion and two of its materials; the third, Blackmouth Oil, gets two
+-- weeks of Auctionator prices below.
+local ALCH, PRICE, OIL = 5642, 1800, 6370
 
 local function rowOf(P, list, pred)
   for _, c in ipairs(P.all({ kind = "Button", within = list.frame })) do
@@ -27,9 +30,15 @@ return {
     local db = P.db()
     local vendor = {}
 
-    P.game("what vendors pay", function()
+    P.game("what vendors pay; Auctionator has two weeks of Blackmouth Oil at 5s", function()
       local vp = A.History.VendorPrice
       A.History.VendorPrice = function(id, ...) return vendor[id] or vp(id, ...) end
+      local D, key = P.PG.data, tostring(OIL)
+      local h = {}
+      for i = 1, 14 do h[i] = { rawDay = D.today() - (14 - i), minSeen = 500, maxSeen = 500, available = 20 } end
+      D.hist[key], D.cur[key] = h, 500
+      Auctionator.Database.db[key] = { m = 500 }
+      A.History.Bump()
       A.Data.Changed()
     end)
 
@@ -65,16 +74,16 @@ return {
     local un
     for _, r in ipairs(page.rows) do if r.unlearned and r.learn.recipeItem == ALCH then un = r end end
     if not P.expect(un, "the Alchemy recipe nobody knows is a row") then return end
-    P.eq(un.recipePrice, 8000, "its recipe price is the vendor's")
+    P.eq(un.recipePrice, PRICE, "its recipe price is the vendor's")
     P.expect(un.profit and un.profit > 0, "it makes money", tostring(un.profit))
-    P.eq(un.payback, RS.Payback(8000, un.profit), "its payback is the crafts that earn the recipe's price")
+    P.eq(un.payback, RS.Payback(PRICE, un.profit), "its payback is the crafts that earn the recipe's price")
     local uRow = rowOf(P, list, function(d) return d == un end)
     if not P.expect(uRow, "the row is on screen") then return end
     P.eq(cell(P, uRow, list, "who"), "Unlearned", "Known by says Unlearned")
-    P.eq(cell(P, uRow, list, "recipePrice"), P.Ids.plain(U.CoinsShort(8000)), "the Recipe cell has the price")
+    P.eq(cell(P, uRow, list, "recipePrice"), P.Ids.plain(U.CoinsShort(PRICE)), "the Recipe cell has the price")
     P.expect(cell(P, uRow, list, "payback"):find("^" .. un.payback .. " craft"), "the Pays back cell counts crafts", cell(P, uRow, list, "payback"))
     local tip = P.hover(uRow)
-    P.expect(tip and tip:find("Unlearned", 1, true) and tip:find("Recipe costs " .. P.Ids.plain(U.CoinsShort(8000)), 1, true), "the tooltip says what the recipe costs", tip)
+    P.expect(tip and tip:find("Unlearned", 1, true) and tip:find("Recipe costs " .. P.Ids.plain(U.CoinsShort(PRICE)), 1, true), "the tooltip says what the recipe costs", tip)
     P.unhover()
     for _, r in ipairs(page:PlanCrafts()) do
       if r.unlearned then P.expect(false, "the Plan weighs an unlearned craft") break end
