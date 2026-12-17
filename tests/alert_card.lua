@@ -1,6 +1,7 @@
 -- The sale, won and undercut cards sit flush against any screen edge or corner with all their text inside, grow away from
--- the edge they are pinned to (since FAL-599, centred sideways), wear an even theme border and are a quarter larger than before (FAL-485, reported by
--- ttik3r: the card stopped short of the right edge and its text ran off the screen).
+-- the edge they are pinned to (since FAL-599, centred sideways), are a quarter larger than before (FAL-485, reported by
+-- ttik3r: the card stopped short of the right edge and its text ran off the screen) and wear the skin's title plaque look,
+-- from the first card of a session (FAL-607, reported by ttik3r: the cards were never skinned).
 __read = function(path)
   local f = io.open(path, "rb")
   if not f then return nil end
@@ -10,6 +11,12 @@ local say = print
 dofile("playground/wow/load.lua")
 local PG = PG
 PG.boot({ seed = 1 })
+-- the game's BackdropTemplate, which the mock lacks: Classic's plaque look draws the stock tooltip border with it
+BackdropTemplateMixin = BackdropTemplateMixin or {}
+PG.templates.BackdropTemplate = PG.templates.BackdropTemplate or { apply = function(f)
+  function f:SetBackdrop(b) self.backdrop = b end
+  function f:SetBackdropBorderColor(r, g, b, a) self.backdropBorder = { r, g, b, a } end
+end }
 local A = FAL
 local AC, Sk, U = A.UI.AlertCard, A.UI.Skin, A.Util
 local failures = 0
@@ -64,6 +71,23 @@ local function dragTo(x, y)
   tick(0.3)
 end
 
+-- ## FAL-607: the first card of a session, before the Ledger window was opened, wears the chosen skin and text size
+do
+  local st0 = A.UI.Settings()
+  local _, base0 = Sk.Fonts.base:GetFont()
+  st0.skin, st0.textSize = "terminal", "large"
+  Sk.activated = nil -- as at login: nothing has built a view yet
+  show(SOLD)
+  local k = AC.Shown()[1]
+  local _, base1 = Sk.Fonts.base:GetFont()
+  local _, ts = k.title:GetFont()
+  check(Sk.theme.name == "terminal", "first card: the chosen skin is applied, got " .. tostring(Sk.theme.name))
+  check(k.panel.edge.kind == "line" and k.panel.edge.c1 == Sk.theme.plaque.border, "first card: framed in the chosen skin")
+  check(base1 > base0 and math.abs(ts - 1.25 * base1) < 0.1, "first card: the chosen text size, got " .. ts .. " over a base of " .. base1)
+  closeAll()
+  st0.skin, st0.textSize = nil, nil
+end
+
 -- ## the size: a quarter over the old card (icon 29, fonts 12 and 10, one detail line 45 high at the default text)
 Sk.SetTheme("stone"); Sk.ApplyTextSize(0)
 A.UI.Settings().alertPos = nil
@@ -86,13 +110,38 @@ check(f.title:GetHeight() > 1.5 * tsize and f.title:GetStringHeight() <= f.title
 textInside(f, "a long name")
 closeAll()
 
--- ## the border: even on all four sides and the theme's own, in every skin, following a skin change
+-- ## the frame: the skin's title plaque look (fill, grain, edge), the border inside the card, following a skin change
 show(SOLD)
 f = AC.Shown()[1]
+local function near(a, b) return math.abs(a - b) < 0.5 end
 for _, skin in ipairs({ "stone", "blizzard", "classicdark", "terminal", "ellesmere" }) do
   Sk.SetTheme(skin); tick(0.1)
-  local e = f.panel.edge
-  check(e.kind == "line" and e.c1 == Sk.C.border and e.c2 == nil, "border " .. skin .. ": an even line of the theme's border colour")
+  local p, sp = f.panel, Sk.theme.plaque
+  local tip = p.tip and p.tip:IsShown()
+  if sp.edge == "tooltip" then
+    check(tip, "frame " .. skin .. ": the stock tooltip border")
+    if tip then
+      local l, b, w, h = p.tip:GetRect()
+      local cl, cb, cw, ch = f:GetRect()
+      check(near(l, cl) and near(b, cb) and near(w, cw) and near(h, ch), "frame " .. skin .. ": the tooltip border lies on the card's edges")
+      local fl, fb, fw, fh = p.bg:GetRect()
+      check(near(fl, cl + 3) and near(fb, cb + 3) and near(fw, cw - 6) and near(fh, ch - 6), "frame " .. skin .. ": the fill sits inside the tooltip border")
+    end
+  else
+    check(not tip, "frame " .. skin .. ": no tooltip border")
+    local e = p.edge
+    if sp.edge == "bevel" then
+      check(e.kind == "bevel" and e.c1 == sp.light and e.c2 == sp.dark and e.innerColor == sp.trim, "frame " .. skin .. ": the plaque's bevel and trim")
+    else
+      check(e.kind == "line" and e.c1 == sp.border, "frame " .. skin .. ": the plaque's line")
+    end
+    local fl, fb, fw, fh = p.bg:GetRect()
+    local cl, cb, cw, ch = f:GetRect()
+    check(near(fl, cl) and near(fb, cb) and near(fw, cw) and near(fh, ch), "frame " .. skin .. ": the fill covers the card")
+  end
+  check(p.tile:IsShown() == (sp.tex ~= nil), "frame " .. skin .. ": the plaque's grain only where the skin has one")
+  check(f.title:GetText():find(Sk.Hex(Sk.C.green), 1, true) ~= nil, "frame " .. skin .. ": the title's Sold: takes the skin's green")
+  textInside(f, "frame " .. skin)
 end
 Sk.SetTheme("stone"); tick(0.1)
 closeAll()
