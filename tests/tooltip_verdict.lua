@@ -77,6 +77,24 @@ return function(A, eq, fresh, NOW)
   eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
+  -- FAL-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
+  cfg.lines.verdict = "always"
+  local SH = { verdict = { best = "de", runner = "vendor", runnerNet = 100, margin = 400, ahHeld = { net = 900, gain = 800, why = "junk" } },
+    soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
+  local function rowsOf(key, lines) local o = {}; for _, l in ipairs(lines) do if l.key == key then o[#o + 1] = l end end return o end
+  local ru = rowsOf("runnerUp", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#ru, 2, "header: the runner-up line has two rows")
+  eq(ru[1] and ru[1].text:find("beats", 1, true) ~= nil, true, "first: disenchant beats vendor")
+  eq(ru[2] and ru[2].text:find("never sold", 1, true) ~= nil, true, "second: the held AH")
+  cfg.verdictAt = "line"
+  local vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#vr, 2, "line: the verdict row, then the held AH row")
+  eq(vr[1] and vr[1].right:find("beats", 1, true) ~= nil, true, "the runner-up in the verdict row's right column")
+  eq(vr[2] and vr[2].text:find("never sold", 1, true) ~= nil, true, "the held AH row under it")
+  SH.verdict = { best = "vendor", ahHeld = { net = 900, gain = 50, why = "gain" } }
+  vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
+  eq(#vr == 1 and vr[1].right:find("min gain", 1, true) ~= nil, true, "a held AH alone fills the right column")
+  cfg.verdictAt, cfg.lines.verdict = "header", "off"
 
   -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
   local H = A.History
@@ -345,6 +363,31 @@ return function(A, eq, fresh, NOW)
     t.lines.rate, t.lastTrades = "always", true
     A.DB.MigrateSettings(s)
     eq(t.lines.rate, "always", "the update runs once: a choice made after it stays"); eq(t.lastTrades, true, "and Last sold turned back on stays")
+  end
+  -- ## FAL-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
+  do
+    local function v2Save(preset, edit)
+      local t = { linesV = 2, lines = {} }
+      T.ApplyPreset(t, preset)
+      t.lines.convert = "shift" -- the preset's Convert first before FAL-591
+      if edit then edit(t) end
+      local s = { tooltip = t }
+      A.DB.MigrateSettings(s)
+      return s.tooltip
+    end
+    for _, p in ipairs({ "trader", "full" }) do
+      local t = v2Save(p)
+      eq(t.lines.convert .. "/" .. tostring(T.PresetOf(t)), "always/" .. p, p .. " applied before: Convert first takes On, the preset is named again")
+      eq(t.linesV, A.DB.TOOLTIP_LINES_V, p .. ": marked")
+    end
+    local t = v2Save("trader", function(x) x.lines.sold = "always" end)
+    eq(t.lines.convert, "shift", "a save that differs from the preset in another line keeps its Shift")
+    t = v2Save("minimal")
+    eq(t.lines.convert, "shift", "Minimal with Convert first on Shift keeps it")
+    t = v2Save("trader", function(x) x.lines.convert = "alt" end)
+    eq(t.lines.convert, "alt", "Convert first set to Alt stays")
+    t.lines.convert = "shift"; A.DB.MigrateSettings({ tooltip = t })
+    eq(t.lines.convert, "shift", "the update runs once")
   end
 
   -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows

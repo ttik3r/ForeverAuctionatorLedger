@@ -1046,7 +1046,7 @@ local function buildSections(add, page)
           if v == A.Verdict.DEFAULT_MIN_GAIN then v = nil end
           if v ~= st().verdictMinGain then st().verdictMinGain = v; A.Data.Changed() end
         end)
-      o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear that nothing shows selling always say vendor."])
+      o:sub(L["Per unit, after the AH cut and deposit: the AH must net this much more than a vendor pays, or the verdict says vendor. Type 50s or 2s; 0 turns it off, empty sets it back to 1s. Grey items and white gear you never sold on the AH always say vendor."])
       o:head(L["My Bags"])
       o:key("bagsWaitMark"):check(L["Mark vendor items worth waiting for"],
         function() return st().bagsWaitMark == true end, function(v) st().bagsWaitMark = v and true or nil; A.Data.Changed() end)
