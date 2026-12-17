@@ -7902,10 +7902,6 @@ local function inSettingsScroll(f)
   return f and f:IsVisible() and sc:IsVisible() and f:GetTop() <= sc:GetTop() + 0.5 and f:GetBottom() >= sc:GetBottom() - 0.5 or false
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
-do -- sections are built on their first visit; the search and the fields set by a section build the rest
-  local sp0 = view.pages.settings
-  check(rawget(sp0.secs, "mail") == nil, "Settings should not build a section nobody opened")
-end
 check(not view.pages.settings.frame:IsShown(), "settings should not show before the cog is clicked")
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
@@ -7915,7 +7911,8 @@ check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did 
 do
   local sp = view.pages.settings
   local sec0 = sp.section
-  check(rawget(sp.secs, "selling") == nil, "Selling should be built by this visit, not before")
+  -- the other groups build in the background once Settings shows, so the tree's counts read every control
+  for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "Settings did not build the group " .. d.key .. " in the background") end
   A.UI.Skin.SetTheme("terminal"); tickSeconds(0.3)
   local cardsCard = openCard(sp, "selling", "cards")
   local bad = {}
@@ -7926,11 +7923,6 @@ do
   A.UI.Skin.SetTheme("stone"); tickSeconds(0.3)
   click(sp.rows[sec0], "settings " .. tostring(sec0)); tickSeconds(0.2)
   checkNoErrors("FAL-336 wrapped checks")
-end
-do
-  local built = 0
-  for _ in pairs(view.pages.settings.secs) do built = built + 1 end
-  check(built >= 1 and built < #SE.SECTIONS, "opening Settings should not build every section, got " .. built)
 end
 check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the current page")
 do
@@ -7944,7 +7936,7 @@ do
     click(sp.rows[d.key], "settings section " .. d.label)
     tickSeconds(0.3); checkNoErrors("settings section " .. d.key)
     check(sp.section == d.key and sset.settingsSection == d.key, "section " .. d.key .. " not selected or saved")
-    for k, sec in pairs(sp.secs) do check(sec.body:IsShown() == (k == d.key), "section body " .. k .. " visibility when " .. d.key .. " selected") end
+    for k, sec in pairs(sp.secs) do check((sec.body and sec.body:IsShown() or false) == (k == d.key), "section body " .. k .. " visibility when " .. d.key .. " selected") end
     check(sp.content:GetHeight() >= sp.secs[d.key].body:GetHeight(), "content shorter than section " .. d.key)
     local range = sp.scroll:GetVerticalScrollRange()
     if range > 0 then
@@ -8872,6 +8864,13 @@ do
   allDefault("Ledger mode")
   A.Mode.Set(true); tickSeconds(0.3)
   allDefault("Goblinomics mode")
+  -- a value stored but equal to what its default shows (a switch turned off and on again) counts no change
+  do
+    local saved = snap("alertSold", "recordPrices", "debug")
+    st().alertSold, st().recordPrices, st().debug = true, true, false
+    allDefault("explicit defaults")
+    restore(saved)
+  end
 
   -- (a) tabs: tree rows and band tabs switch the tab, the page remembers it
   do

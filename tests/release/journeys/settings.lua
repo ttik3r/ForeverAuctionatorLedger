@@ -656,7 +656,7 @@ return {
     covers = { "fal-336-check-wrap" },
     features = { "Setup, profiles and settings", "Alerts and chat" },
     boot = { pro = false, size = "960x588" },
-    -- One phase per skin, each in a fresh client (a /reload between): a section is built once, on its first visit,
+    -- One phase per skin, each in a fresh client (a /reload between): a section is laid out first on its first visit,
     -- and the bug was in that first measurement.
     phases = (function()
       local out = {}
@@ -679,7 +679,6 @@ return {
           P.eq(A.UI.Skin.theme.name, key, "the window draws the " .. key .. " skin")
           P.eq(P.window():GetWidth(), 960, "the window is 960 wide")
           P.expect(P.window():GetHeight() >= 586 and P.window():GetHeight() <= 588, "the window is 960x588, not " .. P.window():GetHeight() .. " high")
-          P.expect(rawget(page.secs, "selling") == nil and rawget(page.secs, "mail") == nil, "Selling and Mail are not built before this visit")
 
           P.step("open Selling and Mail for the first time in the " .. key .. " skin")
           local wrapped, total = 0, 0

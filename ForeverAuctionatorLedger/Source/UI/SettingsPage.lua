@@ -112,7 +112,6 @@ local CTRL_W = 170 -- dropdown or text field width; a dropdown grows past it to 
 local SLOT = 6 -- kept free at every cell's right edge
 local GUTTER = 15 -- the reset arrow sits this far left of its row's label, in the card's padding
 local CARD_PAD, CARD_GAP = 16, 10 -- a section card's inner padding (room for the arrows) and the gap under it
-local RESET_ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Reset" -- scripts/reset_arrow.lua draws it
 
 local Body = {}
 Body.__index = Body
@@ -328,7 +327,7 @@ local function addExtras(self, c)
   c.key, c.link = self.claimed, self.link
   self.claimed, self.link = nil, nil
   if c.key and not SE.ResetKeeps(c.key, false) then
-    c.reset = S.IconButton(self.f, RESET_ICON, 14, function() resetCell(self, c) end)
+    c.reset = S.IconButton(self.f, UI.RESET, 14, function() resetCell(self, c) end)
     c.reset:SetFrameLevel(self.f:GetFrameLevel() + 4)
     c.reset:HookScript("OnEnter", function(b)
       local tip = S.Tip(b, "ANCHOR_RIGHT")
@@ -2193,11 +2192,15 @@ local function buildSections(add, page)
       end
       -- Use <addon>: on unless the key is false; off, its adapter reads nothing (Integration/SkillUp.lua, Polestar.lua).
       local function use(key, label, changed)
-        o:key(key):check(label, function() return st()[key] ~= false end, function(v)
-          if v then st()[key] = nil else st()[key] = false end
+        local function after()
           if changed then changed() end
           local SA = A.SellAdvisor
           if SA and SA.Request then SA.Request() end
+        end
+        page.onReset[key] = after
+        o:key(key):check(label, function() return st()[key] ~= false end, function(v)
+          if v then st()[key] = nil else st()[key] = false end
+          after()
           A.Data.Changed()
         end)
         o:sub(L["Off: the Ledger reads nothing from it, as if it were not installed."])
@@ -2313,7 +2316,7 @@ function UI.CreateSettingsPage(parent, ctx)
   -- cards[key]: every section card (Body:feature); keys[k]: the control of settings key k; essential[k]: k is on its
   -- group's Essentials tab; calls[k]: how its home control was built (the Essentials tab builds a copy from it)
   local page = { rows = {}, tabRows = {}, tabBtns = {}, secs = {}, regs = {}, keys = {}, ctx = ctx, cards = {},
-    essential = {}, calls = {} }
+    essential = {}, calls = {}, onReset = {} } -- onReset[k]: what k's own control runs on a change, run after a reset too
   for _, d in ipairs(SE.SECTIONS) do
     for _, k in ipairs(d.essentials or {}) do page.essential[k] = true end
   end
@@ -2344,27 +2347,31 @@ function UI.CreateSettingsPage(parent, ctx)
 
   -- ### Changed: what is off its default ----------------------------------------
   -- A key is changed while its stored value differs from a fresh reset's (SE.Defaults) and, once its control is built,
-  -- while that control shows something else than it would with only this key reset (its get run on the settings with
-  -- the key at its default): a value stored but equal to what the default shows counts as unchanged. Keys Reset
-  -- settings keeps never count; a card's module counts one while it is off. A row's reset arrow, a card's Reset, the
-  -- tree's counts and the Changed view all read these.
-  local defaults -- a reset's settings, for the stored values
+  -- while that control shows something else than it would with only this key reset (its get run with the key at its
+  -- default): a value stored but equal to what the default shows counts as unchanged. A group not built yet can count
+  -- such a value, so the other groups build in the background once Settings shows (buildRest) and the Changed view
+  -- builds them all first. Keys Reset settings keeps never count; a card's module counts one while it is off. A row's
+  -- reset arrow, a card's Reset, the tree's counts and the Changed view all read these.
+  local defaults -- a reset's settings, for the stored values (taken once: SE.Defaults migrates a fresh table)
+  local function copyOf(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k2, v2 in pairs(v) do t[k2] = copyOf(v2) end
+    return t
+  end
   function page.isChanged(k)
     if SE.ResetKeeps(k, false) then return false end
     defaults = defaults or SE.Defaults()
     local real = st()
-    if same(real[k], defaults[k]) then return false end
+    local stored = real[k]
+    if same(stored, defaults[k]) then return false end
     local rec = page.keys[k]
     if not (rec and rec.get) then return true end
     local ok, cur = pcall(rec.get)
     if not ok then return true end
-    local probe = {}
-    for key, v in pairs(real) do probe[key] = v end
-    probe[k] = SE.Defaults()[k] -- a fresh copy: a get may fill a table it reads (T.Config)
-    local db = A.DB.Get()
-    db.settings = probe
+    real[k] = copyOf(defaults[k]) -- a copy: a get may fill a table it reads (T.Config)
     local ok2, d = pcall(rec.get)
-    db.settings = real
+    real[k] = stored
     return not (ok2 and same(cur, d))
   end
   local cardKeys = {} -- "section/card" -> the keys its reset clears (SE.WHERE is fixed at load)
@@ -2391,10 +2398,21 @@ function UI.CreateSettingsPage(parent, ctx)
     for _, t in ipairs(SE.Tabs(section)) do n = n + page.tabChanged(section, t) end
     return n
   end
-  function page.resetKeys(keys) SE.ResetKeysNow(keys) end
+  local function afterReset(keys)
+    for _, k in ipairs(keys) do
+      local fn = page.onReset[k]
+      if fn then
+        local ok, err = pcall(fn)
+        if not ok then logError("reset " .. k, err) end
+      end
+    end
+  end
+  function page.resetKeys(keys) SE.ResetKeysNow(keys); afterReset(keys) end
   function page.resetCard(section, card)
     local def = SE.CardDef(section, card)
-    SE.ResetKeysNow(keysOf(section, card), (def and def.module) and { def.module } or nil)
+    local keys = keysOf(section, card)
+    SE.ResetKeysNow(keys, (def and def.module) and { def.module } or nil)
+    afterReset(keys)
   end
 
   -- ### Tree: the groups, the open one's tabs under it, About at the foot ---------
@@ -2745,6 +2763,7 @@ function UI.CreateSettingsPage(parent, ctx)
     return r
   end
   local function layoutChanged(w)
+    ensureAll() -- the list reads every key through its control, so it is exact
     local y, nb, nr = 0, 0, 0
     for _, d in ipairs(SE.SECTIONS) do
       local n = d.tabs and page.sectionChanged(d.key) or 0
@@ -2967,7 +2986,26 @@ function UI.CreateSettingsPage(parent, ctx)
 
   -- The counts of settings off their default: each group's in the tree, the open group's tabs', and every group's on
   -- the Changed chip.
-  local function paintCounts()
+  local paintCounts
+  -- While Settings shows, build the next group not built yet a frame later and paint the counts again, until every
+  -- group is built: a built group's counts read its controls (page.isChanged), so they are exact.
+  local buildPending
+  local function buildRest()
+    if buildPending or not page.frame:IsVisible() then return end
+    for _, d in ipairs(SE.SECTIONS) do
+      if builders[d.key] and not rawget(page.secs, d.key) then
+        buildPending = true
+        C_Timer.After(0, function()
+          buildPending = false
+          if not page.frame:IsVisible() then return end
+          ensure(d.key)
+          paintCounts()
+        end)
+        return
+      end
+    end
+  end
+  paintCounts = function()
     local total = 0
     for _, d in ipairs(SE.SECTIONS) do
       local n = d.tabs and page.sectionChanged(d.key) or 0
@@ -2984,6 +3022,7 @@ function UI.CreateSettingsPage(parent, ctx)
     if page.changedBtn:GetText() ~= text then page.changedBtn:SetLabel(text) end
     page.changedBtn:SetSelected(page.changedOnly and true or false)
     page.allBtn:SetSelected(not page.changedOnly)
+    buildRest()
   end
 
   -- Place the open tab's rows again (after a refresh, a text size or a skin change), or the Changed view.
