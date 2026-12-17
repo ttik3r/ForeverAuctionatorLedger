@@ -585,30 +585,15 @@ end
 
 function builders.postHint(S) return T.HintText(S.hint) end
 
--- "Owned | 14: Aldric 6, Brynna 8" (units in bags, bank, mail and on the AH); at most 4 characters.
+-- "Owned" with the total on the right, then a row for each character that has the item (the current one first, then the
+-- most units): its class icon, its name in the class colour, a small icon and the count for each place that holds units
+-- (bags, bank, mail, on the AH, always in that order), and its total on the right. At most T.OWNED_CHARS characters, then
+-- "+N more" with the units of the rest. A place with none and a character with none are left out; nobody owns it: no block.
 T.OWNED_CHARS = 4
-function T.OwnedText(o, allChars)
-  if not o or o.total <= 0 then return nil end
-  local parts = {}
-  for i, e in ipairs(o.chars) do
-    if i > T.OWNED_CHARS then
-      parts[#parts + 1] = lbl(L["+%s more"]:format(#o.chars - T.OWNED_CHARS))
-      break
-    end
-    parts[#parts + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. e.total
-  end
-  return row(L["Owned"], o.total .. ": " .. table.concat(parts, ", "))
-end
-
--- FAL-583 mockup: three shapes of the Owned block in the Disenchant style (a grey header with the total, indented rows).
--- T.OWNED_VARIANT picks one: "a" per character (class icon, name, the split by place), "b" per place (icon, who), "c"
--- compact per character (class icon, name, small place icons with counts); anything else keeps the one row of T.OwnedText.
-T.OWNED_VARIANT = "a"
-T.OWNED_WHO = 3 -- variant b: characters named on a place's row before "+N more"
 local OWNED_PLACES = { "bags", "bank", "mail", "ah" }
-local OWNED_PLACE_ICON = { bags = "Interface\\Icons\\INV_Misc_Bag_08", bank = "Interface\\Icons\\INV_Box_01",
+-- Four hues (blue, red, tan, gold) so the places tell apart at 12 px: a blue bag, a red chest, a letter, the Auctioneer.
+local OWNED_ICON = { bags = "Interface\\Icons\\INV_Misc_Bag_10_Blue", bank = "Interface\\Icons\\INV_Box_02",
   mail = "Interface\\Icons\\INV_Letter_15", ah = "Interface\\Minimap\\Tracking\\Auctioneer" }
-local OWNED_PLACE_WORD = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"], ah = L["On the AH"] }
 local CLASS_ATLAS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 
 -- The character's class icon (the character-creation atlas, cropped by the client's CLASS_ICON_TCOORDS), "" when its
@@ -616,77 +601,40 @@ local CLASS_ATLAS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Class
 local function classIcon(char)
   local db = A.DB.Get()
   local file = db and type(db.classes) == "table" and db.classes[char]
-  local tc = file and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[file]
-  if not tc then return "" end
+  local tc = type(file) == "string" and type(CLASS_ICON_TCOORDS) == "table" and CLASS_ICON_TCOORDS[file]
+  if type(tc) ~= "table" or #tc < 4 then return "" end
   local function px(v) return math.floor(v * 256 + 0.5) end
   return string.format("|T%s:0:0:0:0:256:256:%d:%d:%d:%d|t ", CLASS_ATLAS, px(tc[1]), px(tc[2]), px(tc[3]), px(tc[4]))
 end
-local function placeIcon(loc) return "|T" .. OWNED_PLACE_ICON[loc] .. ":0|t" end
--- The class icon, then the short name in its class colour (white when the class is unknown).
-local function ownedName(e, allChars)
-  return classIcon(e.char) .. (A.MailHelper.ClassColor(e.char) or C_WHITE) .. A.Inventory.ShortName(e.char, allChars) .. C_END
-end
--- The rows of a per-character variant: the header, then at most T.OWNED_CHARS characters (detail(e) is the dim or icon text
--- after the name), then "+N more" with the units of the rest.
-local function ownedPerChar(o, allChars, detail)
-  local out = { { text = lbl(L["Owned"]), right = tostring(o.total) } }
+
+-- The rows of the Owned block (o = Inventory.Owned result, allChars the known characters for the short names); nil
+-- when nobody owns the item.
+function T.OwnedRows(o, allChars)
+  if not o or o.total <= 0 then return nil end
+  local out = { row(L["Owned"], tostring(o.total)) }
+  local shown = 0
   for i, e in ipairs(o.chars) do
-    if i > T.OWNED_CHARS then
-      local rest = 0
-      for j = i, #o.chars do rest = rest + o.chars[j].total end
-      out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(#o.chars - T.OWNED_CHARS)), right = lbl(tostring(rest)) }
-      break
+    if e.total > 0 then
+      shown = shown + 1
+      if shown > T.OWNED_CHARS then
+        local rest, n = 0, 0
+        for j = i, #o.chars do
+          if o.chars[j].total > 0 then rest, n = rest + o.chars[j].total, n + 1 end
+        end
+        out[#out + 1] = { text = T.DE_INDENT .. lbl(L["+%s more"]:format(n)), right = lbl(tostring(rest)) }
+        break
+      end
+      local parts = {}
+      for _, place in ipairs(OWNED_PLACES) do
+        if (e[place] or 0) > 0 then parts[#parts + 1] = "|T" .. OWNED_ICON[place] .. ":0|t" .. lbl(tostring(e[place])) end
+      end
+      out[#out + 1] = { text = T.DE_INDENT .. classIcon(e.char) .. (A.MailHelper.ClassColor(e.char) or C_WHITE)
+        .. A.Inventory.ShortName(e.char, allChars) .. C_END .. " " .. table.concat(parts, " "), right = tostring(e.total) }
     end
-    out[#out + 1] = { text = T.DE_INDENT .. ownedName(e, allChars) .. " " .. detail(e), right = tostring(e.total) }
   end
   return out
 end
-local OWNED_VARIANTS = {
-  a = function(o, allChars) -- "Aldric  bags 4 · bank 2 · mail 1 · AH 3 | 10"
-    return ownedPerChar(o, allChars, function(e)
-      local parts = {}
-      for _, loc in ipairs(OWNED_PLACES) do
-        if (e[loc] or 0) > 0 then parts[#parts + 1] = A.Inventory.LOC_LABEL[loc] .. " " .. e[loc] end
-      end
-      return lbl(table.concat(parts, " · "))
-    end)
-  end,
-  b = function(o, allChars) -- "[bag] Bags  Aldric 4, Brynna 2 | 6"
-    local out = { { text = lbl(L["Owned"]), right = tostring(o.total) } }
-    for _, loc in ipairs(OWNED_PLACES) do
-      local who, sum = {}, 0
-      for _, e in ipairs(o.chars) do
-        local n = e[loc] or 0
-        if n > 0 then
-          sum = sum + n
-          if #who < T.OWNED_WHO then who[#who + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. n else who.more = (who.more or 0) + 1 end
-        end
-      end
-      if sum > 0 then
-        if who.more then who[#who + 1] = L["+%s more"]:format(who.more) end
-        out[#out + 1] = { text = T.DE_INDENT .. placeIcon(loc) .. " " .. C_WHITE .. OWNED_PLACE_WORD[loc] .. C_END .. " "
-          .. lbl(table.concat(who, ", ")), right = tostring(sum) }
-      end
-    end
-    return out
-  end,
-  c = function(o, allChars) -- "Aldric  [bag]4 [bank]2 [mail]1 | 7"
-    return ownedPerChar(o, allChars, function(e)
-      local parts = {}
-      for _, loc in ipairs(OWNED_PLACES) do
-        if (e[loc] or 0) > 0 then parts[#parts + 1] = placeIcon(loc) .. lbl(tostring(e[loc])) end
-      end
-      return table.concat(parts, " ")
-    end)
-  end,
-}
-
-function builders.owned(S)
-  local variant = OWNED_VARIANTS[T.OWNED_VARIANT]
-  if not variant then return T.OwnedText(S.owned, S.ownedChars) end
-  if not S.owned or S.owned.total <= 0 then return nil end
-  return variant(S.owned, S.ownedChars)
-end
+function builders.owned(S) return T.OwnedRows(S.owned, S.ownedChars) end
 
 -- "Bag | 16 slots · 15s a slot · Cheaper: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
 -- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
