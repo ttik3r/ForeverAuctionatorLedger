@@ -102,7 +102,7 @@ return {
     local sale = row(cols, LINEN)
     if not P.expect(sale, "Linen Cloth is in a sell column of Bags") then return end
     local stack = sale.e.it.count
-    local unit = sale.e.it.total / stack
+    local whole = sale.e.it.total
     local total0 = A.SellAdvisor.state.result.total
     P.eq(keptCount(P, LINEN), 0, "nothing of it is kept")
     P.click({ pattern = "^Disenchant %(%d+%)$" })
@@ -149,7 +149,15 @@ return {
     sale = row(cols, LINEN)
     P.eq(sale and sale.e.it.count, stack - NEED, "the rest of the stack stays in the sell column")
     P.see("kept")
-    P.eq(A.SellAdvisor.state.result.total, total0 - NEED * unit - armedWorth, "the sell total drops by the held units' worth")
+    -- FAL-603 (#566) prices a split stack again for the units it sells (SellAdvisor.HoldBack): the deposit and the stack
+    -- model see 50 Linen Cloth, not 80, so the 50 left for sale are worth a little more each than in the whole stack.
+    local R = A.SellAdvisor.state.result
+    local v = sale and A.SellAdvisor.Evaluate(sale.e.it, A.SellAdvisor.Context(P.db(), R.t, R.ah))
+    if P.expect(v and v.net, "the rest of the stack has a verdict") then
+      P.eq(sale.e.it.total, A.Util.Round(v.net * (stack - NEED)), "the rest of the stack is priced for the units it sells")
+      P.eq(R.total, total0 - whole + sale.e.it.total - armedWorth,
+        "the sell total drops by the held units: the whole stack's worth out, the rest's worth back in")
+    end
     P.look("Bags with a SkillUp route's reagents kept")
 
     P.step("the auction house panel's Keep group names the route")
