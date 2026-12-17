@@ -1,15 +1,11 @@
 -- Buttons, dropdowns, headings and icon buttons look the same everywhere (FAL-461, FAL-462, FAL-464): every button takes
 -- the skin's own height (Stone 24, Classic 22, Terminal 20), dropdowns end in a chevron, section headings use the skin's
--- heading colour, the settings cog is dim at rest and gold when hovered, and a disabled check box dims and ignores clicks.
+-- heading colour, and a disabled check box dims and ignores clicks.
 local BTN_H = { stone = 24, blizzard = 22, classicdark = 22, terminal = 20, ellesmere = 20 }
 local PAGES = { "ledger", "activity", "settings", "bags", "market", "crafts", "farming", "help", "stats" }
 
 local function colour(fs, c)
   local r, g, b = fs:GetTextColor()
-  return r and c and math.abs(r - c[1]) + math.abs(g - c[2]) + math.abs(b - c[3]) < 0.01
-end
-local function vertex(tex, c)
-  local r, g, b = tex:GetVertexColor()
   return r and c and math.abs(r - c[1]) + math.abs(g - c[2]) + math.abs(b - c[3]) < 0.01
 end
 
@@ -25,7 +21,7 @@ end
 
 return {
   name = "fal-461-controls",
-  title = "A player flips through the pages on every skin and buttons, dropdowns, headings, cog and a disabled check follow the skin",
+  title = "A player flips through the pages on every skin and buttons, dropdowns, headings and a disabled check follow the skin",
   covers = { "fal-461-controls", "fal-0.1.6-dropdown-arrow" },
   features = { "Setup, profiles and settings" },
   boot = { pro = false },
@@ -40,7 +36,7 @@ return {
       P.eq(S.theme.btnH, btnH, skin .. ": the skin's button height")
       for _, pg in ipairs(PAGES) do
         P.open(pg)
-        if pg == "settings" then P.click(P.view().pages.settings.rows.look) end
+        if pg == "settings" then P.settingsCard("everyday", "look") end
         local seen, wrong = {}, {}
         for _, c in ipairs(P.all({ kind = "Button" })) do
           local f = c.f
@@ -80,51 +76,31 @@ return {
       end
       P.open("settings")
       local page = P.view().pages.settings
-      P.click(page.rows.chat)
-      P.settingsTab("alerts")
-      local hs = textOf(page.scroll, L["Auction cards"]:upper())
-      if P.expect(#hs > 0, skin .. ": the Auction cards sub-heading is on the page") then
+      P.settingsCard("everyday", "window")
+      local hs = textOf(page.scroll, L["Ledger page"]:upper())
+      if P.expect(#hs > 0, skin .. ": the Ledger page sub-heading is on the page") then
         P.expect(colour(hs[1], S.C.accent), skin .. ": the small heading is the accent colour")
       end
     end
     P.skin("stone")
 
-    P.step("the settings cog is dim at rest and gold when hovered")
+    P.step("a disabled check box dims and ignores a click")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.chat)
-    P.settingsTab("alerts")
-    local cog
-    for _, g in ipairs(page.gears) do
-      if not cog and g.cog:IsVisible() then
-        for _, c in ipairs(P.Ids.controls(P.PG, { g.cog }, nil, nil, true)) do
-          if c.f == g.cog and not c.covered then cog = g.cog end
-        end
-      end
-    end
-    if P.expect(cog, "a cog beside a setting is on screen") then
-      P.expect(vertex(cog.icon, S.C.dim), "the cog is dim at rest")
-      P.hover(cog)
-      P.expect(vertex(cog.icon, S.C.gold), "hovering the cog turns it gold")
-      P.unhover()
-      P.expect(vertex(cog.icon, S.C.dim), "and it dims again when the mouse leaves")
-    end
-
-    P.step("a disabled check box dims and ignores a click")
-    P.click(page.rows.tooltips)
+    P.settingsCard("market", "tooltip")
     local hint = L["Ledger rows in the item tooltips of Ledger's own lists"]
     local found = P.find({ text = hint })
     local box = found and found.f
-    if not P.expect(box, "the Ledger rows check box is on the Tooltips page") then return end
+    if not P.expect(box, "the Ledger rows check box is on the Item tooltip lines card") then return end
     P.expect(box:IsEnabled(), "the check box works while the item tooltip lines are on")
     local was = box:GetChecked()
-    P.click(page.tipMaster)
-    P.expect(not A.Modules.On("tooltip"), "the master switch is off")
+    P.click(page.cards.tooltip.switch)
+    P.expect(not A.Modules.On("tooltip"), "the card's switch is off")
     P.expect(not box:IsEnabled(), "the gated check box is disabled")
     P.expect(colour(box.fs, S.C.dim), "its label is dim")
     P.click(box)
     P.eq(box:GetChecked(), was, "a click on the disabled check box does nothing")
-    P.click(page.tipMaster)
+    P.click(page.cards.tooltip.switch)
     P.expect(box:IsEnabled() and not colour(box.fs, S.C.dim), "back on, the check box is enabled and no longer dim")
     P.click(box)
     P.eq(box:GetChecked(), not was, "and a click toggles it")

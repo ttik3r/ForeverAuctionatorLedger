@@ -80,8 +80,7 @@ return {
     end
     P.open("settings")
     local sp = view.pages.settings
-    P.click(sp.rows.data)
-    P.settingsTab("export")
+    P.settingsData("export")
     local target = { text = L["Export CSV..."], within = sp.scroll }
     while not P.has(target) do
       local before = sp.scroll:GetVerticalScroll()

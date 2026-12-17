@@ -1109,8 +1109,9 @@ return {
       local before = A.SniperPicks.Compute and #(A.SniperPicks.Compute()) or 0
       P.click("Deal limits")
       P.eq(P.view().page, "settings", "Deal limits opens Settings")
-      P.click("Sniper")
-      P.choose({ pattern = "^%d+%%$" }, "95%")
+      local pct = P.view().pages.settings.keys.sniperDefaultPct.control -- the link opened the Sniper card
+      P.settingsReach(pct)
+      P.choose(pct, "95%")
       P.eq(A.Sniper.DefaultPct(), 0.95, "Default buy price takes 95%")
       P.open("snipe")
       local after = #(A.SniperPicks.Compute())
@@ -1230,7 +1231,7 @@ return {
       if not P.expect(button ~= nil, "the scan shows a Buy button") then return end
 
       P.step("refuse a buy that exceeds the per-purchase cap")
-      -- Fixture: the player's previously saved max, as if they set it in Settings > Goblinomics > Sniper.
+      -- Fixture: the player's previously saved max, as if they set it in Settings > Prices and deals > Sniper.
       local st = A.DB.Get().settings
       P.game("load a saved 1 copper purchase cap", function() st.sniperSpendCap = 1 end)
       P.click(button.f)
@@ -1355,11 +1356,8 @@ return {
         P.step("turn off Recipe sources")
         P.open("settings")
         local page = P.view().pages.settings
-        P.type(page.search.edit, "Recipe sources")
-        for _, r in ipairs(page.hits.rows) do
-          if r:IsShown() and r.rec.section == "modules" and r.rec.text == "Recipe sources" then P.click(r); break end
-        end
-        P.click("Recipe sources")
+        P.settingsCard("crafting", "recipes")
+        P.click(page.cards.recipes.switch)
         P.eq(P.A.Modules.On("recipes"), false, "the Recipe sources switch is off")
         P.open("crafts")
         P.expect(not P.has("Can learn"), "the module switch hides Can learn")
@@ -1376,11 +1374,8 @@ return {
         P.step("turn on Recipe sources and open Can learn")
         P.open("settings")
         local page = P.view().pages.settings
-        P.type(page.search.edit, "Recipe sources")
-        for _, r in ipairs(page.hits.rows) do
-          if r:IsShown() and r.rec.section == "modules" and r.rec.text == "Recipe sources" then P.click(r); break end
-        end
-        P.click("Recipe sources")
+        P.settingsCard("crafting", "recipes")
+        P.click(page.cards.recipes.switch)
         P.eq(A.Modules.On("recipes"), true, "Recipe sources is back on")
         P.open("crafts")
         P.click("Can learn")
@@ -1949,11 +1944,11 @@ return {
         P.open("settings")
         local page = P.view().pages.settings
         P.type(page.search.edit, "Min profit")
-        P.click({ pattern = "Min profit", within = page.hits })
-        local field
-        for _, c in ipairs(P.all({ kind = "EditBox", within = P.window() })) do
-          if c.f ~= page.search.edit then field = c.f; break end
+        for _, h in ipairs(page.hits.rows) do -- Crafts has a Min profit too: the deal limit is on the Sniper card
+          if h:IsShown() and h.rec.section == "market" and h.rec.text == "Min profit" then P.click(h); break end
         end
+        local field = page.keys.dealMinProfit.control.edit -- the hit opened the Sniper card
+        P.settingsReach(field)
         P.type(field, spec.recover, { enter = true })
         local frameCount, lastFrame, ms = 0, nil, 0
         -- Give each unit of walk work a deterministic profiler cost: we assert yielding, not machine speed.
@@ -2143,7 +2138,7 @@ return {
 
         P.step("Deal limits says where it goes and opens Settings")
         local tip = P.hover("Deal limits")
-        P.expect(tip and tip:find("Opens Settings > Goblinomics > Deals", 1, true), "the button's tooltip names Settings", tip)
+        P.expect(tip and tip:find("Opens Settings > Prices and deals >", 1, true), "the button's tooltip names Settings", tip)
         P.unhover()
         P.click("Deal limits")
         P.eq(P.view().page, "settings", "Deal limits opens Settings")

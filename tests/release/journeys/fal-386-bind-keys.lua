@@ -9,7 +9,7 @@ return {
     local A, L = P.A, P.A.L
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.keys)
+    P.settingsCard("everyday", "keys")
     P.look("key bindings")
     local rows = {
       { "FAL_SNIPE_SCAN", "F7", "Scan the next item" },

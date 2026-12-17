@@ -6,7 +6,7 @@ local A = FAL
 local P = {}
 A.Polestar = P
 
--- Use Polestar is on unless settings.usePolestar is false (Settings > Integrations); off, every call here acts as if
+-- Use Polestar is on unless settings.usePolestar is false (Settings > Your data > Integrations); off, every call here acts as if
 -- Polestar were not loaded.
 local function used()
   local db = A.DB.Get()

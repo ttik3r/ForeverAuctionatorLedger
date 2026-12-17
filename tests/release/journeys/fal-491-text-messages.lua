@@ -67,7 +67,7 @@ return {
     P.expect(count(chatFrom(P, mark), "FAL: Goblinomics on") == 1, "/fal pro on says Goblinomics on, once")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.general)
+    P.settingsCard("everyday", "mode")
     local text = P.text():gsub("\n", " ")
     P.expect(text:find(ABOUT, 1, true), "Settings explains Goblinomics mode with the one sentence", ABOUT)
     P.ah(true)

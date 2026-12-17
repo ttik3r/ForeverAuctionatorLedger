@@ -1,4 +1,4 @@
--- Modules: the features the user can switch off (Settings > Modules). Every module is on until
+-- Modules: the features the user can switch off (the switch on each feature card in Settings, A.Settings.CARDS). Every module is on until
 -- AHLEDGER_DB.settings.modules[key] = false. This file is the only reader and writer of that table; the rest of
 -- the addon asks A.Modules.On(key) at the point where it would start the module's work (a page tab, an event
 -- handler, a scan) and reacts to A.Modules.Subscribe for what must change at once (tabs, the Auction House panel,
@@ -20,9 +20,8 @@ M.GROUPS = {
 }
 
 -- key: the setting. page: the nav page the module is. tool: the Goblinomics tool (UI.GOLD_MODES key) it is.
--- settings: { section, tab } of Settings where the module's own settings are (the row links there); none for a
--- module without any. note: always shown, dim. uses: { { key, lost } } what this module loses while `key` is off (lost reads after
--- "<module> is off:" on the dependent's row and after "<dependent>:" on the row of the module that is off).
+-- note: shown at the top of the module's Settings card. uses: { { key, lost } } what this module loses while `key` is off
+-- (lost reads after "<module> is off:" on the dependent's card and after "<dependent>:" on the card of the module that is off).
 M.LIST = {
   { key = "farming", group = "pages", label = L["Farming"], page = "farming",
     note = L["The Farming page: gold per hour and mob drops, from your loot.\nOff still records loot."],
@@ -38,14 +37,14 @@ M.LIST = {
     note = L["The Stats page and the Ledger tiles that open it. Records are still kept."],
     uses = { { "market", L["no Market button"] } } },
 
-  { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = L["Sniper"], tool = "snipe",
+  { key = "sniper", group = "tools", label = L["Sniper"], tool = "snipe",
     note = L["The Sniper tab, its keys and Plan's buy rows.\nDisenchant and Vendor use it to search the AH."] },
-  { key = "crafts", settings = { "goblinomics", "crafts" }, group = "tools", label = L["Crafts"], tool = "crafts", page = "levelup",
+  { key = "crafts", group = "tools", label = L["Crafts"], tool = "crafts", page = "levelup",
     note = L["The Crafts tab, the Level up tab, Plan's craft rows, its Auctionator List and the \"worth more as\" tooltip line."] },
   { key = "disenchant", group = "tools", label = L["Disenchant"], tool = "de",
     note = L["The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips."],
     uses = { { "sniper", L["rows go to the Ledger Shopping List instead of searching the AH"] } } },
-  { key = "vendor", settings = { "goblinomics", "vendor" }, group = "tools", label = L["Vendor"], tool = "vendor",
+  { key = "vendor", group = "tools", label = L["Vendor"], tool = "vendor",
     note = L["The Vendor tab and selling to a vendor as a way to sell in Bags, on Plan and in item tooltips."],
     uses = { { "sniper", L["rows go to the Ledger Shopping List instead of searching the AH"] },
              { "crafts", L["no \"Craft for vendor\" list"] } } },
@@ -62,7 +61,7 @@ M.LIST = {
     note = L["Blocks Post when a vendor pays more.\nAlt-click Post to post anyway."] },
   { key = "minimap", group = "around", label = L["Minimap button"],
     note = L["The button on the minimap. /fal still opens the window."] },
-  { key = "tooltip", settings = { "tooltips" }, group = "around", label = L["Item tooltip lines"],
+  { key = "tooltip", group = "around", label = L["Item tooltip lines"],
     note = L["The Ledger lines on item tooltips."],
     uses = { { "vendor", L["the verdict has no vendor way"] }, { "disenchant", L["the verdict has no disenchant way"] },
              { "crafts", L["no \"worth more as\" line"] }, { "crates", L["no crate or writ line"] } } },
@@ -76,10 +75,10 @@ M.LIST = {
     note = L["Rates how fast your items sell from Auctionator's scans.\nFeeds the sell chance. Never scans the AH itself."] },
   { key = "awayreport", group = "around", label = L["While you were away"],
     note = L["One chat line at login: sales in your mailbox and postings that ended.\nMailbox sales need Expiring mail alerts."] },
-  { key = "mailexpiry", settings = { "chat" }, group = "around", label = L["Expiring mail alerts"],
+  { key = "mailexpiry", group = "around", label = L["Expiring mail alerts"],
     note = L["The warning when mail is about to expire, and the mail rows on Plan."],
     uses = { { "minimap", L["no mail lines on the button's tooltip"] } } },
-  { key = "mailhelper", settings = { "chat", "mail" }, group = "around", label = L["Mail helper"],
+  { key = "mailhelper", group = "around", label = L["Mail helper"],
     note = L["The Send Mail panel that fills a mail for an alt, and the Take gold button.\nIt never sends: you press Send."],
     uses = { { "disenchant", L["with no bag addon, nothing goes to the enchanter"] } } },
 }
@@ -172,7 +171,7 @@ end
 
 -- The one chat line for a way in (a slash command, a link, a saved tab) that lands on a module that is off.
 function M.Tell(key)
-  A.Print(L["%s is off. Turn it on in Settings > Modules."]:format(M.Label(key)))
+  A.Print(L["%s is off. Turn it on in Settings > %s."]:format(M.Label(key), A.Settings.Place(A.Settings.ModuleCard(key))))
 end
 
 -- Tell, for a click that repeats (row clicks): once per module until the module has been on again.

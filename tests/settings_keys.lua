@@ -49,10 +49,9 @@ return function(A, eq, fresh)
   -- A registered key must still be read: NO_CONTROL keys anywhere, WHERE keys by code other than the registry
   -- (Core/Settings.lua) and the page that edits them. These WHERE keys are read through a helper or a table the
   -- scan cannot follow (A.Modules, the tooltip Config, watch groups, the ignored list, price check channels, the font
-  -- (Settings.Font), and mailSummary, which MailSummary.lua reads from a settings table passed in). settingsExpand is the
-  -- Settings page's own: only that page reads it.
+  -- (Settings.Font), and mailSummary, which MailSummary.lua reads from a settings table passed in).
   local INDIRECT = { modules = true, tooltip = true, ignoredChars = true, watchGroups = true, priceCheckChannels = true,
-    font = true, mailSummary = true, settingsExpand = true }
+    font = true, mailSummary = true }
   for k in pairs(both) do
     if not SE.WHERE[k] then
       local seen
@@ -70,7 +69,7 @@ return function(A, eq, fresh)
     local real
     for _, d in ipairs(SE.SECTIONS) do if d.key == w[1] then real = true end end
     eq(real, true, "WHERE " .. k .. " names a real section")
-    if w[2] then eq(SE.TabDef(w[1], w[2]) ~= nil, true, "WHERE " .. k .. " names a real tab of " .. w[1]) end
+    eq(SE.CardDef(w[1], w[2]) ~= nil, true, "WHERE " .. k .. " names a real card of " .. w[1] .. ": " .. tostring(w[2]))
   end
 
   -- price check channels: only a deviation from the defaults is stored

@@ -188,13 +188,13 @@ function Driver.new(ctx)
   end
 
   -- ---------------------------------------------------------------- the Tooltip Editor (FAL-552)
-  -- Opens it the way a player does: Settings > Tooltips, then its button. Returns UI.TooltipEditor, or nil.
+  -- Opens it the way a player does: Settings > Prices and deals > Item tooltip lines, then its button. Returns UI.TooltipEditor, or nil.
   function P.tipEditor()
     local TE = A.UI.TooltipEditor
     if TE.Shown() then return TE end
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.tooltips)
+    P.settingsCard("market", "tooltip")
     P.click(page.tipEditorBtn)
     if not TE.Shown() then P.emit("missing-control", "fail", "open the Tooltip Editor", "its button did not open it"); return nil end
     return TE
@@ -425,16 +425,55 @@ function Driver.new(ctx)
       P.slash("/fal " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
     end
   end
-  -- A tab of the open Settings section by its key (Settings.TABS), clicked as a player does: its button, or the
-  -- More menu when the button did not fit the row.
-  function P.settingsTab(key)
+  -- A card of the open Settings page, clicked open as a player does: its section's row, the card's header unless the
+  -- card is already open, the page scrolled so the header is at the top and the card's settings are under it.
+  -- Returns the card ({ head, body, ... }), or nil with a missing-control failure.
+  function P.settingsCard(section, card)
     local page = P.view().pages.settings
-    local bar = page.tabBars[page.section]
-    local b = bar and bar.buttons[key]
-    if not b then return P.emit("missing-control", "fail", "settings tab " .. key, "the " .. tostring(page.section) .. " section has no tab " .. key) end
-    if b:IsVisible() then return P.click(b) end
-    P.click(bar.flow.more)
-    return P.pick(A.Settings.TabDef(page.section, key).label)
+    P.click(page.rows[section])
+    local c = page.cards[card]
+    if not (c and c.frame:IsVisible()) then
+      P.emit("missing-control", "fail", "settings card " .. section .. "/" .. card, "the " .. tostring(page.section) .. " section has no card " .. card)
+      return nil
+    end
+    local function scrollTo(y)
+      local list = page.scroll
+      local to = math.max(0, math.min(list:GetVerticalScrollRange() or 0, (list:GetVerticalScroll() or 0) + y))
+      if to ~= (list:GetVerticalScroll() or 0) then P.press("scroll Settings to the " .. card .. " card", list.SetVerticalScroll, list, to) end
+    end
+    local function toTop() local _, y = c.head:GetCenter(); scrollTo(page.scroll:GetTop() - 20 - y) end
+    toTop()
+    if not c.body.f:IsShown() then P.click(c.head); toTop() end
+    return c
+  end
+  -- Wheels the Settings page (page.scroll) until the control is on screen where a click reaches it, as a player does.
+  function P.settingsReach(f)
+    local page = P.view().pages.settings
+    local function onScreen()
+      if not (f and f:IsVisible()) then return false end
+      for _, c in ipairs(Ids.controls(PG, { f }, nil, nil, true)) do
+        if c.f == f then return not c.covered end
+      end
+      return false
+    end
+    if onScreen() then return true end
+    for _, delta in ipairs({ -2, 2 }) do
+      while true do
+        local before = page.scroll:GetVerticalScroll()
+        P.wheel(page.scroll, delta)
+        if onScreen() then return true end
+        if page.scroll:GetVerticalScroll() == before then break end
+      end
+    end
+    P.emit("missing-control", "fail", "reach " .. Ids.label(f), "the control never scrolled into view: " .. Ids.label(f))
+    return false
+  end
+  -- The card the old Data & backups tabs (export, import, backups, prices, danger) moved to: Your data > Export, import
+  -- and backups, Prices and deals > Price history, or Your data > Danger zone.
+  function P.settingsData(tab)
+    if tab == "prices" then return P.settingsCard("market", "history") end
+    if tab == "danger" then return P.settingsCard("yours", "danger") end
+    return P.settingsCard("yours", "backup")
   end
   function P.ah(open)
     if open then

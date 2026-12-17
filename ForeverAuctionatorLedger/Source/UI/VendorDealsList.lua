@@ -202,7 +202,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       filters[#filters + 1] = L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
     end
     local min = A.Market.MinDealProfit()
-    if min > 0 then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[#filters + 1] = L["Under-vendor deals under %s profit are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
     if (st.stale or 0) > 0 then
       status[#status + 1] = L["%d need a scan"]:format(st.stale)
     end
@@ -241,7 +241,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
-    if min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Settings > Goblinomics)."]:format(U.CoinsShort(min)) end
+    if min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
     if (st.noData or 0) > 0 then
       status[#status + 1] = L["%d need a scan"]:format(st.noData)
     end

@@ -11,7 +11,7 @@
 -- The matrix is the window at its default size (960x588) and at its minimum (840x498, Window.lua MIN_W x MIN_H), each
 -- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard"), Classic dark,
 -- Terminal and EllesmereUI (in its default colours unless EllesmereUI is attached). The text size is set the way the Look
--- section does (Settings.SetTextSize, S.ApplyTextSize, RefreshSettings, Data.Changed), so the Settings layouts are the
+-- card does (Settings.SetTextSize, S.ApplyTextSize, RefreshSettings, Data.Changed), so the Settings layouts are the
 -- ones players see.
 local Sweep = {}
 
@@ -571,25 +571,38 @@ local function modePass(ctx, cell, pro, opts)
   state("what's new", { FALWhatsNew })
   FALWhatsNew:Hide()
 
-  -- Settings: every section (the cog), then back
+  -- Settings: every section (the cog) with its cards shut, each card opened alone, then every card of the section
+  -- open at once, then back
   A.UI.ToggleSettings(view)
   ctx.tick(1)
   if view.page ~= "settings" then
     ctx.fail(mode .. " settings", "the cog did not open Settings")
   else
     local sp = view.pages.settings
+    local function shutCards() for k in pairs(sp.cardOpen) do sp.cardOpen[k] = nil end end
+    local function cardsOf(s)
+      local list = {}
+      for _, c in ipairs(A.Settings.CARDS[s.key] or {}) do
+        if A.Settings.CardShown(c) then list[#list + 1] = c end
+      end
+      return list
+    end
     for _, s in ipairs(A.Settings.SECTIONS) do
-      if not s.pro or pro then
-        sp:Select(s.key)
-        state("settings " .. s.key)
-        if s.key == "tooltips" then
-          -- the Tooltip Editor from the section's button: at its default size and its smallest, in the edit and the
+      shutCards()
+      sp:Select(s.key)
+      state("settings " .. s.key)
+      for _, c in ipairs(cardsOf(s)) do
+        shutCards()
+        sp:Open(s.key, c.key)
+        state("settings " .. s.key .. " " .. c.key)
+        if s.key == "market" and c.key == "tooltip" then
+          -- the Tooltip Editor from the card's button: at its default size and its smallest, in the edit and the
           -- player view, on an item and on the mob sample
           sp.tipEditorBtn:Click()
           ctx.tick(1)
           local TE = A.UI.TooltipEditor
           if not TE.Shown() then
-            ctx.fail(mode .. " settings tooltips", "the Tooltip Editor did not open")
+            ctx.fail(mode .. " settings tooltip", "the Tooltip Editor did not open")
           else
             for _, size in ipairs({ { 1000, 620 }, { 840, 498 } }) do
               TE.Frame():SetSize(size[1], size[2])
@@ -604,41 +617,20 @@ local function modePass(ctx, cell, pro, opts)
             ctx.tick(1)
           end
         end
-        -- a long section's Jump to row: its last chip scrolls to the last sub-heading
-        if sp.jump:IsShown() then
-          local last
-          for _, c in ipairs(sp.jump.chips) do if c:IsShown() then last = c end end
-          last:Click()
-          state("settings " .. s.key .. " jumped")
-        end
+      end
+      -- every card of the section open at once, the longest page it can be, under the footer
+      shutCards()
+      for _, c in ipairs(cardsOf(s)) do sp.cardOpen[c.key] = true end
+      sp:Select(s.key)
+      state("settings " .. s.key .. " all cards open")
+      local range = sp.scroll:GetVerticalScrollRange() or 0
+      if range > 0 then
+        sp.scroll:SetVerticalScroll(range)
+        state("settings " .. s.key .. " all cards open, scrolled to the end")
       end
     end
-    -- every tab of each tabbed section (Goblinomics only in its mode), with every cog shut and then with "Expand less
-    -- common settings" on (every cog's rows shown), under the footer
-    local st = A.UI.Settings()
-    local savedTab, savedExpand = st.settingsGoblinTab, st.settingsExpand
-    for _, s in ipairs(A.Settings.SECTIONS) do
-      local tabs = A.Settings.TABS[s.key]
-      if tabs and (not s.pro or pro) then
-        for _, t in ipairs(tabs) do
-          st.settingsExpand = nil
-          sp:Open(s.key, t.key)
-          state("settings " .. s.key .. " " .. t.key)
-          st.settingsExpand = true
-          sp:Refresh()
-          state("settings " .. s.key .. " " .. t.key .. " expanded")
-        end
-      end
-    end
-    st.settingsExpand = true
-    for _, s in ipairs(A.Settings.SECTIONS) do
-      if not A.Settings.TABS[s.key] and (not s.pro or pro) then
-        sp:Select(s.key)
-        state("settings " .. s.key .. " expanded")
-      end
-    end
-    st.settingsGoblinTab, st.settingsExpand = savedTab, savedExpand
-    sp:Refresh()
+    shutCards()
+    sp:Select(A.Settings.DEFAULT_SECTION)
     -- a search with hits grouped under several places covering the controls, then none
     sp.search:SetText("s")
     state("settings search")

@@ -10,7 +10,7 @@ return function(C)
   local pick = {}
   for _, s in ipairs(States.list(A, PG)) do
     local tail = s.id:match("^%a+/(.*)$")
-    if not tail:find("/") or tail == "bags/peek" or tail == "settings/general" or tail == "help/start"
+    if not tail:find("/") or tail == "bags/peek" or tail == "settings/everyday" or tail == "help/start"
       or tail == "ah/panel" or tail == "market/item" or tail == "activity/other" then
       pick[#pick + 1] = s
     end

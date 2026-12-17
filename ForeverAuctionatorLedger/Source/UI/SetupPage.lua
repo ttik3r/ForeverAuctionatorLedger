@@ -1,6 +1,6 @@
 -- Setup page (AHL-189): the first-run walk through Mode, Alts, Add-ons, Data and Start (A.Setup holds the logic).
 -- It opens by itself on a profile that has not been set up (A.Profiles.CheckSetup, a few seconds after login, on a
--- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /fal setup and Settings > General > Profiles. While it shows, the
+-- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /fal setup and Settings > Your data > Profiles. While it shows, the
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
 local A = FAL
@@ -395,8 +395,8 @@ function UI.CreateSetupPage(parent, ctx)
     end
     local src = MH.Source()
     local bag = src and MH.SOURCE_NAME[src]
-    altsHow:SetText(bag and L["At the mailbox, your %s Auction items go to the AH alt, Disenchant ones to the disenchanter.\nChange it in Settings > Mail helper."]:format(bag)
-      or L["At the mailbox, items to sell go to the AH alt, items to disenchant to the disenchanter.\nChange it in Settings > Mail helper."])
+    altsHow:SetText(bag and L["At the mailbox, your %s Auction items go to the AH alt, Disenchant ones to the disenchanter.\nChange it in Settings > Mail > Mail helper."]:format(bag)
+      or L["At the mailbox, items to sell go to the AH alt, items to disenchant to the disenchanter.\nChange it in Settings > Mail > Mail helper."])
     altsGo:ClearAllPoints()
     altsGo:SetPoint("TOPRIGHT", altsF, "TOPRIGHT", 0, -y)
     altsHow:ClearAllPoints()
@@ -454,7 +454,7 @@ function UI.CreateSetupPage(parent, ctx)
     local bag = bagName()
     addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
       status = bag and L["Found"] or L["Not installed"], tone = bag and "good" or nil, dim = not bag })
-    addonsNote:SetText(L["Add-ons installed later are picked up by themselves (Settings > Integrations)."])
+    addonsNote:SetText(L["Add-ons installed later are picked up by themselves (Settings > Your data > Integrations)."])
     layoutTiles(addonsF, addonTiles, addonsNote, addonsGo)
   end
 
@@ -491,7 +491,7 @@ function UI.CreateSetupPage(parent, ctx)
     end
     dataTiles[2]:Set(pt)
     dataTiles[3]:Set({ name = "TSM Accounting", desc = L["Paste a TSM Accounting CSV export. TSM itself is not needed."] })
-    dataNote:SetText(L["Settings > Data & backups can undo the last import."])
+    dataNote:SetText(L["Settings > Your data > Export, import and backups can undo the last import."])
     layoutTiles(dataF, dataTiles, dataNote, dataGo)
   end
 
@@ -762,7 +762,7 @@ function UI.OpenSetup()
   w:Show()
 end
 
--- Leave setup without counting it as Skip (a restore brought setupDone back), returning to Settings > Data & backups,
+-- Leave setup without counting it as Skip (a restore brought setupDone back), returning to Settings > Your data > Danger,
 -- where the reset was made.
 function UI.CloseSetup()
   local w = UI.GetWindow()
@@ -770,7 +770,7 @@ function UI.CloseSetup()
   local page = view and rawget(view.pages, "setup") -- not built: nothing to close
   if not (page and page.active) then return end
   page.active = false
-  if view.page == "setup" then UI.OpenSettings("data", "danger") end
+  if view.page == "setup" then UI.OpenSettings("yours", "danger") end
 end
 
 -- A profile that has not been set up gets it a moment after login, once the window can open; in combat, once

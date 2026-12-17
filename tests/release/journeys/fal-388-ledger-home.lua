@@ -2,12 +2,11 @@
 -- tile is Next move, and a day or less draws the profit curve per hour (also in both CSV exports).
 local function plain(P, text) return (P.Ids.plain(text or "")) end
 
--- Settings > Data & backups > Export CSV for the page that was open before; returns the CSV rows' dates.
+-- Settings > Your data > Export, import and backups > Export CSV for the page that was open before; returns the CSV rows' dates.
 local function exportDates(P, page)
   P.open("settings")
   local settings = P.view().pages.settings
-  P.click(settings.rows.data)
-  P.settingsTab("export")
+  P.settingsData("export")
   local target = { text = P.A.L["Export CSV..."], within = settings.scroll }
   while not P.has(target) do
     local before = settings.scroll:GetVerticalScroll()

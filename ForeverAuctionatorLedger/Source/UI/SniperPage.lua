@@ -489,12 +489,12 @@ function UI.CreateSniperPage(parent, ctx)
   flipsChip:SetPoint("LEFT", listChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip, page.flipsChip = picksChip, listChip, flipsChip
   -- Opens Settings at Recommended: the limits there (min listed per day, stock cap, searches per scan) shape the picks.
-  local picksSettings = UI.SettingsLink(viewBar, L["Deal limits"], "goblinomics", "picks")
+  local picksSettings = UI.SettingsLink(viewBar, L["Deal limits"], "market", "sniper")
   picksSettings:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   page.picksSettings = picksSettings
   picksSettings:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day, default target and deals searched per scan."], foot = L["Opens Settings > Goblinomics > Deals"] }):Show() end
+    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day, default target and deals searched per scan."], foot = L["Opens Settings > Prices and deals > Deals and the Sniper"] }):Show() end
   end)
   picksSettings:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
@@ -767,7 +767,7 @@ function UI.CreateSniperPage(parent, ctx)
     if st.notCheap > 0 then
       hint = hint .. "\n" .. L["Current Default buy price: %s%% of the market value"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
     end
-    return L["No deals right now. Looked at %d items: %s. Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Goblinomics > Sniper."]:format(
+    return L["No deals right now. Looked at %d items: %s. Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Prices and deals > Deals and the Sniper."]:format(
       st.seen, table.concat(parts, ", ")) .. hint
   end
 
@@ -1326,7 +1326,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif st.total == 0 then empty = L["Press Scan on the AH panel's Sniper tab, or the Scan key.\nOne item per press."]
     elseif st.done then
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show low-trust to see them."] or L["%s low-trust listings hidden. Click Show low-trust to see them."]):format(hidden)
-        or smallText and (L["No listings meet your Buy at prices or Min profit: %s (Settings > Goblinomics > Min profit)."]:format(smallText)
+        or smallText and (L["No listings meet your Buy at prices or Min profit: %s (Min profit in Settings > Prices and deals)."]:format(smallText)
           .. "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(list2.minProfit)))
         or L["No listings at or below your Buy at prices. Scan again from the AH panel."]
     else empty = L["No listings under your Buy at prices yet. Keep pressing Scan."] end
@@ -1826,7 +1826,7 @@ function UI.CreateSniperPage(parent, ctx)
     if min ~= 0 then
       local at = U.CoinsShort(min)
       filters[#filters + 1] = L["Recipes under %s profit per craft are hidden (%s)."]:format(at,
-        deal and L["Settings > Goblinomics > Min profit"] or L["Min profit"])
+        deal and L["Min profit in Settings > Prices and deals"] or L["Min profit"])
     end
     if unlearnedOn() then
       filters[#filters + 1] = L["Known recipes only is off: recipes none of your characters knows are listed too (Unlearned), with the recipe's price and the crafts that pay it back."]
@@ -1938,7 +1938,7 @@ function UI.CreateSniperPage(parent, ctx)
       local under = (self.craftTotal or 0) > 0 and min > 0
       clist:SetEmptyText(A.Crafting.Count(A.DB.Get()) == 0 and L["No recipes cached yet: open each profession window once"]
         or (under and L["%d recipes make money, none %s+ per craft. Lower %s to see them."]:format(self.craftTotal, U.CoinsShort(min),
-          deal and L["Settings > Goblinomics > Min profit"] or L["Min profit"])
+          deal and L["Min profit in Settings > Prices and deals"] or L["Min profit"])
         or L["No cached recipe makes money at today's prices"])
         .. (min > 0 and "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(min)) or ""))
       clist:SetRows(self.rows)

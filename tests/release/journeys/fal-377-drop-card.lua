@@ -1,6 +1,6 @@
--- Valuable drop cards (FAL-377): looting a drop worth the amount set in Settings > Chat & alerts (10g by default) pops a
+-- Valuable drop cards (FAL-377): looting a drop worth the amount set in Settings > Bags and loot > Farming (10g by default) pops a
 -- card with the item, its count, what it is worth and the mob it came from; cheaper loot pops none. The amount and the
--- switch are in Settings > Chat & alerts > Drops. In a group the loot window also clears what another player won: that
+-- switch are in Settings > Bags and loot > Farming. In a group the loot window also clears what another player won: that
 -- loot is no card and no Farming record (FAL-553); alone every cleared slot is recorded.
 local RUNECLOTH, RUBY = 14047, 7910
 local MERC = "Venture Co. Mercenary"
@@ -106,11 +106,10 @@ return {
     P.eq(looted(RUBY), 6, "the rubies the player won are Farming loot, once")
     closeAll(P)
 
-    P.step("Settings > Chat & alerts > Drops: the amount set to 1g lets one ruby through")
+    P.step("Settings > Bags and loot > Farming: the amount set to 1g lets one ruby through")
     P.open("settings")
     local page = P.view().pages.settings
-    P.click(page.rows.chat)
-    P.settingsTab("alerts")
+    P.settingsCard("bags", "farming")
     P.see(L["Card when you loot a valuable drop"], "the drop card switch")
     P.choose(page.keys.alertDropMin.control, P.Ids.plain(U.CoinsShort(10000)))
     P.eq(P.db().settings.alertDropMin, 10000, "1g is saved")
@@ -126,6 +125,6 @@ return {
     P.expect(not page.keys.alertDropMin.control:IsEnabled(), "the amount is greyed out while the switch is off")
     loot(5, { { RUBY, 3 } })
     P.eq(#cards(P), 0, "no card with the switch off")
-    P.look("Settings > Chat & alerts > Drops")
+    P.look("Settings > Bags and loot > Farming")
   end,
 }
