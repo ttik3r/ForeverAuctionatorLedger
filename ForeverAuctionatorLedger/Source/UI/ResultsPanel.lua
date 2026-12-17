@@ -264,7 +264,7 @@ function UI.BuildResults(page, ctx, section, H)
       cache = {}
       local c = data().changes[1]
       if not c then return "-", "dim" end
-      return A.Results.ImpactText(c), c.perWeek and "green" or "gold"
+      return A.Results.ImpactText(c, A.Util.CoinsUnit), c.perWeek and "green" or "gold" -- the narrow headline: no copper
     end
     return prevHead and prevHead(self, key)
   end

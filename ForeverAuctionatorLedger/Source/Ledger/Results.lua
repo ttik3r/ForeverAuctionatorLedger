@@ -728,7 +728,8 @@ function RS.Cached(db, range, char, now, extra)
   return slot.value
 end
 
--- Text of a change's impact: "1.2k/week" for a weekly saving, "1.2k" for stock value.
-function RS.ImpactText(c)
-  return U.CoinsShort(c.impact) .. (c.perWeek and L["/week"] or "")
+-- Text of a change's impact: "1.2k/week" for a weekly saving, "1.2k" for stock value. coins formats the copper
+-- (default Util.CoinsShort); the Stats section list passes Util.CoinsUnit, whose narrow cell has no room for copper.
+function RS.ImpactText(c, coins)
+  return (coins or U.CoinsShort)(c.impact) .. (c.perWeek and L["/week"] or "")
 end
