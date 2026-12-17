@@ -35,8 +35,8 @@ return function(A, eq, fresh, NOW)
   fail(nil, 19, 1, 10)
   buy(GR_OWL, 24, 2, 20000)            -- Owl: 2 bought at 10000 each, 1 sold
   sell(GR_OWL, 18, 1, 15000, 750)
-  buy(GR_BEAR, 23, 3, 9000)            -- Bear: 3 bought at 3000 each, none sold, 6 expired
-  fail(GR_BEAR, 17, 6, 600)
+  buy(GR_BEAR, 23, 3, 9000)            -- Bear: 3 bought at 3000 each, none sold, 6 expired over three postings
+  for _ = 1, 3 do fail(GR_BEAR, 17, 2, 200) end
   -- one Bear listed, with the deposit it posted
   db.postings[901] = { id = 901, itemID = ID, itemName = BEAR_N, vk = GR_BEAR, t = NOW - 3600, char = CHAR, qty = 1,
     remaining = 1, unit = 9500, deposit = 100, duration = 3, state = "open", house = "R-A" }

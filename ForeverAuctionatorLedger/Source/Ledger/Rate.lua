@@ -7,6 +7,7 @@ local R = {}
 A.Rate = R
 
 R.STOP_MIN_UNITS = 5 -- closed units needed before the stop flag can fire
+R.STOP_MIN_POSTS = 3 -- and closed postings (sold or expired), so one big stack that expired is no verdict
 R.STOP_SELL_THROUGH = 0.25 -- sell-through under this (with enough units) flags the item
 
 -- Sale rate: units sold / (sold + expired) as 0..1, nil without either. A cancel is not a failure; every screen
@@ -16,10 +17,16 @@ function R.SaleRate(sold, expired)
   return units > 0 and (sold or 0) / units or nil
 end
 
--- t = { sold, expired (units), depositLost, depositBack, gross, cut, cost (copper per unit or nil) }.
+-- Enough closed units and postings (sold or expired) to judge a sale rate: R.STOP_MIN_UNITS and R.STOP_MIN_POSTS.
+function R.Enough(units, posts)
+  return (units or 0) >= R.STOP_MIN_UNITS and (posts or 0) >= R.STOP_MIN_POSTS
+end
+
+-- t = { sold, expired (units), closed (postings that sold or expired), depositLost, depositBack, gross, cut,
+-- cost (copper per unit or nil) }.
 -- Returns { sellThrough = R.SaleRate, lostDepositRate = lost / (lost + returned) (nil without deposits),
 -- units = sold + expired, stop = reason text or nil (in the player's language), stopEn = the same in English (the API) }.
--- Stop posting (needs R.STOP_MIN_UNITS closed units): the deposits lost exceed the profit before deposits
+-- Stop posting (needs R.Enough: closed units and postings): the deposits lost exceed the profit before deposits
 -- (gross - cut - cost x sold; without a cost, gross - cut), or the sell-through is under R.STOP_SELL_THROUGH.
 function R.Flags(t)
   local sold, expired = t.sold or 0, t.expired or 0
@@ -27,7 +34,7 @@ function R.Flags(t)
   local out = { units = units, sellThrough = R.SaleRate(sold, expired) }
   local lost, back = t.depositLost or 0, t.depositBack or 0
   if lost + back > 0 then out.lostDepositRate = lost / (lost + back) end
-  if units >= R.STOP_MIN_UNITS then
+  if R.Enough(units, t.closed) then
     local profit = (t.gross or 0) - (t.cut or 0) - (t.cost and t.cost * sold or 0)
     if lost > 0 and lost > profit then
       out.stop, out.stopEn = L["deposits lost exceed profit"], "deposits lost exceed profit"

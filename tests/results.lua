@@ -84,6 +84,13 @@ return function(A, eq, fresh, NOW)
   for _ = 1, 3 do sell(post(111, { deposit = 100, unit = 5000 })) end
   for _ = 1, 2 do expire(post(111, { deposit = 100, unit = 5000 })) end -- 200 lost of 500: 0.4
   eq(row(compute(), 111), nil, "lost-deposit rate under 50%: not listed")
+  -- One expired stack is no verdict, however big: the stop list needs Rate.STOP_MIN_POSTS closed postings.
+  reset()
+  expire(post(112, { qty = 20, deposit = 500 }))
+  eq(row(compute(), 112), nil, "one expired 20-stack: not listed")
+  reset()
+  for _ = 1, 3 do expire(post(113, { qty = 2, deposit = 500 })) end
+  eq(row(compute(), 113) ~= nil, true, "three expired postings: listed")
 
   -- ## Vendor tipping point -----------------------------------------------------------------------
   -- 5 expired, 0 sold: the AH net is 950 less the deposit loss, about 850. Nets stay fractional (FAL-603).
@@ -124,6 +131,12 @@ return function(A, eq, fresh, NOW)
   eq(action(split(130, { 3, 3 }, { 1, 4 }, "duration")), "longer", "short at 20%: post longer")
   local lr = split(130, { 3, 3 }, { 0, 4 }, "duration")
   eq(lr.long.sellThrough, 0.5, "long split sell-through"); eq(lr.short.resolved, 4, "short split units")
+  -- One 24 h stack that sold against two short ones that expired: units enough, postings too few to tell.
+  reset()
+  sell(post(135, { dur = 3, qty = 3 }))
+  for _ = 1, 2 do expire(post(135, { dur = 1, qty = 2 })) end
+  local one = row(compute(), 135)
+  eq(one and one.action, "stop", "one 24 h stack is no longer-duration tip")
 
   -- ## Price lower tipping point ------------------------------------------------------------------
   eq(action(split(140, { 3, 3 }, { 0, 4 }, "price")), "lower", "at or under market sells, above does not: price lower")

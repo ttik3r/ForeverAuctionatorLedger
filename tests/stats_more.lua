@@ -24,6 +24,25 @@ return function(A, eq, fresh, NOW)
   eq(ov.empty, true, "empty overview"); eq(ov.avgSale, nil, "empty avg sale"); eq(ov.bestItem, nil, "empty best item")
   eq(ov.activeListings.count, 0, "empty active listings")
 
+  -- One sale among postings still up ranks no hour: a bucket needs SM.MIN_FINISHED sold or expired postings.
+  fresh()
+  db = A.DB.Get()
+  local hT = os.time({ year = 2027, month = 1, day = 11, hour = 16 })
+  for k = 1, 6 do
+    local pid = A.DB.NextId()
+    db.postings[pid] = { id = pid, t = hT + k * 60, itemID = 100, itemName = "Foo", qty = 1, unit = 1000, deposit = 10,
+      state = k == 1 and "sold" or "open", remaining = k == 1 and 0 or 1, char = "A-R", house = "R-A", duration = 3 }
+    if k == 1 then
+      db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = hT + 600, itemID = 100, itemName = "Foo", qty = 1, gross = 1000,
+        cut = 50, depositBack = 10, postingId = pid, char = "A-R", house = "R-A" }
+    end
+  end
+  A.Data.Changed()
+  bt = SM.BestTimes(db, "all", nil, NOW)
+  eq(bt.hours[17].posts, 6, "six postings at 16:00"); eq(bt.hours[17].finished, 1, "one of them finished")
+  eq(bt.hours[17].qualifies, false, "one sale among postings still up does not qualify")
+  eq(bt.bestHour, nil, "and ranks no best hour"); eq(bt.minFinished, 3, "min finished")
+
   -- ## Fixture. d0 = Monday 2027-01-11 00:00 local.
   fresh()
   db = A.DB.Get()
