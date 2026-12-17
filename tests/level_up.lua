@@ -72,12 +72,35 @@ return function(A, eq, fresh, NOW)
     volumeOf = function() return 22 end, vendorOf = function() return 25 end })
   eq(v.credit, 304, "volume data: market x 0.8 x (1 - cut), no sell chance"); eq(v.cap, 5, "cap = a quarter of 22 a week, whole units")
   eq(v.vendor, 25, "units above the cap at the vendor price")
+  -- FAL-606: the sell verdict (SellAdvisor.Evaluate) picks the way; vendor sends every unit there, with or without volume
+  local toVendor = function() return { best = "vendor", net = 400 } end
+  for _, week in ipairs({ 22, false }) do
+    v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05,
+      volumeOf = function() return week or nil end, vendorOf = function() return 400 end, verdictOf = toVendor })
+    eq(v.cap .. "/" .. v.credit .. "/" .. v.vendor, "0/400/400", "the verdict says vendor: every unit there (volume " .. tostring(week) .. ")")
+  end
+  v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, cut = 0.05, volumeOf = function() return 22 end,
+    vendorOf = function() return 25 end, verdictOf = function() return { best = "ah", net = 350 } end })
+  eq(v.cap .. "/" .. v.credit .. "/" .. v.vendor, "5/304/25", "the verdict says AH: the AH share and the rest at the vendor")
+  v = LU.CraftValue(rec, { costOf = noCost, cut = 0.05, verdictOf = function() return { best = "vendor", net = 25 } end,
+    marketOf = function(id) if id ~= 100 then return marketOf(id) end end })
+  eq(v.cap .. "/" .. v.credit, "0/25", "no AH price: the vendor's counts")
   eq(LU.CraftValue({ o = 100, r = { { 13, 1 } } }, { costOf = noCost, marketOf = marketOf }), nil, "unpriced reagent")
   fresh()
   local db = A.DB.Get()
   local src = LU.Sources(db, NOW)
   eq(src.chanceOf(100), nil, "never posted: no own sell chance, so no credit")
   eq(src.volumeOf(100), nil, "no scans and no sales: no weekly volume, so no cap")
+  do -- the real sources take the Bags and tooltip sell verdict (FAL-606), read once per item
+    local SA = A.SellAdvisor
+    local realEval, calls = SA.Evaluate, 0
+    SA.Evaluate = function(it) calls = calls + 1; return it.itemID == 100 and { best = "vendor", net = 9 } or nil end
+    local s = LU.Sources(db, NOW)
+    s.marketOf = function(id) return id ~= 100 and marketOf(id) or 400 end
+    v = LU.CraftValue(rec, s); LU.CraftValue(rec, s)
+    SA.Evaluate = realEval
+    eq(v.cap .. "/" .. v.credit .. " " .. calls, "0/9 1", "the real sources count what the sell verdict says, priced once")
+  end
 
   -- ## Step choice by cost per point
   local recipes = {
@@ -115,6 +138,10 @@ return function(A, eq, fresh, NOW)
   eq(o.curve.net[60], res.net, "the curve ends at the plan's net")
   eq(o.curve.net[53], LU.Plan(db, base({ recipes = capped, target = 53, volumeOf = week.volumeOf,
     vendorOf = function(id) return id == 100 and 25 or nil end })).net, "the curve at 53 = the net of a plan to 53")
+  res = LU.Plan(db, base({ recipes = recipes, volumeOf = week.volumeOf, vendorOf = week.vendorOf,
+    verdictOf = function(id) if id == 100 then return { best = "vendor", net = 400 } end end }))
+  eq(res.steps[1].name .. " " .. res.steps[1].ahUnits .. "/" .. res.steps[1].vendorUnits .. " " .. res.steps[1].credit, "Bolt 0/10 4000",
+    "the verdict says vendor: every Bolt to a vendor, none at the AH (FAL-606)")
 
   -- switch when the colour drifts: Gem goes green at 55, Bolt is cheaper from there
   recipes[2].d = { yellow = { 1, 54 }, green = { 55, 100 } }
