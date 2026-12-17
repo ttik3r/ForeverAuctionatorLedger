@@ -72,7 +72,8 @@ end
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
 -- A row with row.span = a column key (a divider line) draws that column's cell up to the row's end, over the cells
--- right of it.
+-- right of it. An item column with col.flush starts the text of a row with row.noIcon at the cell's left edge (the icon's
+-- room is not kept), for a column that mixes item rows with plain text.
 -- A row with row.childOf = another row of the list sits under it: its item cell is tabbed once, and it takes its row's
 -- zebra shade (the pair reads as one), so the page keeps it right after that row.
 -- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
@@ -209,6 +210,15 @@ local function fillCell(cell, col, data)
   if kind == "item" then
     cell.icon:Set(data.itemID or data.link, data.itemName)
     cell.icon:SetShown(not data.noIcon)
+    if col.flush then
+      local flush = data.noIcon == true
+      if cell.flush ~= flush then
+        cell.flush = flush
+        cell.fs:ClearAllPoints()
+        if flush then cell.fs:SetPoint("LEFT", cell.frame, "LEFT", 0, 0) else cell.fs:SetPoint("LEFT", cell.icon, "RIGHT", 7, 0) end
+        cell.fs:SetPoint("RIGHT", cell.frame, "RIGHT", 0, 0)
+      end
+    end
     cell.fs:SetText(col.text and col.text(data) or S.ItemName(data.itemName, data.itemID, data.link))
   elseif kind == "badge" then
     cell.badge:SetKind(col.badge(data))

@@ -736,7 +736,7 @@ return function(A, eq, fresh, NOW)
   eq(SA.state.result.total, 600, "the route untracked: all 6 sell"); eq(SA.KeepGroup(SA.state.result), nil, "nothing kept")
   SA.state.result, SA.listeners = realRes, realLis
 
-  -- Use SkillUp Forever off (settings.useSkillUp false, Settings > Integrations): the adapter answers as if SkillUp were not
+  -- Use SkillUp Forever off (settings.useSkillUp false, Settings > Your data > Integrations): the adapter answers as if SkillUp were not
   -- loaded, and what it kept from before is not used; back on, it asks SkillUp again
   install()
   fake.req[2153] = { skill = 5, source = "trainer" }

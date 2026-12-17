@@ -233,8 +233,14 @@ function UI.CreateLedgerPage(parent, ctx)
     r.ago:SetText(U.Ago(recentNow - (e.t or recentNow)))
     r.e = e
     r.badge:SetKind(e.kind)
-    r.icon:SetShown(not e.other)
-    if e.other then
+    local oname, ocount, oprefix, oid
+    if e.other then oname, ocount, oprefix, oid = A.Other.RowItem(e, S.IDForName) end
+    r.icon:SetShown(not e.other or oname ~= nil)
+    if oname then -- a vendor or mount line: the item's icon (the question mark while its id is unknown), name and count
+      r.icon:Set(oid, oname)
+      r.name:SetText(S.VendorItemName(oname, oid, oprefix))
+      r.qty:SetText(A.L["x%s"]:format(ocount))
+    elseif e.other then
       r.name:SetText(A.Other.SourceText(e.source, e.kind))
       r.qty:SetText("")
     else

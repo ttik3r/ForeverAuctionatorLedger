@@ -470,6 +470,12 @@ local function linkName(link)
   return link:match("%[(.-)%]")
 end
 
+-- The item id of an item link (or of an id the client gave); nil when it is neither, or unreadable.
+local function itemIDOf(x)
+  if type(x) == "number" then return A.Util.Readable(x) and x or nil end
+  return A.Util.ReadableString(x, "item link") and A.Util.ItemIDFromLink(x) or nil
+end
+
 local repairCost = 0
 local function readRepairCost()
   local c = safe(GetRepairAllCost)
@@ -491,7 +497,8 @@ local function onUseBagItem(bag, slot)
     if price == 0 then return end -- worthless: nothing to sell for
   end
   local expected = type(price) == "number" and price * (tonumber(count) or 1) or nil
-  vendor:Declare("sell", O.ItemSource(linkName(link), count), expected, now())
+  local src = O.ItemSource(linkName(link), count)
+  vendor:Declare("sell", src, expected, now(), src and itemIDOf(link), tonumber(count) or 1)
 end
 
 local function onPickupInventory()
@@ -500,9 +507,11 @@ local function onPickupInventory()
   end
 end
 
--- The merchant item at index is a mount (its item class), read from its ID or link.
-local function isMount(index)
-  local item = safe(GetMerchantItemID, index) or safe(GetMerchantItemLink, index)
+-- The merchant item at index: its id, else its link.
+local function merchantItem(index) return safe(GetMerchantItemID, index) or safe(GetMerchantItemLink, index) end
+
+-- The merchant item is a mount (its item class), read from its ID or link.
+local function isMount(item)
   if item == nil or not A.Util.Readable(item) then return false end
   local instant = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
   local _, _, _, _, _, classID, subclassID = safe(instant, item)
@@ -525,8 +534,13 @@ local function onBuyMerchantItem(index, quantity)
   stack = tonumber(stack) or 1
   local expected = type(price) == "number" and price > 0 and math.ceil(price * quantity / math.max(stack, 1)) or nil
   if expected == nil and price ~= nil then return end -- paid in currency/honor, no gold
-  if isMount(index) then return vendor:Declare("mount", O.MountSource(name), expected, now()) end
-  vendor:Declare("buy", O.ItemSource(name, quantity), expected, now())
+  local item = merchantItem(index)
+  if isMount(item) then
+    local src = O.MountSource(name)
+    return vendor:Declare("mount", src, expected, now(), name and itemIDOf(item), 1)
+  end
+  local src = O.ItemSource(name, quantity)
+  vendor:Declare("buy", src, expected, now(), src and itemIDOf(item), quantity)
 end
 
 local function onBuyback(index)
@@ -536,7 +550,8 @@ local function onBuyback(index)
   local expected = type(price) == "number" and price > 0 and price or nil
   if expected == nil and price ~= nil then return end
   local src = O.ItemSource(name, qty)
-  vendor:Declare("buyback", src and ("Buyback: " .. src) or "Buyback", expected, now())
+  vendor:Declare("buyback", src and ("Buyback: " .. src) or "Buyback", expected, now(),
+    src and itemIDOf(safe(GetBuybackItemLink, index)), tonumber(qty) or 1)
 end
 
 local function onRepairAll(guildBank)

@@ -326,7 +326,7 @@ return function(A, eq, fresh, NOW)
     Polestar = navApi({ Navigate = function() error("nav") end })
     eq(P.Navigate(1429, 0.4, 0.4, "t"), false, "a failing Navigate is false, not a crash")
 
-    -- Use Polestar off (settings.usePolestar false, Settings > Integrations): every call acts as if Polestar were not
+    -- Use Polestar off (settings.usePolestar false, Settings > Your data > Integrations): every call acts as if Polestar were not
     -- loaded, and a guide that moves on asks for no bag pass; back on, it all answers again with no reload
     local s = A.DB.Get().settings
     Polestar = navApi()

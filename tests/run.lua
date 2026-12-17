@@ -828,9 +828,9 @@ do
       Trades = { { player = "Dealer", moneyIn = 1000, moneyOut = 400, itemsIn = { {}, {} }, itemsOut = {}, time = NOW - 600, source = src() } },
       Vendoring = { { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 500, source = src() },
         { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 490, source = src() },
-        { itemName = "Cloth", count = 4, unitPrice = 25, vendorType = "sell", time = NOW - 480, source = src() },
-        { itemName = "Thread", count = 2, unitPrice = 10, vendorType = "purchase", time = NOW - 470, source = src() },
-        { itemName = "Sword", count = 1, unitPrice = 90, vendorType = "buyback", time = NOW - 460, source = src() },
+        { itemName = "Cloth", itemLink = "|cffffffff|Hitem:2589::::::::|h[Cloth]|h|r", count = 4, unitPrice = 25, vendorType = "sell", time = NOW - 480, source = src() },
+        { itemName = "Thread", itemLink = "|cffffffff|Hitem:2320::::::::|h[Thread]|h|r", count = 2, unitPrice = 10, vendorType = "purchase", time = NOW - 470, source = src() },
+        { itemName = "Sword", itemLink = "|cffffffff|Hitem:2133::::::::|h[Sword]|h|r", count = 1, unitPrice = 90, vendorType = "buyback", time = NOW - 460, source = src() },
         { itemName = "Free", count = 1, unitPrice = 0, vendorType = "sell", time = NOW - 450, source = src() },
         { itemName = "Odd", count = 1, unitPrice = 3, vendorType = "weird", time = NOW - 440, source = src() } },
       VendorRepairs = { { money = 60, time = NOW - 430, source = src() } },
@@ -856,6 +856,9 @@ do
   eq(#AHLEDGER_DB.other, 16, "jo records")
   eq(by["vendor:Junk"].amount, 5, "jo vendor sell"); eq(by["vendor:Cloth × 4"].amount, 100, "jo vendor sell stack")
   eq(by["vendor:Thread × 2"].amount, -20, "jo vendor purchase"); eq(by["vendor:Buyback: Sword"].amount, -90, "jo vendor buyback")
+  eq(by["vendor:Cloth × 4"].itemID, 2589, "jo vendor sell keeps the item id from the link"); eq(by["vendor:Cloth × 4"].itemCount, 4, "jo vendor sell keeps the count")
+  eq(by["vendor:Thread × 2"].itemID, 2320, "jo vendor purchase keeps the item id"); eq(by["vendor:Buyback: Sword"].itemID, 2133, "jo vendor buyback keeps the item id")
+  eq(by["vendor:Junk"].itemID, nil, "jo vendor line without a link has no item id"); eq(by["vendor:Junk"].itemCount, nil, "jo vendor line without a link has no count")
   eq(by["repair:Repair"].amount, -60, "jo repair"); eq(by["taxi:B"].amount, -40, "jo taxi")
   eq(by["trainer:Apprentice Cooking"].amount, -100, "jo trainer")
   eq(by["quest:Test Quest"].amount, 500, "jo quest amount"); eq(by["quest:Test Quest"].t, NOW - 1000, "jo t")
@@ -3299,6 +3302,7 @@ dofile("tests/perf.lua")(A, eq, fresh, NOW)
 dofile("tests/phases.lua")(A, eq, fresh, NOW)
 dofile("tests/world_events.lua")(A, eq, fresh, NOW)
 dofile("tests/other_labels.lua")(A, eq, fresh, NOW)
+dofile("tests/vendor_items.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_fold.lua")(A, eq, fresh, NOW)
 dofile("tests/capture_more.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
@@ -3630,8 +3634,12 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   local bag = { link = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r", count = 5 }
   function GetContainerItemInfo() return nil, bag.count, false, 1, false, false, bag.link end
   function GetItemInfo() return "Linen Cloth", nil, nil, nil, nil, nil, nil, nil, nil, nil, 5 end
+  local merchantItem = 2320
   function GetMerchantItemInfo(i) return "Thread", nil, 100, 5, -1 end
+  function GetMerchantItemID(i) return merchantItem end
+  function GetItemInfoInstant(item) if item == 5656 then return 5656, "Miscellaneous", "Mount", "", 1, 15, 5 end return item, "Trade Goods", "Cloth", "", 1, 7, 5 end
   function GetBuybackItemInfo() return "Sword", nil, 900, 1 end
+  function GetBuybackItemLink() return "|cffffffff|Hitem:2133::::::::|h[Sword]|h|r" end
   local rcost = 700
   function GetRepairAllCost() return rcost, true end
   function InRepairMode() return false end
@@ -3652,12 +3660,20 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   rh.UseContainerItem(0, 1); rh.UseContainerItem(0, 1); pm(25)
   eq(#AHLEDGER_DB.other, 1, "sell records once even when hooked twice")
   eq(last().kind, "vendor", "sell kind"); eq(last().amount, 25, "sell amount"); eq(last().source, "Linen Cloth \195\151 5", "sell source")
+  eq(last().itemID, 2589, "sell keeps the item id from the bag link"); eq(last().itemCount, 5, "sell keeps the stack count")
   T = 502; rh.BuyMerchantItem(3, 5); pm(-100)
   eq(last().amount, -100, "buy amount"); eq(last().source, "Thread \195\151 5", "buy source")
+  eq(last().itemID, 2320, "buy keeps the merchant item id"); eq(last().itemCount, 5, "buy keeps the quantity")
   T = 503; rh.BuyMerchantItem(3, 1); pm(-20)
   eq(last().amount, -20, "partial stack buy"); eq(last().source, "Thread", "single buy source")
+  eq(last().itemID, 2320, "a single buy keeps the item id"); eq(last().itemCount, 1, "a single buy is a count of 1")
   T = 504; rh.BuybackItem(1); pm(-900)
   eq(last().amount, -900, "buyback amount"); eq(last().source, "Buyback: Sword", "buyback source")
+  eq(last().itemID, 2133, "buyback keeps the item id from the buyback link"); eq(last().itemCount, 1, "buyback keeps its count")
+  merchantItem = 5656; T = 504.5; rh.BuyMerchantItem(3, 1); pm(-100)
+  eq(last().kind, "other", "a mount is an other line"); eq(last().source, "Mount: Thread", "mount source")
+  eq(last().itemID, 5656, "a mount keeps its item id"); eq(last().itemCount, 1, "a mount is a count of 1")
+  merchantItem = 2320
   T = 505; rh.RepairAllItems(false); rcost = 0; pm(-700)
   eq(last().amount, -700, "repair amount"); eq(last().source, "Repair", "repair source"); eq(last().kind, "repair", "repair kind")
   T = 506; rh.RepairAllItems(true); pm(0)
@@ -3680,6 +3696,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(last().kind, "trainer", "unmatched drop is not the training"); eq(#AHLEDGER_DB.other, nVendor + 2, "no extra record for an unrelated drop")
   GetTime, GetMoney, hooksecurefunc = nil, nil, nil
   GetContainerItemInfo, GetItemInfo, GetMerchantItemInfo, GetBuybackItemInfo, GetRepairAllCost, InRepairMode = nil, nil, nil, nil, nil, nil
+  GetMerchantItemID, GetItemInfoInstant, GetBuybackItemLink = nil, nil, nil
   TaxiNodeCost, TaxiNodeName, GetTrainerServiceCost, GetTrainerServiceInfo = nil, nil, nil, nil
   UseContainerItem, PickupInventoryItem, BuyMerchantItem, BuybackItem, RepairAllItems, TakeTaxiNode, BuyTrainerService = nil, nil, nil, nil, nil, nil, nil
   A.Events.Dispatch("MERCHANT_CLOSED")
