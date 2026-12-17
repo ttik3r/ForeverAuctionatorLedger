@@ -403,17 +403,19 @@ local function renameKb(db, to)
   return n
 end
 
--- seenMail["<char>|<content>"] = { send times } (Recorder/Mail): the keys of characters that change key move with them, so
--- a mail still in the inbox is not recorded again under the new key. Lists of two keys that become one are joined.
+-- seenMail["<char>|<content>"] = { send times } (Recorder/Mail), and its "gone|<char>|<content>" list: the keys of
+-- characters that change key move with them, so a mail still in the inbox is not recorded again under the new key. Lists of two keys that become one are joined.
 -- to(char) -> the new key or nil. Returns keys moved.
 local function renameSeenMail(db, to)
   local sm, n = db.seenMail, 0
   if type(sm) ~= "table" then return 0 end
   local moves = {}
   for gk in pairs(sm) do
-    local c, rest = gk:match("^([^|]*)|(.*)$")
+    -- "gone|<char>|<content>" holds the send times of that key's mails a scan found gone (Recorder/Mail)
+    local pre = gk:sub(1, 5) == "gone|" and "gone|" or ""
+    local c, rest = gk:sub(#pre + 1):match("^([^|]*)|(.*)$")
     local m = c and to(c)
-    if m and m ~= c then moves[#moves + 1] = { gk, m .. "|" .. rest } end
+    if m and m ~= c then moves[#moves + 1] = { gk, pre .. m .. "|" .. rest } end
   end
   for _, mv in ipairs(moves) do
     local src, dst = sm[mv[1]], sm[mv[2]]

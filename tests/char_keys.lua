@@ -169,8 +169,13 @@ return function(A, eq, fresh, NOW)
   db = { classes = { ["Corin-PvP"] = "MAGE", ["Corin Duskmane-PvP"] = "MAGE" },
     gold = { ["Corin-PvP"] = { [D - 2] = 1 }, ["Corin Duskmane-PvP"] = { [D - 1] = 2 } },
     seenMail = { ["Corin-PvP|Auction successful: X"] = { 100, 300 }, ["Corin Duskmane-PvP|Auction successful: X"] = { 200 },
-      ["Corin-PvP|Auction expired: Y"] = { 50 }, ["Brynna Vale-PvP|Auction successful: X"] = { 7 } } }
+      ["Corin-PvP|Auction expired: Y"] = { 50 }, ["Brynna Vale-PvP|Auction successful: X"] = { 7 },
+      ["gone|Corin-PvP|Auction successful: X"] = { 100 }, ["gone|Corin Duskmane-PvP|Auction successful: X"] = { 200 },
+      ["gone|Brynna Vale-PvP|Auction successful: X"] = { 7 } } }
   DB.MergeCharKeys(db)
+  eq(table.concat(db.seenMail["gone|Corin Duskmane-PvP|Auction successful: X"], ","), "100,200", "seenMail: the gone marks join the same way")
+  eq(db.seenMail["gone|Corin-PvP|Auction successful: X"], nil, "...and the old gone key is gone")
+  eq(db.seenMail["gone|Brynna Vale-PvP|Auction successful: X"][1], 7, "...another character's gone marks stay")
   eq(table.concat(db.seenMail["Corin Duskmane-PvP|Auction successful: X"], ","), "100,200,300", "seenMail: two lists joined in time order")
   eq(table.concat(db.seenMail["Corin Duskmane-PvP|Auction expired: Y"], ","), "50", "seenMail: a key only the first-name key had moves")
   eq(db.seenMail["Corin-PvP|Auction expired: Y"], nil, "seenMail: the old key is gone")
