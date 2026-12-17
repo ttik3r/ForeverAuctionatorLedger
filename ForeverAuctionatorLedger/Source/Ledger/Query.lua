@@ -649,7 +649,7 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
     local it = by[gk]
     if not it then
       it = { itemName = name, link = r.link, itemID = r.itemID, vk = r.vk, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
-        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0 }
+        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0, closed = 0 }
       by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
@@ -657,9 +657,11 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
     it.vk = it.vk or r.vk
     return it
   end
+  local seen = {} -- posting ids already counted in a row's closed postings
   for _, r in ipairs(salesF) do
     local it = get(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
+    it.closed = it.closed + A.Rate.NewPosting(seen, r)
     it.depositBack = (it.depositBack or 0) + (r.depositBack or 0)
     if r.t and (not it.firstSoldT or r.t < it.firstSoldT) then it.firstSoldT = r.t end
     local sah = r.ah or U.AHFromCut(r.gross, r.cut)
@@ -668,7 +670,8 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
   for _, r in ipairs(failsF) do
     local it = get(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
-    if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
+    if r.kind == "expired" then
+      it.expiredQty = it.expiredQty + (r.qty or 0); it.closed = it.closed + A.Rate.NewPosting(seen, r)
     elseif r.kind == "cancelled" then
       it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
     end
@@ -695,8 +698,8 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
       it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName, vk = it.vk })
       it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
     end
-    local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
-      depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+    local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, closed = it.closed,
+      depositLost = it.depositLost, depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
     it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
     it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName, vk = it.vk })
     it.sellChance = not it.exposure.noData and it.exposure.chance or nil -- no data yet: the prior stays in it.exposure

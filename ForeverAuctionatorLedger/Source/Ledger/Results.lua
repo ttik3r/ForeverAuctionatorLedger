@@ -3,14 +3,15 @@
 -- changes for the week. Pure Lua (offline tests); every number comes from your own records, prices only value
 -- held stock and feed the vendor check (Verdict.Compute).
 --   Stop posting  items with the stop-posting flag (Rate.Flags) or a lost-deposit rate of RS.HIGH_LOST_RATE or
---                 more over Rate.STOP_MIN_UNITS closed units over the last 30 days (RS.STOP_RANGE, whatever the
+--                 more over enough closed units and postings (Rate.Enough) over the last 30 days (RS.STOP_RANGE, whatever the
 --                 range; the item tooltip reads the same flag, RS.StopOf), ranked by gold lost in those days
 --                 (deposits lost + cancel fees). Action, first match wins:
 --                   vendor  the vendor price >= expected AH net per unit (Verdict: market x (1 - cut) - deposit
 --                           x (1 - sell chance); market = market value, else your average sell price; the sell
 --                           chance is SellChance's, the row's Query.Items exposure)
 --                   longer  24 h postings sell (sell-through >= RS.SELLS) while 2 h / 8 h ones expire (under
---                           Rate.STOP_SELL_THROUGH), RS.MIN_UNITS resolved units each side
+--                           Rate.STOP_SELL_THROUGH), RS.MIN_UNITS resolved units and RS.MIN_POSTS resolved
+--                           postings each side
 --                   lower   postings at or under the market price recorded at post time (posting.mkt) sell, those
 --                           above it expire (same thresholds)
 --                   stop    none of the above
@@ -31,6 +32,7 @@ A.Results = RS
 RS.HIGH_LOST_RATE = 0.5 -- lost-deposit rate that lists an item even without the stop flag
 RS.SELLS = 0.5          -- sell-through at or above this "sells"
 RS.MIN_UNITS = 3        -- resolved units each side of a duration or price split needs
+RS.MIN_POSTS = 3        -- and resolved postings (sold or expired), so one stack each side is no tip
 RS.STOP_RANGE = "30d"   -- the stop-posting flag's window (Results and the item tooltip)
 RS.AGE_DAYS = 14        -- held stock older than this is aging
 RS.AGE_BUCKETS = { { days = 14, label = L["14-30 days"] }, { days = 30, label = L["30-60 days"] }, { days = 60, label = L["60+ days"] } }
@@ -73,7 +75,7 @@ end
 
 -- ## Splits by duration and by price vs market ----------------------------------------------------------
 
-local function split() return { sold = 0, failed = 0 } end
+local function split() return { sold = 0, failed = 0, posts = 0 } end
 local function finish(s)
   s.resolved = s.sold + s.failed
   s.sellThrough = A.Rate.SaleRate(s.sold, s.failed)
@@ -92,10 +94,11 @@ local function recKey(r)
   return r.itemName and ("n:" .. r.itemName) or nil
 end
 
--- Per item key (the version's key or id, or "n:<name>" for records without one): units sold and failed by posting
--- duration and by the posting price against the market at post time, cancel fees and the deposit per unit posted.
+-- Per item key (the version's key or id, or "n:<name>" for records without one): units sold and failed, and the
+-- postings that sold or failed, by posting duration and by the posting price against the market at post time,
+-- cancel fees and the deposit per unit posted.
 local function extras(view, sales, fails, posts)
-  local by = {}
+  local by, seenDur, seenPrice = {}, {}, {} -- seen: posting ids counted in a side's postings
   local function get(r)
     local k = recKey(r)
     if not k then return nil end
@@ -109,12 +112,12 @@ local function extras(view, sales, fails, posts)
     local q = r.qty or 0
     if Q.DURATION_HOURS[p.duration] then
       local s = p.duration == RS.LONG_DURATION and e.long or e.short
-      s[field] = s[field] + q
+      s[field] = s[field] + q; s.posts = s.posts + A.Rate.NewPosting(seenDur, r)
     end
     local mkt, unit = num(p.mkt), num(p.unit)
     if mkt and mkt > 0 and unit then
       local s = unit <= mkt and e.under or e.above
-      s[field] = s[field] + q
+      s[field] = s[field] + q; s.posts = s.posts + A.Rate.NewPosting(seenPrice, r)
     end
   end
   for _, s in ipairs(sales) do
@@ -148,6 +151,7 @@ local function extrasOf(by, it)
     if e then
       for _, f in ipairs({ "short", "long", "under", "above" }) do
         out[f].sold = out[f].sold + e[f].sold; out[f].failed = out[f].failed + e[f].failed
+        out[f].posts = out[f].posts + e[f].posts
       end
       out.fees, out.depSum, out.depQty = out.fees + e.fees, out.depSum + e.depSum, out.depQty + e.depQty
     end
@@ -158,10 +162,10 @@ end
 
 -- ## Suggested action -------------------------------------------------------------------------------------
 
--- "Sells" on one side and expires on the other, with enough units on both.
+-- "Sells" on one side and expires on the other, with enough units and postings on both.
 local function tips(good, bad)
-  return good.resolved >= RS.MIN_UNITS and bad.resolved >= RS.MIN_UNITS and good.sellThrough >= RS.SELLS
-    and bad.sellThrough < A.Rate.STOP_SELL_THROUGH
+  return good.resolved >= RS.MIN_UNITS and bad.resolved >= RS.MIN_UNITS and good.posts >= RS.MIN_POSTS
+    and bad.posts >= RS.MIN_POSTS and good.sellThrough >= RS.SELLS and bad.sellThrough < A.Rate.STOP_SELL_THROUGH
 end
 
 -- inp: { it (Query.Items row), e (extrasOf), market, vendor }. Returns action key, reason text, verdict.
@@ -434,11 +438,11 @@ end
 -- ## Everything ---------------------------------------------------------------------------------------------
 
 -- True when a Query.Items row belongs on Stop posting: the stop-posting flag (Rate.Flags) or a lost-deposit rate of
--- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units.
+-- RS.HIGH_LOST_RATE or more over enough closed units and postings (Rate.Enough).
 function RS.IsStop(it)
   if it.stop then return true end
-  local closed = (it.soldQty or 0) + (it.expiredQty or 0)
-  return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
+  local units = (it.soldQty or 0) + (it.expiredQty or 0)
+  return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and A.Rate.Enough(units, it.closed)
 end
 
 -- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate. Returns the reason in
@@ -543,7 +547,8 @@ function RS.StopOf(db, item, now)
   local sales, failures, purchases = rowRecords(view, id, vk)
   if not sales then return nil end
   local it = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, depositBack = 0, expiredQty = 0, cancelFees = 0,
-    cancelledQty = 0, boughtQty = 0, spent = 0 }
+    closed = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
+  local seen = {} -- posting ids already counted in it.closed
   local hasID, name
   local function see(r)
     if name == nil then name = r.itemName or "?" end
@@ -552,12 +557,14 @@ function RS.StopOf(db, item, now)
   for _, r in ipairs(Q.Filter(sales, RS.STOP_RANGE, nil, now, nil)) do
     see(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
+    it.closed = it.closed + A.Rate.NewPosting(seen, r)
     it.depositBack = it.depositBack + (r.depositBack or 0)
   end
   for _, r in ipairs(Q.Filter(failures, RS.STOP_RANGE, nil, now, nil)) do
     see(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
-    if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
+    if r.kind == "expired" then
+      it.expiredQty = it.expiredQty + (r.qty or 0); it.closed = it.closed + A.Rate.NewPosting(seen, r)
     elseif r.kind == "cancelled" then
       it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
     end
@@ -566,8 +573,8 @@ function RS.StopOf(db, item, now)
   -- no record with the id in the window: the row has no item id and is listed by its name
   if not hasID then return nil end
   if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name, vk = vk }) end
-  local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
-    depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+  local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, closed = it.closed,
+    depositLost = it.depositLost, depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
   it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
   if RS.IsStop(it) then return RS.StopReason(it) end
   return nil

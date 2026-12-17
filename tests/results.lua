@@ -84,6 +84,24 @@ return function(A, eq, fresh, NOW)
   for _ = 1, 3 do sell(post(111, { deposit = 100, unit = 5000 })) end
   for _ = 1, 2 do expire(post(111, { deposit = 100, unit = 5000 })) end -- 200 lost of 500: 0.4
   eq(row(compute(), 111), nil, "lost-deposit rate under 50%: not listed")
+  -- One expired stack is no verdict, however big: the stop list needs Rate.STOP_MIN_POSTS closed postings.
+  reset()
+  expire(post(112, { qty = 20, deposit = 500 }))
+  eq(row(compute(), 112), nil, "one expired 20-stack: not listed")
+  reset()
+  for _ = 1, 3 do expire(post(113, { qty = 2, deposit = 500 })) end
+  eq(row(compute(), 113) ~= nil, true, "three expired postings: listed")
+  -- One 20-stack closed by four records (part sold, the rest expired in three records) is one posting.
+  reset()
+  local big = post(114, { qty = 20, deposit = 500 })
+  table.insert(db.sales, { id = id(), t = big.t + HOUR, char = CHAR, itemID = 114, itemName = big.itemName, qty = 4,
+    gross = 4000, cut = 200, depositBack = 0, postingId = big.id })
+  for k = 1, 3 do
+    table.insert(db.failures, { id = id(), t = big.t + 2 * HOUR + k, char = CHAR, kind = "expired", itemID = 114,
+      itemName = big.itemName, qty = k == 1 and 6 or 5, depositLost = k == 1 and 500 or 0, postingId = big.id })
+  end
+  eq(row(compute(), 114), nil, "one posting closed by four records: not listed")
+  eq(RS.StopOf(db, { itemID = 114, name = big.itemName }, NOW), nil, "and the tooltip agrees")
 
   -- ## Vendor tipping point -----------------------------------------------------------------------
   -- 5 expired, 0 sold: the AH net is 950 less the deposit loss, about 850. Nets stay fractional (FAL-603).
@@ -124,6 +142,23 @@ return function(A, eq, fresh, NOW)
   eq(action(split(130, { 3, 3 }, { 1, 4 }, "duration")), "longer", "short at 20%: post longer")
   local lr = split(130, { 3, 3 }, { 0, 4 }, "duration")
   eq(lr.long.sellThrough, 0.5, "long split sell-through"); eq(lr.short.resolved, 4, "short split units")
+  -- One 24 h stack that sold against two short ones that expired: units enough, postings too few to tell.
+  reset()
+  sell(post(135, { dur = 3, qty = 3 }))
+  for _ = 1, 2 do expire(post(135, { dur = 1, qty = 2 })) end
+  local one = row(compute(), 135)
+  eq(one and one.action, "stop", "one 24 h stack is no longer-duration tip")
+  -- Exactly RS.MIN_POSTS postings each side give the tip; two on the short side do not.
+  local function longVsShort(shortPosts, shortQty)
+    reset()
+    for _ = 1, 2 do sell(post(136, { dur = 3, qty = 2 })) end
+    expire(post(136, { dur = 3, qty = 1 }))
+    for _ = 1, shortPosts do expire(post(136, { dur = 1, qty = shortQty })) end
+    for _, s in ipairs(db.sales) do s.depositBack = 10 end
+    return row(compute(), 136)
+  end
+  eq(action(longVsShort(3, 1)), "longer", "three postings each side: post longer")
+  eq(action(longVsShort(2, 2)), "stop", "two short postings (4 units): too few to tell")
 
   -- ## Price lower tipping point ------------------------------------------------------------------
   eq(action(split(140, { 3, 3 }, { 0, 4 }, "price")), "lower", "at or under market sells, above does not: price lower")
