@@ -4270,7 +4270,12 @@ local function expectFooter(label, rows, field, risky, list, total, ft)
   check(left:match("(%d+) low%-trust hidden") == (risky and risky > 0 and tostring(risky) or nil),
     label .. ": low-trust hidden should read " .. tostring(risky) .. ": " .. left)
   local scan = A.History.LastScanTime()
-  check(right == (scan and "Your scan " .. A.Util.Ago(time() - scan) or "No scan yet"), label .. ": the scan age reads '" .. right .. "'")
+  -- the footer was drawn a tick or two before this check, so the minute may have turned since: allow the last two seconds
+  local aged = false
+  for lag = 0, 2 do
+    aged = aged or right == (scan and "Your scan " .. A.Util.Ago(time() - lag - scan) or "No scan yet")
+  end
+  check(aged, label .. ": the scan age reads '" .. right .. "'")
   check(ft.frame:GetWidth() > 0 and ft.frame:GetHeight() > 0 and ft.left:GetStringWidth() + ft.right:GetStringWidth() <= ft.frame:GetWidth(),
     label .. ": the footer text should fit its width")
   if list then check(list.frame:GetBottom() >= ft.frame:GetTop() - 0.5, label .. ": the list should end above the footer") end
