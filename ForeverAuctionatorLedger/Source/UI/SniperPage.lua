@@ -32,8 +32,6 @@
 --     Max price boxes beside the section chips (settings.vendorMinProfit, vendorMaxPrice) filter both sections.
 --   * Crates (WoW: Forever): Waylaid Crates by gold per Merchant's Favor and Craftsman's Writs by gold per reputation
 --     (Ledger/Favor.lua, UI/CratesList.lua); a row click lists its fill or items, the button the ones you hold.
---   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)
---   over the tool; a craft's detail sets its own target (Keep).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = FAL
 local L = A.L
@@ -201,18 +199,10 @@ function UI.CreateSniperPage(parent, ctx)
   knownBtn:Hide()
   page.knownButton = knownBtn
 
-  -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
-  local targetsBtn = S.FitWidth(S.Button(bar, L["Targets"], 90, "compact", function()
-    page.targetsOpen = not page.targetsOpen
-    if page.targetsOpen then page.learnOpen, page.cdOpen = nil, nil end
-    page:Refresh()
-  end), 90)
-  targetsBtn:Hide()
-  page.targetsButton = targetsBtn
   -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
   local learnBtn = S.FitWidth(S.Button(bar, L["Can learn"], 90, "compact", function()
     page.learnOpen = not page.learnOpen
-    if page.learnOpen then page.targetsOpen, page.cdOpen = nil, nil end
+    if page.learnOpen then page.cdOpen = nil end
     page:Refresh()
   end), 90)
   learnBtn:Hide()
@@ -221,7 +211,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- and your characters' timers (UI/CooldownsList.lua).
   local cdBtn = S.FitWidth(S.Button(bar, L["Transmutes"], 90, "compact", function()
     page.cdOpen = not page.cdOpen
-    if page.cdOpen then page.targetsOpen, page.learnOpen = nil, nil end
+    if page.cdOpen then page.learnOpen = nil end
     page:Refresh()
   end), 90)
   cdBtn:Hide()
@@ -277,7 +267,7 @@ function UI.CreateSniperPage(parent, ctx)
     local filtersOn = minBox:IsShown()
     local hh, ch = help:GetHeight(), create:GetHeight()
     local h = math.max(help:IsShown() and hh or 0, create:IsShown() and ch or 0, filtersOn and minBox:GetHeight() or 0)
-    local buttons = { helperBtn, minProfit, knownBtn, targetsBtn, learnBtn, cdBtn, riskyBtn }
+    local buttons = { helperBtn, minProfit, knownBtn, learnBtn, cdBtn, riskyBtn }
     for _, b in ipairs(buttons) do if b:IsShown() then h = math.max(h, b:GetHeight()) end end
     create:ClearAllPoints()
     create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -math.floor((h - ch) / 2))
@@ -432,9 +422,6 @@ function UI.CreateSniperPage(parent, ctx)
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
   local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, UI.PeekItem)
   page.craftDetail = cdetail
-  local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
-    function() page:Refresh() end)
-  page.targets = targets
   local learn = UI.CreateCanLearnList(f, bar)
   learn.onMessage = function(text) page:SetInfo(text) end
   page.learn = learn
@@ -490,13 +477,13 @@ function UI.CreateSniperPage(parent, ctx)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   flipsChip:SetPoint("LEFT", listChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip, page.flipsChip = picksChip, listChip, flipsChip
-  -- Opens Settings at Recommended: the limits there (min listed per day, stock cap, searches per scan) shape the picks.
+  -- Opens Settings at Recommended: the limits there (min listed per day, searches per scan) shape the picks.
   local picksSettings = UI.SettingsLink(viewBar, L["Deal limits"], "market", "sniper")
   picksSettings:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   page.picksSettings = picksSettings
   picksSettings:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day, default target and deals searched per scan."], foot = L["Opens Settings > Prices and deals > Deals and the Sniper"] }):Show() end
+    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day and deals searched per scan."], foot = L["Opens Settings > Prices and deals > Deals and the Sniper"] }):Show() end
   end)
   picksSettings:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
@@ -734,8 +721,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:Line(L["You flipped it %d %s, average return %+.0f%%%s."]:format(r.flips, r.flips == 1 and L["time"] or L["times"],
           r.flipROI * 100, r.score > r.profit and L[": it ranks higher"] or ""), nil, true)
       end
-      local keep = A.Targets.SniperKeep(A.DB.Get(), r.itemID, time())
-      tip:Line(L["You hold %d%s."]:format(r.held, keep and L["; the buy list stops at %d"]:format(keep) or ""), nil, true)
+      tip:Line(L["You hold %d."]:format(r.held), nil, true)
       if r.trust then trustLine(tip, r.trust) end
       tip:Line(L["The listing may be gone. Scan checks it live."], "dim", true)
     end,
@@ -763,7 +749,6 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
     add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
-    add(st.held, L["%d you already hold enough of (Targets)"])
     local hint = ""
     if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
     if st.notCheap > 0 then
@@ -1051,11 +1036,7 @@ function UI.CreateSniperPage(parent, ctx)
       if h.flipN and h.flipN > 0 and h.flipROI then
         tip:Line(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), nil, true)
       end
-      if h.capped then
-        tip:Warn(L["You hold %d, target %d: %s.\nChange the target in Targets, or the default target in Deal limits."]:format(
-          Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
-          h.inBudget and L["only %d of these fit"]:format(h.units) or L["not on the buy list"]), true)
-      elseif not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
+      if not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
       tip:Line(h.commodity and L["Commodity: Buy quotes the price, a second press confirms it."]
         or L["Single auction: Buy searches it again, a second press pays the buyout."], "dim", true)
     end,
@@ -1454,7 +1435,7 @@ function UI.CreateSniperPage(parent, ctx)
     local s = UI.Settings()
     local changed = fillBox(minBox, s.sniperMinProfit and Picks.MinProfit(s))
     changed = fillBox(maxBox, Picks.MaxPrice(s)) or changed
-    local filtersOn = v == "picks" and not self.targetsOpen
+    local filtersOn = v == "picks"
     if minBox:IsShown() ~= filtersOn then
       for _, w in ipairs(filters) do w:SetShown(filtersOn) end
       changed = true
@@ -1630,7 +1611,7 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("vendor")
       vd.list:ScrollTo(function(r) return r.key == t.key end)
     elseif t.kind == "cooldown" then
-      self.targetsOpen, self.learnOpen, self.cdOpen = nil, nil, true -- the Transmutes list of Crafts, at My timers
+      self.learnOpen, self.cdOpen = nil, true -- the Transmutes list of Crafts, at My timers
       UI.Settings().transmutesView = "timers"
       self:SetMode("crafts")
       cooldowns.lists.timers:ScrollTo(function(r) return r.char == t.char and r.name == t.name end)
@@ -1864,14 +1845,11 @@ function UI.CreateSniperPage(parent, ctx)
     if not A.DB.ready then return end
     local m = mode()
     local crafts = m == "crafts"
-    local hasTargets = crafts or m == "snipe"
-    if not hasTargets then self.targetsOpen = nil end
     if not (crafts and A.Modules.On("recipes")) then self.learnOpen = nil end
     if not (crafts and A.Modules.On("cooldowns")) then self.cdOpen = nil end
-    local tg = self.targetsOpen and true or false
     local lo = self.learnOpen and true or false
     local co = self.cdOpen and true or false
-    sn:SetShown(m == "snipe" and not tg)
+    sn:SetShown(m == "snipe")
     footer:Hide()
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     learn.frame:SetShown(lo)
@@ -1883,19 +1861,13 @@ function UI.CreateSniperPage(parent, ctx)
     minProfit:SetShown(crafts and not lo and not co)
     knownBtn:SetShown(crafts and not lo and not co and A.Modules.On("recipes"))
     knownBtn:SetSelected(not unlearnedOn())
-    targetsBtn:SetShown(hasTargets)
     learnBtn:SetShown(crafts and A.Modules.On("recipes"))
     learnBtn:SetSelected(lo)
     cdBtn:SetShown(crafts and A.Modules.On("cooldowns"))
     cdBtn:SetSelected(co)
     helperBtn:SetShown(m == "de" and A.Modules.On("disenchant"))
-    riskyBtn:SetShown(m == "snipe" and not tg)
-    for _, w in ipairs(filters) do w:SetShown(m == "snipe" and not tg and curView() == "picks") end
-    if hasTargets then
-      targetsBtn:SetLabel(L["Targets (%s)"]:format(targets:Count()))
-      targetsBtn:SetSelected(tg)
-    end
-    if tg then targets:Show() else targets:Hide() end
+    riskyBtn:SetShown(m == "snipe")
+    for _, w in ipairs(filters) do w:SetShown(m == "snipe" and curView() == "picks") end
     self.plan:SetShown(m == "plan")
     bar:SetShown(m ~= "plan")
     self:ArrangeBar()
@@ -1950,10 +1922,10 @@ function UI.CreateSniperPage(parent, ctx)
       local open
       for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end
       if self.craftRecipe and not open then self.craftRecipe = nil end -- no longer priced or under the minimum: back to the list
-      clist.frame:SetShown(not open and not tg)
-      if open and not tg then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
+      clist.frame:SetShown(not open)
+      if open then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
-      if not open and not tg then footer:Set(UI.ToolFooterStats(self.rows, "profit", self.craftTotal)) end
+      if not open then footer:Set(UI.ToolFooterStats(self.rows, "profit", self.craftTotal)) end
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return

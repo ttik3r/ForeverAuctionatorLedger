@@ -23,7 +23,7 @@
 -- skinner, a fishing pole for an angler; any tool while its professions are unknown) is kept, and so is an item
 -- Polestar says a quest in the log or a guide step ahead still needs (Integration/Polestar.lua: its false is only
 -- "not known", so the quest check above stays). Kept items
--- (Ledger/Kept.lua), those items and the units Targets holds back (SA.HoldBack) are priced like the rest but listed in
+-- (Ledger/Kept.lua), those items and the units a SkillUp route holds back (SA.HoldBack) are priced like the rest but listed in
 -- a Keep group after the sell ways, outside the totals. The bag list is built in batches across frames and rebuilt
 -- debounced. TooltipFlags, SkipReason, Plan, QuestUse, ToolSkills, ToolInUse, CanDisenchant and Group are pure (tested
 -- offline).
@@ -607,18 +607,17 @@ function SA.BagUnits(e)
   return math.max(n or 0, e.count or 1)
 end
 
--- Units of an item to hold back from the sell ways: Targets' keep rows (Targets.Held) or the reagents a tracked SkillUp
--- Forever route still needs (SkillUp.RouteHold: up to what the route needs, FAL-504), whichever holds more. Returns the
--- count of the n bag units, and the reason text when the route is what holds them (nil for Targets).
+-- Units of an item to hold back from the sell ways: the reagents a tracked SkillUp Forever route still needs
+-- (SkillUp.RouteHold: up to what the route needs, FAL-504). Returns the count of the n bag units (0 when none), and
+-- the reason text when some are held.
 function SA.HeldUnits(db, itemID, n, now)
-  local held = A.Targets.Held(db, itemID, n, now)
   local need, prof, target = A.SkillUp.RouteHold(itemID)
-  if need and need > held then return math.min(n, need), A.L["SkillUp route: %s to %s"]:format(prof, target) end
-  return held
+  if need and need > 0 then return math.min(n, need), A.L["SkillUp route: %s to %s"]:format(prof, target) end
+  return 0
 end
 
--- Targets' keep rows hold units back (SA.HeldUnits): an item with fewer bag units than its keep short of what
--- other places hold goes whole to the Keep group (held = true), one with more is split into the surplus (sold as
+-- A SkillUp route holds units back (SA.HeldUnits): an item with no more bag units than the route needs goes whole to
+-- the Keep group (held = true), one with more is split into the surplus (sold as
 -- before) and a held copy. Returns the new item list; the input entries are changed in place. With ctx (SA.Context), an
 -- item for sale whose count is no longer the one its verdict was priced for (it.evalCount: a split, or a split undone by
 -- SA.Regroup) is priced again, so the deposit and the stack model see only the units it sells (FAL-603).
@@ -676,7 +675,7 @@ end
 function SA.Regroup(db)
   local R = SA.state.result
   if not (R and R.items) then return end
-  -- Targets' held copies fold back into their entry first (a whole-held entry just loses the mark), then the
+  -- held copies fold back into their entry first (a whole-held entry just loses the mark), then the
   -- hold-back runs again with the new marks
   local items = {}
   for _, it in ipairs(R.items) do

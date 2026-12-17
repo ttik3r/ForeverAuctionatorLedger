@@ -224,8 +224,8 @@ end
 
 -- No bag addon: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
 -- uses, an item Polestar says a quest or guide step needs, an item marked Keep (Kept), and an item with any unit held
--- for Targets (SA.HoldBack's notion; the whole stack stays, not only the held units). SA.HeldUnits is min(units, held),
--- so the slot's own count tells whether any is held; the reagents of a tracked SkillUp route count too. A slot is priced
+-- for a tracked SkillUp route (SA.HoldBack's notion; the whole stack stays, not only the held units). SA.HeldUnits is
+-- min(units, held), so the slot's own count tells whether any is held. A slot is priced
 -- for all the item's bag units (SA.BagUnits), as the Bags page prices the item, so every slot of it takes one route.
 local function verdictMatcher()
   local SA = A.SellAdvisor

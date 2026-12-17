@@ -25,7 +25,7 @@
 --   craft    profitable crafts (every material priced) of recipes the character knows (Crafting.Knower) whose craft
 --            loop (CraftLoop) shows no loss: the product sells at min(safe price, today's price); crafts are added
 --            while the next craft's expected profit pays, at most P.CRAFT_MAX (the craft batch without sales of your
---            own), within the item's Targets row; materials on hand need no gold
+--            own); materials on hand need no gold
 --   de       Disenchant rows (DEDeals.Compute with plan: deals within a day, or when every material sells) with a
 --            fresh price and an item level the character's Enchanting skill can disenchant (DEDeals.SkillNeeded): one
 --            item, profit = DE value after the cut - price,
@@ -337,8 +337,8 @@ end
 -- market), haveOf (itemID -> units you hold and list), queued ({ [itemID] = units the plan already puts on the market
 -- before these buys }: the kept buys add theirs), keep(action) -> whether the plan takes it (nil = every one),
 -- depositOf (itemID -> deposit per unit of a 24 h post; nil = none known), counts ({ noData, dropped }) }; a hit's own
--- cut (its resale AH) wins over ctx.cut. A row the buy list gave no units (its item already holds its Targets keep,
--- or the stock cap) is left out. Returns every buy action, kept or not.
+-- cut (its resale AH) wins over ctx.cut. A row the buy list gave no units (outside its budget) is left out. Returns
+-- every buy action, kept or not.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   local queued, counts = ctx.queued or {}, ctx.counts or {}
@@ -450,11 +450,9 @@ end
 
 -- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, canCraft). ctx: { stop, ignoredItems,
 -- loop = CraftLoop byID ({ [itemID] = { made, sold, profit } }), batch (crafts), knows(recipeID, recipe) -> boolean
--- (nil = every recipe), marketOf, hours, cut, room(itemID) -> units its Targets row is short (nil = no row),
--- haveOf(itemID) -> units you hold and list, depositOf, counts }. The product sells at the market's sell price
--- (min(safe, today's)); crafts are added while the next one's expected profit is positive, at most P.CRAFT_MAX, the
--- batch without sales of your own, and for an item with a Targets row its shortage / units per craft rounded up
--- (none when it is stocked).
+-- (nil = every recipe), marketOf, hours, cut, haveOf(itemID) -> units you hold and list, depositOf, counts }. The
+-- product sells at the market's sell price (min(safe, today's)); crafts are added while the next one's expected profit
+-- is positive, at most P.CRAFT_MAX, the batch without sales of your own.
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
@@ -468,13 +466,11 @@ function P.FromCrafts(rows, ctx)
       and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
       local m = market(ctx, id)
       local per = num(r.recipe and r.recipe.q) or 1
-      local room = ctx.room and ctx.room(id)
       local sellNet = m and A.Market.AfterCut(m.sell, nil, ctx.cut)
       if m and sellNet * per > cost then
         local hours = m.hours or hours
         local reposts = hours / 24
         local most = m.own and P.CRAFT_MAX or math.min(P.CRAFT_MAX, batch)
-        if room then most = math.min(most, math.ceil(room / per - 1e-9)) end
         local have = ctx.haveOf and ctx.haveOf(id) or 0
         local dep = depositOf(ctx, id)
         local n, sold = 0, 0
@@ -493,11 +489,10 @@ function P.FromCrafts(rows, ctx)
           local profit = sellNet * per - cost
           local chance = sold / (n * per)
           local function whyIn(L)
-            return L["+%s per craft · %s · %s · market takes %s a day, you have %d%s"]:format(U.CoinsShort(math.floor(profit + 0.5)),
+            return L["+%s per craft · %s · %s · market takes %s a day, you have %d"]:format(U.CoinsShort(math.floor(profit + 0.5)),
               held > 0 and L["%s of %s from your materials"]:format(held, n) or L["materials %s each"]:format(U.CoinsShort(cost)),
               lp and L["made %d, sold %d"]:format(l.made or 0, l.sold or 0) or L["no crafts recorded yet"],
-              unitsText(m.demand), have,
-              room and L[" · %d short of your target"]:format(room) or "")
+              unitsText(m.demand), have)
           end
           out[#out + 1] = action({ kind = "craft", itemID = id, link = r.link, itemName = r.itemName, qty = n, units = n * per,
             gold = cost * buyN, cost = cost * n, profit = profit * n, chance = chance, slots = 1, source = "crafts",
@@ -639,11 +634,11 @@ function P.FromCooldowns(rows, ctx)
           local profit, chance = sellNet * per - cost, sold / per
           local who = A.Inventory.ShortName(r.char, chars)
           local function whyIn(L)
-            return L["Cooldown ready on %s: "]:format(r.char) .. L["+%s per craft · %s · %s · market takes %s a day, you have %d%s"]:format(
+            return L["Cooldown ready on %s: "]:format(r.char) .. L["+%s per craft · %s · %s · market takes %s a day, you have %d"]:format(
               U.CoinsShort(math.floor(profit + 0.5)),
               onHand and L["%s of %s from your materials"]:format(1, 1) or L["materials %s each"]:format(U.CoinsShort(cost)),
               lp and L["made %d, sold %d"]:format(l.made or 0, l.sold or 0) or L["no crafts recorded yet"],
-              unitsText(m.demand), have, "")
+              unitsText(m.demand), have)
           end
           local a = action({ kind = "cooldown", itemID = id, itemName = L["%s on %s"]:format(r.name, who), qty = 1, units = per,
             gold = onHand and 0 or cost, cost = cost, profit = profit, chance = chance, slots = 1, source = "cooldowns",
@@ -907,7 +902,7 @@ end
 function P.Slow(inp)
   local counts = {}
   local ctx = { stop = inp.stop or {}, marketOf = inp.marketOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
-    hours = inp.hours, knows = inp.knows, room = inp.room, haveOf = inp.haveOf, depositOf = inp.depositOf,
+    hours = inp.hours, knows = inp.knows, haveOf = inp.haveOf, depositOf = inp.depositOf,
     ignoredItems = inp.ignoredItems, counts = counts }
   local actions = P.FromCrafts(inp.crafts, ctx)
   -- the cooldown crafts sell behind the crafts of the same item (a hidden craft stands in the supply too)
@@ -1034,7 +1029,7 @@ function P.Finish(slow, inp)
 end
 
 -- Everything at once. inp: { buys, picks, searched, seenOf, crafts, flips, marketAt, cooldowns, readyBy, de, vendor, crates, sinks,
--- favorHeld, stop, marketOf, knows, deSkill, loop, batch, cut, hours, room, haveOf, depositOf, gold, slots, minProfit,
+-- favorHeld, stop, marketOf, knows, deSkill, loop, batch, cut, hours, haveOf, depositOf, gold, slots, minProfit,
 -- filters, now }.
 function P.Build(inp)
   inp = inp or {}
@@ -1077,7 +1072,7 @@ end
 -- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
 -- tooltip flags. Also char's recipe filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known
 -- able to disenchant, nil when not able); marketOf = DealMath.Market of DealMath.Quality at the resale AH and SellChance;
--- haveOf = Targets.Have (held and listed, every character); depositOf = Verdict.Deposit of a 24 h post at the
+-- haveOf = Inventory.Have (held and listed, every character); depositOf = Verdict.Deposit of a 24 h post at the
 -- resale AH (your own last deposit, else the vendor-price formula).
 function P.Inputs(db, now, opts)
   opts = opts or {}
@@ -1161,8 +1156,7 @@ function P.Inputs(db, now, opts)
     ah = ah, marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
-    room = function(id) return A.Targets.Room(db, id, now) end,
-    haveOf = function(id) return A.Targets.Have(db, now)[id] or 0 end,
+    haveOf = function(id) return A.Inventory.Have(db, now)[id] or 0 end,
     depositOf = deposit,
   }
 end
@@ -1174,7 +1168,7 @@ end
 -- rows, searched() -> Sniper.Searched (no Recommended deal of an item the current scan searched), de() ->
 -- DEDeals.Compute rows, vendor() -> VendorDeals.Compute rows and key (the caller's own filters). The slow inputs and
 -- actions are cached per data version (A.Data.Memo) and per character, range, hour, horizon, craft batch, resale AH,
--- inventory stamp (Targets' rooms and the crafts' have count what you hold), Auctionator's data (History.Stamp: the
+-- inventory stamp (the crafts' have counts what you hold), Auctionator's data (History.Stamp: the
 -- markets) and key; gold, the amount, free slots, the buy list, the Recommended deals, the searched items and the
 -- disenchant and vendor deals are read on every refresh, so a new amount, minimum profit or filter only re-ranks. Returns
 -- P.Finish's result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil =

@@ -552,3 +552,22 @@ function C.ShoppingSpecs(missing, nameOf)
   end
   return specs, skipped
 end
+
+-- Item id from a link, an id or a name (a cached recipe's product first, then the client's item cache). Used by the
+-- slash commands that name an item (/fal kept, /fal ignore).
+function C.ResolveItem(db, text)
+  text = (text or ""):match("^%s*(.-)%s*$")
+  if text == "" then return nil end
+  local id = A.Util.ItemIDFromLink(text) or (text:match("^%d+$") and tonumber(text))
+  if id then return id end
+  local want = text:lower()
+  local best
+  for _, rec in pairs(C.AllRecipes(db)) do
+    if type(rec) == "table" and type(rec.o) == "number" then
+      local name = A.Market.NameOf(rec.o) or rec.n
+      if type(name) == "string" and name:lower() == want and (not best or rec.o < best) then best = rec.o end
+    end
+  end
+  if best then return best end
+  return A.Purchase and A.Purchase.IDForName and A.Purchase.IDForName(text) or nil
+end

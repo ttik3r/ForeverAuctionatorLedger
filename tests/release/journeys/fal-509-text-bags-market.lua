@@ -114,17 +114,18 @@ return {
       tipLacks(P, tip, "put it up for sale in Auctionator")
       P.unhover()
     end
-    P.slash("/fal target " .. LINEN .. " 100000")
+    P.slash("/fal kept " .. LINEN)
     P.wait(1)
-    for _ = 1, 25 do P.wheel(panel.bags.frame, -1) end
-    row = rowOf(function(it) return it.itemID == LINEN and (it.held or it.kept) end)
-    if P.expect(row, "Linen Cloth is held for its Target") then
+    panel.bags:Focus(LINEN) -- the Keep group is the last one: scroll to it
+    panel.bags:Render()
+    row = rowOf(function(it) return it.itemID == LINEN and it.kept end)
+    if P.expect(row, "Linen Cloth is kept") then
       local tip = P.hover(row)
-      tipHas(P, tip, "Held for Target x", "the held row says Held for Target")
-      tipLacks(P, tip, "Held for Targets")
+      tipHas(P, tip, "Kept x", "the kept row says Kept")
+      tipLacks(P, tip, "Held for Target")
       P.unhover()
     end
-    P.slash("/fal target " .. LINEN .. " clear")
+    P.slash("/fal kept " .. LINEN)
     P.ah(false)
     P.open("bags")
     bc = P.view().pages.bags.columns

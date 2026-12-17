@@ -109,8 +109,6 @@ Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
 Source/Ledger/VendorDeals.lua
 Source/Ledger/Favor.lua
-Source/Ledger/CraftStock.lua
-Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
@@ -167,7 +165,6 @@ Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
 Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua
-Source/UI/TargetsPanel.lua
 Source/UI/CanLearnList.lua
 Source/UI/SniperDetail.lua
 Source/UI/CooldownsList.lua

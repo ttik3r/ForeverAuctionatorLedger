@@ -355,8 +355,8 @@ SE.NO_CONTROL = {
   windowSize = "window size (General > Window > Reset window)",
   minimap = "minimap button position (drag it)",
   phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
-  raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
-  sniperStockCap = "pre-v5 key: the Sniper's stock cap, moved into db.targets by DB.MigrateTargets and dropped",
+  raidTargets = "key of the removed Targets (raid prep counts), dropped by DB.MigrateSettings",
+  sniperStockCap = "key of the removed Targets (the Sniper's stock cap), dropped by DB.MigrateSettings",
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Mail > Mail helper puts it back)",
@@ -571,7 +571,7 @@ function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 -- Things you made by hand, kept in settings, in the order the reset dialogs list them. "Reset settings" keeps them;
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
--- clearing it changes every total, which a fresh look should not. Tags, the snipe list, Targets with the stock cap (db.targets)
+-- clearing it changes every total, which a fresh look should not. Tags, the snipe list
 -- and kept and ignored items (db.kept, db.ignoredItems) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
@@ -585,7 +585,7 @@ SE.MADE = {
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = L["Price history and archive limits"]
-SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items, Targets and the default target"] }
+SE.RESET_ALWAYS = { L["Profiles"], SHARED_LINE, L["Records, price history, tags, My list, kept and ignored items"] }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), the module switches, a place on
 -- screen, or what a page remembers (SE.NO_CONTROL).

@@ -153,7 +153,7 @@ return function(A, eq, fresh, NOW)
   local function picks()
     SP.ResetCache()
     local rows = SP.Compute({ db = db, now = NOW, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300,
-      keepOf = function() return 20 end, heldOf = function() return 0 end, roiOf = function() return nil end })
+      heldOf = function() return 0 end, roiOf = function() return nil end })
     local by = {}
     for _, r in ipairs(rows) do by[r.itemID] = r end
     return by

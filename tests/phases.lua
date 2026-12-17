@@ -6,7 +6,7 @@ return function(A, eq, fresh, NOW)
   -- ## Markers
   fresh()
   local st = A.DB.Get().settings
-  eq(#P.Markers(st), 0, "no marker is built in: the raid unlock is a marker in the save (DB.MigrateTargets)")
+  eq(#P.Markers(st), 0, "no marker is built in: the raid unlock is a marker in the save (DB.AddLegacyMarker)")
   local m1, e1 = P.Add(st, "2026-12-20", "Patch day")
   eq(e1, nil, "add ok"); eq(m1.id, "u1", "first user id"); eq(date("%Y-%m-%d %H:%M", m1.t), "2026-12-20 00:00", "user date at local midnight")
   local m2 = P.Add(st, "2026-12-01", "Early")

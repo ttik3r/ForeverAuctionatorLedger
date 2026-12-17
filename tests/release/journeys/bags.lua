@@ -74,8 +74,8 @@ end
 
 return {
   {
-    name = "bags-targets",
-    title = "Bags columns, a Targets keep, and the item peek",
+    name = "bags-columns",
+    title = "Bags columns, the item peek, and a kept stack's tooltip",
     covers = { "fal-226-bag-keep" },
     features = { "Selling" },
     boot = { pro = false },
@@ -97,19 +97,7 @@ return {
       P.click(cloth)
       P.expect(row(cols, LINEN) ~= nil, "reopening Cloth shows Linen Cloth again")
 
-      P.step("reserve part of the stack for Targets")
-      local T = P.A.Targets
-      local have = T.Have(P.db(), time())[LINEN]
-      local reserve = math.floor(original / 2)
-      P.slash("/fal target 2589 " .. (have - original + reserve))
-      P.wait(1)
-      P.eq(keptCount(P, LINEN), reserve, "only the shortfall after stock elsewhere goes to Keep")
-      P.eq(row(cols, LINEN).e.it.count, original - reserve, "only the surplus stays in the sell way")
-      P.expect(total(P) < before, "the kept units are out of the sell total")
-      P.see("kept")
-      P.look("bags with part of Linen Cloth reserved")
-
-      P.step("open the surplus item's peek and Market")
+      P.step("open the item's peek and Market")
       P.click(row(cols, LINEN))
       local peek = P.window().peek
       P.eq(P.view().page, "bags", "the peek leaves Bags open")
@@ -121,19 +109,21 @@ return {
       P.eq(market.sel, tostring(LINEN), "Market selects Linen Cloth")
       P.eq(peek:Key(), nil, "the drawer closes")
 
-      P.step("reserve all held units and read the tooltip verdict")
-      P.slash("/fal target 2589 " .. have)
+      P.step("keep the stack and read the tooltip verdict")
+      P.slash("/fal kept Linen Cloth")
+      P.wait(1)
       P.type(market.searchBox.edit, "linen cloth", { enter = true })
       hoverItem(P, { text = "Linen Cloth", within = market.results.frame }, LINEN)
       tooltipHas(P, "Ledger")
-      tooltipHas(P, "KEEP", "the item tooltip says KEEP when total holdings are at the target")
+      tooltipHas(P, "KEEP", "the item tooltip says KEEP for a kept item")
       P.unhover()
       cols = open(P)
       P.eq(row(cols, LINEN), nil, "none of Linen Cloth is suggested for sale")
       P.eq(keptCount(P, LINEN), original, "the whole bag stack is kept")
-      P.slash("/fal target 2589 clear")
+      P.expect(total(P) < before, "the kept stack is out of the sell total")
+      P.slash("/fal kept Linen Cloth")
       P.wait(1)
-      P.eq(keptCount(P, LINEN), 0, "clearing the target releases the stack")
+      P.eq(keptCount(P, LINEN), 0, "clearing the mark releases the stack")
       P.eq(total(P), before, "the sale total returns to its starting value")
     end,
   },

@@ -38,7 +38,7 @@ return function(A, eq, fresh, NOW)
   eq(ids(pick({ slot(0, 1, 10), slot(0, 2, 20) }, { entry(10), entry(20) },
     { plan = function(s) return s.itemID == 10 and { skip = "quest" } or {} end })), "20", "what SellAdvisor skips is skipped")
 
-  -- Kept and held back: of 3 copies with 1 free (Targets keeps 2), one slot is offered
+  -- Kept and held back: of 3 copies with 1 free (a SkillUp route holds 2), one slot is offered
   P = pick({ slot(0, 1, 10), slot(0, 2, 10), slot(0, 3, 10) },
     { entry(10, 1, 5000), entry(10, 2, 5000, { held = true }) })
   eq(#P.list, 1, "units held back are not offered")

@@ -1754,11 +1754,9 @@ local function buildSections(add, page)
             function() return st().sniperWheel == true end,
             function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
           g:head(L["Deals"])
-          local Picks, TG = A.SniperPicks, A.Targets
+          local Picks = A.SniperPicks
           g:key("sniperMinVolume"):dropdown(L["Min listed per day"], choices(Picks.VOLUME_CHOICES, tostring),
             function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
-          g:dropdown(L["Default target (items with no target)"], choices(TG.CAP_CHOICES, function(v) return v == 0 and L["Off"] or tostring(v) end),
-            function() return TG.Cap(A.DB.Get()) end, function(v) TG.SetCap(A.DB.Get(), v) end)
           g:key("sniperScanTop"):dropdown(L["Deals searched per scan"], choices(Picks.SCAN_CHOICES, tostring),
             function() return Picks.ScanTop(st()) end, function(v) st().sniperScanTop = v; A.Data.Changed() end)
         end)

@@ -83,15 +83,12 @@ return function(A, eq, fresh, NOW)
     eq(ids(MH.Scan().routes[1].items), "101,108", "without Polestar it goes with them")
     bag[5], best[108], Polestar = nil, nil, savedP
   end
-  -- an item marked Keep and one held for Targets never go (FAL-312); the rest route as before
+  -- an item marked Keep never goes (FAL-312); the rest route as before
   bag[5], bag[6], bag[7] = { id = 105, name = "Kept Silk" }, { id = 106, name = "Held Silk", count = 3 }, { id = 107, name = "Free Silk" }
   bag[8] = { id = 106, name = "Held Silk", count = 2 }
   best[105], best[106], best[107] = "ah", "ah", "ah"
   A.Kept.Set(A.DB.Get(), 105, true, 1)
-  local oldHeld = A.Targets.Held
-  A.Targets.Held = function(_, id, n) return id == 106 and math.min(n, 4) or 0 end
-  eq(ids(MH.Scan().routes[1].items), "101,107", "a kept item and a Targets-held stack (even a part-held one) are not mailed")
-  A.Targets.Held = oldHeld
+  eq(ids(MH.Scan().routes[1].items), "101,106,107,106", "a kept item is not mailed")
   -- the reagents a tracked SkillUp route needs stay in the bags too (FAL-504): even a part-held stack
   local oldRoute = A.SkillUp.RouteHold
   A.SkillUp.RouteHold = function(id) if id == 106 or id == 107 then return 1, "Tailoring", 150 end end

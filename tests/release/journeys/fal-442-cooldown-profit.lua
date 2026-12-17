@@ -178,7 +178,7 @@ return {
     P.event("TRADE_SKILL_SHOW")
     P.wait(A.Recipes.DEBOUNCE + 1)
     P.eq(db.cooldowns[me][MOON].len, 4 * DAY, "the length is saved")
-    P.click(page.targetsButton) -- Targets replaces Transmutes ...
+    P.click(page.learnButton) -- Can learn replaces Transmutes ...
     P.click(page.cooldownsButton) -- ... and the Transmutes list again, still at My timers
     P.eq(cl:View(), "timers", "the view is remembered")
     moonRow, moon = rowOf(P, list, function(d) return d.name == "Mooncloth" end)

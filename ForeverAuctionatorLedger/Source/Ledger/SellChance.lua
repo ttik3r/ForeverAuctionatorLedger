@@ -379,10 +379,7 @@ end
 -- no profit after the AH cut (score <= 0) never rank. A single
 -- auction takes its whole quantity or nothing; a commodity takes as many units as the budget allows.
 -- opts: { budget (copper; nil = no limit), db, now, hours, ah (see Build), build,
---   roi = fn(itemID, vk) -> { avgROI, flips } | nil,
---   room = fn(itemID) -> units you may still buy (the Sniper's stock cap) | nil (no cap). A commodity takes at most
---   the room left, a single auction only when its whole quantity fits; rows filled earlier use the room up; a row
---   the room cut short gets capped = true. }
+--   roi = fn(itemID, vk) -> { avgROI, flips } | nil }
 function SC.BuyList(hits, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -419,26 +416,16 @@ function SC.BuyList(hits, opts)
     return (a.auctionID or 0) < (b.auctionID or 0)
   end)
   local remaining = opts.budget or math.huge
-  local roomLeft = {}
-  local function roomOf(r)
-    if not opts.room then return math.huge end
-    local left = roomLeft[r.itemID]
-    if left == nil then left = opts.room(r.itemID) or math.huge; roomLeft[r.itemID] = left end
-    return left
-  end
   local spent, expected, picked = 0, 0, 0
   local late = 1000
   local out = {}
   for _, r in ipairs(rows) do
     local units = 0
-    r.capped = nil
     if r.score > 0 then
       local qty = r.qty or 1
-      local room = roomOf(r)
-      if room < qty then r.capped = true end -- the stock cap, not the budget, keeps units out
       if r.commodity then
-        units = math.min(qty, room, math.floor(remaining / r.unitPrice))
-      elseif qty <= room and (r.buyout or r.unitPrice * qty) <= remaining then
+        units = math.min(qty, math.floor(remaining / r.unitPrice))
+      elseif (r.buyout or r.unitPrice * qty) <= remaining then
         units = qty
       end
     end
@@ -447,7 +434,6 @@ function SC.BuyList(hits, opts)
       r.cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       r.expected = r.noData and 0 or r.score * units
       remaining = remaining - r.cost
-      if opts.room then roomLeft[r.itemID] = roomOf(r) - units end
       spent, expected, picked = spent + r.cost, expected + r.expected, picked + 1
       r.rank, r.inBudget = picked, true
     else

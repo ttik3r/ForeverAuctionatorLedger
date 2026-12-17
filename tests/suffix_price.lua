@@ -156,10 +156,10 @@ return function(A, eq, fresh, NOW)
   eq(A.API.v1.GetMarketValue(OWL), nil, "addon API: a version without prices has none")
   eq(A.API.v1.GetMarketValue(ID), 520, "addon API: an id's is the item id's")
 
-  -- a Targets hold folds back into its own version's row when the marks change (Regroup), never into another version's
-  local saveHeld = A.Targets.Held
+  -- a SkillUp route's hold folds back into its own version's row when the marks change (Regroup), never into another version's
+  local saveRoute = A.SkillUp.RouteHold
   local held = 2
-  A.Targets.Held = function(_, _, n) return math.min(held, n) end
+  A.SkillUp.RouteHold = function() return held, "Tailoring", 150 end
   bag = { { itemID = ID, stackCount = 1, hyperlink = BEAR }, { itemID = ID, stackCount = 3, hyperlink = OWL } }
   SA.Scan()
   while #queue > 0 do table.remove(queue, 1)() end
@@ -174,7 +174,7 @@ return function(A, eq, fresh, NOW)
   SA.Regroup(adb)
   n = units(got)
   eq(n[BEAR], 1, "after Regroup: still one Bear copy"); eq(n[OWL], 3, "and three Owl copies, the held one back in its row")
-  A.Targets.Held = saveHeld
+  A.SkillUp.RouteHold = saveRoute
   C_Container, SA.after, SA.BATCH, SA.listeners = saveC, realAfter, realBatch, realListeners
 
   -- ## Posting's market price and the chat price check read the link's version

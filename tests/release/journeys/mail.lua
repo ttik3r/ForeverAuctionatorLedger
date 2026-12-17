@@ -166,7 +166,7 @@ return {
   },
   {
     name = "mail-kept-stacks",
-    title = "A player fills an alt's mail and keeps marked and target stock in their bags",
+    title = "A player fills an alt's mail and keeps marked stock in their bags",
     covers = { "fal-312-mail-kept" },
     features = { "Selling" },
     boot = { data = "empty", pro = false },
@@ -178,9 +178,9 @@ return {
       -- Starting profile: the player's settings already route AH stock to this alt.
       P.game("load the player's configured AH alt", function() P.db().settings.mailRoutes = { { alt = "Maribel" } } end)
       P.slash("/fal kept Linen Cloth")
-      P.slash("/fal target Silk Cloth 1")
+      P.slash("/fal kept Silk Cloth")
       P.eq(P.A.MailHelper.Source(), nil, "there is no third-party bag addon")
-      P.eq(P.A.Targets.Held(P.db(), 4306, 14, time()), 1, "Targets holds just one unit of a larger stack")
+      P.expect(P.A.Kept.Is(P.db(), 4306), "Silk Cloth is marked kept")
       local linen, silk = C_Item.GetItemCount(2589), C_Item.GetItemCount(4306)
       P.escape()
       P.mail.open()

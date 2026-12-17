@@ -84,7 +84,7 @@ function K.Slash(arg)
     return A.Print(L["kept (%d): %s"]:format(#ids, table.concat(names, ", ")))
   end
   if arg:lower() == "clear" then return A.Print(L["%d kept items released"]:format(K.Clear(db))) end
-  local id = A.CraftStock.ResolveItem(db, arg)
+  local id = A.Crafting.ResolveItem(db, arg)
   if not id then return A.Print(L["/fal kept [<item link, id or name> | clear]"]) end
   if K.Toggle(db, id) then
     A.Print(L["keeping %s: the sell advice won't suggest selling it"]:format(name(id)))

@@ -228,9 +228,7 @@ if panel then
   end
 end
 
--- ## a background Targets list push (a data change, 2 s later) while the AH is open leaves that search alone:
--- a new list would make Auctionator open and search it, so the push waits for the AH to close (checked at the end)
-local T, H = A.Targets, A.History
+local H = A.History
 
 -- ## a search typed into Auctionator's Shopping box lands in its recent searches: the ledger reads them (History.RecentSearches),
 -- and the item pick's last-search button takes the item of the newest one that names an item (ItemPick.LastSearch)
@@ -242,32 +240,9 @@ if searched and shop.SearchOptions and shop.SearchOptions.SearchString and shop.
   local id, term = A.ItemPick.LastSearch()
   check(id and term == searched and C_Item.GetItemNameByID(id) == searched, "ItemPick.LastSearch did not give the item just searched")
 end
-local craftsWaits = false
 local function listNamed(n)
   for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then return l end end
 end
-if searched then
-  -- (Auctionator's API has no list delete: its list manager drops it, as its Delete button does)
-  if listNamed(T.LIST_NAME) then Auctionator.Shopping.ListManager:Delete(T.LIST_NAME) end
-  -- the push writes only items whose names the client has; the playground has no item data for items the save does
-  -- not name (a real save's raid rows, say), and in game their loading pushes again (Targets' waitName)
-  local named = 0
-  for _, g in ipairs(T.Compute(A.DB.Get(), time()).buy) do if A.Market.NameOf(g.itemID) then named = named + 1 end end
-  if not A.Modules.AnyOn("crafts", "sniper") or named == 0 then
-    say("  note: Targets push check skipped: Crafts and Sniper off or nothing short with a known name")
-  else
-    local lc, shown = shop.ListsContainer, shop.ListsContainer:GetExpandedList() -- the row search's temporary list
-    T.state.lastSig = nil
-    A.Data.Changed(); tickSeconds(T.DEBOUNCE + 1)
-    checkNoErrors("background Targets push")
-    check(not listNamed(T.LIST_NAME), "background Targets push created its list while the AH was open")
-    check(T.state.last and T.state.last.err == H.WAIT_AH, "background Targets push did not wait for the AH to close")
-    check(lc:GetExpandedList() == shown, "background Targets push opened another list on the Shopping tab")
-    check(resultsHave(searched), "background Targets push replaced the Shopping search")
-    craftsWaits = true
-  end
-end
-
 -- ## shopping lists through Auctionator's API: shift-click, a tool tab's list button
 if panel then
   if rowTab then click(rowTab, "ledger panel tab " .. tostring(rowTab.text)); tickSeconds(0.3) end
@@ -442,26 +417,23 @@ PG.data.fireScan(); tickSeconds(3)
 checkNoErrors("scan")
 check(A.Prices and A.Prices.state.passes > scanPasses, "Auctionator scan did not run the ledger's price recorder")
 
--- ## the Targets push that waited lands once the AH closes
-if craftsWaits then
-  PG.setMode("standalone"); tickSeconds(T.DEBOUNCE + 1)
-  checkNoErrors("Targets push after the AH closed")
-  local l = listNamed(T.LIST_NAME)
-  check(l and #l.items >= 1, "Targets push did not land after the AH closed")
-end
-
--- ## the old "AHLedger Crafts" list is deleted through Auctionator's list manager (its API has no list delete), once
+-- ## lists of a removed feature ("(FAL) Targets", FAL-621) are deleted through Auctionator's list manager (its API has no
+-- list delete), quietly and once per save: not while the AH is open (its Shopping tab may show the list), then when it closes
 do
-  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "ForeverAuctionatorLedger", T.OLD_LIST, { '"Linen Cloth"' })
-  if check(ok and listNamed(T.OLD_LIST), "could not make the old list to test its removal") then
-    T.state.oldGone, T.state.lastSig = nil, nil
+  local N, db = A.ListNames, A.DB.Get()
+  local gone = N.GONE[1]
+  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "ForeverAuctionatorLedger", gone, { '"Linen Cloth"' })
+  if check(ok and listNamed(gone), "could not make the " .. gone .. " list to test its removal") then
+    db.listsDropped = nil
     local said, oldPrint = {}, A.Print
     A.Print = function(...) said[#said + 1] = table.concat({ ... }, " "); return oldPrint(...) end
-    T.Refresh(true)
+    local done = N.DropGone()
+    check(not done and listNamed(gone) and not db.listsDropped, "the " .. gone .. " list was deleted while the AH was open")
+    PG.setMode("standalone"); tickSeconds(1)
     A.Print = oldPrint
-    checkNoErrors("old list removal")
-    check(not listNamed(T.OLD_LIST), "the old " .. T.OLD_LIST .. " list was not deleted")
-    check(T.state.oldGone == true and #said == 0, "removing the old list was not quiet and final")
+    checkNoErrors("removed feature's list deletion")
+    check(not listNamed(gone), "the " .. gone .. " list was not deleted once the AH closed")
+    check(db.listsDropped == true and #said == 0, "deleting the " .. gone .. " list was not quiet and final")
   end
 end
 
