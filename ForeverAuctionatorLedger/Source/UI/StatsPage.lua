@@ -405,16 +405,15 @@ function UI.CreateStatsPage(parent, ctx)
     if h <= 0 then return end
     s:SetHeight(h)
     -- A list anchored to the section's bottom gets what is left; when that is under MIN_LIST_ROWS rows (or the
-    -- rows it has, if fewer), the section grows by the missing height and scrolls. The frame reports no less than
+    -- rows it has, if fewer; the whole empty state with none), the section grows by the missing height and scrolls. The frame reports no less than
     -- 0 px, so a list with no room at all is measured again after the growth.
     local grow = 0
     for _ = 1, 4 do
       local short = 0
       for _, fl in ipairs(s.fill or {}) do
         local list = fl.list
-        local rows = math.min(MIN_LIST_ROWS, #(list.rows or {}))
-        if rows > 0 and list.frame:IsShown() then
-          short = math.max(short, list.headerH + rows * list.rowH + 6 - (list.frame:GetHeight() or 0)) -- the content sits 3 px inside top and bottom
+        if list.frame:IsShown() then
+          short = math.max(short, list:Need(math.min(MIN_LIST_ROWS, #(list.rows or {}))) - (list.frame:GetHeight() or 0))
         end
       end
       if short < 1 then break end
@@ -1246,7 +1245,6 @@ function UI.CreateStatsPage(parent, ctx)
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
     end
-    showRow(key)
     local st = self.stats
     -- Without an AH record in the range, Stats.Shows picks the sections that still have numbers
     local shown = not st or ST.Shows(key, st)
@@ -1260,7 +1258,9 @@ function UI.CreateStatsPage(parent, ctx)
     if st and shown and s.Refresh then s.Refresh(st) end
     if st then headline(key, st) end -- the section just computed what its headline shows
     self:PaintRows()
-    if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
+    if self.scrolledTo ~= key then -- a refresh of the same section leaves both scrolls where the player put them
+      s.scroll:SetVerticalScroll(0); showRow(key); self.scrolledTo = key
+    end
     fitSection(s)
   end
   S.OnRelayout(function()

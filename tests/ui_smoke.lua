@@ -1661,6 +1661,47 @@ do -- FAL-637: at the smallest window and the largest text the section list keep
       e[2] .. ": scrolling the section to the end should show the list whole")
     checkNoErrors("FAL-637 " .. e[2])
   end
+  do -- the section list stays where the player wheeled it when the data refreshes
+    openSection("results")
+    wheel(sp.railScroll, 100)
+    check(sp.railScroll:GetVerticalScroll() == 0, "the test needs the section list wheeled to its top while Results is open")
+    A.Data.Changed(); A.UI.ChangedNow(); tickSeconds(0.5)
+    check(sp.section == "results" and sp.railScroll:GetVerticalScroll() == 0,
+      "a data refresh scrolled the section list back to the selected row (scroll " .. sp.railScroll:GetVerticalScroll() .. ")")
+  end
+  do -- an empty list keeps room for its empty state: the text and the Show all button sit whole below the header
+    local db, char0, range0 = A.DB.Get(), A.UI.state.char, A.UI.Range()
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed(); A.UI.state.char = "Quester-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    local function emptyWhole(list, what)
+      local e = list.empty
+      check(#list.rows == 0 and visible(e), what .. " at 840x498: the test needs the list empty")
+      if not visible(e) then return end
+      local parts = { e.glyph, e.line }
+      if e.reason:IsShown() then parts[#parts + 1] = e.reason end
+      if e.button:IsShown() then parts[#parts + 1] = e.button end
+      local below = list.frame:GetTop() - list.headerH
+      for _, f in ipairs(parts) do
+        check(f:GetTop() <= below + 1 and f:GetBottom() >= list.frame:GetBottom() - 1,
+          string.format("%s at 840x498, largest text: the empty state's %s should sit between the header and the list's bottom", what, f._cname or "part"))
+      end
+      check(not PG.textLayout(e.line, e.line:GetWidth()).cut, what .. ": the empty text is cut")
+      for i = 2, #parts do
+        check(parts[i - 1]:GetBottom() >= parts[i]:GetTop() - 1, what .. ": the empty state's lines overlap")
+      end
+    end
+    for _, e in ipairs({ { "results", "Results best earners", function(s) return s.earnList end },
+        { "results", "Results stop posting", function(s) return s.stopList end },
+        { "capital", "Capital items", function(s) return s.itemList end } }) do
+      openSection(e[1])
+      local s = sp.sections[e[1]]
+      emptyWhole(e[3](s), e[2])
+      for _ = 1, 30 do sectionWheel(s.scroll, -1) end
+      emptyWhole(e[3](s), e[2] .. " scrolled")
+    end
+    table.remove(db.other); A.Data.Changed()
+    A.UI.SetRange(range0); A.UI.state.char = char0; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
   win:SetSize(1400, 900); Sk.ApplyTextSize(0); tickSeconds(0.3)
   for _, e in ipairs(lists) do
     openSection(e[1])

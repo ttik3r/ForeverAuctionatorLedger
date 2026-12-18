@@ -175,7 +175,7 @@ function UI.BuildResults(page, ctx, section, H)
       local room = H0 - (stopY + 22 + stopList.headerH + 6 + 10) - drainNeed
       rows = math.max(math.min(STOP_ROWS, #(stopList.rows or {})), math.min(STOP_ROWS, math.floor(room / stopList.rowH)))
     end
-    local stopH = stopList.headerH + rows * stopList.rowH + 6 -- the list's content sits 3 px inside top and bottom
+    local stopH = math.max(stopList.headerH + rows * stopList.rowH + 6, stopList:Need(0)) -- the content sits 3 px inside top and bottom; an empty list keeps room for its empty state
     stopList.frame:ClearAllPoints()
     stopList.frame:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -(stopY + 22))
     stopList.frame:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -(stopY + 22))

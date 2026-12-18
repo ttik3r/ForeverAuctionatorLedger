@@ -160,7 +160,7 @@ function UI.BuildCapital(page, ctx, section, H)
   -- Both lists show whole rows at the theme's heights (Skin.RowH) and scroll the rest. The totals, the character
   -- list and the item summary take the room their text needs.
   local function fit(list, room, least)
-    local n = math.max(least or 1, math.floor((room - list.headerH - 6) / list.rowH))
+    local n = math.max(1, least or 1, math.floor((room - list.headerH - 6) / list.rowH))
     list.frame:SetHeight(list.headerH + n * list.rowH + 6) -- the list's content sits 3 px inside top and bottom
   end
   local function place()
@@ -188,6 +188,7 @@ function UI.BuildCapital(page, ctx, section, H)
     -- fitSection), and sizing the list from that would feed the growth back
     local h = cs.scroll and cs.scroll:GetHeight() or 0
     fit(itemList, h > 0 and h - listY or 200, math.min(H.minRows, #(itemList.rows or {}))) -- fewer room: the section scrolls
+    itemList.frame:SetHeight(math.max(itemList.frame:GetHeight(), itemList:Need(0))) -- an empty list keeps room for its empty state
   end
   place()
   S.OnRelayout(place)
