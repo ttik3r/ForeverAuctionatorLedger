@@ -1071,7 +1071,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
 
   -- ## Headlines and header text -----------------------------------------------------------------------------
-  -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
+  -- text, colour token and an optional tip for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
   -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
   -- Crafts and Blackwater need a calculation of their own and show "..." (with a tip) until the section has been
   -- opened (its data is in page.cache); Before & after shows "-" until then.
