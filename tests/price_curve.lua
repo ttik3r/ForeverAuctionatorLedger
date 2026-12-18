@@ -22,7 +22,7 @@ return function(A, eq, fresh, NOW)
   end
   local function reset() fresh(); db = A.DB.Get(); char = A.Util.Char() end
 
-  -- ## Undercut regret
+  -- ## Undercut regret: the Price vs market table's buckets, below market (< 90%) against the rest
   reset()
   local function side(n, unit, sold, qty)
     for i = 1, n do
@@ -30,27 +30,28 @@ return function(A, eq, fresh, NOW)
       if i <= sold then sale(p, p.t + HOUR, qty) else fail(p, p.t + DAY, "expired") end
     end
   end
-  side(5, 900, 4, 2)  -- under: 8 sold, 2 expired -> 80%
-  side(5, 1000, 3, 1) -- at market: 3 sold, 2 expired -> 60%
-  local pcan = post(20, NOW - DAY, 4, 900, 1000); fail(pcan, NOW - DAY + HOUR, "cancelled") -- cancels are no failures
-  A.Data.Changed()
-  local R = PC.Regret(db, "all", nil, NOW, nil)
-  eq(R.under.posts, 5, "under-market postings"); eq(R.above.posts, 5, "at or above postings")
+  local function regret()
+    A.Data.Changed()
+    return PC.Regret(A.StatsMore.VsMarket(db, "all", nil, NOW, nil, function() return 1000 end))
+  end
+  side(5, 800, 4, 2)  -- below market: 8 sold, 2 expired -> 80%
+  side(5, 900, 3, 1)  -- 90% of market counts as at market: 3 sold, 2 expired -> 60%
+  local pcan = post(20, NOW - DAY, 4, 800, 1000); fail(pcan, NOW - DAY + HOUR, "cancelled") -- cancels are no failures
+  local R = regret()
+  eq(R.under.posts, 5, "below-market sales and expiries"); eq(R.above.posts, 5, "at or above sales and expiries")
   near(R.under.sellThrough, 0.8, "under sell-through"); near(R.above.sellThrough, 0.6, "at or above sell-through")
-  eq(R.gap, 4 * 2 * 100 * 0.95, "price below market on the under sales, after the AH cut"); eq(R.sales, 4, "under sales")
+  eq(R.gap, 4 * 2 * 200 * 0.95, "price below market on the under sales, after the AH cut"); eq(R.sales, 4, "under sales")
   near(R.share, 0.75, "share that would have sold at market")
-  eq(R.givenUp, 570, "gold given up (net of the cut)"); eq(R.likely, 3, "sales that would likely have sold anyway")
-  eq(R.enough, true, "5 postings each side pass the gate")
+  eq(R.givenUp, 1140, "gold given up (net of the cut)"); eq(R.likely, 3, "sales that would likely have sold anyway")
+  eq(R.enough, true, "5 each side pass the gate")
   db.failures[#db.failures] = nil -- drop the cancel, then one at-market posting's expiry
   for i = #db.failures, 1, -1 do
     local p = A.Archive.PostingByID(db, db.failures[i].postingId)
-    if p.unit == 1000 then table.remove(db.failures, i); break end
+    if p.unit == 900 then table.remove(db.failures, i); break end
   end
-  A.Data.Changed()
-  R = PC.Regret(db, "all", nil, NOW, nil)
-  eq(R.above.posts, 4, "4 resolved at-market postings"); eq(R.enough, false, "below the sample gate")
+  R = regret()
+  eq(R.above.posts, 4, "4 resolved at-market sales and expiries"); eq(R.enough, false, "below the sample gate")
   side(5, 1000, 5, 1) -- at market always sells: share capped at 1
-  A.Data.Changed()
-  R = PC.Regret(db, "all", nil, NOW, nil)
-  eq(R.share, 1, "share capped at 1"); eq(R.givenUp, 760, "everything given up"); eq(R.enough, true, "gate passes again")
+  R = regret()
+  eq(R.share, 1, "share capped at 1"); eq(R.givenUp, 1520, "everything given up"); eq(R.enough, true, "gate passes again")
 end

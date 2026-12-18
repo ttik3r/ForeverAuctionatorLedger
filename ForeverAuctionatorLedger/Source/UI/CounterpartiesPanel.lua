@@ -36,7 +36,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "sold", title = L["Sold"], width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
     { key = "expired", title = L["Expired"], width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.expired) end },
     { key = "cancelled", title = L["Cancelled"], width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
-    { key = "lost", title = L["Lost"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
+    { key = "lost", title = L["Unresolved"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
     { key = "st", title = L["Sale rate"], width = 90, align = "RIGHT", nosort = true, text = rate },
   }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = L["No postings in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
     emptyAction = UI.ShowAllAction({ range = true }) })
@@ -68,7 +68,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
       t:Line(" ")
       for i, d in ipairs(A.StatsMore.DURATIONS) do
         local x = r.byDuration[i]
-        t:Line(L["%s: %d sold, %d expired, %d cancelled, %d lost"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), "white")
+        t:Line(L["%s: %d sold, %d expired, %d cancelled, %d unresolved"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), "white")
       end
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
@@ -77,8 +77,8 @@ function UI.BuildCounterparties(page, ctx, section, H)
     local d = data("ByDuration")
     local best = d.best
     duHint:SetText(best and L["best sale rate %s at %sh"]:format(pctText(best.sellThrough), best.hours) or L["no duration has enough postings yet"])
-    local note = L["Units by posting duration.\nSale rate: the share that sold. Cancels don't count.\nLost: never resolved.\nSales with no matching posting are left out."]
-    if A.Mode.Pro() then note = note .. "\n" .. L["Sale rate = sold / (sold + expired + lost)"] end
+    local note = L["Units by posting duration.\nSale rate: the share that sold. Cancels don't count.\nUnresolved: no outcome recorded, counted as unsold.\nUnknown: sales and failures whose posting length is not known."]
+    if A.Mode.Pro() then note = note .. "\n" .. L["Sale rate = sold / (sold + expired + unresolved)"] end
     duNote:SetText(note)
     local rows = {}
     for i, r in ipairs(d.durations) do rows[i] = r end

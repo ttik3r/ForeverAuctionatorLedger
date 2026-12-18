@@ -56,9 +56,9 @@ return {
     for _, d in ipairs({
       { "Held", "Bags, bank, mail, postings" },
       { "Counted", "Price and cost known" },
-      { "Market value", "14-day median, net" },
+      { "Value after AH cut", "Held units at the 14-day median, after the AH cut" },
       { "Days to turn", "Weighted by gold" },
-      { "Underwater", "Market value under break-even" },
+      { "Underwater", "Value after AH cut under break-even" },
     }) do
       local row = kvRow(P, cap, d[1])
       if P.expect(row, "the Capital list has a row '" .. d[1] .. "'") then
@@ -86,7 +86,7 @@ return {
     P.notSee("Cancels don't count.")
     P.see("Your price vs that day's market value.")
     P.see("Sales and expiries only.")
-    P.see("Under market")
+    P.see("Below market (<90%)")
 
     P.step("Stats > Fees: the deposit note is short")
     P.click(page.rows.fees)

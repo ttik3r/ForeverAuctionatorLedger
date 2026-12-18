@@ -423,7 +423,7 @@ function ST.Waterfall(m)
     { key = "deposits", label = A.L["Deposits (refunded - paid)"], value = m.depositBack - m.depositPaid, kind = "down" },
     { key = "spent", label = A.L["Purchases"], value = -m.spent, kind = "down" },
     { key = "fees", label = A.L["Cancel fees"], value = -(m.cancelFees or 0), kind = "down" },
-    { key = "net", label = A.L["Net"], value = m.net, kind = "total" },
+    { key = "net", label = A.L["AH net"], value = m.net, kind = "total" },
   }
 end
 
@@ -440,7 +440,7 @@ function ST.ItemsCSV(rows)
       r.sellThrough and string.format("%.1f", r.sellThrough * 100) or "",
       r.lostDepositRate and string.format("%.1f", r.lostDepositRate * 100) or "", r.stopEn or r.stop or "" }
   end
-  return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %",
+  return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Sales net", "Profit", "Profit %",
     "Sell chance %", "Sell-through %", "Deposit lost %", "Stop posting" }, lines)
 end
 

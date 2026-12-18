@@ -2384,12 +2384,22 @@ do
     end
   end
   do -- Vs market: undercut regret, shown only past the sample gate
+    -- the playground posts at 94-112% of the market, so its "< 90%" row is thin: the gate is opened for the sentence
+    local min = A.PriceCurve.REGRET_MIN_POSTS
+    A.PriceCurve.REGRET_MIN_POSTS = 0
+    A.Data.Invalidate()
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
-    check(R and R.enough, "playground data should pass the undercut regret gate")
-    check((sp.sections.market.regret:GetText() or ""):find("Under market value: ", 1, true),
+    check(R and R.enough, "with the sample gate open the undercut regret should be worked out")
+    check((sp.sections.market.regret:GetText() or ""):find("Below market (<90%): ", 1, true),
       "Vs market does not show the undercut regret")
-    local min = A.PriceCurve.REGRET_MIN_POSTS
+    -- FAL-633: the sentence counts the table's own "< 90%" row, and the note is one sentence
+    local vm = sp.cache.VsMarket
+    check(vm and R and R.under.sold == vm.buckets[1].soldQty and R.under.failed == vm.buckets[1].failedQty
+      and R.above.sold == vm.buckets[2].soldQty + vm.buckets[3].soldQty,
+      "Vs market: the regret sentence should count the same sales as the table's rows")
+    check(visibleTexts():find("have a market value to compare with. The rest are left out.", 1, true),
+      "Vs market: the coverage note should be one sentence")
     A.PriceCurve.REGRET_MIN_POSTS = 1e9
     A.Data.Invalidate() -- the page keeps its numbers until the data changes
     sp:Refresh(); tickSeconds(0.2)
@@ -2397,10 +2407,35 @@ do
     A.PriceCurve.REGRET_MIN_POSTS = min
     A.Data.Invalidate()
   end
+  do -- FAL-633: each net names which one, its header tip says what it takes off; Fees add up to the deposits step
+    click(sp.rows.items, "stats by item"); tickSeconds(0.2); checkNoErrors("stats by item")
+    local netHead
+    for _, b in ipairs(sp.itemList.headers) do if b.col.key == "net" then netHead = b end end
+    check(netHead and netHead.fs:GetText() == "SALES NET", "By item: the net column should read Sales net")
+    if netHead then
+      local hx, hy = netHead:GetCenter()
+      PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+      check(visible(GameTooltip) and tipText():find("Purchases are not taken off.", 1, true),
+        "By item: pointing at Sales net should say purchases are not taken off")
+      PG.mouseMove(1, 1); tickSeconds(0.25)
+    end
+    click(sp.rows.fees, "stats fees"); tickSeconds(0.2); checkNoErrors("stats fees")
+    local F, open = sp.cache.Fees, sp.sections.fees.rows.open
+    check(F and visible(open) and (open.value:GetText() or "") ~= "" and F.depositPaid > 0
+      and F.depositBack - F.depositPaid == -(F.depositLost + F.depositOpen),
+      "Fees: deposits lost and still on open postings should add up to Gold flow's deposits step")
+    click(sp.rows.overview, "stats overview for time to sell"); tickSeconds(0.2)
+    local o, ttsCell = sp.overview, nil
+    for _, c in ipairs(sp.sections.overview.cells) do if c.def[1] == "Time to sell" then ttsCell = c end end
+    check(ttsCell and o.medianTimeToSell and o.medianTimeToSell ~= o.avgTimeToSell
+      and ttsCell.value:GetText() == ttsCell.def[3]({ medianTimeToSell = o.medianTimeToSell })
+      and (ttsCell.sub:GetText() or ""):find("average", 1, true),
+      "Overview: Time to sell should headline the median with the average below")
+  end
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value", "Latest price", "Counted", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "NET" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Value after AH cut", "Latest price", "Counted", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "AFTER CUT" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -4546,7 +4581,7 @@ do
   A.Query.Items = function(...) calls = calls + 1; return real(...) end
   local all = #ilist.rows
   click(visibleButton("SOLD"), "Sold header (cached rows)")
-  click(visibleButton("NET"), "Net header (cached rows)")
+  click(visibleButton("SALES NET"), "Net header (cached rows)")
   check(ilist.sortKey == "net", "the Net header should sort by net")
   local want = ilist.rows[1].itemName
   local needle = want:sub(2, 4):lower()

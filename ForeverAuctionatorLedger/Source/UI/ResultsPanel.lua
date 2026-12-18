@@ -86,7 +86,8 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "lost", title = L["Lost"], width = 76, align = "RIGHT", nosort = true, text = function(r) return S.Color(U.CoinsShort(r.lost), "red") end },
     { key = "st", title = L["Sale rate"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
-    { key = "ldr", title = L["Deposits lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
+    { key = "ldr", title = L["Deposits lost %"], tip = L["Share of the deposits back or lost that were lost."], width = 64, align = "RIGHT", nosort = true,
+      text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
   }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end, emptyAction = UI.ShowAllAction(),
@@ -127,7 +128,8 @@ function UI.BuildResults(page, ctx, section, H)
   classLine:SetWordWrap(true)
   local earnList = UI.CreateList(earn, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
-    { key = "net", title = L["Net"], width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = L["Sales net"], tip = L["Gross sales minus the AH cut, deposits lost and cancel fees. Purchases are not taken off."],
+      width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = L["Sold"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
   }, { id = "results.earnings", sortKey = "none", rowH = 20, onClick = function(d) H.openMarket(d) end,
     emptyText = L["No item earned in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
@@ -252,7 +254,7 @@ function UI.BuildResults(page, ctx, section, H)
     stopSum:SetText(#R.stop.rows > 0 and L["%s, %s lost"]:format(H.plural(#R.stop.rows, L["item"], L["items"]), U.CoinsShort(R.stop.lost)) or "")
     -- Earners
     local E = R.earners
-    local lines = { L["Net %s    Per AH hour %s"]:format(S.Signed(E.net), E.perHour and S.Signed(E.perHour) or S.Color("-", "dim")) }
+    local lines = { L["Sales net %s    Per AH hour %s"]:format(S.Signed(E.net), E.perHour and S.Signed(E.perHour) or S.Color("-", "dim")) }
     if E.ah.first then
       local since = E.since and (" " .. L["since %s"]:format(date("%d %b %Y", E.since))) or ""
       lines[2] = S.Color(L["%.1f h at the AH over %s%s"]:format(E.ah.hours, H.plural(E.ah.visits, L["visit"], L["visits"]), since), "dim")

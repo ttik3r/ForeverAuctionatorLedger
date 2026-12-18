@@ -139,7 +139,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local function perDayTip(key, label)
     return function(o)
       local r = o[key]
-      return r and r.name or label, r and { r.costKnown and A.L["Profit per day"] or A.L["Net per day (cost unknown)"] } or nil
+      return r and r.name or label, r and { r.costKnown and A.L["Profit per day"] or A.L["Sales net per day (cost unknown)"] } or nil
     end
   end
 
@@ -154,7 +154,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           local b = o.biggestSale
           return b and inn(b.gross) or dash(), b and b.name or nil
         end, function(o) local b = o.biggestSale; return b and b.name or A.L["Biggest sale"], b and { b.date or "" } or nil end },
-      { A.L["Spent"], "money", function(o) return out(o.spent), A.L["purchases"] end },
+      { A.L["Purchases"], "money", function(o) return out(o.spent), nil end },
     } },
     { title = A.L["Sales"], cells = {
       { A.L["Sales"], "items", function(o) return tostring(o.soldCount), plural(o.soldQty, A.L["unit"], A.L["units"]) end },
@@ -164,10 +164,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, A.L["post"], A.L["posts"])
         end },
       { A.L["Time to sell"], "tts", function(o)
-          local median = o.medianTimeToSell and A.L["median %s"]:format(duration(o.medianTimeToSell))
-          return duration(o.avgTimeToSell), median and (median .. cov(o)) or nil, median
+          local avg = o.avgTimeToSell and A.L["average %s"]:format(duration(o.avgTimeToSell))
+          return duration(o.medianTimeToSell), avg and (avg .. cov(o)) or nil, avg
         end, function(o)
-          return A.L["Time to sell"], { A.L["Average %s"]:format(duration(o.avgTimeToSell)), A.L["Median %s"]:format(duration(o.medianTimeToSell)),
+          return A.L["Time to sell"], { A.L["Median %s"]:format(duration(o.medianTimeToSell)), A.L["Average %s"]:format(duration(o.avgTimeToSell)),
             o.timeCoverage and A.L["%s of sales matched to a posting"]:format(pctText(o.timeCoverage)) or A.L["No sale with a known posting time"] }
         end },
     } },
@@ -213,14 +213,14 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end, function(o)
           local c, t = o.topChar, o.topTag
           local lines = {}
-          if c then lines[#lines + 1] = A.L["%s: net %s"]:format(c.name, U.CoinsShort(c.net)) end
-          if t then lines[#lines + 1] = A.L["Top tag %s: net %s"]:format(t.name, U.CoinsShort(t.net)) end
+          if c then lines[#lines + 1] = A.L["%s: AH net %s"]:format(c.name, U.CoinsShort(c.net)) end
+          if t then lines[#lines + 1] = A.L["Top tag %s: AH net %s"]:format(t.name, U.CoinsShort(t.net)) end
           return A.L["Top character"], lines
         end },
     } },
   }
 
-  local FULL = { [A.L["Time to sell"]] = A.L["Average time to sell"], [A.L["Exp / canc"]] = A.L["Expired / cancelled postings"],
+  local FULL = { [A.L["Time to sell"]] = A.L["Median time to sell"], [A.L["Exp / canc"]] = A.L["Expired / cancelled postings"],
     [A.L["Best item"]] = A.L["Best item per day"], [A.L["Worst item"]] = A.L["Worst item per day"], [A.L["Post hour"]] = A.L["Best hour to post"],
     [A.L["Post day"]] = A.L["Best weekday to post"], [A.L["Streak"]] = A.L["Longest sale streak"], [A.L["Top char"]] = A.L["Top character"],
     [A.L["AH net / day"]] = A.L["Average AH net per active day"], [A.L["Relists / sale"]] = A.L["Relists per sale"] }
@@ -497,7 +497,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   mkNote:SetPoint("TOPLEFT", mkList.frame, "BOTTOMLEFT", 2, -12)
   local mkExplain = note(mk)
   mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
-  -- Undercut regret (PriceCurve.Regret): only with enough resolved postings on both sides.
+  -- Undercut regret (PriceCurve.Regret on the table's own buckets): only with enough resolved sales and expiries
+  -- on both sides.
   local mkRegret = S.Text(mk, S.FONT, "LEFT", C.text)
   mkRegret:SetPoint("RIGHT", mk, "RIGHT", -2, 0)
   mkRegret:SetWordWrap(true)
@@ -513,16 +514,20 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     if d.priced + d.unpriced == 0 then
       mkNote:SetText(A.L["No sales in this range."])
     else
-      mkNote:SetText(tint(A.L["%s of sales"]:format(pctText(d.coverage or 0)), d.coverage and d.coverage >= 0.8 and "green" or "orange")
-        .. A.L[" have a market value to compare with (%s of %s). The rest are left out."]:format(d.priced, d.priced + d.unpriced))
+      local cov = tint(pctText(d.coverage or 0), d.coverage and d.coverage >= 0.8 and "green" or "orange")
+      local fails = d.failedPriced + d.failedUnpriced
+      mkNote:SetText(fails > 0
+        and A.L["%s of sales (%s of %s) and %s of %s expiries have a market value to compare with. The rest are left out."]:format(
+          cov, d.priced, d.priced + d.unpriced, d.failedPriced, fails)
+        or A.L["%s of sales (%s of %s) have a market value to compare with. The rest are left out."]:format(cov, d.priced, d.priced + d.unpriced))
     end
     local c = page.cache
-    if c.Regret == nil then c.Regret = A.PriceCurve.Regret(args()) end
+    if c.Regret == nil then c.Regret = A.PriceCurve.Regret(d) end
     local r = c.Regret
     if r.enough then
-      mkRegret:SetText(A.L["Under market value: %s sold. At or above: %s. Left on the table ~%s on %s that likely sold anyway."]:format(
+      mkRegret:SetText(A.L["Below market (<90%%): %s sold. At 90%% or above: %s. Left on the table ~%s; %s of those sales likely sold anyway."]:format(
         tint(pctText(r.under.sellThrough or 0), "gold"), tint(pctText(r.above.sellThrough or 0), "gold"),
-        tint(U.CoinsShort(r.givenUp), r.givenUp > 0 and "red" or "dim"), plural(r.likely, A.L["sale"], A.L["sales"])))
+        tint(U.CoinsShort(r.givenUp), r.givenUp > 0 and "red" or "dim"), r.likely))
     else
       mkRegret:SetText("")
     end
@@ -538,6 +543,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { "can", "   " .. A.L["cancelled postings"], nil, "depositLostCancelled", "orange", true },
     { "paid", A.L["Deposits paid on postings"], "depositPaidPct", "depositPaid", "grey" },
     { "back", A.L["Deposits refunded on sales"], "depositBackPct", "depositBack", "green" },
+    { "open", "   " .. A.L["still on open postings"], nil, "depositOpen", "grey", true },
     { "fee", A.L["Cancel fees"], "cancelFeesPct", "cancelFees", "red" },
     { "tot", A.L["Total fees (AH cut, deposits lost, cancel fees)"], "totalPct", "total", "gold" },
   }
@@ -588,7 +594,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   fs:HookScript("OnSizeChanged", fPlace)
   local fnote = note(fs)
   fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
-  fnote:SetText(A.L["Percent of gross sales.\nDeposit lost on expiry or cancel."])
+  fnote:SetText(A.L["Percent of gross sales.\nDeposit lost on expiry or cancel.\nStill on open postings = paid - refunded - lost; below zero, refunds of postings from before the range.\nGold flow's deposit step is refunded - paid."])
 
   function fs.Refresh()
     local d = data("Fees")
@@ -597,9 +603,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local r = fs.rows[def[1]]
       local v = d[def[4]] or 0
       local p = def[3] and d[def[3]] or (d.gross > 0 and v / d.gross or nil)
-      r.value:SetText(def[5] == "green" and inn(v) or out(v))
+      r.value:SetText((def[5] == "green" or v < 0) and inn(math.abs(v)) or out(v))
       r.pct:SetText(p and pctText(p, 1) or "")
-      r.bar:Set(0, p and math.min(1, p) or 0, def[5])
+      r.bar:Set(0, p and math.max(0, math.min(1, p)) or 0, def[5])
     end
   end
 
@@ -632,7 +638,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "items", drop = 2, title = A.L["Items"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
     { key = "sold", title = A.L["Sold"], width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
     { key = "gross", title = A.L["Gross"], width = 84, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
-    { key = "net", title = A.L["Net"], width = 84, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = A.L["Sales net"], tip = A.L["Gross sales minus the AH cut, deposits lost and cancel fees. Purchases are not taken off."],
+      width = 84, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "rate", drop = 1, title = A.L["Sale rate"], width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
   }, { id = "stats.sessions", minFlex = 150, sortKey = "none", rowH = 26,
     onTooltip = function(r, t)
@@ -706,7 +713,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   chList = UI.CreateList(ch, {
     { key = "name", title = A.L["Character"], weight = 1, firstAsc = true, text = function(r) return r.name end },
     { key = "gross", title = A.L["Gross"], width = 80, align = "RIGHT", text = function(r) return inn(r.gross) end },
-    { key = "net", title = A.L["Net"], width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = A.L["AH net"], tip = A.L["AH gold in minus out: sales and deposit refunds, less the AH cut, deposits, purchases and cancel fees."],
+      width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
     { key = "soldQty", title = A.L["Units sold"], width = 64, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
     { key = "posts", drop = 4, title = A.L["Postings"], width = 50, align = "RIGHT", text = function(r) return tostring(r.posts) end },
     { key = "failed", drop = 2, title = A.L["Expired / cancelled"], width = 90, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
@@ -943,7 +951,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local bwHead = H.subheading(bw, A.L["Profit by AH"], 0, 0)
   local bwTable = UI.CreateList(bw, {
     { key = "name", title = A.L["AH"], weight = 1, nosort = true, text = function(r) return r.name end },
-    { key = "net", title = A.L["Net"], width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = A.L["AH net"], tip = A.L["AH gold in minus out: sales and deposit refunds, less the AH cut, deposits, purchases and cancel fees."],
+      width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "gross", title = A.L["Gross"], width = 90, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gross) end },
     { key = "cut", title = A.L["AH cut"], width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cut) end },
     { key = "cutPct", title = A.L["AH cut %"], width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
