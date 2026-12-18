@@ -129,6 +129,7 @@ function UI.BuildResults(page, ctx, section, H)
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
   rs.earnList = earnList
+  H.fillList(rs, earnList)
 
   H.subheading(drain, L["Drains"], 0, 0)
   local kv, _, kvFit = H.kvRows(drain, {
@@ -144,7 +145,7 @@ function UI.BuildResults(page, ctx, section, H)
   buckets:SetWordWrap(true)
 
   -- Rows at the theme's heights (Skin.RowH). The stop list shows up to STOP_ROWS rows (it scrolls), fewer
-  -- when the section is too short for it and the drains below.
+  -- when the section is too short for it and the drains below, but never fewer than it has up to STOP_ROWS.
   local function place()
     local ch = S.RowH(CHANGE_H, S.Fonts.small)
     local y = 22
@@ -166,11 +167,13 @@ function UI.BuildResults(page, ctx, section, H)
     buckets:ClearAllPoints()
     buckets:SetPoint("TOPLEFT", drain, "TOPLEFT", 2, -(drainEnd + 4))
     buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
-    local H0, drainNeed = rs:GetHeight() or 0, drainEnd + 4 + math.ceil(buckets:GetStringHeight() or 0) + 4
+    -- the room is the scroll frame's height, not the section's: the section grows to what it holds (Stats
+    -- fitSection), and sizing the list from that would feed the growth back
+    local H0, drainNeed = rs.scroll and rs.scroll:GetHeight() or 0, drainEnd + 4 + math.ceil(buckets:GetStringHeight() or 0) + 4
     local rows = STOP_ROWS
     if H0 > 0 then
       local room = H0 - (stopY + 22 + stopList.headerH + 6 + 10) - drainNeed
-      rows = math.max(2, math.min(STOP_ROWS, math.floor(room / stopList.rowH)))
+      rows = math.max(math.min(STOP_ROWS, #(stopList.rows or {})), math.min(STOP_ROWS, math.floor(room / stopList.rowH)))
     end
     local stopH = stopList.headerH + rows * stopList.rowH + 6 -- the list's content sits 3 px inside top and bottom
     stopList.frame:ClearAllPoints()
