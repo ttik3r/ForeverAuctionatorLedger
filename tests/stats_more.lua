@@ -164,6 +164,7 @@ return function(A, eq, fresh, NOW)
   eq(fe.depositBack, 60, "fees deposit back"); eq(fe.depositPaid, 70, "fees deposit paid"); eq(fe.total, 360, "fees total")
   near(fe.cutPct, 0.05, "fees cut pct"); near(fe.depositLostPct, 20 / 6800, "fees lost pct")
   near(fe.totalPct, 360 / 6800, "fees total pct")
+  eq(fe.depositOpen, -10, "fees open = paid - back - lost: below zero when refunds of earlier postings come in")
   eq(SM.Fees(db, "all", nil, NOW, tagB).cut, 50, "fees tag filter")
   eq(SM.Fees(db, { start = barSaleT, stop = barSaleT + 1 }, "A-R", NOW).gross, 1000, "fees range")
 

@@ -1,6 +1,7 @@
 -- Amounts no longer say "after the AH cut" where every amount already is (FAL-488): the Bags Stash line, the Net worth
--- and Capital tied up tooltips, Stats > Capital, the Disenchant helper; and where a list also shows a price before the
--- cut (Stats > Capital, Sniper's Flips), the long wording is the short "net".
+-- tooltip, the Disenchant helper; and where a list also shows a price before the cut (Sniper's Flips), the long wording
+-- is the short "net". Stats > Capital and the Capital tied up tooltip name their after-cut value (FAL-633: Market value
+-- always means before the cut).
 local LINEN, RUNECLOTH = 2589, 14047
 
 -- Any of the retired phrases, in any case.
@@ -42,7 +43,8 @@ return {
     if P.expect(stock, "the Capital tied up line is on the Ledger page") then
       local tip = P.hover(stock)
       P.expect(tip and plain(tip):find("Capital tied up", 1, true) and plain(tip):find("At cost", 1, true), "its tooltip shows the capital tied up", tip)
-      P.expect(tip and not cutWording(plain(tip)), "and says no 'after the AH cut'", tip)
+      P.expect(tip and plain(tip):find("Value after AH cut", 1, true) and not plain(tip):find("Market value", 1, true),
+        "its value is named after the AH cut, not Market value (FAL-633)", tip)
       P.unhover()
     end
     noCut("Ledger page")
@@ -56,19 +58,18 @@ return {
     noCut("Stash view")
     P.look("bags stash line")
 
-    P.step("Stats > Capital: net, not 'after the cut', where the market price sits beside it")
+    P.step("Stats > Capital: the after-cut figures say so, next to the market price (FAL-633)")
     P.open("stats")
     local page = P.view().pages.stats
     P.click(page.rows.capital)
     local cs = page.sections.capital
-    P.see("NET", "the Items list has a Net column")
-    noCut("Stats > Capital")
+    P.see("AFTER CUT", "the Items list has an After cut column")
+    P.notSee("Market value")
     local frame
     cs.itemList.scrollBox:ForEachFrame(function(f) if not frame and f:IsVisible() and f.data and f.data.market then frame = f end end)
     if P.expect(frame, "Capital lists an item with a market price") then
       local tip = P.hover(frame)
-      P.expect(tip and plain(tip):find("Market value (14-day median)", 1, true), "its tooltip gives the 14-day median value", tip)
-      P.expect(tip and not cutWording(plain(tip)), "with no 'after the cut'", tip)
+      P.expect(tip and plain(tip):find("14-day median, after AH cut", 1, true), "its tooltip gives the 14-day median after the AH cut", tip)
       P.unhover()
     end
     P.look("Stats > Capital net columns")

@@ -553,7 +553,21 @@ function UI.CreateStatsPage(parent, ctx)
     local h = S.Text(money, S.FONT_DISABLE_SMALL, "RIGHT")
     h:SetPoint("BOTTOMRIGHT", grows[1][key], "TOPRIGHT", 0, 3)
     h:SetWidth(90)
-    h:SetText(({ A.L["In"], A.L["Out"], A.L["Net"] })[i])
+    h:SetText(({ A.L["In"], A.L["Out"], A.L["All gold net"] })[i])
+    if key == "net" then
+      local hover = CreateFrame("Frame", nil, money)
+      hover:SetAllPoints(h)
+      hover:EnableMouse(true)
+      hover:SetScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_RIGHT")
+        if not tip then return end
+        tip:Title(A.L["All gold net"])
+        tip:Line(A.L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."], "white", true)
+        tip:Show()
+      end)
+      hover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      money.netHead = hover
+    end
   end
 
   -- Auction house block: waterfall (left) with the day figures, breakdown (right).
@@ -575,9 +589,9 @@ function UI.CreateStatsPage(parent, ctx)
     wrows[i] = r
   end
   local mrows, _, mFit = kvRows(mright, { { key = "gross", label = A.L["Gross sales"] }, { key = "cut", label = A.L["AH cut paid"] },
-    { key = "paid", label = A.L["Deposits paid on postings"] }, { key = "back", label = A.L["Deposits refunded on sales"] },
-    { key = "lost", label = A.L["Deposits lost"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases spent"] } }, 0)
-  local drows, _, dFit = kvRows(mleft, { { key = "days", label = A.L["Active days"] }, { key = "avg", label = A.L["Average net per active day"] },
+    { key = "paid", label = A.L["Deposits paid on postings"] }, { key = "lost", label = "   " .. A.L["of those, lost"] },
+    { key = "back", label = A.L["Deposits refunded on sales"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases"] } }, 0)
+  local drows, _, dFit = kvRows(mleft, { { key = "days", label = A.L["Active days"] }, { key = "avg", label = A.L["Average AH net per active day"] },
     { key = "bw", label = A.L["Best / worst day"] } }, 0)
 
   -- Rows are as tall as the text needs, labels as wide as the longest one; everything below follows. The section
@@ -998,7 +1012,8 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "name", title = A.L["Tag"], weight = 1, nosort = true, text = function(r) return r.name end },
     { key = "items", drop = 3, title = A.L["Items"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
     { key = "gross", drop = 2, title = A.L["Gross sales"], width = 96, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
-    { key = "net", title = A.L["Net"], width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = A.L["AH net"], tip = A.L["AH gold in minus out: sales and deposit refunds, less the AH cut, deposits, purchases and cancel fees."],
+      width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "profit", title = A.L["Profit"], width = 96, align = "RIGHT", nosort = true,
       text = function(r) return r.profitItems > 0 and S.Signed(r.profit) or dash() end },
     { key = "rate", drop = 1, title = A.L["Sale rate"], width = 60, align = "RIGHT", nosort = true,
@@ -1089,11 +1104,12 @@ function UI.CreateStatsPage(parent, ctx)
         local t = string.format("%.0f%%", r.sellThrough * 100)
         return stopOf(r) and tint(t .. " !", "red") or t
       end },
-    { key = "lostDepositRate", drop = 6, title = A.L["Deposits lost"], width = 44, align = "RIGHT",
+    { key = "lostDepositRate", drop = 6, title = A.L["Deposits lost %"], tip = A.L["Share of the deposits back or lost that were lost."], width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
     { key = "depositLost", drop = 1, title = A.L["Deposits lost"], width = 64, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and tint(unit(r.depositLost), "red") or tint("0", "dim") end },
-    { key = "net", title = A.L["Net"], width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
+    { key = "net", title = A.L["Sales net"], tip = A.L["Gross sales minus the AH cut, deposits lost and cancel fees. Purchases are not taken off."],
+      width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
     { key = "profit", title = A.L["Profit"], width = 70, align = "RIGHT", text = profit },
     { key = "profitPct", drop = 4, title = A.L["Profit %"], width = 48, align = "RIGHT", text = profitPct },
   }

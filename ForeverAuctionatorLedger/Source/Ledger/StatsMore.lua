@@ -68,6 +68,7 @@ SM.UNKNOWN = A.L["Unknown"]
 local function ratio(a, total) return total > 0 and a / total or nil end
 local function pct(part, whole) return whole > 0 and part / whole or nil end
 
+-- whole seconds, like mean: an even count would otherwise give "12.5s"
 local function median(list)
   local n = #list
   if n == 0 then return nil end
@@ -75,7 +76,7 @@ local function median(list)
   for i = 1, n do c[i] = list[i] end
   table.sort(c)
   if n % 2 == 1 then return c[(n + 1) / 2] end
-  return (c[n / 2] + c[n / 2 + 1]) / 2
+  return math.floor((c[n / 2] + c[n / 2 + 1]) / 2)
 end
 
 local function mean(sum, n) return n > 0 and math.floor(sum / n) or nil end
@@ -283,6 +284,9 @@ local function bucketKey(r)
   return 2
 end
 
+-- Sales and expiries in the range by your price vs that day's market value (valueAt, default the own candle), in
+-- the BUCKETS bands. Per bucket: sales, qty, soldQty, failedQty, resolved (sales + expiries counted), gap (below
+-- market only: (market - unit) x qty after the AH cut, PriceCurve.Regret), avgRatio, avgTimeToSell, saleRate.
 function SM.VsMarket(db, range, char, now, extra, valueAt)
   local S = scope(db, range, char, now, extra)
   valueAt = valueAt or SM.CandleValueAt(S.db)
@@ -295,7 +299,7 @@ function SM.VsMarket(db, range, char, now, extra, valueAt)
   local B = {}
   for i, d in ipairs(BUCKETS) do
     B[i] = { key = d.key, label = d.label, sales = 0, qty = 0, gross = 0, ratioSum = 0, timed = 0, timeSum = 0,
-      soldQty = 0, failedQty = 0 }
+      soldQty = 0, failedQty = 0, resolved = 0, gap = 0 }
   end
   local R = { buckets = B, priced = 0, unpriced = 0, failedPriced = 0, failedUnpriced = 0 }
   for _, s in ipairs(S.sales) do
@@ -303,9 +307,11 @@ function SM.VsMarket(db, range, char, now, extra, valueAt)
     local v = q > 0 and value(s.itemID or A.Util.ItemIDFromLink(s.link), s.t) or nil
     if v then
       local r = (s.gross or 0) / q / v
-      local b = B[bucketKey(r)]
+      local k = bucketKey(r)
+      local b = B[k]
       b.sales = b.sales + 1; b.qty = b.qty + q; b.gross = b.gross + (s.gross or 0)
-      b.ratioSum = b.ratioSum + r; b.soldQty = b.soldQty + q
+      b.ratioSum = b.ratioSum + r; b.soldQty = b.soldQty + q; b.resolved = b.resolved + 1
+      if k == 1 then b.gap = b.gap + (v * q - (s.gross or 0)) * (1 - A.Util.Cut(s.ah)) end
       local dt = postTime(S.db, s)
       if dt then b.timed = b.timed + 1; b.timeSum = b.timeSum + dt end
       R.priced = R.priced + 1
@@ -320,7 +326,7 @@ function SM.VsMarket(db, range, char, now, extra, valueAt)
       local v = (p and (p.unit or 0) > 0) and value(id, f.t) or nil
       if v then
         local b = B[bucketKey(p.unit / v)]
-        b.failedQty = b.failedQty + (f.qty or 0)
+        b.failedQty = b.failedQty + (f.qty or 0); b.resolved = b.resolved + 1
         R.failedPriced = R.failedPriced + 1
       else
         R.failedUnpriced = R.failedUnpriced + 1
@@ -339,6 +345,9 @@ end
 
 -- ## Fees ------------------------------------------------------------------------------
 
+-- Fees of the range: total = AH cut + deposits lost + cancel fees. depositOpen = paid - refunded - lost, the deposits
+-- still on postings not resolved yet (below zero: refunds of postings paid before the range), so the Fees rows add up
+-- to Gold flow's deposit step (refunded - paid = -(lost + open)).
 function SM.Fees(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
   local g = T.gross
@@ -346,7 +355,7 @@ function SM.Fees(db, range, char, now, extra)
   return {
     gross = g, cut = T.cut, depositLost = T.depositLost, depositLostExpired = T.depositLostExpired,
     depositLostCancelled = T.depositLostCancelled, depositPaid = T.depositPaid, depositBack = T.depositBack,
-    cancelFees = T.cancelFees, total = total,
+    cancelFees = T.cancelFees, total = total, depositOpen = T.depositPaid - T.depositBack - T.depositLost,
     cutPct = pct(T.cut, g), depositLostPct = pct(T.depositLost, g), depositBackPct = pct(T.depositBack, g),
     depositPaidPct = pct(T.depositPaid, g), cancelFeesPct = pct(T.cancelFees, g), totalPct = pct(total, g),
   }

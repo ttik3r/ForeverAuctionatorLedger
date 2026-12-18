@@ -952,6 +952,7 @@ end
 -- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); tallMinFlex (minFlex while list:SetTall(true)
 -- holds the rows two lines tall); dropAnySize:
 -- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
+-- col.tip: what the column's figure means, a tooltip on its header.
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
@@ -984,6 +985,13 @@ function UI.CreateList(parent, columns, opts)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
     b.fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+    if col.tip then
+      b:SetScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_TOP")
+        if tip then tip:Title(col.title or ""):Line(col.tip, "white", true):Show() end
+      end)
+      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     if not col.nosort then
       b:SetHighlightTexture(WHITE, "ADD")
       local hl = b:GetHighlightTexture()
