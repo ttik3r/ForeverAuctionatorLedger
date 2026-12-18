@@ -2602,6 +2602,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Unrealised %s: the open positions sold at today's market value, after the AH cut"] = "Нереализовано %s: открытые позиции по сегодняшней рыночной цене за вычетом комиссии АН"
   L["Win rate"] = "Доля прибыльных"
   L["show all characters"] = "показать всех персонажей"
+  L["Units crafted: no crafting time recorded"] = "Изготовлено штук: время крафта не записано"
   -- UI/StatsPage.lua
   L["%d min"] = "%d мин"
   L["Nothing in this range"] = "Ничего за этот период"
@@ -2677,7 +2678,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Sales matched to a posting"] = "Продажи, связанные с лотом"
   L["Sold price vs your buyout (median)"] = "Цена продажи к вашему выкупу (медиана)"
   L["Tags you made"] = "Созданные вами метки"
-  L["What your latest posting change did to your gold"] = "Как ваше последнее изменение выставления повлияло на золото"
+  L["Gold per week the top suggested change would save, or the value of the aged stock"] = "Золото в неделю, которое сэкономит лучшее предложенное изменение, или стоимость залежавшихся запасов"
   L["Your biggest single sale"] = "Ваша крупнейшая продажа"
   L["day with activity"] = "день с активностью"
   L["days with activity"] = "дн. с активностью"

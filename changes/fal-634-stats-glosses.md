@@ -15,6 +15,6 @@ section: changed
   - Records and Gold flow show localized dates; Records says "AH action".
   - By item has a legend for `*` and `!`.
   - By auction length counts only units with a known duration.
-  - Enter confirms a text popup: tags, groups, profiles, cost, range, marker.
+  - Enter confirms a text popup: tags, groups, profiles, cost, range.
   - A click on a Characters row again clears its filter; Capital explains its
     terms.

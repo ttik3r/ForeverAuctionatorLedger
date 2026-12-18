@@ -1073,8 +1073,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
   -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
-  -- Crafts, Blackwater and Flips need a calculation of their own and show "..." (with a tip) until the section has been
-  -- opened (its data is in page.cache).
+  -- Crafts and Blackwater need a calculation of their own and show "..." (with a tip) until the section has been
+  -- opened (its data is in page.cache); Before & after shows "-" until then.
   local PENDING, PENDING_TIP = "...", A.L["Open this section to calculate it."]
   local ST_PEAK = A.Stats.PeakIndex
   function page:ExtraHead(key)
@@ -1115,7 +1115,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       if not d then return PENDING, "muted", PENDING_TIP end
       if #d.items == 0 then return "-", "dim" end
       -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
-      return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
+      if not d.perHour then return tostring(d.made), "text", A.L["Units crafted: no crafting time recorded"] end
+      return (d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour)), d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted"
     elseif key == "phases" then
       local top = self:PhasesTop()
       if not top then return "-", "dim" end

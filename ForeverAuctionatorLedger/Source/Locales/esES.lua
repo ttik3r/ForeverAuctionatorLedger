@@ -2602,6 +2602,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Unrealised %s: the open positions sold at today's market value, after the AH cut"] = "No realizado %s: las posiciones abiertas vendidas al valor de mercado de hoy, tras la comisión de la CS"
   L["Win rate"] = "Tasa de acierto"
   L["show all characters"] = "mostrar todos los personajes"
+  L["Units crafted: no crafting time recorded"] = "Unidades fabricadas: sin tiempo de fabricación registrado"
   -- UI/StatsPage.lua
   L["%d min"] = "%d min"
   L["Nothing in this range"] = "Nada en este periodo"
@@ -2677,7 +2678,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Sales matched to a posting"] = "Ventas con publicación asociada"
   L["Sold price vs your buyout (median)"] = "Precio vendido vs tu compra directa (mediana)"
   L["Tags you made"] = "Etiquetas que creaste"
-  L["What your latest posting change did to your gold"] = "Lo que tu último cambio de publicación hizo a tu oro"
+  L["Gold per week the top suggested change would save, or the value of the aged stock"] = "Oro por semana que ahorraría el mejor cambio sugerido, o el valor del stock envejecido"
   L["Your biggest single sale"] = "Tu mayor venta individual"
   L["day with activity"] = "día con act."
   L["days with activity"] = "días con act."

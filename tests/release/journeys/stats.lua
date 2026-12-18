@@ -413,6 +413,18 @@ return {
           "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")
         P.look("stats list crafts " .. v)
       end
+      P.step("no crafting time recorded: the list shows the units crafted and says so")
+      P.click(page.rows.money)
+      P.game("the crafting sessions have no pace", function()
+        A.CraftLoop.Compute = function(...)
+          local R = compute(...)
+          if R and #R.items > 0 then R.perHour = nil end
+          return R
+        end
+        A.UI.ChangedNow()
+      end)
+      P.click(page.rows.crafts)
+      P.eq(page.rows.crafts.headTip, A.L["Units crafted: no crafting time recorded"], "the Crafts row explains a units figure")
       A.CraftLoop.Compute = compute
     end,
   },

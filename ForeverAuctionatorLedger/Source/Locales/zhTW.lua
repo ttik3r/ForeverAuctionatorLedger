@@ -2602,6 +2602,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Unrealised %s: the open positions sold at today's market value, after the AH cut"] = "未實現 %s：未平倉部位按今日市價賣出（扣除抽成）"
   L["Win rate"] = "勝率"
   L["show all characters"] = "顯示所有角色"
+  L["Units crafted: no crafting time recorded"] = "製造數量：未記錄製造時間"
   -- UI/StatsPage.lua
   L["%d min"] = "%d 分鐘"
   L["Nothing in this range"] = "此範圍內沒有紀錄"
@@ -2677,7 +2678,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Sales matched to a posting"] = "配對到上架的銷售"
   L["Sold price vs your buyout (median)"] = "售價對比你的一口價（中位數）"
   L["Tags you made"] = "你建立的標籤"
-  L["What your latest posting change did to your gold"] = "你最近的上架調整對金幣的影響"
+  L["Gold per week the top suggested change would save, or the value of the aged stock"] = "最佳建議調整每週可節省的金幣，或滯銷庫存的價值"
   L["Your biggest single sale"] = "你最大的單筆銷售"
   L["day with activity"] = "天有活動"
   L["days with activity"] = "天有活動"
