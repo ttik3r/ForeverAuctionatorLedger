@@ -135,7 +135,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
       local r = data("Buyers")
       return tostring(r.distinct), r.distinct > 0 and "text" or "dim"
     end
-    return prevHead and prevHead(self, key)
+    if prevHead then return prevHead(self, key) end -- every value: the colour and the tip too
   end
   function page:ExtraDetail(key, st)
     if key == "buyers" then

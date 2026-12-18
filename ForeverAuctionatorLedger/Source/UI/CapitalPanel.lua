@@ -240,7 +240,7 @@ function UI.BuildCapital(page, ctx, section, H)
       if R.qty == 0 then return "-", "dim" end
       return U.CoinsShort(R.value), "gold"
     end
-    return prevHead and prevHead(self, key)
+    if prevHead then return prevHead(self, key) end -- every value: the colour and the tip too
   end
   function page:ExtraDetail(key, st)
     if key == "capital" then

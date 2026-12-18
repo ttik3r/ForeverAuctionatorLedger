@@ -57,6 +57,7 @@ local HEAD_GLOSS = {
   flips = A.L["Profit of the flips in this range"],
   crafts = A.L["Profit per hour of crafting"],
   blackwater = A.L["Median price premium on Blackwater"],
+  phases = A.L["Price change of the watched item that moved most around your marker: median close, the week after against the week before"],
 }
 
 local function rateColor(rate) return rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold" end

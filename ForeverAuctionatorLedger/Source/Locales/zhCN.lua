@@ -2681,6 +2681,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Your biggest single sale"] = "你最大的单笔销售"
   L["day with activity"] = "天有活动"
   L["days with activity"] = "天有活动"
+  L["Price change of the watched item that moved most around your marker: median close, the week after against the week before"] = "标记前后变动最大的关注物品的价格变化：收盘价中位数，标记后一周对比前一周"
   -- UI/LevelUpPage.lua
   L["Target"] = "目标"
   -- UI/Themes.lua

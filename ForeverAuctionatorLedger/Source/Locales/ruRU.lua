@@ -2681,6 +2681,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Your biggest single sale"] = "Ваша крупнейшая продажа"
   L["day with activity"] = "день с активностью"
   L["days with activity"] = "дн. с активностью"
+  L["Price change of the watched item that moved most around your marker: median close, the week after against the week before"] = "Изменение цены наблюдаемого предмета, больше всего сдвинувшегося вокруг вашей отметки: медианное закрытие, неделя после против недели до"
   -- UI/LevelUpPage.lua
   L["Target"] = "Цель"
   -- UI/Themes.lua

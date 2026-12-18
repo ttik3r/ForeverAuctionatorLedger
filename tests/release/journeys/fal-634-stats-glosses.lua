@@ -41,6 +41,15 @@ return {
     P.eq(P.hover(page.rows.money):find(L["Net gold in this range, all sources"], 1, true) ~= nil, true, "Money's row glosses its figure")
     P.eq(P.hover(page.rows.fees):find(L["Fees paid: AH cut, lost deposits and cancel fees"], 1, true) ~= nil, true, "Fees' row glosses its figure")
     P.unhover()
+    for _, d in ipairs(A.Stats.SECTIONS) do -- every figure on the list says what it is
+      local row = page.rows[d.key]
+      local head = P.Ids.plain(row.head:GetText() or "")
+      if row:IsShown() and head ~= "" and head ~= "-" then
+        local tip = P.hover(row) or ""
+        P.expect(row.headTip ~= nil and tip:find(row.headTip, 1, true) ~= nil, "the " .. d.key .. " row's tooltip says what '" .. head .. "' is", tip .. " || " .. tostring(row.headTip))
+      end
+    end
+    P.unhover()
 
     P.step("Overview counts days with activity; Postings names what it matched")
     P.click(page.rows.overview)

@@ -2681,6 +2681,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Your biggest single sale"] = "Tu mayor venta individual"
   L["day with activity"] = "día con act."
   L["days with activity"] = "días con act."
+  L["Price change of the watched item that moved most around your marker: median close, the week after against the week before"] = "Variación de precio del objeto vigilado que más se movió en torno a tu marcador: cierre mediano, la semana después frente a la anterior"
   -- UI/LevelUpPage.lua
   L["Target"] = "Objetivo"
   -- UI/Themes.lua

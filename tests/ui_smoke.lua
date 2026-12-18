@@ -2594,6 +2594,15 @@ do
   do -- FAL-634: Stats says what its figures and marks are
     local function hoverTip(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
     check(hoverTip(sp.rows.money):find("Net gold in this range", 1, true), "a Stats list row's tooltip glosses its figure")
+    do -- every row that shows a figure says what it is: its tooltip carries a line besides the title
+      for _, d in ipairs(A.Stats.SECTIONS) do
+        local row = sp.rows[d.key]
+        local head = plain(row.headText)
+        if row:IsShown() and head ~= "" and head ~= "-" then
+          check(row.headTip and hoverTip(row):find(row.headTip, 1, true), "the " .. d.key .. " row shows '" .. head .. "' but its tooltip does not say what that is")
+        end
+      end
+    end
     check(hoverTip(sp.rows.fees):find("Fees paid", 1, true), "Fees' row tooltip says what its figure sums")
     check(sp.rows.blackwater.headTip and sp.rows.flips.headTip and sp.rows.crafts.headTip, "Blackwater, Flips and Crafts rows always have a tip")
     click(sp.rows.overview, "stats Overview for the glosses"); tickSeconds(0.2)
