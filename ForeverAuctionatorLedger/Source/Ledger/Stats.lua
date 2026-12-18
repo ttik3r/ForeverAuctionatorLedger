@@ -286,6 +286,9 @@ end
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one draws an empty square).
 -- pro = only in Goblinomics mode. group = header the section sits under in the list (nil = alone at the top); a header row is shown
 -- wherever the group changes (ST.ListEntries).
+-- ignores = { range, char, ah } the header chips the section's numbers do not follow (a chip for one is not shown);
+-- scope = the texts that lead the header instead (what the section covers: "Stock now", "Account-wide"). A section
+-- whose parts differ (Results, Characters) ignores nothing and keeps every chip.
 ST.SECTIONS = {
   { key = "overview", label = A.L["Overview"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
   { key = "money", label = A.L["Money"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -298,13 +301,16 @@ ST.SECTIONS = {
   { key = "timing", label = A.L["Timing"], group = A.L["Selling"], icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = A.L["By item"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "flips", pro = true, label = A.L["Flips"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_03" },
-  { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_17" },
+  { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_17",
+    ignores = { range = true, ah = true }, scope = { A.L["Stock now"] } },
   { key = "crafts", pro = true, label = A.L["Crafts"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Hammer_20" },
   { key = "blackwater", pro = true, label = A.L["Blackwater"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", pro = true, label = A.L["Before & after"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "phases", pro = true, label = A.L["Before & after"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06",
+    ignores = { range = true, char = true, ah = true }, scope = { A.L["Account-wide"] } },
   { key = "market", label = A.L["Vs market"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = A.L["Categories"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_07" },
-  { key = "chars", label = A.L["Characters"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "chars", label = A.L["Characters"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    scope = { A.L["Net worth now"] } },
   { key = "buyers", label = A.L["Buyers"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
   { key = "tags", label = A.L["Tags"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Note_05" },
   { key = "records", label = A.L["Records"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },

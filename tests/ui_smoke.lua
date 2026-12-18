@@ -2297,6 +2297,35 @@ do
     local _, cb = ch:GetRect()
     check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
   end
+  do -- FAL-632: the Stats header names the auction house picked in Filters; Capital, Characters and Before & after say what they cover
+    local range = A.UI.RANGE_NAME[A.UI.Range()]
+    local function header() return plain(sp.header.sub:GetText()) end
+    local function open(row, what) click(sp.rows[row], what); tickSeconds(0.2); checkNoErrors(what) end
+    open("money", "stats Money (header)")
+    check(header():find(range, 1, true) and header():find(A.L["all characters"], 1, true), "the header reads the range and all characters: " .. header())
+    check(not header():find(" AH", 1, true), "the header names no auction house before one is picked: " .. header())
+    local entries = openMenu(view.filters, "Filters menu (Stats header)")
+    check(menuEntry(entries, A.L["Character"]) and menuEntry(entries, A.L["Auction house"]), "the Filters menu has no Character and Auction house headers")
+    local ahEntry
+    for _, k in ipairs({ "Alliance", "Horde", "Blackwater" }) do ahEntry = ahEntry or menuEntry(entries, A.L[k]) end
+    check(ahEntry, "the Filters menu lists no auction house")
+    if ahEntry then
+      click(ahEntry, "Filters: pick an auction house"); tickSeconds(0.3); checkNoErrors("stats header auction house")
+      local chip = A.L["%s AH"]:format(A.UI.AH_LABEL[A.UI.state.ah])
+      check(header():find(range, 1, true) and header():find(chip, 1, true) and header():find(A.L["all characters"], 1, true),
+        "the header should name the range, '" .. chip .. "' and all characters: " .. header())
+      open("capital", "stats Capital (header)")
+      check(header():find(A.L["Stock now"], 1, true) and header():find(A.L["all characters"], 1, true), "Capital's header should read Stock now and the character: " .. header())
+      check(not header():find(range, 1, true) and not header():find(chip, 1, true), "Capital follows neither the range nor the auction house: " .. header())
+      open("chars", "stats Characters (header)")
+      check(header():find(A.L["Net worth now"], 1, true) and header():find(range, 1, true) and header():find(chip, 1, true), "Characters' header should read Net worth now, the range and the auction house: " .. header())
+      open("phases", "stats Before & after (header)")
+      check(header():find(A.L["Account-wide"], 1, true), "Before & after's header should read Account-wide: " .. header())
+      check(not header():find(range, 1, true) and not header():find(chip, 1, true) and not header():find(A.L["all characters"], 1, true), "Before & after follows no range, auction house or character: " .. header())
+      click(menuEntry(openMenu(view.filters, "Filters menu (Stats header, clear)"), "All available"), "Filters: all auction houses"); tickSeconds(0.3)
+      check(not header():find(" AH", 1, true), "the header drops the auction house with All available: " .. header())
+    end
+  end
   do -- FAL-463: the Results Best earners list empties for a character with only quest gold; Show all brings the rows and clears the pick
     local rs, char0, range0, db = sp.sections.results, A.UI.state.char, A.UI.Range(), A.DB.Get()
     click(sp.rows.results, "stats results again"); tickSeconds(0.2)

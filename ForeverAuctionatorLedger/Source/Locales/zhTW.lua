@@ -797,6 +797,9 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["quote changed; review the new price"] = "報價已變動，請查看新價格"
   L["%s, listing skipped"] = "%s，已略過此拍賣"
   -- Ledger/Stats.lua
+  L["Stock now"] = "目前庫存"
+  L["Account-wide"] = "全帳號"
+  L["Net worth now"] = "目前淨資產"
   L["Mon"] = "週一"
   L["Tue"] = "週二"
   L["Wed"] = "週三"
@@ -1548,6 +1551,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Filters"] = "篩選"
   L["All available"] = "所有可用"
   L["Filters (%s)"] = "篩選（%s）"
+  L["Auction house"] = "拍賣行"
   -- UI/Lists.lua
   L["Columns"] = "欄位"
   L["Reset columns"] = "重設欄位"

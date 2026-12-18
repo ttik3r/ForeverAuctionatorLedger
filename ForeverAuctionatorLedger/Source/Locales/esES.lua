@@ -797,6 +797,9 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["quote changed; review the new price"] = "la cotización cambió; revisa el nuevo precio"
   L["%s, listing skipped"] = "%s. Se omitió el anuncio"
   -- Ledger/Stats.lua
+  L["Stock now"] = "Existencias ahora"
+  L["Account-wide"] = "Toda la cuenta"
+  L["Net worth now"] = "Patrimonio ahora"
   L["Mon"] = "Lun"
   L["Tue"] = "Mar"
   L["Wed"] = "Mié"
@@ -1548,6 +1551,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Filters"] = "Filtros"
   L["All available"] = "Todo disponible"
   L["Filters (%s)"] = "Filtros (%s)"
+  L["Auction house"] = "Casa de subastas"
   -- UI/Lists.lua
   L["Columns"] = "Columnas"
   L["Reset columns"] = "Restablecer columnas"
