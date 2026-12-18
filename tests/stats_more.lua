@@ -264,4 +264,80 @@ return function(A, eq, fresh, NOW)
   eq(ST.Shows("money", none), false, "a character without gold in the range: Nothing recorded")
   eq(ST.Shows("money", A.Stats.Compute(db, "all", "B-R", NOW)), true, "its older loot in a longer range")
   eq(ST.Shows("money", A.Stats.Compute(db, "7d", nil, NOW, { realm = "Hardcore" })), true, "other gold has no house: kept on every realm")
+
+  -- ## FAL-630: relists are counted per sale from the item's sorted failure times, the same numbers as walking every failure
+  fresh()
+  db = A.DB.Get()
+  local base = NOW - 100 * DAY
+  local function addSale(name, t)
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = t, itemID = 900, itemName = name, qty = 1, gross = 100, cut = 5,
+      depositBack = 0, char = "A-R", house = "R-A" }
+  end
+  local function addFail(name, t)
+    db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = t, itemID = 900, itemName = name, qty = 1, kind = "expired",
+      depositLost = 1, char = "A-R", house = "R-A" }
+  end
+  -- the old algorithm: every failure of the item against every sale
+  local function walked(name)
+    local sales, fails = {}, {}
+    for _, r in ipairs(db.sales) do if r.itemName == name then sales[#sales + 1] = r end end
+    for _, r in ipairs(db.failures) do if r.itemName == name then fails[#fails + 1] = r end end
+    table.sort(sales, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+    local total, after = 0, 0
+    for i, sl in ipairs(sales) do
+      local prev, n = sales[i - 1], 0
+      for _, f in ipairs(fails) do
+        if f.t < sl.t and (not prev or f.t > prev.t) then n = n + 1 end
+      end
+      total = total + n
+      if n > 0 then after = after + 1 end
+    end
+    return total, after
+  end
+  local function relistsOf(R, name)
+    for _, it in ipairs(R.items) do if it.name == name then return it.relists end end
+  end
+  -- ties and failures before / after every sale, counts worked out by hand: 50 and 150 before 100 / 200, the failure
+  -- equal to a sale's time is not between, nothing between two sales of the same second, 250 before 300, 350 after all
+  for _, t in ipairs({ 100, 200, 200, 300 }) do addSale("Edge", base + t) end
+  for _, t in ipairs({ 50, 100, 150, 200, 200, 250, 350 }) do addFail("Edge", base + t) end
+  A.Data.Changed()
+  local edge = SM.TimeToSell(db, "all", nil, NOW)
+  eq(relistsOf(edge, "Edge"), 3, "relists: ties and failures outside the sales")
+  eq(edge.relists, 3, "relists total"); eq(edge.salesAfterRelist, 3, "sales after a relist")
+  eq(walked("Edge"), 3, "the hand count is the walked count")
+  -- no failure at all, and failures only after the only sale
+  addSale("Quiet", base + 10)
+  addSale("Late", base + 10); addFail("Late", base + 20); addFail("Late", base + 10)
+  addSale("Early", base + 10); addFail("Early", base + 5)
+  A.Data.Changed()
+  local more = SM.TimeToSell(db, "all", nil, NOW)
+  eq(relistsOf(more, "Quiet"), 0, "no failures: no relists"); eq(relistsOf(more, "Late"), 0, "failures at or after the sale")
+  eq(relistsOf(more, "Early"), 1, "a failure before the first sale")
+  -- many sales and failures on few distinct seconds against the walked count, whole history and a range
+  fresh()
+  db = A.DB.Get()
+  local seed = 12345
+  local function rnd(n) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n end
+  for _ = 1, 150 do addSale("Mix", base + rnd(60)); addFail("Mix", base + rnd(60)) end
+  A.Data.Changed()
+  local wantTotal, wantAfter = walked("Mix")
+  local mix = SM.TimeToSell(db, "all", nil, NOW)
+  eq(mix.relists, wantTotal, "relists match the walked count"); eq(mix.salesAfterRelist, wantAfter, "sales after a relist match")
+  -- one item with 4000 sales and 4000 expiries: a lookup per sale, not a walk of every failure (1 s before)
+  fresh()
+  db = A.DB.Get()
+  for i = 1, 4000 do addSale("Bulk", base + i * 60); addFail("Bulk", base + i * 60 + 30) end
+  A.Data.Changed()
+  local c0 = os.clock()
+  local bulk = SM.TimeToSell(db, "all", nil, NOW)
+  local took = os.clock() - c0
+  eq(bulk.relists, 3999, "bulk relists: one expiry between each pair of sales, none before the first")
+  eq(bulk.sales, 4000, "bulk sales")
+  eq(took < 0.25, true, "4000 sales and 4000 expiries take far less than the 1 s of walking every failure (took " .. took .. " s)")
+
+  -- Overview takes the TimeToSell result the page already has, and computes its own without one
+  eq(SM.Overview(db, "all", nil, NOW, nil, nil, nil, { avg = 7, median = 8, coverage = 0.5, avgRelists = 2 }).avgTimeToSell, 7,
+    "ov uses a given time-to-sell result")
+  near(SM.Overview(db, "all", nil, NOW).avgRelists, 3999 / 4000, "ov computes its own time to sell")
 end
