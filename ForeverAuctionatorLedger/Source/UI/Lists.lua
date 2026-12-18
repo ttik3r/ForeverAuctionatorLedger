@@ -1135,6 +1135,13 @@ function UI.CreateList(parent, columns, opts)
     self.rowH = rowHeight(self)
     view:SetElementExtent(self.rowH)
   end
+  -- The frame height that shows n whole rows, or, with no rows, the whole empty state (glyph, text, button) when that
+  -- is taller. The content sits 3 px inside the top and bottom.
+  function list:Need(n)
+    local body = n * self.rowH
+    if #(self.rows or {}) == 0 and self.empty:IsShown() then body = math.max(body, math.ceil(self.empty:GetHeight() or 0) + 8) end
+    return self.headerH + body + 6
+  end
   function list:SetRows(rows)
     local n = 0
     for _, r in ipairs(rows) do

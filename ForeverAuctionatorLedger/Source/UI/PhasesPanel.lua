@@ -167,6 +167,7 @@ function UI.BuildPhases(page, ctx, section, H)
   clist.frame:SetPoint("TOPLEFT", cbox, "TOPLEFT", 0, 0)
   clist.frame:SetPoint("BOTTOMRIGHT", cbox, "BOTTOMRIGHT", 0, 0)
   ph.picker, ph.add, ph.remove, ph.window, ph.source, ph.list = picker, addBtn, removeBtn, window, source, clist
+  H.fillList(ph, clist)
 
   function ph.Refresh()
     local db, now = A.DB.Get(), time()

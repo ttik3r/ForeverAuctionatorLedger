@@ -1614,6 +1614,115 @@ do -- AHL-169: at the normal text size and the smallest window the busy Stats li
   il:SetSort(key, asc); il.opts.onSort(key, asc)
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
 end
+do -- FAL-637: at the smallest window and the largest text the section list keeps its group headers and scrolls, and
+  -- Results (best earners), Capital (items) and Phases (before and after) show at least 5 rows, the section scrolling
+  -- to the rest; a big window still gives the lists all the room
+  local Sk, sp = A.UI.Skin, view.pages.stats
+  local w0, h0 = win:GetSize()
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
+  local function inside(f, box) return f:GetTop() <= box:GetTop() + 1 and f:GetBottom() >= box:GetBottom() - 1 end
+  local function wheel(f, delta) local x, y = f:GetCenter(); PG.wheel(x, PG.SH - y, delta); tickSeconds(0.1) end
+  -- a wheel notch over the section outside its list (the list takes the notches over itself)
+  local function sectionWheel(sf, delta) sf:GetScript("OnMouseWheel")(sf, delta); tickSeconds(0.05) end
+  local function openSection(key)
+    local row = sp.rows[key]
+    wheel(sp.railScroll, 100)
+    for _ = 1, 30 do
+      if inside(row, sp.railScroll) then break end
+      wheel(sp.railScroll, -1)
+    end
+    check(inside(row, sp.railScroll), "Stats at 840x498, largest text: the " .. key .. " row cannot be scrolled into the section list")
+    click(row, "Stats " .. key .. " at 840x498, largest text"); tickSeconds(0.3)
+    check(sp.section == key, "clicking the " .. key .. " row at 840x498 should open it")
+  end
+  openSection("money")
+  for _, h in ipairs(sp.headers) do
+    if h:IsShown() then check(h.label:IsShown() and h.label:GetText() ~= "", "Stats at 840x498, largest text: a section group lost its header") end
+  end
+  check(sp.railScroll:GetVerticalScrollRange() > 0, "Stats at 840x498, largest text: the test needs a section list that scrolls")
+  -- rows of the list shown whole inside its frame
+  local function rowsShown(list)
+    local n = 0
+    list.scrollBox:ForEachFrame(function(r) if r:IsVisible() and r.data and inside(r, list.frame) then n = n + 1 end end)
+    return n
+  end
+  local lists = { { "results", "Best earners", function(s) return s.earnList end }, { "capital", "Capital items", function(s) return s.itemList end },
+    { "phases", "Before & after", function(s) return s.list end } }
+  for _, e in ipairs(lists) do
+    openSection(e[1])
+    local s = sp.sections[e[1]]
+    local list = e[3](s)
+    check(#list.rows >= 5, "the test needs 5 rows in " .. e[2] .. ", has " .. #list.rows)
+    check(rowsShown(list) >= 5, string.format("%s at 840x498, largest text: %d rows shown, want at least 5", e[2], rowsShown(list)))
+    if e[1] ~= "phases" then -- Before & after's compact header leaves its list the room already
+      check(s.scroll:GetVerticalScrollRange() > 0, e[2] .. " at 840x498, largest text should scroll the section")
+    end
+    for _ = 1, 30 do sectionWheel(s.scroll, 1) end
+    check(s.scroll:GetVerticalScroll() == 0, e[2] .. ": the section should scroll back to its top")
+    for _ = 1, 30 do sectionWheel(s.scroll, -1) end
+    check(list.frame:GetBottom() >= s.scroll:GetBottom() - 1 and rowsShown(list) >= 5,
+      e[2] .. ": scrolling the section to the end should show the list whole")
+    checkNoErrors("FAL-637 " .. e[2])
+  end
+  do -- the section list stays where the player wheeled it when the data refreshes
+    openSection("results")
+    wheel(sp.railScroll, 100)
+    check(sp.railScroll:GetVerticalScroll() == 0, "the test needs the section list wheeled to its top while Results is open")
+    A.Data.Changed(); A.UI.ChangedNow(); tickSeconds(0.5)
+    check(sp.section == "results" and sp.railScroll:GetVerticalScroll() == 0,
+      "a data refresh scrolled the section list back to the selected row (scroll " .. sp.railScroll:GetVerticalScroll() .. ")")
+  end
+  do -- an empty list keeps room for its empty state: the text and the Show all button sit whole below the header
+    local db, char0, range0 = A.DB.Get(), A.UI.state.char, A.UI.Range()
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = time() - 3600, char = "Quester-Nowhere", kind = "quest", amount = 123400, source = "Quest" }
+    A.Data.Changed(); A.UI.state.char = "Quester-Nowhere"; A.UI.ChangedNow(); tickSeconds(0.3)
+    local function emptyWhole(list, what)
+      local e = list.empty
+      check(#list.rows == 0 and visible(e), what .. " at 840x498: the test needs the list empty")
+      if not visible(e) then return end
+      local parts = { e.glyph, e.line }
+      if e.reason:IsShown() then parts[#parts + 1] = e.reason end
+      if e.button:IsShown() then parts[#parts + 1] = e.button end
+      local below = list.frame:GetTop() - list.headerH
+      for _, f in ipairs(parts) do
+        check(f:GetTop() <= below + 1 and f:GetBottom() >= list.frame:GetBottom() - 1,
+          string.format("%s at 840x498, largest text: the empty state's %s should sit between the header and the list's bottom", what, f._cname or "part"))
+      end
+      check(not PG.textLayout(e.line, e.line:GetWidth()).cut, what .. ": the empty text is cut")
+      for i = 2, #parts do
+        check(parts[i - 1]:GetBottom() >= parts[i]:GetTop() - 1, what .. ": the empty state's lines overlap")
+      end
+    end
+    for _, e in ipairs({ { "results", "Results best earners", function(s) return s.earnList end },
+        { "results", "Results stop posting", function(s) return s.stopList end },
+        { "capital", "Capital items", function(s) return s.itemList end } }) do
+      openSection(e[1])
+      local s = sp.sections[e[1]]
+      emptyWhole(e[3](s), e[2])
+      for _ = 1, 30 do sectionWheel(s.scroll, -1) end
+      emptyWhole(e[3](s), e[2] .. " scrolled")
+    end
+    do -- Before & after with no date to compare around
+      local all = A.Phases.All
+      A.Phases.All = function() return {} end
+      openSection("phases"); sp:Select("phases"); tickSeconds(0.3)
+      local s = sp.sections.phases
+      emptyWhole(s.list, "Before & after with no date")
+      for _ = 1, 30 do sectionWheel(s.scroll, -1) end
+      emptyWhole(s.list, "Before & after with no date, scrolled")
+      A.Phases.All = all
+    end
+    table.remove(db.other); A.Data.Changed()
+    A.UI.SetRange(range0); A.UI.state.char = char0; A.UI.ChangedNow(); tickSeconds(0.3)
+  end
+  win:SetSize(1400, 900); Sk.ApplyTextSize(0); tickSeconds(0.3)
+  for _, e in ipairs(lists) do
+    openSection(e[1])
+    check((sp.sections[e[1]].scroll:GetVerticalScrollRange() or 0) == 0, e[2] .. " in a big window should fill the section, not scroll")
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0); A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
+end
 do -- the recent list reaches the page bottom and shows rows
   local _, pb = lp.frame:GetRect()
   local _, rb = lp.recent:GetRect()
@@ -2096,7 +2205,9 @@ local function statsChecks(where)
         if p and not inList and fr.GetRect then
           local l, b2, w, h = fr:GetRect()
           if l and w and w > 0 and h and h > 0 then
-            check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
+            -- a section taller than the pane scrolls (FAL-637): what lies below the pane is reached with its wheel
+            local scrolls = (sp.sections[d.key].scroll:GetVerticalScrollRange() or 0) > 0
+            check((scrolls or b2 >= fb - 1) and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
           end
         end
       end

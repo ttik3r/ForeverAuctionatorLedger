@@ -22,6 +22,7 @@ local ROW = 20
 local MAX_CHAR_ROWS = 12
 local MIN_LIST_ROW = 20
 local HEADER_ROW = 18 -- group header row in the section list
+local MIN_LIST_ROWS = 5 -- rows a section's list shows at least; the section scrolls instead of giving it less
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function tint(text, name) return S.Color(text, name) end
@@ -167,13 +168,27 @@ function UI.CreateStatsPage(parent, ctx)
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
+  -- The rows scroll when the window is too short for them at their floor height (the minimum window at the largest
+  -- text size): every group header stays, the wheel brings the rest into view.
+  local railScroll = CreateFrame("ScrollFrame", nil, left)
+  railScroll:SetAllPoints(left)
+  page.railScroll = railScroll
+  local railBody = CreateFrame("Frame", nil, railScroll)
+  railBody:SetSize(1, 1)
+  railScroll:SetScrollChild(railBody)
+  railScroll:SetScript("OnSizeChanged", function(_, w) railBody:SetWidth(w) end)
+  railScroll:EnableMouseWheel(true)
+  railScroll:SetScript("OnMouseWheel", function(_, d)
+    railScroll:SetVerticalScroll(math.max(0, math.min(railScroll:GetVerticalScrollRange() or 0, (railScroll:GetVerticalScroll() or 0) - d * 36)))
+  end)
+  S.ScrollIndicator(left, railScroll, railBody, -1)
 
   local function choose(key) page:Select(key) end
   local entries = ST.ListEntries()
   local hdrByGroup = {}
   page.headers = {}
   for i, e in ipairs(entries) do if e.header then
-    local hdr = CreateFrame("Frame", nil, left)
+    local hdr = CreateFrame("Frame", nil, railBody)
     hdr.index = i
     hdr.label = S.Label(hdr, e.header, C.label)
     hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, 3)
@@ -185,7 +200,7 @@ function UI.CreateStatsPage(parent, ctx)
   end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
-    local row = CreateFrame("Button", nil, left)
+    local row = CreateFrame("Button", nil, railBody)
     row.index = i
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -228,9 +243,9 @@ function UI.CreateStatsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
   end end
 
-  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3 when
-  -- the list still overflows) so the headers and every section fit, down to the minimum window at the largest
-  -- text size. In rail mode the headers are a thin gap with the divider only.
+  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3) so the
+  -- headers and every section fit; when they still do not, the list scrolls and keeps its headers. In rail mode
+  -- the headers are a thin gap with the divider only.
   local rowsPro, vis, nHead, nSec
   local function layoutRows()
     if not f:IsVisible() then page.rowsDirty = true; return end
@@ -263,8 +278,6 @@ function UI.CreateStatsPage(parent, ctx)
     local rh, labels = LIST_ROW, not page.rail
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
-      -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - nHead * hh < floor * nSec then hh, labels = 8, false end
       rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - nHead * hh) / nSec)))
     end
     local y = 4
@@ -273,8 +286,8 @@ function UI.CreateStatsPage(parent, ctx)
         local hdr = hdrByGroup[e.header]
         hdr:SetHeight(hh)
         hdr:ClearAllPoints()
-        hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-        hdr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+        hdr:SetPoint("TOPLEFT", railBody, "TOPLEFT", 3, -y)
+        hdr:SetPoint("TOPRIGHT", railBody, "TOPRIGHT", -3, -y)
         hdr.label:SetShown(labels)
         hdr.label:ClearAllPoints()
         hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, lift)
@@ -283,12 +296,24 @@ function UI.CreateStatsPage(parent, ctx)
         local row = page.rows[e.section.key]
         row:SetHeight(rh)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+        row:SetPoint("TOPLEFT", railBody, "TOPLEFT", 3, -y)
+        row:SetPoint("TOPRIGHT", railBody, "TOPRIGHT", -3, -y)
         row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
         y = y + rh
       end
     end
+    railBody:SetHeight(y + 4)
+    local range = railScroll:GetVerticalScrollRange() or 0
+    if (railScroll:GetVerticalScroll() or 0) > range then railScroll:SetVerticalScroll(range) end
+  end
+  -- Scroll the section list so the row of key shows whole.
+  local function showRow(key)
+    local row = page.rows[key]
+    local top, rowTop, rowH, viewH = railBody:GetTop(), row and row:GetTop(), row and row:GetHeight(), railScroll:GetHeight()
+    if not (top and rowTop and viewH and viewH > 0) then return end
+    local from, cur = top - rowTop, railScroll:GetVerticalScroll() or 0
+    if from < cur then railScroll:SetVerticalScroll(from)
+    elseif from + rowH > cur + viewH then railScroll:SetVerticalScroll(from + rowH - viewH) end
   end
   left:SetScript("OnSizeChanged", layoutRows)
   layoutRows()
@@ -380,12 +405,33 @@ function UI.CreateStatsPage(parent, ctx)
     local h = sf:GetHeight() or 0
     if h <= 0 then return end
     s:SetHeight(h)
+    -- A list anchored to the section's bottom gets what is left; when that is under MIN_LIST_ROWS rows (or the
+    -- rows it has, if fewer; the whole empty state with none), the section grows by the missing height and scrolls. The frame reports no less than
+    -- 0 px, so a list with no room at all is measured again after the growth.
+    local grow = 0
+    for _ = 1, 4 do
+      local short = 0
+      for _, fl in ipairs(s.fill or {}) do
+        local list = fl.list
+        if list.frame:IsShown() then
+          short = math.max(short, list:Need(math.min(MIN_LIST_ROWS, #(list.rows or {}))) - (list.frame:GetHeight() or 0))
+        end
+      end
+      if short < 1 then break end
+      grow = grow + short
+      s:SetHeight(h + grow)
+    end
     local top, bottom = s:GetTop(), s:GetBottom()
     if not top then return end
     local low = scanFrame(s, bottom, bottom)
-    s:SetHeight(low < bottom - 1 and math.ceil(top - low + 6) or h)
+    s:SetHeight(math.max(h + grow, low < bottom - 1 and math.ceil(top - low + 6) or h))
     local range = sf:GetVerticalScrollRange() or 0
     if (sf:GetVerticalScroll() or 0) > range then sf:SetVerticalScroll(range) end
+  end
+  -- A list anchored to the section's bottom: fitSection grows the section so it shows MIN_LIST_ROWS rows.
+  local function fillList(s, list)
+    s.fill = s.fill or {}
+    s.fill[#s.fill + 1] = { list = list }
   end
   local function section(key)
     local sf = CreateFrame("ScrollFrame", nil, body)
@@ -412,9 +458,9 @@ function UI.CreateStatsPage(parent, ctx)
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })
 
   UI.BuildCounterparties(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem })
-  UI.BuildPhases(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem })
-  UI.BuildResults(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
-  UI.BuildCapital(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
+  UI.BuildPhases(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, fillList = fillList, minRows = MIN_LIST_ROWS })
+  UI.BuildResults(page, ctx, section, { fillList = fillList, minRows = MIN_LIST_ROWS, subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
+  UI.BuildCapital(page, ctx, section, { minRows = MIN_LIST_ROWS, subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
 
   -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
   local money = section("money")
@@ -1219,7 +1265,9 @@ function UI.CreateStatsPage(parent, ctx)
     if st and shown and s.Refresh then s.Refresh(st) end
     if st then headline(key, st) end -- the section just computed what its headline shows
     self:PaintRows()
-    if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
+    if self.scrolledTo ~= key then -- a refresh of the same section leaves both scrolls where the player put them
+      s.scroll:SetVerticalScroll(0); showRow(key); self.scrolledTo = key
+    end
     fitSection(s)
   end
   S.OnRelayout(function()
