@@ -68,6 +68,7 @@ SM.UNKNOWN = A.L["Unknown"]
 local function ratio(a, total) return total > 0 and a / total or nil end
 local function pct(part, whole) return whole > 0 and part / whole or nil end
 
+-- whole seconds, like mean: an even count would otherwise give "12.5s"
 local function median(list)
   local n = #list
   if n == 0 then return nil end
@@ -75,7 +76,7 @@ local function median(list)
   for i = 1, n do c[i] = list[i] end
   table.sort(c)
   if n % 2 == 1 then return c[(n + 1) / 2] end
-  return (c[n / 2] + c[n / 2 + 1]) / 2
+  return math.floor((c[n / 2] + c[n / 2 + 1]) / 2)
 end
 
 local function mean(sum, n) return n > 0 and math.floor(sum / n) or nil end

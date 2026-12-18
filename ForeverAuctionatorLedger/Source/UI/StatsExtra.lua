@@ -146,8 +146,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- cell: { label, target section, fn(o) -> value, sub, short sub; tip(o) -> title, lines }
   local rowsDef = {
     { title = A.L["Money"], cells = {
-      { A.L["AH net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end },
-      { A.L["All gold net"], "money", function(o) return S.Signed(o.allNet), A.L["all sources"] end },
+      { A.L["AH net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end,
+        function() return A.L["AH net"], { A.L["AH gold in minus out: sales and deposit refunds, less the AH cut, deposits, purchases and cancel fees."] } end },
+      { A.L["All gold net"], "money", function(o) return S.Signed(o.allNet), A.L["all sources"] end,
+        function() return A.L["All gold net"], { A.L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."] } end },
       { A.L["Gross"], "money", function(o) return inn(o.gross), o.cut > 0 and A.L["cut %s"]:format(U.CoinsShort(o.cut)) or nil end },
       { A.L["AH net / day"], "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
       { A.L["Biggest sale"], "records", function(o)
@@ -542,8 +544,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { "exp", "   " .. A.L["expired postings"], nil, "depositLostExpired", "orange", true },
     { "can", "   " .. A.L["cancelled postings"], nil, "depositLostCancelled", "orange", true },
     { "paid", A.L["Deposits paid on postings"], "depositPaidPct", "depositPaid", "grey" },
-    { "back", A.L["Deposits refunded on sales"], "depositBackPct", "depositBack", "green" },
     { "open", "   " .. A.L["still on open postings"], nil, "depositOpen", "grey", true },
+    { "back", A.L["Deposits refunded on sales"], "depositBackPct", "depositBack", "green" },
     { "fee", A.L["Cancel fees"], "cancelFeesPct", "cancelFees", "red" },
     { "tot", A.L["Total fees (AH cut, deposits lost, cancel fees)"], "totalPct", "total", "gold" },
   }
@@ -603,7 +605,11 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local r = fs.rows[def[1]]
       local v = d[def[4]] or 0
       local p = def[3] and d[def[3]] or (d.gross > 0 and v / d.gross or nil)
-      r.value:SetText((def[5] == "green" or v < 0) and inn(math.abs(v)) or out(v))
+      if def[1] == "open" then -- paid - refunded - lost: below zero when refunds of older postings outweigh it
+        r.value:SetText(tint((v < 0 and "-" or "") .. U.CoinsShort(math.abs(v)), "muted"))
+      else
+        r.value:SetText((def[5] == "green" or v < 0) and inn(math.abs(v)) or out(v))
+      end
       r.pct:SetText(p and pctText(p, 1) or "")
       r.bar:Set(0, p and math.max(0, math.min(1, p)) or 0, def[5])
     end

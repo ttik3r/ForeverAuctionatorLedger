@@ -2658,6 +2658,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["tags"] = "etiquetas"
   L["all characters"] = "todos los personajes"
   L["of those, lost"] = "de ellos, perdidos"
+  L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."] = "Neto SC más todo el otro oro que entra y sale: misiones, botín, vendedores, reparaciones, correo e intercambios."
   -- UI/LevelUpPage.lua
   L["Target"] = "Objetivo"
   -- UI/Themes.lua

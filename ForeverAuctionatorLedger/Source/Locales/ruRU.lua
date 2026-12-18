@@ -2658,6 +2658,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["tags"] = "мет."
   L["all characters"] = "все персонажи"
   L["of those, lost"] = "из них потеряно"
+  L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."] = "Чисто на АХ плюс всё прочее золото, полученное и потраченное: задания, добыча, торговцы, ремонт, почта и обмен."
   -- UI/LevelUpPage.lua
   L["Target"] = "Цель"
   -- UI/Themes.lua

@@ -554,6 +554,20 @@ function UI.CreateStatsPage(parent, ctx)
     h:SetPoint("BOTTOMRIGHT", grows[1][key], "TOPRIGHT", 0, 3)
     h:SetWidth(90)
     h:SetText(({ A.L["In"], A.L["Out"], A.L["All gold net"] })[i])
+    if key == "net" then
+      local hover = CreateFrame("Frame", nil, money)
+      hover:SetAllPoints(h)
+      hover:EnableMouse(true)
+      hover:SetScript("OnEnter", function(self)
+        local tip = S.Tip(self, "ANCHOR_RIGHT")
+        if not tip then return end
+        tip:Title(A.L["All gold net"])
+        tip:Line(A.L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."], "white", true)
+        tip:Show()
+      end)
+      hover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      money.netHead = hover
+    end
   end
 
   -- Auction house block: waterfall (left) with the day figures, breakdown (right).
@@ -575,8 +589,8 @@ function UI.CreateStatsPage(parent, ctx)
     wrows[i] = r
   end
   local mrows, _, mFit = kvRows(mright, { { key = "gross", label = A.L["Gross sales"] }, { key = "cut", label = A.L["AH cut paid"] },
-    { key = "paid", label = A.L["Deposits paid on postings"] }, { key = "back", label = A.L["Deposits refunded on sales"] },
-    { key = "lost", label = "   " .. A.L["of those, lost"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases"] } }, 0)
+    { key = "paid", label = A.L["Deposits paid on postings"] }, { key = "lost", label = "   " .. A.L["of those, lost"] },
+    { key = "back", label = A.L["Deposits refunded on sales"] }, { key = "fees", label = A.L["Cancel fees"] }, { key = "spent", label = A.L["Purchases"] } }, 0)
   local drows, _, dFit = kvRows(mleft, { { key = "days", label = A.L["Active days"] }, { key = "avg", label = A.L["Average AH net per active day"] },
     { key = "bw", label = A.L["Best / worst day"] } }, 0)
 

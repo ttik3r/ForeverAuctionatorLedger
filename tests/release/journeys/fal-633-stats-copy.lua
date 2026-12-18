@@ -27,24 +27,37 @@ return {
     P.expect(t and t:find("purchases", 1, true), "pointing at AH net says purchases count", t)
     P.unhover()
 
-    P.step("Gold flow: the top block's net is All gold net, and purchases are Purchases")
+    P.step("Gold flow: the top block's net is All gold net, explained on hover, and purchases are Purchases")
     P.click(page.rows.money)
     P.see("All gold net")
+    t = P.hover(page.sections.money.netHead)
+    P.expect(t and t:find("quests", 1, true), "pointing at All gold net says it counts all gold", t)
+    P.unhover()
     P.see("Purchases")
     P.notSee("Purchases spent")
 
-    P.step("Fees: deposits still on open postings close the gap to Gold flow's deposits step")
+    P.step("Fees: deposits lost and still on open postings add up to Gold flow's deposits step")
     P.click(page.rows.fees)
     P.see("still on open postings")
     local F = page.cache.Fees
-    P.expect(F and F.depositBack - F.depositPaid == -(F.depositLost + F.depositOpen),
-      "deposits lost plus those on open postings equal refunded - paid")
+    local step
+    for _, s in ipairs(P.A.Stats.Waterfall(page.stats.money)) do if s.key == "deposits" then step = s.value end end
+    P.expect(F and step and step == -(F.depositLost + F.depositOpen),
+      "Gold flow's deposits step (refunded - paid) is minus deposits lost and those still on open postings")
+    local rows = page.sections.fees.rows
+    local _, paidBottom = rows.paid:GetRect()
+    local _, openBottom, _, openH = rows.open:GetRect()
+    P.expect(math.abs(openBottom + openH - paidBottom) < 1, "still on open postings sits right under deposits paid")
 
-    P.step("Overview: Time to sell is the median, with the average under it")
+    P.step("Overview: Time to sell is the median in whole seconds, with the average under it; the nets explain themselves")
     P.click(page.rows.overview)
     local o = page.overview
     P.expect(o and o.medianTimeToSell, "the overview has a median time to sell")
+    P.expect(o and o.medianTimeToSell == math.floor(o.medianTimeToSell), "the median is whole seconds")
     P.see("average ")
+    t = P.hover("ALL GOLD NET") -- cell labels are in capitals
+    P.expect(t and t:find("quests", 1, true), "pointing at the All gold net cell explains it", t)
+    P.unhover()
 
     P.step("Capital: the after-cut figures say after the cut")
     P.click(page.rows.capital)

@@ -2658,6 +2658,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["tags"] = "标签"
   L["all characters"] = "所有角色"
   L["of those, lost"] = "其中损失"
+  L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."] = "拍卖行净额加上其他所有金币收支：任务、拾取、商人、修理、邮件和交易。"
   -- UI/LevelUpPage.lua
   L["Target"] = "目标"
   -- UI/Themes.lua
