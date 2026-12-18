@@ -2587,7 +2587,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Biggest move: %s"] = "Mayor cambio: %s"
   L["By auction length"] = "Por duración"
   L["best length %sh"] = "mejor duración %sh"
-  L["Net worth now, by character"] = "Patrimonio actual por personaje"
   -- UI/StatsPage.lua
   L["%d min"] = "%d min"
   L["Nothing in this range"] = "Nada en este periodo"

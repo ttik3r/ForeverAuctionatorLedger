@@ -39,15 +39,24 @@ return {
     P.eq(page.section, "timing", "When to post is open")
     P.see("Sale rate by posting duration")
 
+    P.step("a link saved to the old Hour section opens When to post at the posting times, not the last view")
+    P.click(page.rows.overview)
+    page:Select("hour")
+    P.wait(0.2)
+    P.eq(page.section, "timing", "When to post is open")
+    P.eq(page.sections.timing.mode, "rate", "the sale rate by posting time is shown")
+    P.notSee("Sale rate by posting duration")
+
     P.step("Buyers & sellers counts Sales and Buys")
     P.click(page.rows.buyers)
     P.see("SALES") -- column titles are in small capitals
     P.see("BUYS")
     P.notSee("COUNT")
 
-    P.step("Characters says its net worth is now")
+    P.step("Characters: its header says the net worth is now, its list is by character")
     P.click(page.rows.chars)
-    P.see("Net worth now, by character")
+    P.see("Net worth now")
+    P.see("By character")
 
     P.step("at the smallest window and the largest text every section name is whole; a headline with no room is in the tooltip")
     P.size(840, 498)

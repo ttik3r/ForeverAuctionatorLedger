@@ -2587,7 +2587,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Biggest move: %s"] = "Сильнее всего: %s"
   L["By auction length"] = "По сроку лота"
   L["best length %sh"] = "лучший срок %sч"
-  L["Net worth now, by character"] = "Состояние сейчас по персонажам"
   -- UI/StatsPage.lua
   L["%d min"] = "%d мин"
   L["Nothing in this range"] = "Ничего за этот период"

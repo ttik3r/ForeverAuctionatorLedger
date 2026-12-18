@@ -669,7 +669,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   layoutCells(chRow, ch.kpis)
 
   local function worthMoney(v) return v == nil and tint(UI.UNKNOWN, "dim") or money(v) end
-  H.subheading(ch, A.L["Net worth now, by character"], 0, 62 + 10)
+  H.subheading(ch, A.L["By character"], 0, 62 + 10)
   local wcols = {
     { key = "char", title = A.L["Character"], weight = 1, firstAsc = true, text = function(r) return r.char end },
     { key = "gold", drop = 4, title = A.L["Cash"], width = 76, align = "RIGHT", text = function(r) return money(r.gold) end },

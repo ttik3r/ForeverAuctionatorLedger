@@ -2435,7 +2435,7 @@ do
   do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
     click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
     local t = visibleTexts()
-    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "Net worth now, by character", "Where it came from: AH", "UNITS SOLD", "SHARE" }) do
+    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "By character", "Where it came from: AH", "UNITS SOLD", "SHARE" }) do
       check(t:find(h, 1, true), "Characters is missing " .. h)
     end
     local ch = sp.sections.chars

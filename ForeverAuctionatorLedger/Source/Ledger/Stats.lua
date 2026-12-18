@@ -318,8 +318,9 @@ ST.SECTIONS = {
 ST.DEFAULT_SECTION = "overview"
 -- Keys of sections that were merged into another; saved selections and links still resolve.
 ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing", durations = "timing" }
--- The part of its new section an old key opens (Stats page sections' SetView): Durations is When to post's auction lengths.
-ST.ALIAS_VIEWS = { durations = "length" }
+-- The part of its new section an old key opens (Stats page sections' SetView): Weekday, Hour and Best times are When
+-- to post's sale rate by posting time, Durations its auction lengths.
+ST.ALIAS_VIEWS = { weekday = "rate", hour = "rate", besttimes = "rate", durations = "length" }
 
 -- Valid section key for a stored value (old keys map to the section that replaced them).
 -- pro = false (Ledger mode) refuses the Goblinomics-only sections; nil accepts all.

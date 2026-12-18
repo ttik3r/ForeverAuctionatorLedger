@@ -2587,7 +2587,6 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Biggest move: %s"] = "變化最大：%s"
   L["By auction length"] = "按拍賣時長"
   L["best length %sh"] = "最佳時長 %s 小時"
-  L["Net worth now, by character"] = "目前淨資產（按角色）"
   -- UI/StatsPage.lua
   L["%d min"] = "%d 分鐘"
   L["Nothing in this range"] = "此範圍內沒有紀錄"
