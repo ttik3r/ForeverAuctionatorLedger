@@ -320,12 +320,12 @@ function UI.CreateStatsPage(parent, ctx)
   sub:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
   sub:SetWordWrap(false)
   -- what the section covers (the range, the picked auction house, or the section's own scope), the character and the
-  -- count; the character goes first, then the count, when they do not fit next to the title
+  -- count; the count goes first when they do not fit next to the title, so the filters stay named
   local subParts
   local function fitSub()
     if not subParts then return end
     local room = (right:GetWidth() or 0) - PAD - 14 - PAD - math.ceil(title:GetUnboundedStringWidth())
-    for _, parts in ipairs({ { "lead", "who", "detail" }, { "lead", "detail" }, { "lead" } }) do
+    for _, parts in ipairs({ { "lead", "who", "detail" }, { "lead", "who" }, { "lead" } }) do
       local t = {}
       for _, k in ipairs(parts) do t[#t + 1] = subParts[k] end
       sub:SetText(table.concat(t, "  "))

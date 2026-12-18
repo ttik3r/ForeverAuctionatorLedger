@@ -886,7 +886,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
   }, { id = "stats.crafts", sortKey = "none", rowH = 28, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
-    emptyHint = function() return UI.FilterHint({ range = true, noAH = true }) end, emptyAction = UI.ShowAllAction({ range = true, noAH = true }) })
+    emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
   cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and postings.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
