@@ -11,6 +11,6 @@ section: fixed
     - An empty list keeps room for its message and button.
     - A bigger window gives the lists all the room, as before.
   - **Section list**
-    - Money, Selling, Items and More keep their headers.
+    - Money, Selling, Items, Trading and More keep their headers.
     - The list scrolls instead, and opening a section scrolls it into view.
     - A refresh no longer scrolls it back.

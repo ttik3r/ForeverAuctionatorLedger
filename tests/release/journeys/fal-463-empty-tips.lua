@@ -95,6 +95,6 @@ return {
     P.open("ledger")
     local page = view.pages.ledger
     hint(P, page.recentRows[1], "Click", "open it in Activity", "a recent row")
-    hint(P, page.sourceRows[1], "Click", "open Stats > Money", "a Where gold came from row")
+    hint(P, page.sourceRows[1], "Click", "open Stats > Gold flow", "a Where gold came from row")
   end,
 }

@@ -353,7 +353,7 @@ function UI.LedgerFlow(parent, ctx)
         for _, r in ipairs(d.rows) do tip:Data(r.label, U.SignedMoney(r.net)) end
       end
       if d.fold or d.kids then tip:Hint("click", L["open or close it"])
-      elseif A.Modules.On("stats") then tip:Hint("click", L["open Stats > Money"]) end
+      elseif A.Modules.On("stats") then tip:Hint("click", L["open Stats > Gold flow"]) end
       tip:Show()
     end)
     r:SetScript("OnLeave", function()

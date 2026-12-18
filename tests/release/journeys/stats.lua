@@ -381,7 +381,7 @@ return {
       P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
       P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
       local head = page.rows.crafts.head
-      P.eq(head:GetWidth(), 84, "the Crafts headline box in the section list is 84 px wide")
+      -- the headline box is as wide as its text: the section name keeps the room it needs (FAL-635)
       for _, case in ipairs({
         { 6287, "+", "Silver", "silver, with its copper left out" },
         { -6287, "-", "Silver", "a loss in silver" },
@@ -407,6 +407,7 @@ return {
         P.expect(coins(text, icon) == 1, "the headline shows its " .. icon:lower() .. " unit once: " .. text)
         P.expect(coins(text, "Gold") + coins(text, "Silver") + coins(text, "Copper") == 1,
           "the headline shows one coin unit, not two (" .. P.Ids.plain(text) .. ")")
+        P.expect(head:IsVisible(), "the Crafts headline shows beside its name")
         local lay = P.PG.textLayout(head, head:GetWidth())
         P.expect(not lay.cut and lay.lines and #lay.lines == 1 and lay.w <= head:GetWidth() + 0.5,
           "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")
@@ -537,14 +538,10 @@ return {
       P.eq(page.sections.capital.Data().value, want, "Capital shows the stock at the scan's prices")
       P.look("stats capital after a scan")
 
-      P.step("the Buyers and Durations entries follow a character picked in Filters")
+      P.step("the Buyers & sellers entry follows a character picked in Filters")
       section(P, page, "overview")
       local function view() return P.db(), A.UI.Range(), A.UI.state.char, time(), A.UI.Extra() end
       local function buyers() return tostring(A.StatsMore.Buyers(view()).distinct) end
-      local function best() -- the duration with the best sale rate over enough postings (StatsMore.ByDuration .best)
-        local b = A.StatsMore.ByDuration(view()).best
-        return b and A.L["%sh"]:format(b.hours) or "-"
-      end
       local differs = false
       for _, range in ipairs(A.Market.RANGES) do
         if range.key == "7d" or range.key == "all" then
@@ -554,7 +551,6 @@ return {
             P.choose(P.view().filters, char)
             P.eq(page.section, "overview", "picking a character keeps Overview open")
             P.eq(plain(page.rows.buyers.head:GetText()), buyers(), "the Buyers entry counts " .. char .. "'s buyers")
-            P.eq(plain(page.rows.durations.head:GetText()), best(), "the Durations entry is " .. char .. "'s best duration")
             differs = differs or buyers() ~= allBuyers
           end
           P.choose(P.view().filters, A.L["All characters"])

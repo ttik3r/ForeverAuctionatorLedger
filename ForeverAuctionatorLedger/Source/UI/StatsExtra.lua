@@ -1,5 +1,5 @@
 -- Stats page, extra sections: Overview (dense grid of headline numbers, each cell jumps to its
--- detail section) and the detail sections Time to sell, Timing, Vs market, Fees, Categories,
+-- detail section) and the detail sections Selling speed (tts), When to post (timing), Price vs market (market), Fees, Categories,
 -- Characters (table). Numbers come from StatsMore (pure Lua); every call passes the
 -- page's range, character and filter arguments, so these views follow the page exactly. Data is
 -- computed on demand per section and cached until the next page refresh (page.cache).
@@ -343,19 +343,23 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     ttNote:SetText(d.unknown > 0 and A.L["%s of %s sales left out: no posting time"]:format(d.unknown, d.sales) or "")
   end
 
-  -- ## Timing (sale rate by posting time, sales by time of sale) ---------------------------------------------------------------------------------
+  -- ## When to post (sale rate by posting time, sales by time of sale, sale rate by auction length) ----------------------
   local bt = section("timing")
   bt.mode = "rate"
   local modes = {}
-  local function setMode(m)
+  -- quiet: only switch; the caller refreshes
+  local function setMode(m, quiet)
     bt.mode = m
     for k, b in pairs(modes) do b:SetSelected(k == m) end
-    bt.Refresh()
+    if not quiet then bt.Refresh() end
   end
+  bt.SetView = setMode -- an old section key opens its part (Stats.ALIAS_VIEWS)
   modes.rate = S.FitWidth(S.Button(bt, A.L["Sale rate by posting time"], 170, nil, function() setMode("rate") end), 170)
   modes.rate:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
   modes.sales = S.FitWidth(S.Button(bt, A.L["Sales by time of sale"], 150, nil, function() setMode("sales") end), 150)
   modes.sales:SetPoint("LEFT", modes.rate, "RIGHT", 6, 0)
+  modes.length = S.FitWidth(S.Button(bt, A.L["By auction length"], 130, nil, function() setMode("length") end), 130)
+  modes.length:SetPoint("LEFT", modes.sales, "RIGHT", 6, 0)
   modes.rate:SetSelected(true)
   local rateBox = CreateFrame("Frame", nil, bt)
   rateBox:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, -30)
@@ -365,6 +369,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   bt.salesBox:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, -30)
   bt.salesBox:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 0)
   bt.salesBox:Hide()
+  bt.lengthBox = CreateFrame("Frame", nil, bt) -- filled by CounterpartiesPanel
+  bt.lengthBox:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, -30)
+  bt.lengthBox:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 0)
+  bt.lengthBox:Hide()
 
   -- Row of sale-rate bars (n slots) in a titled area. Set(buckets, best).
   local function rateBars(parent, titleText, n, labelEvery)
@@ -451,11 +459,15 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   function bt.Refresh(st)
     st = st or page.stats
-    local sales = bt.mode == "sales"
-    rateBox:SetShown(not sales)
+    local sales, length = bt.mode == "sales", bt.mode == "length"
+    rateBox:SetShown(bt.mode == "rate")
     bt.salesBox:SetShown(sales)
+    bt.lengthBox:SetShown(length)
     if sales then
       if st and bt.RefreshSales then bt.RefreshSales(st) end
+      return
+    elseif length then
+      if bt.RefreshLength then bt.RefreshLength() end
       return
     end
     local d = data("BestTimes")
@@ -1072,7 +1084,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     if st.empty and (key == "overview" or key == "categories") then return "" end
     if key == "overview" then return plural(T.soldCount, A.L["sale"], A.L["sales"])
     elseif key == "tts" then return T.soldCount > 0 and A.L["%s of sales timed"]:format(pctText(L.timedSales / T.soldCount)) or ""
-    elseif key == "timing" then return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(L.soldCount, A.L["sale"], A.L["sales"])
+    elseif key == "timing" then
+      local best = data("ByDuration").best -- the auction length with the best sale rate over enough postings
+      return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", "
+        .. (best and A.L["best length %sh"]:format(best.hours) or plural(L.soldCount, A.L["sale"], A.L["sales"]))
     elseif key == "market" then return ""
     elseif key == "fees" then return T.gross > 0 and A.L["%s of gross"]:format(pctText((T.cut + T.depositLost + T.cancelFees) / T.gross, 1)) or ""
     elseif key == "categories" then return plural(st.records.distinctItems, A.L["item"], A.L["items"])

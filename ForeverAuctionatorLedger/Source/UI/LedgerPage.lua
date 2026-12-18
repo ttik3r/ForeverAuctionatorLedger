@@ -526,7 +526,7 @@ function UI.CreateLedgerPage(parent, ctx)
 
   -- Side panel: where gold came from (DeskData.Sources). A header (In, Out, Net), a row per source with a bar of its
   -- in against its out, the last row folding the sources there is no room for; the total and the gold on hand at the
-  -- bottom. A narrow panel drops the bar, then the In and Out columns. A click opens Stats > Money.
+  -- bottom. A narrow panel drops the bar, then the In and Out columns. A click opens Stats > Gold flow.
   local srcData, srcW, srcH, srcBarW, srcBarR, srcThree = nil, 0, 0, 0, 0, true
   local srcLabelW = 0 -- the label column: where a category bar can reach
   local function srcTip(self)
@@ -546,7 +546,7 @@ function UI.CreateLedgerPage(parent, ctx)
     if d.excluded then
       tip:Line(A.L["Gold moved between your own characters: not in the total (Settings > Your data > Gold counting)."], "dim", true)
     end
-    if A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Money"]) end
+    if A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Gold flow"]) end
     tip:Show()
   end
   local function srcRow()

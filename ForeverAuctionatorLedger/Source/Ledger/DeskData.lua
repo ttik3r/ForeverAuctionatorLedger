@@ -4,7 +4,7 @@
 -- The page counts all gold: the AH net (Query.Totals) plus the other gold (Ledger/Other.lua: quests, loot, vendors,
 -- repairs, ...). Transfers between your own characters are left out unless settings.includeTransfers is on. The realm
 -- in extra (UI.Extra: the current ruleset) scopes everything; item, tag and AH filters narrow the AH records only,
--- as in Stats > Money.
+-- as in Stats > Gold flow.
 local A = FAL
 local Q, U = A.Query, A.Util
 local D = {}

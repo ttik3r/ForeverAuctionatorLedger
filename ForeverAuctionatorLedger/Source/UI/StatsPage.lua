@@ -1,6 +1,6 @@
 -- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
--- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records,
--- Characters; the extra ones (incl. Timing) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
+-- selected section in depth on the right: Overview (grid), Gold flow (money, waterfall), Postings, Failed postings, Records,
+-- Characters; the extra ones (incl. When to post) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
 -- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
 -- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
 local A = FAL
@@ -198,6 +198,20 @@ function UI.CreateStatsPage(parent, ctx)
     page.headers[#page.headers + 1] = hdr
     hdrByGroup[e.header] = hdr
   end end
+  -- A row's name is shown whole first; the headline sits beside it when both fit, else it is hidden and the row's
+  -- tooltip carries it (the names of When to post, Buyers & sellers and the like leave no room in some locales).
+  local function fitRow(row)
+    if page.rail then return end
+    local room = (row:GetWidth() or 0) - 42 - 8 -- icon 8 + 26 + 8 on the left, 8 on the right
+    if room <= 0 then return end
+    local nw = math.ceil(row.name:GetUnboundedStringWidth())
+    local hw = math.ceil(row.head:GetUnboundedStringWidth())
+    local both = nw + 6 + hw <= room
+    row.head:SetShown(both)
+    row.head:SetWidth(math.max(1, hw))
+    row.name:SetWidth(both and room - hw - 6 or room)
+  end
+  local function fitRows() for _, row in pairs(page.rows) do fitRow(row) end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
     local row = CreateFrame("Button", nil, railBody)
@@ -224,11 +238,12 @@ function UI.CreateStatsPage(parent, ctx)
     row.head:SetWidth(84)
     row.name = S.Text(row, S.FONT_NORMAL, "LEFT", C.text)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-    row.name:SetPoint("RIGHT", row.head, "LEFT", -4, 0)
+    row.name:SetWordWrap(false)
+    row:HookScript("OnSizeChanged", fitRow)
     row.name:SetText(d.label)
     row:SetScript("OnClick", function() choose(d.key) end)
     row:SetScript("OnEnter", function(self)
-      if not (page.rail and GameTooltip) then return end
+      if not ((page.rail or not self.head:IsShown()) and GameTooltip) then return end
       local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.label)
       local head = self.head:GetText()
       if head and head ~= "" then tip:Line(head, "white") end
@@ -331,6 +346,7 @@ function UI.CreateStatsPage(parent, ctx)
       row.icon:SetPoint(on and "CENTER" or "LEFT", row, on and "CENTER" or "LEFT", on and 0 or 8, 0)
     end
     layoutRows()
+    fitRows()
   end
 
   -- ## Right: header and the selected section (tone 3) --------------------------
@@ -452,7 +468,7 @@ function UI.CreateStatsPage(parent, ctx)
     return s
   end
 
-  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters).
+  -- Extra sections (Overview, Selling speed, When to post, Price vs market, Fees, Categories, Characters).
   local function openMarketItem(d) UI.PeekItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })
@@ -1195,7 +1211,7 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "listings" then return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(L.soldCount, A.L["sale"], A.L["sales"])
     elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, A.L["failed posting"], A.L["failed postings"])
     elseif key == "records" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"]))
-    elseif key == "chars" then return plural(#st.chars, A.L["character"], A.L["characters"])
+    elseif key == "chars" then return plural(select(2, ST.Worth(UI.state.char)), A.L["character"], A.L["characters"]) -- the ones listed
     elseif key == "tags" then return plural(#st.tags, A.L["tag"], A.L["tags"])
     elseif key == "items" then return plural(R.itemRows, A.L["item"], A.L["items"]) end
     return page:ExtraDetail(key, st) or ""
@@ -1236,14 +1252,20 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
       if row.headText then row.head:SetText(row.headText) end
       row.head:SetTextColor(c[1], c[2], c[3])
+      fitRow(row)
     end
   end
   S.OnSkin(function() page:PaintRows() end)
+  S.OnTextSize(fitRows)
 
   function page:Select(key)
+    local view = ST.ALIAS_VIEWS[key] -- an old key opens its part of the section that took it over
     local wanted = ST.SectionKey(key)
     key = ST.SectionKey(wanted, A.Mode.Pro())
     self.section = key
+    if view and key == wanted and self.sections[key].SetView then
+      self.sections[key].SetView(view, true) -- Refresh below shows it
+    end
     -- Overview can be shown in Ledger mode without replacing a saved trading section.
     if key == wanted then UI.Settings().statsSection = key end
     self:SetRail(key == "items")
