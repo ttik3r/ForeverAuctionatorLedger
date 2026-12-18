@@ -114,7 +114,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
       { key = "units", drop = 1, title = L["Units"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
       { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.gold) end },
       { key = "share", drop = 2, title = L["Share"], width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
-    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = L["No named counterparties in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
+    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, dropAnySize = true, emptyText = L["No named counterparties in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end,
       emptyAction = UI.ShowAllAction({ range = true }) })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)

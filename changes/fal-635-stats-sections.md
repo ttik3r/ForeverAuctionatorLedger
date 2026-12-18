@@ -9,3 +9,5 @@ section: changed
   - Records sits next to Overview; Tags moves to Items.
   - Buyers & sellers counts Sales for buyers and Buys for sellers.
   - Characters says its net worth is now and counts the characters it lists.
+  - Section names show whole; a headline with no room beside its name shows
+    when you point at the row.

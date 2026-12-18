@@ -198,6 +198,20 @@ function UI.CreateStatsPage(parent, ctx)
     page.headers[#page.headers + 1] = hdr
     hdrByGroup[e.header] = hdr
   end end
+  -- A row's name is shown whole first; the headline sits beside it when both fit, else it is hidden and the row's
+  -- tooltip carries it (the names of When to post, Buyers & sellers and the like leave no room in some locales).
+  local function fitRow(row)
+    if page.rail then return end
+    local room = (row:GetWidth() or 0) - 42 - 8 -- icon 8 + 26 + 8 on the left, 8 on the right
+    if room <= 0 then return end
+    local nw = math.ceil(row.name:GetUnboundedStringWidth())
+    local hw = math.ceil(row.head:GetUnboundedStringWidth())
+    local both = nw + 6 + hw <= room
+    row.head:SetShown(both)
+    row.head:SetWidth(math.max(1, hw))
+    row.name:SetWidth(both and room - hw - 6 or room)
+  end
+  local function fitRows() for _, row in pairs(page.rows) do fitRow(row) end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
     local row = CreateFrame("Button", nil, railBody)
@@ -224,11 +238,12 @@ function UI.CreateStatsPage(parent, ctx)
     row.head:SetWidth(84)
     row.name = S.Text(row, S.FONT_NORMAL, "LEFT", C.text)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-    row.name:SetPoint("RIGHT", row.head, "LEFT", -4, 0)
+    row.name:SetWordWrap(false)
+    row:HookScript("OnSizeChanged", fitRow)
     row.name:SetText(d.label)
     row:SetScript("OnClick", function() choose(d.key) end)
     row:SetScript("OnEnter", function(self)
-      if not (page.rail and GameTooltip) then return end
+      if not ((page.rail or not self.head:IsShown()) and GameTooltip) then return end
       local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.label)
       local head = self.head:GetText()
       if head and head ~= "" then tip:Line(head, "white") end
@@ -331,6 +346,7 @@ function UI.CreateStatsPage(parent, ctx)
       row.icon:SetPoint(on and "CENTER" or "LEFT", row, on and "CENTER" or "LEFT", on and 0 or 8, 0)
     end
     layoutRows()
+    fitRows()
   end
 
   -- ## Right: header and the selected section (tone 3) --------------------------
@@ -1236,9 +1252,11 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
       if row.headText then row.head:SetText(row.headText) end
       row.head:SetTextColor(c[1], c[2], c[3])
+      fitRow(row)
     end
   end
   S.OnSkin(function() page:PaintRows() end)
+  S.OnTextSize(fitRows)
 
   function page:Select(key)
     local view = ST.ALIAS_VIEWS[key] -- an old key opens its part of the section that took it over

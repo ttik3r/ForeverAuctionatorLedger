@@ -48,5 +48,20 @@ return {
     P.step("Characters says its net worth is now")
     P.click(page.rows.chars)
     P.see("Net worth now, by character")
+
+    P.step("at the smallest window and the largest text every section name is whole; a headline with no room is in the tooltip")
+    P.size(840, 498)
+    P.textSize("largest")
+    for key, row in pairs(page.rows) do
+      local lay = P.PG.textLayout(row.name, row.name:GetWidth())
+      P.expect(not lay.cut, "the section name '" .. (row.name:GetText() or key) .. "' is whole", lay.w .. " of " .. row.name:GetWidth())
+      local head = P.Ids.plain(row.head:GetText() or "")
+      if not row.head:IsShown() and head ~= "" and row:IsVisible() then
+        local tip = P.hover(row)
+        P.expect(tip and tip:find(head, 1, true), "pointing at " .. key .. " shows its headline " .. head, tip)
+        P.unhover()
+      end
+    end
+    P.look("Stats section list, smallest window, largest text")
   end,
 }

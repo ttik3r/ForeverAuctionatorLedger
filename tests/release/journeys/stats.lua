@@ -381,7 +381,7 @@ return {
       P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
       P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
       local head = page.rows.crafts.head
-      P.eq(head:GetWidth(), 84, "the Crafts headline box in the section list is 84 px wide")
+      -- the headline box is as wide as its text: the section name keeps the room it needs (FAL-635)
       for _, case in ipairs({
         { 6287, "+", "Silver", "silver, with its copper left out" },
         { -6287, "-", "Silver", "a loss in silver" },
@@ -407,6 +407,7 @@ return {
         P.expect(coins(text, icon) == 1, "the headline shows its " .. icon:lower() .. " unit once: " .. text)
         P.expect(coins(text, "Gold") + coins(text, "Silver") + coins(text, "Copper") == 1,
           "the headline shows one coin unit, not two (" .. P.Ids.plain(text) .. ")")
+        P.expect(head:IsVisible(), "the Crafts headline shows beside its name")
         local lay = P.PG.textLayout(head, head:GetWidth())
         P.expect(not lay.cut and lay.lines and #lay.lines == 1 and lay.w <= head:GetWidth() + 0.5,
           "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")

@@ -2268,20 +2268,20 @@ do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
     return n
   end
   check(not A.Mode.Pro(), "stats nav test starts in Ledger mode")
-  check(listed() == 16, "Ledger mode Stats lists 16 sections")
+  check(listed() == #A.Stats.SECTIONS - #trading, "Ledger mode Stats lists every section but the trading ones")
   for _, k in ipairs(trading) do check(not sp.rows[k]:IsShown(), "Ledger mode hides Stats " .. k) end
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
-  check(listed() == 21, "Goblinomics lists every Stats section")
+  check(listed() == #A.Stats.SECTIONS, "Goblinomics lists every Stats section")
   for _, k in ipairs(trading) do check(sp.rows[k]:IsShown(), "Goblinomics shows Stats " .. k) end
   click(sp.rows.flips, "Goblinomics Stats Flips"); tickSeconds(0.2)
   check(sp.section == "flips", "Flips opens in Goblinomics")
   win:Hide()
   A.Mode.Set(false)
-  check(sp.section == "flips" and listed() == 21, "changing mode with the window closed leaves Stats alone")
+  check(sp.section == "flips" and listed() == #A.Stats.SECTIONS, "changing mode with the window closed leaves Stats alone")
   A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == A.Stats.DEFAULT_SECTION, "Ledger mode on a hidden trading section shows the first section")
   check(A.DB.Get().settings.statsSection == "flips", "the stored Stats section is kept while the mode hides it")
-  check(listed() == 16, "Ledger mode lists 16 sections again")
+  check(listed() == #A.Stats.SECTIONS - #trading, "Ledger mode lists its sections again")
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == "flips", "switching back to Goblinomics returns to the stored section")
   -- The trading sections below are tested in Goblinomics.
@@ -2435,7 +2435,7 @@ do
   do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
     click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
     local t = visibleTexts()
-    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "By character", "Where it came from: AH", "UNITS SOLD", "SHARE" }) do
+    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "Net worth now, by character", "Where it came from: AH", "UNITS SOLD", "SHARE" }) do
       check(t:find(h, 1, true), "Characters is missing " .. h)
     end
     local ch = sp.sections.chars
