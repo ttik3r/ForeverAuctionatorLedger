@@ -1173,8 +1173,7 @@ function UI.CreateStatsPage(parent, ctx)
     local xt, xc = page:ExtraHead(key)
     if xt then text, color = xt, xc end
     if st.empty and (key == "phases" or not ST.Shows(key, st)) then text, color = "-", "dim" end
-    page.rows[key].headText = tint(text, color)
-    page:PaintRows()
+    page.rows[key].headText = tint(text, color) -- the caller paints (Refresh once for all sections, Select)
   end
 
   -- The rows' colours: the selected label and headline gold. Re-run on a skin change.
@@ -1200,7 +1199,6 @@ function UI.CreateStatsPage(parent, ctx)
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
     end
-    self:PaintRows()
     local st = self.stats
     -- Without an AH record in the range, Stats.Shows picks the sections that still have numbers
     local shown = not st or ST.Shows(key, st)
@@ -1213,6 +1211,7 @@ function UI.CreateStatsPage(parent, ctx)
     local s = self.sections[key]
     if st and shown and s.Refresh then s.Refresh(st) end
     if st then headline(key, st) end -- the section just computed what its headline shows
+    self:PaintRows()
     if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
     fitSection(s)
   end
