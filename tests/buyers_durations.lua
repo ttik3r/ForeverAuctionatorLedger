@@ -90,6 +90,15 @@ return function(A, eq, fresh, NOW)
   eq(r.items[1].byDuration[1].sold, 3, "item 2h sold"); near(r.items[1].byDuration[1].sellThrough, 0.3, "item 2h rate")
   eq(r.items[2].byDuration[3].sellThrough ~= nil, true, "item 24h rate")
   eq(#SM.ByDuration(db, "all", nil, NOW, nil, 1).items, 1, "item limit")
+  -- an item's total counts the units with a known duration only: a sale without a posting lands in Unknown, and an item
+  -- with no known-duration unit is not listed
+  local oreTotal = r.items[1].total
+  sale("Ore", 5, 500, "X"); sale("Cloth", 2, 200, "X")
+  local r2 = SM.ByDuration(db, "all", nil, NOW)
+  eq(r2.unknown.sold, r.unknown.sold + 7, "the sales without a posting are all in Unknown")
+  eq(r2.count, 2, "Cloth (unknown duration only) is not an item here"); eq(#r2.items, 2, "Cloth is dropped from the list")
+  for _, it in ipairs(r2.items) do eq(it.name ~= "Cloth", true, "no Cloth row") end
+  eq(r2.items[1].total, oreTotal, "Ore's total ignores its unknown-duration sale")
 
   -- sections registered
   local keys = {}

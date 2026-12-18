@@ -52,7 +52,7 @@
 -- SM.GoldFlow(db, range, char, now, extra) -> { rows (AH, then each Other kind), total }, each
 --   { key, label, color, inn, out, net, count }
 -- SM.Overview(db, range, char, now, extra, st, bt) -> one flat table of headline numbers (see the
---   fields below); st = an existing Stats.Compute result to reuse (optional).
+--   fields below; topChar = the character with the highest net); st = an existing Stats.Compute result to reuse (optional).
 local A = FAL
 local Q = A.Query
 local ST = A.Stats
@@ -484,6 +484,15 @@ function SM.PerCharacter(db, range, char, now, extra)
   return out
 end
 
+-- The character with the highest net (first on ties by gross, then name); nil without AH activity.
+function SM.TopCharacter(db, range, char, now, extra)
+  local top
+  for _, r in ipairs(SM.PerCharacter(db, range, char, now, extra)) do
+    if not top or r.net > top.net then top = r end
+  end
+  return top
+end
+
 -- ## Items by profit per day -----------------------------------------------------------
 
 function SM.ItemsByProfitPerDay(db, range, char, now, extra, n)
@@ -602,7 +611,8 @@ end
 --     sellThrough } }, unknown = { sold, expired, cancelled, lost, posts } (records whose posting has no known
 --     duration), best (the duration row with the highest sellThrough over Rate.Enough resolved units and postings,
 --     or nil), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
---     first, n rows (default SM.TOP_ITEMS) }, count (items seen) }
+--     first, n rows (default SM.TOP_ITEMS); total and byDuration count units with a known duration, an item with
+--     none is left out), count (items listed) }
 --   Units, not records; posts counts the postings that sold or failed (not cancels; Rate.NewPosting), totals only.
 --   expired = expiries with a known outcome, lost = postings that never resolved (expiry records with lost = true),
 --   cancelled = pulled back by you. sellThrough =
@@ -650,8 +660,10 @@ function SM.ByDuration(db, range, char, now, extra, n)
       byItem[name] = it; R.items[#R.items + 1] = it
     end
     it.link = it.link or r.link
-    it.total = it.total + q
-    if code then it.byDuration[code][field] = it.byDuration[code][field] + q end
+    if code then -- the items' Units are the units with a known duration: the rest is in the Unknown row
+      it.total = it.total + q
+      it.byDuration[code][field] = it.byDuration[code][field] + q
+    end
   end
   for _, s in ipairs(S.sales) do add(s, "sold") end
   for _, f in ipairs(S.fails) do
@@ -669,6 +681,9 @@ function SM.ByDuration(db, range, char, now, extra, n)
     if a.total ~= b.total then return a.total > b.total end
     return a.name < b.name
   end)
+  for i = #R.items, 1, -1 do
+    if R.items[i].total == 0 then table.remove(R.items, i) end
+  end
   R.count = #R.items
   for i = #R.items, (n or SM.TOP_ITEMS) + 1, -1 do R.items[i] = nil end
   for _, it in ipairs(R.items) do
@@ -747,7 +762,7 @@ function SM.Overview(db, range, char, now, extra, st, bt, tts)
     avgNetPerDay = m.avgNetPerDay, bestDay = m.bestDay, worstDay = m.worstDay,
     soldCount = T.soldCount, soldQty = T.soldQty, avgSale = mean(m.gross, T.soldCount),
     avgUnit = mean(m.gross, T.soldQty), uniqueItemsSold = unique,
-    posts = L.posts, expiredCount = L.expiredCount, cancelledCount = L.cancelledCount,
+    posts = L.posts, postUnits = L.postUnits, expiredCount = L.expiredCount, cancelledCount = L.cancelledCount,
     expiredQty = L.expiredQty, cancelledQty = L.cancelledQty, saleRate = L.saleRate,
     cancelRate = L.cancelRate, expiryRate = L.expiryRate,
     activeListings = Q.OpenListings(db, now, char, extra),
@@ -759,7 +774,7 @@ function SM.Overview(db, range, char, now, extra, st, bt, tts)
     bestPostHour = bt.bestHour, bestPostWeekday = bt.bestWeekday,
     biggestSale = rec.biggestSale, mostSold = rec.mostSold, mostProfitable = rec.mostProfitable,
     streak = rec.streak, distinctItems = rec.distinctItems, activeChars = rec.activeChars,
-    chars = #st.chars, topChar = SM.PerCharacter(db, range, char, now, extra)[1],
+    chars = #st.chars, topChar = SM.TopCharacter(db, range, char, now, extra),
     tags = #(st.tags or {}), topTag = (st.tags or {})[1],
     empty = st.empty,
   }

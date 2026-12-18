@@ -57,8 +57,8 @@ return {
       { "Held", "Bags, bank, mail, postings" },
       { "Counted", "Price and cost known" },
       { "Value after AH cut", "Held units at the 14-day median, after the AH cut" },
-      { "Days to turn", "Weighted by gold" },
-      { "Underwater", "Value after AH cut under break-even" },
+      { "Days to turn", "Days your own sale rate needs to sell it all, weighted by gold" },
+      { "Underwater", "Underwater: the value after the AH cut is under break-even, so selling now loses money" },
     }) do
       local row = kvRow(P, cap, d[1])
       if P.expect(row, "the Capital list has a row '" .. d[1] .. "'") then

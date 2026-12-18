@@ -632,6 +632,22 @@ function U.CoinsShort(copper)
   return (neg and "-" or "") .. out
 end
 
+-- A day "YYYY-MM-DD" as the client writes short dates in the player's region (FormatShortDate); the same ISO text
+-- when the client has none.
+function U.DayText(ymd)
+  local y, m, d = tostring(ymd or ""):match("^(%d+)-(%d+)-(%d+)$")
+  if not y then return tostring(ymd or "") end
+  if FormatShortDate then return FormatShortDate(tonumber(d), tonumber(m), tonumber(y)) end
+  return ymd
+end
+
+-- EditBoxOnEnterPressed of a StaticPopup with an edit box: Enter presses its Accept button when that is enabled.
+function U.PopupEnter(box)
+  local popup = box:GetParent()
+  local accept = popup and popup.button1
+  if accept and accept:IsEnabled() then accept:Click() end
+end
+
 -- CoinsShort in one unit, for chart axes and narrow money cells: under 1g "45s" (copper dropped) or "12c". Rounded
 -- down like the gold steps. Never for a price the player acts on.
 function U.CoinsUnit(copper)

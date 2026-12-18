@@ -205,7 +205,7 @@ return {
       P.open("stats")
       local page = P.view().pages.stats
       P.click(page.rows.flips)
-      P.see("Open positions", "Flips lists the bought sword as an open position")
+      P.see(A.L["Open positions"]:upper(), "Flips lists the bought sword as an open position")
       local lot
       for _, o in ipairs(A.Flips.Compute(db, "all", nil, time()).open) do if o.itemID == SWORD then lot = o end end
       P.eq(lot and lot.priceKey, GR, "the open lot is priced at the Bear's own key")

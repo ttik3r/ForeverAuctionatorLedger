@@ -88,6 +88,7 @@ Everything Forever Auctionator Ledger does, by area. The [README](../README.md) 
 - Before & after: Stats > Before & after asks whether prices moved after a date. Pick a date in the dropdown (yours, added with Add date... in either order, "2026-12-05 Raid release", or `/fal phase add YYYY-MM-DD label`; or a game event) and it compares the median price and listed quantity of your watched items (the first 15 pinned on the Market page, else your 10 best sellers) in the 7 days after it with the 7 days before (needs 3 recorded days on each side). Markers also show as dashed vertical lines on the Market price chart.
 - Events: the Darkmoon Faire weeks (from its monthly rule) and the raid unlock show on their own as markers on the Market chart and in Stats > Before & after, next to yours; you cannot remove them.
 - Buyers and auction lengths: Stats > Buyers & sellers lists your top buyers (from your sales, with their sales) and top sellers (from your purchases, with your buys), units, gold and share; your own characters and blank names are left out. Stats > When to post > By auction length shows sold, expired, cancelled and lost units and the sell-through for 2, 8 and 24 hour postings, overall and for your top items.
+- Stats says what its figures are: hover a list row for its figure's meaning, Failed postings leads with the total lost, By item has a legend for `*` and `!`, Selling speed dims rows under 3 sales, and Enter confirms a name or cost popup.
 
 ## Alerts and chat
 

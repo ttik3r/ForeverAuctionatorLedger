@@ -2714,7 +2714,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   t1, c1 = head("listings"); eq(t1, "78%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
-  eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
+  eq((head("timing")), "-", "timing headline is the page's own (ExtraHead), not Stats.Headline")
   eq((head("chars")), "-", "characters headline without net worth data")
   do
     local g = A.DB.Get()

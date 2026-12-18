@@ -50,6 +50,7 @@ StaticPopupDialogs["FAL_NEW_GROUP"] = {
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
+  EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
   OnAccept = function(self, data)
     local s = settings()
     local id, why = W.Create(s, boxText(self))
@@ -65,6 +66,7 @@ StaticPopupDialogs["FAL_RENAME_GROUP"] = {
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
+  EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
   OnAccept = function(self, data)
     local ok, why = W.Rename(settings(), data.id, boxText(self))
     if not ok then A.Print(why); return end
@@ -93,6 +95,7 @@ StaticPopupDialogs["FAL_MARKET_RANGE"] = {
   button1 = ACCEPT or "Accept",
   button2 = CANCEL or "Cancel",
   hasEditBox = true,
+  EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
   OnShow = function(self, data)
     local box = editBoxOf(self)
     if box and data and data.current then

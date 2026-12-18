@@ -2591,6 +2591,36 @@ do
       sp:Refresh(); tickSeconds(0.2)
     end
   end
+  do -- FAL-634: Stats says what its figures and marks are
+    local function hoverTip(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
+    check(hoverTip(sp.rows.money):find("Net gold in this range", 1, true), "a Stats list row's tooltip glosses its figure")
+    do -- every row that shows a figure says what it is: its tooltip carries a line besides the title
+      for _, d in ipairs(A.Stats.SECTIONS) do
+        local row = sp.rows[d.key]
+        local head = plain(row.headText)
+        if row:IsShown() and head ~= "" and head ~= "-" then
+          check(row.headTip and hoverTip(row):find(row.headTip, 1, true), "the " .. d.key .. " row shows '" .. head .. "' but its tooltip does not say what that is")
+        end
+      end
+    end
+    check(hoverTip(sp.rows.fees):find("Fees paid", 1, true), "Fees' row tooltip says what its figure sums")
+    check(sp.rows.blackwater.headTip and sp.rows.flips.headTip and sp.rows.crafts.headTip, "Blackwater, Flips and Crafts rows always have a tip")
+    click(sp.rows.overview, "stats Overview for the glosses"); tickSeconds(0.2)
+    local seen = visibleTexts()
+    check(seen:find("with activity", 1, true), "Overview counts days with activity, not active days")
+    click(sp.rows.losses, "stats Failed postings for the glosses"); tickSeconds(0.2)
+    check(visibleTexts():find("Lost in total", 1, true), "Failed postings leads with the total lost")
+    click(sp.rows.items, "stats By item for the glosses"); tickSeconds(0.2)
+    check(visibleTexts():find("stop posting: it keeps losing deposits", 1, true), "By item explains its * and ! marks")
+    -- Enter in a popup's box presses its enabled first button
+    local pressed = 0
+    local fake = { GetParent = function(self) return self.parent end, parent = { button1 = { IsEnabled = function() return true end, Click = function() pressed = pressed + 1 end } } }
+    StaticPopupDialogs.FAL_NEW_TAG.EditBoxOnEnterPressed(fake)
+    check(pressed == 1, "Enter in the New tag popup presses its OK button")
+    fake.parent.button1.IsEnabled = function() return false end
+    StaticPopupDialogs.FAL_NEW_TAG.EditBoxOnEnterPressed(fake)
+    check(pressed == 1, "Enter does nothing while OK is disabled")
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")

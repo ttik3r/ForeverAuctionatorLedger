@@ -291,7 +291,7 @@ function UI.BuildResults(page, ctx, section, H)
       if not c then return "-", "dim" end
       return A.Results.ImpactText(c, A.Util.CoinsUnit), c.perWeek and "green" or "gold" -- the narrow headline: no copper
     end
-    return prevHead and prevHead(self, key)
+    if prevHead then return prevHead(self, key) end -- every value: the colour and the tip too
   end
   function page:ExtraDetail(key, st)
     if key == "results" then

@@ -72,7 +72,7 @@ return {
     P.click(page.rows.timing)
     P.click(L["Sale rate by posting time"])
     P.wait(0.2)
-    P.see(P.Ids.plain(L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."]
+    P.see(P.Ids.plain(L["Bar: share sold. Number: postings. Short grey bar: under %s postings, or under %s sold or expired, too few to rank."]
       :format(A.StatsMore.MIN_POSTS, A.StatsMore.MIN_FINISHED)), "the When to post note shows both minimums")
     P.look("When to post note")
   end,

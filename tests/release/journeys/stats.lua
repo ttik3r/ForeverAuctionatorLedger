@@ -66,8 +66,8 @@ return {
       local page = P.view().pages.stats
       P.step("the optional reports wait to be opened")
       for _, key in ipairs({ "flips", "crafts", "blackwater" }) do
-        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "-",
-          "the unopened " .. key .. " entry shows a dash")
+        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "...",
+          "the unopened " .. key .. " entry shows it is not calculated yet")
       end
       P.look("stats overview before opening optional reports")
       for _, d in ipairs(A.Stats.SECTIONS) do
@@ -413,6 +413,18 @@ return {
           "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")
         P.look("stats list crafts " .. v)
       end
+      P.step("no crafting time recorded: the list shows the units crafted and says so")
+      P.click(page.rows.money)
+      P.game("the crafting sessions have no pace", function()
+        A.CraftLoop.Compute = function(...)
+          local R = compute(...)
+          if R and #R.items > 0 then R.perHour = nil end
+          return R
+        end
+        A.UI.ChangedNow()
+      end)
+      P.click(page.rows.crafts)
+      P.eq(page.rows.crafts.headTip, A.L["Units crafted: no crafting time recorded"], "the Crafts row explains a units figure")
       A.CraftLoop.Compute = compute
     end,
   },
