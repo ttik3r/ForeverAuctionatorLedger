@@ -109,10 +109,10 @@ return {
       end
       P.pick("All characters")
 
-      P.step("open Money and Activity from the summary")
+      P.step("open Gold flow and Activity from the summary")
       P.click(page.sourceRows[1])
       P.eq(view.page, "stats", "clicking a gold source opens Stats")
-      P.see("Money")
+      P.see("Gold flow")
       P.look("Stats after clicking a source")
       P.open("ledger")
       P.expect(rawget(view.pages, "activity") == nil, "the unvisited Activity page is still not built")
