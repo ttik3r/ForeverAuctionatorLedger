@@ -310,6 +310,7 @@ function UI.CreateLedgerView(parent, opts)
   local filters = S.Button(nav, L["Filters"], 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db, realm = A.DB.Get(), A.Util.Ruleset()
+      root:CreateTitle(L["Character"])
       root:CreateRadio(L["All characters"], function() return not UI.state.char end,
         function() UI.state.char = nil; UI.ChangedNow() end)
       for _, c in ipairs(Q.Chars(db, realm)) do
@@ -317,6 +318,7 @@ function UI.CreateLedgerView(parent, opts)
           function() UI.state.char = c; UI.ChangedNow() end)
       end
       root:CreateDivider()
+      root:CreateTitle(L["Auction house"])
       root:CreateRadio(L["All available"], function() return not UI.state.ah end,
         function() UI.state.ah = nil; UI.ChangedNow() end)
       for _, k in ipairs(Q.AuctionHouses(db, realm, UI.state.char)) do

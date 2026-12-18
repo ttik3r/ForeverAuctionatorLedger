@@ -62,13 +62,18 @@ function UI.BuildResults(page, ctx, section, H)
   local rs = section("results")
   rs.Data = data
 
-  -- ## What to change this week
-  H.subheading(rs, L["What to change this week"], 0, 0)
+  -- ## What to change (gold lost per week, last 30 days) and the aged stock to sell (a value, held now): two lists,
+  -- so a stack's value never ranks against a weekly leak (placed by place())
+  H.subheading(rs, L["What to change, last 30 days"], 0, 0)
   rs.changes = {}
   for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, H.openMarket) end
   local noChange = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
-  noChange:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -26)
   noChange:SetText(L["Nothing to change"])
+  local agedHead = H.subheading(rs, L["Aged stock to sell, held now"], 0, 0)
+  rs.aged = {}
+  for i = 1, CHANGE_ROWS do rs.aged[i] = changeRow(rs, H.openMarket) end
+  local noAged = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
+  noAged:SetText(L["No stock held over %d days"]:format(A.Results.AGE_DAYS))
 
   -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
   local stopHead = H.subheading(rs, L["Stop posting, last 30 days"], 0, 0)
@@ -137,7 +142,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "cancelled", label = L["Deposits lost on cancel"] },
     { key = "fees", label = L["Cancel fees"] },
     { key = "total", label = L["Total"] },
-    { key = "agedCost", label = L["Aging stock (%s+d), at cost"]:format(A.Results.AGE_DAYS) },
+    { key = "agedCost", label = L["Aging stock held now (%s+d), at cost"]:format(A.Results.AGE_DAYS) },
     { key = "agedValue", label = L["Aging stock, at market value"], indent = 10 },
   }, 22)
   local buckets = S.Text(drain, S.FONT_SMALL, "LEFT", C.muted)
@@ -148,16 +153,27 @@ function UI.BuildResults(page, ctx, section, H)
   -- when the section is too short for it and the drains below, but never fewer than it has up to STOP_ROWS.
   local function place()
     local ch = S.RowH(CHANGE_H, S.Fonts.small)
-    local y = 22
-    for i, r in ipairs(rs.changes) do
-      local h = ch
-      if r:IsShown() then h = math.max(ch, math.ceil(r.text:GetStringHeight() or 0) + 4) end
-      r:SetHeight(h)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -y)
-      r:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -y)
-      y = y + h
+    -- a list's shown rows, one row's room for its empty line when it has none
+    local function rows(list, none, y)
+      local shown = false
+      for _, r in ipairs(list) do
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -y)
+        r:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -y)
+        if r:IsShown() then
+          local h = math.max(ch, math.ceil(r.text:GetStringHeight() or 0) + 4)
+          r:SetHeight(h)
+          y, shown = y + h, true
+        end
+      end
+      none:ClearAllPoints()
+      none:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -(y + 4))
+      return shown and y or y + ch
     end
+    local y = rows(rs.changes, noChange, 22) + 10
+    agedHead:ClearAllPoints()
+    agedHead:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -y)
+    y = rows(rs.aged, noAged, y + 22)
     local stopY = y + 10
     stopHead:ClearAllPoints()
     stopHead:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -stopY)
@@ -216,17 +232,21 @@ function UI.BuildResults(page, ctx, section, H)
   function rs.Refresh()
     cache = {}
     local R = data()
-    -- Changes
-    for i, row in ipairs(rs.changes) do
-      local c = R.changes[i]
-      row.d = c
-      row:SetShown(c ~= nil)
-      if c then
-        row.text:SetText(S.Color(i .. ".", "muted") .. "  " .. UI.ResultsChangeText(c) .. "  " .. S.Color(c.reason, "dim"))
-        row.impact:SetText(S.Color(A.Results.ImpactText(c), c.perWeek and "green" or "gold"))
+    -- Changes and aged stock
+    local function fill(list, rowsOf, none)
+      for i, row in ipairs(list) do
+        local c = rowsOf[i]
+        row.d = c
+        row:SetShown(c ~= nil)
+        if c then
+          row.text:SetText(S.Color(i .. ".", "muted") .. "  " .. UI.ResultsChangeText(c) .. "  " .. S.Color(c.reason, "dim"))
+          row.impact:SetText(S.Color(A.Results.ImpactText(c), c.perWeek and "green" or "gold"))
+        end
       end
+      none:SetShown(#rowsOf == 0)
     end
-    noChange:SetShown(#R.changes == 0)
+    fill(rs.changes, R.changes, noChange)
+    fill(rs.aged, R.aged, noAged)
     -- Stop posting
     stopList:SetRows(R.stop.rows)
     stopSum:SetText(#R.stop.rows > 0 and L["%s, %s lost"]:format(H.plural(#R.stop.rows, L["item"], L["items"]), U.CoinsShort(R.stop.lost)) or "")
@@ -265,7 +285,7 @@ function UI.BuildResults(page, ctx, section, H)
   function page:ExtraHead(key)
     if key == "results" then
       cache = {}
-      local c = data().changes[1]
+      local c = A.Results.Top(data())
       if not c then return "-", "dim" end
       return A.Results.ImpactText(c, A.Util.CoinsUnit), c.perWeek and "green" or "gold" -- the narrow headline: no copper
     end

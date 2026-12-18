@@ -232,10 +232,28 @@ return function(A, eq, fresh, NOW)
   eq(ag.rows[1].itemID, 201, "most gold first")
   eq(ag.rows[2].itemID, 202, "unpriced row sorts by cost")
   eq(ag.rows[1].age, 40 * DAY, "row age = oldest unit")
-  eq(#R.changes, 3, "top changes capped")
-  eq(R.changes[1].kind, "aged", "aged stock change"); eq(R.changes[1].impact, 700, "impact = market value")
-  eq(R.changes[2].impact, 400, "unpriced impact = cost")
-  eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(700), "stock impact has no per-week")
+  eq(#R.changes, 0, "no stop-posting row: nothing in the weekly list")
+  eq(#R.aged, 3, "aged stock has its own list")
+  eq(R.aged[1].kind, "aged", "aged stock to sell"); eq(R.aged[1].impact, 700, "impact = market value")
+  eq(R.aged[2].impact, 400, "unpriced impact = cost")
+  eq(RS.ImpactText(R.aged[1]), A.Util.CoinsShort(700), "stock impact has no per-week")
+  eq(RS.Top(R), R.aged[1], "no weekly change: the tile shows the top aged stock")
+
+  -- Bound units cannot go on the AH (FAL-629): aging stock, never stock to sell.
+  db.inv[CHAR].bags[205] = 2
+  db.inv[CHAR].bound = { bags = { [205] = 2 } }
+  table.insert(db.purchases, { id = id(), t = NOW - 25 * DAY, char = CHAR, itemID = 205, itemName = "Item 205", qty = 2, price = 5000 })
+  R = compute(WEEK, { valueOf = function(i) return values[i] end })
+  local boundRow
+  for _, r in ipairs(R.drains.aging.rows) do if r.bound then boundRow = r end end
+  eq(boundRow and boundRow.itemID, 205, "bound units are aging stock")
+  eq(boundRow and boundRow.cost > 700, true, "worth more than the top free stock")
+  local listed = false
+  for _, c in ipairs(R.aged) do listed = listed or c.itemID == 205 end
+  eq(listed, false, "bound units are not stock to sell")
+  eq(R.aged[1].impact, 700, "the top aged stock is the free units")
+  db.inv[CHAR].bags[205], db.inv[CHAR].bound = nil, nil
+  table.remove(db.purchases)
 
   -- Changes across kinds: a weekly loss outranks smaller aged stock.
   for _ = 1, 5 do expire(post(120, { deposit = 1000 })) end
@@ -247,7 +265,9 @@ return function(A, eq, fresh, NOW)
   eq(RS.ImpactText({ impact = 6287, perWeek = true }, A.Util.CoinsUnit), A.Util.CoinsUnit(6287) .. "/week",
     "the Stats section list's narrow text: under 1g the copper is dropped")
   eq(RS.ImpactText({ impact = 6287, perWeek = true }), A.Util.CoinsShort(6287) .. "/week", "elsewhere the copper stays")
-  eq(R.changes[2].impact, 700, "then the aged stock")
+  eq(R.changes[2], nil, "aged stock never ranks against a weekly loss")
+  eq(R.aged[1].impact, 700, "it stays in its own list")
+  eq(RS.Top(R), R.changes[1], "the tile shows the weekly change first")
 
   -- Flip lots no longer held (crafted into products, used, vendored, destroyed) are no aged stock: open lots
   -- are capped per item at the units held, the newest lots kept.

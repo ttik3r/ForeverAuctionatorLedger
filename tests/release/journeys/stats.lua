@@ -236,14 +236,21 @@ return {
       amounts("smallest window")
       P.look("stats characters sorted by gear")
 
-      P.step("the Ledger change tile names the aging-stock item")
+      P.step("the Ledger Next move tile names the top weekly change; its tooltip lists the aging stock")
       local potion = "Greater Nature Protection Potion"
       local function tile(label)
         P.eq(view.page, "ledger", label .. ": the Ledger tab opens")
-        local sub = view.pages.ledger.tiles[5].sub
-        P.expect(words(sub:GetText()) == potion, label .. ": the change tile's sub line names the item, got " .. words(sub:GetText()))
-        P.expect(fits(P, sub), label .. ": the change tile shows the item name whole")
-        P.see(potion, label .. ": the item name is drawn on the tile")
+        local t = view.pages.ledger.tiles[5]
+        local ch = view.pages.ledger.change
+        local top = A.Results.Top({ changes = ch.changes or {}, aged = ch.aged or {} })
+        local name = top and top.itemName or "?"
+        P.expect(top and top.perWeek, label .. ": the tile's change is a weekly one (FAL-629: weekly changes come first)")
+        P.expect(words(t.sub:GetText()):find(name, 1, true), label .. ": the tile's sub line names " .. name .. ", got " .. words(t.sub:GetText()))
+        P.expect(fits(P, t.sub), label .. ": the tile shows its sub line whole")
+        local tip = words(P.hover(t) or "")
+        P.expect(tip:find("Aged stock to sell, held now", 1, true) and tip:find(potion, 1, true),
+          label .. ": the tile's tooltip lists the aging " .. potion .. " under its heading", tip)
+        P.unhover()
         P.look(label .. " change tile")
       end
       P.open("ledger")

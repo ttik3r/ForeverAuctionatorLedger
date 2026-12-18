@@ -1327,7 +1327,9 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
     end
     check(has("Net"), where .. ": the Net tile does not name the range")
     if lp:Layout() == "detailed" then
-      check(has("Next move") or has("Next"), where .. ": the Next move tile does not name the range")
+      local nt = plain(lp.tiles[5].label:GetText())
+      check(nt == "Next move" and not has("Next move") and not has("Next"),
+        where .. ": the Next move tile should name no range (its lists are the last 30 days and held now): " .. nt)
     end
     check(titled(lp.panels[2], "Profit curve", "Profit"), where .. ": the Profit curve does not name the range")
     check(titled(lp.panels[3], "Where gold came from", "Sources"), where .. ": where gold came from does not name the range")
@@ -2002,8 +2004,13 @@ do
     local saved = A.DeskData.Layout(st, pro)
     click(lp.layoutButtons.detailed, "Detailed layout"); tickSeconds(0.3)
     local sub = lp.tiles[5].sub
-    check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
-      "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+    local top = lp.change.changes[1] or lp.change.aged[1] -- Results.Top: a weekly leak, else aged stock
+    check(top and sub:GetText():find(top.itemName, 1, true) and fits(sub),
+      "Ledger: the change tile should show its item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+    lp.change:GetScript("OnEnter")(lp.change); local tt = tipText(); GameTooltip:Hide()
+    check((not lp.change.changes[1] or tt:find("What to change, last 30 days", 1, true))
+      and (not lp.change.aged[1] or tt:find("Aged stock to sell, held now", 1, true)) and not tt:find("Next move ·", 1, true),
+      "Ledger: the change tile's tooltip should head each list like Results and name no range")
     click(lp.layoutButtons[saved], "restore home layout"); tickSeconds(0.3)
   end
 
@@ -2333,11 +2340,24 @@ do
   do -- Results: the four parts
     click(sp.rows.results, "stats results"); tickSeconds(0.05); checkNoErrors("stats results")
     local t = visibleTexts()
-    for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
+    for _, h in ipairs({ "What to change, last 30 days", "Aged stock to sell, held now", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock held now" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
     end
     local R = sp.sections.results.Data()
-    check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
+    check(R and R.stop and R.earners and R.drains and R.changes and R.aged, "Results data has no parts")
+    -- FAL-629: aged stock is a list of its own (a value), never in the weekly list
+    for _, c in ipairs(R.changes) do check(c.perWeek, "What to change lists a figure that is not per week: " .. tostring(c.itemName)) end
+    for _, c in ipairs(R.aged) do check(c.kind == "aged" and not c.perWeek, "the aged stock list has a weekly figure") end
+    local ag = sp.sections.results.aged[1]
+    check(R.aged[1] and ag:IsVisible(), "the playground has no aged stock to sell on Results")
+    if R.aged[1] and ag:IsVisible() then
+      check((ag.impact:GetText() or ""):find("/week", 1, true) == nil, "an aged stock row reads per week")
+      local peek, realPeek = nil, A.UI.PeekItem
+      A.UI.PeekItem = function(key) peek = key end
+      click(ag, "aged stock row"); tickSeconds(0.2)
+      A.UI.PeekItem = realPeek
+      check(peek == tostring(R.aged[1].itemID), "clicking an aged stock row does not open its item: " .. tostring(peek))
+    end
   end
   do -- Vs market: undercut regret, shown only past the sample gate
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
@@ -2405,6 +2425,39 @@ do
     local _, wb = ch.worthList.frame:GetRect()
     local _, cb = ch:GetRect()
     check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
+  end
+  do -- FAL-632: the Stats header names the auction house picked in Filters; Capital, Characters and Before & after say what they cover
+    local range = A.UI.RANGE_NAME[A.UI.Range()]
+    local function header() return plain(sp.header.sub:GetText()) end
+    local function open(row, what) click(sp.rows[row], what); tickSeconds(0.2); checkNoErrors(what) end
+    open("money", "stats Money (header)")
+    check(header():find(range, 1, true) and header():find(A.L["all characters"], 1, true), "the header reads the range and all characters: " .. header())
+    check(not header():find(" AH", 1, true), "the header names no auction house before one is picked: " .. header())
+    local entries = openMenu(view.filters, "Filters menu (Stats header)")
+    check(menuEntry(entries, A.L["Character"]) and menuEntry(entries, A.L["Auction house"]), "the Filters menu has no Character and Auction house headers")
+    local ahEntry
+    for _, k in ipairs({ "Alliance", "Horde", "Blackwater" }) do ahEntry = ahEntry or menuEntry(entries, A.L[k]) end
+    check(ahEntry, "the Filters menu lists no auction house")
+    if ahEntry then
+      click(ahEntry, "Filters: pick an auction house"); tickSeconds(0.3); checkNoErrors("stats header auction house")
+      local chip = A.L["%s AH"]:format(A.UI.AH_LABEL[A.UI.state.ah])
+      check(header():find(range, 1, true) and header():find(chip, 1, true) and header():find(A.L["all characters"], 1, true),
+        "the header should name the range, '" .. chip .. "' and all characters: " .. header())
+      open("capital", "stats Capital (header)")
+      check(header():find(A.L["Stock now"], 1, true) and header():find(A.L["all characters"], 1, true), "Capital's header should read Stock now and the character: " .. header())
+      check(not header():find(range, 1, true) and not header():find(chip, 1, true), "Capital follows neither the range nor the auction house: " .. header())
+      open("chars", "stats Characters (header)")
+      check(header():find(A.L["Net worth now"], 1, true) and header():find(range, 1, true) and header():find(chip, 1, true), "Characters' header should read Net worth now, the range and the auction house: " .. header())
+      open("flips", "stats Flips (header)")
+      check(header():find(range, 1, true) and not header():find(chip, 1, true), "Flips follows the range but not the auction house: " .. header())
+      open("crafts", "stats Crafts (header)")
+      check(header():find(range, 1, true) and header():find(chip, 1, true), "Crafts follows the range and the auction house its sales are on: " .. header())
+      open("phases", "stats Before & after (header)")
+      check(header():find(A.L["Account-wide"], 1, true), "Before & after's header should read Account-wide: " .. header())
+      check(not header():find(range, 1, true) and not header():find(chip, 1, true) and not header():find(A.L["all characters"], 1, true), "Before & after follows no range, auction house or character: " .. header())
+      click(menuEntry(openMenu(view.filters, "Filters menu (Stats header, clear)"), "All available"), "Filters: all auction houses"); tickSeconds(0.3)
+      check(not header():find(" AH", 1, true), "the header drops the auction house with All available: " .. header())
+    end
   end
   do -- FAL-463: the Results Best earners list empties for a character with only quest gold; Show all brings the rows and clears the pick
     local rs, char0, range0, db = sp.sections.results, A.UI.state.char, A.UI.Range(), A.DB.Get()
