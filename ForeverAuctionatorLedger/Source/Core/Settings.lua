@@ -356,7 +356,7 @@ SE.NO_CONTROL = {
   window = "window position (General > Window > Reset window)",
   windowSize = "window size (General > Window > Reset window)",
   minimap = "minimap button position (drag it)",
-  phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
+  phaseMarkers = "Stats > Before & after: the Add date... and Remove buttons (not a Settings control)",
   raidTargets = "key of the removed Targets (raid prep counts), dropped by DB.MigrateSettings",
   sniperStockCap = "key of the removed Targets (the Sniper's stock cap), dropped by DB.MigrateSettings",
   quietV1 = "one-time upgrade flag",
@@ -579,7 +579,7 @@ function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
   { key = "watchGroups", label = L["Watch groups and their items"] },
-  { key = "phaseMarkers", label = L["Phase markers"] },
+  { key = "phaseMarkers", label = L["Before & after dates"] },
   { key = "ignoredChars", label = L["Ignored characters"] },
   { key = "goblinomics", label = L["Goblinomics"] },
   { key = "setupDone", label = L["First-time setup done"], gone = L["First-time setup runs again"] },

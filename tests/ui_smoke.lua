@@ -2397,59 +2397,67 @@ do
     A.UI.state.char = "Nobody-Nowhere"
     sp:Refresh(); tickSeconds(0.3)
   end
-  do -- Phases stays usable with no records: markers and their empty states
-    click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
-    check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
-    local t = visibleTexts()
-    check(t:find("Raids open", 1, true), "Phases does not list the raid marker the v5 migration wrote")
-    -- markers are edited here (AHL-175): the buttons ask, the popups write
-    local sset_ = A.DB.Get().settings
-    local ph = sp.sections.phases
-    local shown, realShow = {}, StaticPopup_Show
-    StaticPopup_Show = function(which, text, _, data) shown[#shown + 1] = { which = which, text = text, data = data } end
-    click(visibleButton("Add marker..."), "add a phase marker")
-    check(shown[#shown] and shown[#shown].which == "FAL_ADD_MARKER", "Add marker... should open the marker popup")
-    local box = { editBox = { GetText = function() return "2026-12-20 Test marker" end } }
-    StaticPopupDialogs.FAL_ADD_MARKER.OnAccept(box)
-    local found
-    for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
-    check(found, "the marker popup should add the marker")
-    check(visibleButton("Remove marker...") and visibleButton("Remove marker..."):IsEnabled(), "Remove marker... is off with a marker to remove")
-    StaticPopupDialogs.FAL_REMOVE_MARKER.OnAccept(nil, found.id)
-    found = nil
-    for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
-    check(not found, "the remove popup should drop the marker")
-    StaticPopup_Show = realShow
-    -- many markers (AHL-169): the before/after list moves down under the marker list and its Compare button; the list
-    -- shows a window of markers, so 25 of yours plus the event markers still leave the compare block its room
-    local manyM = {}
-    for i = 1, 25 do manyM[i] = A.Phases.Add(sset_, string.format("2026-10-%02d", i), "Many markers check " .. i) end
-    local w0, h0 = win:GetSize()
-    win:SetSize(840, 498)
-    for _, offset in ipairs({ 0, 2 }) do
-      A.UI.Skin.ApplyTextSize(offset); ph.Refresh(); tickSeconds(0.3)
-      local cyc, head
-      for _, e in ipairs(PG.frameOrder()) do local f = e.f
-        if f._cname == "Button" and visible(f) and f._fs and (f._fs:GetText() or ""):find("^Compare around") then cyc = f end
-      end
-      for _, child in ipairs({ ph:GetChildren() }) do
-        for _, r in ipairs({ child:GetRegions() }) do
-          if r._cname == "FontString" and r:IsShown() and (r:GetText() or ""):upper():find("^BEFORE AND AFTER") then head = r end
-        end
-      end
-      check(cyc and head, "Phases: no Compare button or Before and after heading with many markers at +" .. offset)
-      if cyc and head then
-        local _, cb = cyc:GetRect()
-        local _, hb, _, hh = head:GetRect()
-        check(cb >= hb + hh, string.format("Phases: the Compare button (bottom %.0f) sits over the Before and after heading (top %.0f) with %d markers at text size +%d",
-          cb, hb + hh, #A.Phases.All(sset_, time()), offset))
-        local vt = visibleTexts():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        check(vt:find(": Compare around steps through them", 1, true), "Phases: a long marker list does not say how many are hidden")
-        check(not vt:find("[^%d]0 earlier") and not vt:find("[^%d]0 later"), "Phases: the hidden-markers line names a side with none hidden")
-      end
+  do -- FAL-631: Before & after stays usable with no records: the date picker, Add date... and Remove
+    click(sp.rows.phases, "stats before & after (empty)"); tickSeconds(0.2); checkNoErrors("stats before & after empty")
+    check(sp.sections.phases:IsShown(), "Before & after is hidden when the range has no records")
+    local ph, sset_ = sp.sections.phases, A.DB.Get().settings
+    check(visibleTexts():find("Did prices move after a date?", 1, true), "Before & after does not say what it does")
+    local function entryText(m) return date("%Y-%m-%d", m.t) .. "  ·  " .. m.label end
+    local raid, event
+    for _, m in ipairs(A.Phases.All(sset_, time())) do
+      if m.event then event = event or m elseif m.label:find("^Raids open") then raid = m end
     end
-    for _, m in ipairs(manyM) do A.Phases.Remove(sset_, m.id) end
-    A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); ph.Refresh(); tickSeconds(0.3)
+    check(raid and event, "Before & after: no migrated raid marker or game event to pick")
+    -- the picker: your dates and the game's events under their own headings; picking one compares around it
+    local entries = openMenu(ph.picker.frame, "Before & after date picker")
+    local menuText = {}
+    for _, r in ipairs(entries) do menuText[#menuText + 1] = (r.txt:GetText() or ""):upper() end
+    menuText = table.concat(menuText, "\n")
+    check(menuText:find("YOUR DATES", 1, true) and menuText:find("GAME EVENTS", 1, true), "the date picker has no Your dates and Game events headings")
+    if raid and event then
+      click(menuEntry(entries, entryText(raid)), "pick the raid marker"); tickSeconds(0.2)
+      check(sp.phasesMarker == raid.id, "picking the raid marker does not compare around it")
+      check(ph.picker.frame:GetText() == entryText(raid), "the picker does not show the picked date")
+      check(ph.remove:IsEnabled(), "Remove is off for your own date")
+      check((ph.window.text:GetText() or "") ~= "", "no window line for the picked date")
+      click(menuEntry(openMenu(ph.picker.frame, "date picker again"), entryText(event)), "pick a game event"); tickSeconds(0.2)
+      check(sp.phasesMarker == event.id, "picking a game event does not compare around it")
+      check(not ph.remove:IsEnabled(), "Remove is on for a game event")
+    end
+    -- Add date...: a mistake keeps the text and says what to fix; a good entry adds the date and picks it
+    click(visibleButton("Add date..."), "Add date..."); tickSeconds(0.1)
+    local dlg = _G.FALAddDateFrame
+    check(dlg and dlg:IsShown(), "Add date... does not open its dialog")
+    if dlg and dlg:IsShown() then
+      local bad = "Test date 12/20/2026"
+      for ch in bad:gmatch(".") do PG.char(ch) end
+      click(dlg.ok, "Add with no date in the format"); tickSeconds(0.1)
+      check(dlg:IsShown(), "a bad entry closes the Add date dialog")
+      check(dlg.box:GetText() == bad, "a bad entry loses the typed text")
+      check(dlg.status:GetText() == "No date found: write it as 2026-12-05", "a bad entry does not say what to fix: " .. tostring(dlg.status:GetText()))
+      click(dlg.box.edit, "back into the Add date box")
+      for _ = 1, 10 do PG.key("Backspace") end
+      for ch in ("2026-12-20"):gmatch(".") do PG.char(ch) end
+      PG.key("Enter"); tickSeconds(0.3)
+      check(not dlg:IsShown(), "Enter on a good entry leaves the Add date dialog open")
+    end
+    local found
+    for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test date" and date("%Y-%m-%d", m.t) == "2026-12-20" then found = m end end
+    check(found, "the Add date dialog does not add the date, name before it")
+    if found then
+      check(sp.phasesMarker == found.id, "the added date is not the one compared around")
+      -- Remove asks first (the playground's StaticPopup is a stub: catch the ask, then accept it)
+      local shown, realShow = {}, StaticPopup_Show
+      StaticPopup_Show = function(which, text, _, data) shown[#shown + 1] = { which = which, text = text, data = data } end
+      click(ph.remove, "Remove the added date")
+      StaticPopup_Show = realShow
+      check(shown[1] and shown[1].which == "FAL_REMOVE_MARKER" and shown[1].data == found.id, "Remove does not ask about the picked date")
+      if shown[1] then StaticPopupDialogs.FAL_REMOVE_MARKER.OnAccept(nil, shown[1].data); tickSeconds(0.3) end
+      found = nil
+      for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test date" then found = m end end
+      check(not found, "accepting Remove does not drop the date")
+      checkNoErrors("before & after after removing the picked date")
+    end
   end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
@@ -8941,7 +8949,7 @@ do
   A.UI.OpenSettings("yours", "danger"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
-  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Phase markers", 1, true), "Reset everything lists phase markers as cleared")
+  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Before & after dates", 1, true), "Reset everything lists Before & after dates as cleared")
   check(dlg.clear:GetText():find("First-time setup runs again", 1, true), "Reset everything should say first-time setup runs again")
   click(visibleButton("Reset everything"), "dialog Reset everything")
   tickSeconds(0.3); checkNoErrors("reset everything")
@@ -15722,9 +15730,9 @@ do
       seen = seen + audit(skin .. " Settings " .. d.label, skin)
     end
     check(seen > 40, skin .. ": the audit saw too few buttons (" .. seen .. ")")
-    A.UI.ShowEntryDialog(); A.UI.ShowExport("a,b\n1,2", "Export"); A.UI.ShowTSMImport(); A.UI.ShowDataImport()
+    A.UI.ShowEntryDialog(); A.UI.ShowExport("a,b\n1,2", "Export"); A.UI.ShowTSMImport(); A.UI.ShowDataImport(); A.UI.ShowAddDate()
     PG.slash("/fal bug"); tickSeconds(0.3)
-    local dialogs = { "FALEntryFrame", "FALExportFrame", "FALImportFrame", "FALDataImportFrame", "FALBugReport" }
+    local dialogs = { "FALEntryFrame", "FALExportFrame", "FALImportFrame", "FALDataImportFrame", "FALBugReport", "FALAddDateFrame" }
     for _, name in ipairs(dialogs) do
       local d = _G[name]
       check(d and d:IsShown(), skin .. ": dialog " .. name .. " did not open")

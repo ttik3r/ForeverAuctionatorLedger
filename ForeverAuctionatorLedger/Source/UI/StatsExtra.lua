@@ -1019,8 +1019,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
   -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
-  -- Crafts and Blackwater need a calculation of their own and show "-" until the section has been opened (its data is
-  -- in page.cache).
+  -- Crafts, Blackwater and Before & after need a calculation of their own and show "-" until the section has been
+  -- opened (its data is in page.cache).
   function page:ExtraHead(key)
     local st, c = self.stats, self.cache
     if not st then return nil end
@@ -1054,11 +1054,20 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       if #d.items == 0 then return "-", "dim" end
       -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
       return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
+    elseif key == "phases" then
+      local top = self:PhasesTop()
+      if not top then return "-", "dim" end
+      local v = top.row.R.closePct
+      return string.format("%+.0f%%", v), v > 0 and "green" or v < 0 and "red" or "muted"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 
   function page:ExtraDetail(key, st)
     if key == "blackwater" then return A.L["%s on both AHs"]:format(plural(bwData().cand.count, A.L["item"], A.L["items"])) end
+    if key == "phases" then
+      local top = page:PhasesTop()
+      return top and A.L["Biggest move: %s"]:format(top.row.itemName) or ""
+    end
     local T, L = st.totals, st.listings
     if st.empty and (key == "overview" or key == "categories") then return "" end
     if key == "overview" then return plural(T.soldCount, A.L["sale"], A.L["sales"])

@@ -575,6 +575,15 @@ local function modePass(ctx, cell, pro, opts)
     dialog:Hide()
   end
 
+  -- FAL-631: Stats > Before & after's Add a date dialog, showing its error for a date in another format
+  A.UI.ShowAddDate()
+  local addDate = FALAddDateFrame
+  addDate.box:SetText("Raid release 12/05/2026")
+  addDate:Submit()
+  ctx.tick(1)
+  state("add a date", { addDate })
+  addDate:Hide()
+
   -- The bug report, with the longest area and problem labels picked and a typed line
   A.UI.ShowBugReport(A.BugReport.Env())
   local bug = FALBugReport
