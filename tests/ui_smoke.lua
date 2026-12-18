@@ -1646,14 +1646,16 @@ do -- FAL-637: at the smallest window and the largest text the section list keep
     return n
   end
   local lists = { { "results", "Best earners", function(s) return s.earnList end }, { "capital", "Capital items", function(s) return s.itemList end },
-    { "phases", "Phases before and after", function(s) return s.compareList end } }
+    { "phases", "Before & after", function(s) return s.list end } }
   for _, e in ipairs(lists) do
     openSection(e[1])
     local s = sp.sections[e[1]]
     local list = e[3](s)
     check(#list.rows >= 5, "the test needs 5 rows in " .. e[2] .. ", has " .. #list.rows)
     check(rowsShown(list) >= 5, string.format("%s at 840x498, largest text: %d rows shown, want at least 5", e[2], rowsShown(list)))
-    check(s.scroll:GetVerticalScrollRange() > 0, e[2] .. " at 840x498, largest text should scroll the section")
+    if e[1] ~= "phases" then -- Before & after's compact header leaves its list the room already
+      check(s.scroll:GetVerticalScrollRange() > 0, e[2] .. " at 840x498, largest text should scroll the section")
+    end
     for _ = 1, 30 do sectionWheel(s.scroll, 1) end
     check(s.scroll:GetVerticalScroll() == 0, e[2] .. ": the section should scroll back to its top")
     for _ = 1, 30 do sectionWheel(s.scroll, -1) end
@@ -1698,6 +1700,16 @@ do -- FAL-637: at the smallest window and the largest text the section list keep
       emptyWhole(e[3](s), e[2])
       for _ = 1, 30 do sectionWheel(s.scroll, -1) end
       emptyWhole(e[3](s), e[2] .. " scrolled")
+    end
+    do -- Before & after with no date to compare around
+      local all = A.Phases.All
+      A.Phases.All = function() return {} end
+      openSection("phases"); sp:Select("phases"); tickSeconds(0.3)
+      local s = sp.sections.phases
+      emptyWhole(s.list, "Before & after with no date")
+      for _ = 1, 30 do sectionWheel(s.scroll, -1) end
+      emptyWhole(s.list, "Before & after with no date, scrolled")
+      A.Phases.All = all
     end
     table.remove(db.other); A.Data.Changed()
     A.UI.SetRange(range0); A.UI.state.char = char0; A.UI.ChangedNow(); tickSeconds(0.3)
