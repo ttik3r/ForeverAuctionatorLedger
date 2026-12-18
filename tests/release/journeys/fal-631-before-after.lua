@@ -46,6 +46,7 @@ return {
     P.step("Stats > Before & after says what it asks")
     P.open("stats")
     local page = P.view().pages.stats
+    P.eq(P.Ids.plain(page.rows.phases.head:GetText() or ""), "-", "the Stats list leaves Before & after at - until it is opened")
     P.click(page.rows.phases)
     P.wait(0.2)
     P.see(L["Before & after"], "the section is called Before & after")
@@ -72,7 +73,7 @@ return {
     P.wait(0.3)
     P.expect(not dlg:IsShown(), "a good entry closes the dialog")
     P.see(day .. "  ·  Patch day", "the picker shows the new date")
-    local function md(t) return date("%m/%d", t) end
+    local function md(t) return date("%Y-%m-%d", t) end
     P.see(L["Before %s - %s  ·  After %s - %s"]:format(md(A.Util.DayStart(patch, -7)), md(A.Util.DayStart(patch, -1)),
       md(patch), md(A.Util.DayStart(patch, 6))), "the window line names both 7-day sides")
     P.see(L["Your Market watchlist: 1 item."], "the list says it compares your watchlist")

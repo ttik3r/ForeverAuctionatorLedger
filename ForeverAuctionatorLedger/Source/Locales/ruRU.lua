@@ -173,7 +173,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Plan"] = "План"
   L["AH panel"] = "Панель АН"
   L["Watch groups and their items"] = "Группы наблюдения и их предметы"
-  L["Phase markers"] = "Маркеры фаз"
+  L["Before & after dates"] = "Даты «До и после»"
   L["Ignored characters"] = "Игнорируемые персонажи"
   L["First-time setup done"] = "Первичная настройка пройдена"
   L["First-time setup runs again"] = "Первичная настройка запустится снова"

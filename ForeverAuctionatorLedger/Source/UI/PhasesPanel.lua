@@ -69,7 +69,6 @@ function UI.BuildPhases(page, ctx, section, H)
   local ph = section("phases")
   local function settings() return A.DB.Get().settings end
   local function dayText(t) return date("%Y-%m-%d", t) end
-  local function shortDay(t) return date("%m/%d", t) end
 
   -- The marker compared around: page.phasesMarker (an id, page-local; an id rather than an index, so event markers
   -- entering or leaving the list don't switch it), else Phases.Default. Returns the list and the marker.
@@ -81,19 +80,20 @@ function UI.BuildPhases(page, ctx, section, H)
     return ms, m
   end
 
-  -- The biggest price move around the marker, for the section list and the header: { row, marker } or nil. Kept in
-  -- page.cache (dropped with the data) per marker.
+  -- The biggest price move around the marker, for the section list and the header: { row, marker } or nil. Set by
+  -- the section's Refresh from the rows it shows and kept in page.cache (dropped with the data), so the list shows
+  -- "-" until Before & after has been opened, like Crafts: Phases.Rows builds the watchlist, too dear for every
+  -- refresh.
+  local function setTop(marker, rows)
+    local c = page.cache
+    if not c then return end
+    local r = marker and rows and rows[1]
+    c.PhasesTop = marker and { id = marker.id, top = r and r.R.ok and r.R.closePct and { row = r, marker = marker } or false } or nil
+  end
   function page:PhasesTop()
-    local c = self.cache or {}
-    local now = time()
-    local _, marker = current(now)
-    if not marker then return nil end
-    if not (c.PhasesTop and c.PhasesTop.id == marker.id) then
-      local db = A.DB.Get()
-      local r = P.Rows(db, db.settings, now, marker)[1]
-      c.PhasesTop = { id = marker.id, top = r and r.R.ok and r.R.closePct and { row = r, marker = marker } or false }
-    end
-    return c.PhasesTop.top or nil
+    local t = self.cache and self.cache.PhasesTop
+    if not (t and t.id == self.phasesMarker) then return nil end
+    return t.top or nil
   end
 
   -- ## What it does, and the date picked
@@ -176,6 +176,7 @@ function UI.BuildPhases(page, ctx, section, H)
     if not marker then picker.frame:SetText(L["No dates yet"]) end
     removeBtn:SetEnabled(marker ~= nil and not marker.event)
     if not marker then
+      setTop(nil)
       window:SetText("")
       source:SetText("")
       clist:SetEmptyText(L["Add a date to compare around."])
@@ -183,8 +184,8 @@ function UI.BuildPhases(page, ctx, section, H)
       return
     end
     local w = P.Window(marker, now)
-    local span = L["Before %s - %s  ·  After %s - %s"]:format(shortDay(w.beforeFrom), shortDay(w.beforeTo),
-      shortDay(w.afterFrom), shortDay(w.afterTo))
+    local span = L["Before %s - %s  ·  After %s - %s"]:format(dayText(w.beforeFrom), dayText(w.beforeTo),
+      dayText(w.afterFrom), dayText(w.afterTo))
     local note
     if w.startsIn > 0 then
       note = S.Color((w.startsIn == 1 and L["Starts tomorrow: nothing to compare yet."]
@@ -196,6 +197,7 @@ function UI.BuildPhases(page, ctx, section, H)
     end
     window:SetText(note and (span .. "\n" .. note) or span)
     local rows, src = P.Rows(db, db.settings, now, marker)
+    setTop(marker, rows)
     clist:SetEmptyText(L["No watched items. Pin items on the Market page."])
     if src.total == 0 then
       source:SetText("")

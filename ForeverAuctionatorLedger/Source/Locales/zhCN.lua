@@ -173,7 +173,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Plan"] = "计划"
   L["AH panel"] = "拍卖行面板"
   L["Watch groups and their items"] = "关注组及其物品"
-  L["Phase markers"] = "阶段标记"
+  L["Before & after dates"] = "前后对比日期"
   L["Ignored characters"] = "忽略的角色"
   L["First-time setup done"] = "初始设置已完成"
   L["First-time setup runs again"] = "初始设置将再次运行"

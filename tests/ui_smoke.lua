@@ -8949,7 +8949,7 @@ do
   A.UI.OpenSettings("yours", "danger"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
-  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Phase markers", 1, true), "Reset everything lists phase markers as cleared")
+  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Before & after dates", 1, true), "Reset everything lists Before & after dates as cleared")
   check(dlg.clear:GetText():find("First-time setup runs again", 1, true), "Reset everything should say first-time setup runs again")
   click(visibleButton("Reset everything"), "dialog Reset everything")
   tickSeconds(0.3); checkNoErrors("reset everything")

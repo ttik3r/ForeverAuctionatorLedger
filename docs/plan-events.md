@@ -26,7 +26,7 @@ Four layers, each overriding the one above it:
 New pure module `Ledger/WorldEvents.lua` (`A.WorldEvents`; `A.Events` is the game event bus):
 
 - `WorldEvents.Windows(now, cal)`: occurrences `{ kind, label, where, setup, open, close }` for the last 90 days and the next 45, from the calendar snapshot (`Recorder` takes it at login and on `CALENDAR_UPDATE_EVENT_LIST`; it reads holiday and raid types only and puts the calendar's viewed month back after `SetAbsMonth`) or the fallback rule.
-- `WorldEvents.Markers(now)`: computed phase markers, never stored. Stats > Phases and the Market chart show them with the player's own.
+- `WorldEvents.Markers(now)`: computed event dates, never stored. Stats > Before & after and the Market chart show them with the player's own.
 - `WorldEvents.Lift(db, itemID, kind)`: median close and listed count in-window vs the 7 days before, over past windows; `n` windows seen; nil without one.
 - `WorldEvents.TurnIns(level)`, `WorldEvents.RaidItems()`: layer 2 rows; turn-ins filtered by the character's level.
 

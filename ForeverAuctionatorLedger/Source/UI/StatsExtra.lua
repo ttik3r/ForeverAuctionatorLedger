@@ -1019,8 +1019,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
   -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
-  -- Crafts and Blackwater need a calculation of their own and show "-" until the section has been opened (its data is
-  -- in page.cache).
+  -- Crafts, Blackwater and Before & after need a calculation of their own and show "-" until the section has been
+  -- opened (its data is in page.cache).
   function page:ExtraHead(key)
     local st, c = self.stats, self.cache
     if not st then return nil end

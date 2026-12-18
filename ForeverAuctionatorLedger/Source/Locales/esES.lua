@@ -173,7 +173,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Plan"] = "Plan"
   L["AH panel"] = "Panel CS"
   L["Watch groups and their items"] = "Grupos de vigilancia y sus objetos"
-  L["Phase markers"] = "Marcadores de fase"
+  L["Before & after dates"] = "Fechas de Antes/desp."
   L["Ignored characters"] = "Personajes ignorados"
   L["First-time setup done"] = "Configuración inicial hecha"
   L["First-time setup runs again"] = "La configuración inicial se vuelve a ejecutar"
