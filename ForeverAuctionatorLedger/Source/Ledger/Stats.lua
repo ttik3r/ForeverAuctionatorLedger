@@ -400,9 +400,7 @@ function ST.Headline(key, st, char)
   elseif key == "records" then
     if rec.biggestSale then return U.CoinsShort(rec.biggestSale.gross), "green" end
     return "-", "dim"
-  elseif key == "timing" then
-    local i = ST.PeakIndex(st.hour)
-    return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
+  elseif key == "timing" then return "-", "dim" -- the page's own (UI/StatsExtra.lua ExtraHead): the best hour to post, or the peak sale hour, said so
   elseif key == "chars" then
     local total, n = ST.Worth(char) -- the net worth, not the count
     if n == 0 then return "-", "dim" end

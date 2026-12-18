@@ -146,7 +146,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- cell: { label, target section, fn(o) -> value, sub, short sub; tip(o) -> title, lines }
   local rowsDef = {
     { title = A.L["Money"], cells = {
-      { A.L["AH net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["active day"], A.L["active days"]), plural(o.activeDays, A.L["day"], A.L["days"]) end,
+      { A.L["AH net"], "money", function(o) return S.Signed(o.net), plural(o.activeDays, A.L["day with activity"], A.L["days with activity"]), plural(o.activeDays, A.L["day"], A.L["days"]) end,
         function() return A.L["AH net"], { A.L["AH gold in minus out: sales and deposit refunds, less the AH cut, deposits, purchases and cancel fees."] } end },
       { A.L["All gold net"], "money", function(o) return S.Signed(o.allNet), A.L["all sources"] end,
         function() return A.L["All gold net"], { A.L["AH net plus all other gold in and out: quests, loot, vendors, repairs, mail and trades."] } end },
@@ -155,7 +155,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { A.L["Biggest sale"], "records", function(o)
           local b = o.biggestSale
           return b and inn(b.gross) or dash(), b and b.name or nil
-        end, function(o) local b = o.biggestSale; return b and b.name or A.L["Biggest sale"], b and { b.date or "" } or nil end },
+        end, function(o) local b = o.biggestSale; return b and b.name or A.L["Biggest sale"], b and { b.date and U.DayText(b.date) or "" } or nil end },
       { A.L["Purchases"], "money", function(o) return out(o.spent), nil end },
     } },
     { title = A.L["Sales"], cells = {
@@ -163,37 +163,39 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { A.L["Avg sale"], "items", function(o) return o.avgSale and inn(o.avgSale) or dash(), o.avgUnit and A.L["%s / unit"]:format(U.CoinsShort(o.avgUnit)) or nil end },
       { A.L["Items sold"], "items", function(o) return tostring(o.uniqueItemsSold), A.L["different items"] end },
       { A.L["Sale rate"], "listings", function(o)
-          return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, A.L["post"], A.L["posts"])
+          return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(),
+            o.saleRate and A.L["of %s"]:format(plural(o.soldQty + o.expiredQty, A.L["unit"], A.L["units"])) or nil
         end },
       { A.L["Time to sell"], "tts", function(o)
           local avg = o.avgTimeToSell and A.L["average %s"]:format(duration(o.avgTimeToSell))
           return duration(o.medianTimeToSell), avg and (avg .. cov(o)) or nil, avg
         end, function(o)
           return A.L["Time to sell"], { A.L["Median %s"]:format(duration(o.medianTimeToSell)), A.L["Average %s"]:format(duration(o.avgTimeToSell)),
-            o.timeCoverage and A.L["%s of sales matched to a posting"]:format(pctText(o.timeCoverage)) or A.L["No sale with a known posting time"] }
+            o.timeCoverage and A.L["%s of sales matched to a posting"]:format(pctText(o.timeCoverage)) or A.L["No sale matched to a posting"] }
         end },
     } },
     { title = A.L["Fees and losses"], cells = {
       { A.L["AH cut"], "fees", function(o) return out(o.cut), o.cutPct and A.L["%s of gross"]:format(pctText(o.cutPct, 1)) or nil end },
       { A.L["Deposits lost"], "losses", function(o) return out(o.depositLost), o.depositLostPct and A.L["%s of gross"]:format(pctText(o.depositLostPct, 1)) or nil end },
       { A.L["Exp / canc"], "losses", function(o)
-          return o.expiredCount .. " / " .. o.cancelledCount, A.L["%s lost"]:format(plural(o.expiredQty + o.cancelledQty, A.L["unit"], A.L["units"]))
+          return o.expiredCount .. " / " .. o.cancelledCount, A.L["%s returned"]:format(o.expiredQty + o.cancelledQty)
         end },
       { A.L["Relists / sale"], "tts", function(o)
           return o.avgRelists and string.format("%.2f", o.avgRelists) or dash(), A.L["before a sale"] .. cov(o), A.L["before a sale"]
         end },
-      { A.L["On the AH now"], "listings", function(o)
+      { A.L["On the AH now"], "ledger", function(o)
           local a = o.activeListings
           return a and tostring(a.count or 0) or dash(), a and a.gold and A.L["%s posted"]:format(U.CoinsShort(a.gold)) or nil
         end, function(o)
           local a = o.activeListings or {}
           return A.L["On the AH now"], { A.L["%s in %s"]:format(plural(a.qty or 0, A.L["unit"], A.L["units"]), plural(a.count or 0, A.L["listing"], A.L["listings"])),
-            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), A.L["Open now, any range."] }
-        end },
+            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), A.L["Open now, any range."],
+            A.L["Click to open the Ledger, which lists them."] }
+        end, go = function() ctx.Go("ledger") end },
     } },
     { title = A.L["Patterns"], cells = {
-      { A.L["Best item"], "items", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", A.L["Best item per day"]) },
-      { A.L["Worst item"], "items", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", A.L["Worst item per day"]) },
+      { A.L["Best item/day"], "items", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", A.L["Best item per day"]), short = A.L["Best item"] },
+      { A.L["Worst item/day"], "items", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", A.L["Worst item per day"]), short = A.L["Worst item"] },
       { A.L["Post hour"], "timing", function(o)
           local b = o.bestPostHour
           if b then return tint(hourText(b.index), "gold"), A.L["%s sold"]:format(pctText(b.saleRate)) end
@@ -211,7 +213,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end },
       { A.L["Top char"], "chars", function(o)
           local c, t = o.topChar, o.topTag
-          return c and c.name:match("^[^-]+") or dash(), t and A.L["tag %s"]:format(t.name) or (c and U.CoinsShort(c.net)) or nil
+          return c and c.name:match("^[^-]+") or dash(), c and A.L["%s net"]:format(U.CoinsShort(c.net)) or nil
         end, function(o)
           local c, t = o.topChar, o.topTag
           local lines = {}
@@ -223,7 +225,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }
 
   local FULL = { [A.L["Time to sell"]] = A.L["Median time to sell"], [A.L["Exp / canc"]] = A.L["Expired / cancelled postings"],
-    [A.L["Best item"]] = A.L["Best item per day"], [A.L["Worst item"]] = A.L["Worst item per day"], [A.L["Post hour"]] = A.L["Best hour to post"],
+    [A.L["Best item/day"]] = A.L["Best item per day"], [A.L["Worst item/day"]] = A.L["Worst item per day"], [A.L["Post hour"]] = A.L["Best hour to post"],
     [A.L["Post day"]] = A.L["Best weekday to post"], [A.L["Streak"]] = A.L["Longest sale streak"], [A.L["Top char"]] = A.L["Top character"],
     [A.L["AH net / day"]] = A.L["Average AH net per active day"], [A.L["Relists / sale"]] = A.L["Relists per sale"] }
 
@@ -234,7 +236,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     ov.heads[ri], ov.grids[ri] = head, row
     local cells = {}
     for ci, d in ipairs(rd.cells) do
-      local cell = newCell(row, d[1], function() page:Select(d[2]) end)
+      local cell = newCell(row, d[1], d.go or function() page:Select(d[2]) end, d.short)
       if ri == 4 then cell.value:SetFontObject(S.FONT_NORMAL) end
       cell.def = d
       cell:SetScript("OnEnter", function(self)
@@ -304,18 +306,20 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   ttRow:SetPoint("TOPRIGHT", tt, "TOPRIGHT", 0, 0)
   ttRow:SetHeight(62)
   tt.kpis = {}
-  for i, l in ipairs({ A.L["Average"], A.L["Median"], A.L["Known posting time"], A.L["Relists per sale"] }) do
+  for i, l in ipairs({ A.L["Average"], A.L["Median"], A.L["Matched to a posting"], A.L["Relists per sale"] }) do
     tt.kpis[i] = newCell(ttRow, l)
   end
   layoutCells(ttRow, tt.kpis)
   local ttNote = textBlock(tt, nil, "foot", 6)
+  local MIN_ITEM_SALES = 3 -- an item with fewer sales shows its times dim: one or two sales say little
+  local function fewSales(r, text) return r.sales < MIN_ITEM_SALES and tint(text, "dim") or text end
   local ttList
   ttList = UI.CreateList(tt, {
     { key = "itemName", title = A.L["Item"], weight = 1, firstAsc = true, kind = "item" },
     { key = "sales", title = A.L["Sales"], width = 60, align = "RIGHT", text = function(r) return tostring(r.sales) end },
-    { key = "avg", title = A.L["Avg time"], width = 90, align = "RIGHT", text = function(r) return duration(r.avg) end },
-    { key = "median", title = A.L["Median"], width = 90, align = "RIGHT", text = function(r) return duration(r.median) end },
-    { key = "relists", title = A.L["Relists"], width = 70, align = "RIGHT", text = function(r) return tostring(r.relists) end },
+    { key = "avg", title = A.L["Avg time"], width = 90, align = "RIGHT", text = function(r) return fewSales(r, duration(r.avg)) end },
+    { key = "median", title = A.L["Median"], width = 90, align = "RIGHT", text = function(r) return fewSales(r, duration(r.median)) end },
+    { key = "avgRelists", title = A.L["Relists / sale"], width = 100, align = "RIGHT", text = function(r) return fewSales(r, string.format("%.2f", r.avgRelists)) end },
   }, { id = "stats.posting", sortKey = "sales", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
     onClick = function(d) H.openMarket(d) end,
@@ -337,12 +341,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local rows = {}
     for i, it in ipairs(d.items) do
       rows[i] = { _n = i, itemName = it.name, itemID = it.itemID, link = it.link, sales = it.sales, avg = it.avg,
-        median = it.median, relists = it.relists }
+        median = it.median, avgRelists = it.avgRelists }
     end
     sortRows(rows, ttList.sortKey, ttList.sortAsc)
     tt.rows = rows
     ttList:SetRows(rows)
-    ttNote:SetText(d.unknown > 0 and A.L["%s of %s sales left out: no posting time"]:format(d.unknown, d.sales) or "")
+    ttNote:SetText(A.L["Dim: under %s sales."]:format(MIN_ITEM_SALES)
+      .. (d.unknown > 0 and ("  " .. A.L["%s of %s sales left out of the times: not matched to a posting"]:format(d.unknown, d.sales)) or ""))
   end
 
   -- ## When to post (sale rate by posting time, sales by time of sale, sale rate by auction length) ----------------------
@@ -437,6 +442,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         slot.bucket = b
         local isBest = best and b.index == best.index
         local bh = b.saleRate and math.max(2, math.floor(b.saleRate * avail)) or 0
+        if not b.qualifies then bh = math.min(bh, 4) end -- too few postings to rank: a stub, the tooltip has the numbers
         slot.bar:SetHeight(math.max(bh, 1))
         S.SetColor(slot.bar, isBest and C.gold or (b.qualifies and C.accent or C.muted),
           bh == 0 and 0.12 or isBest and 0.95 or b.qualifies and 0.65 or 0.25)
@@ -450,7 +456,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     area:SetScript("OnSizeChanged", function() if box.last then fill(box.last[1], box.last[2]) end end)
     return box
   end
-  local hours = rateBars(rateBox, A.L["Sale rate by hour posted"], 24, function(i) return (i - 1) % 3 == 0 end)
+  local hours = rateBars(rateBox, A.L["Sale rate by hour posted (computer time)"], 24, function(i) return (i - 1) % 3 == 0 end)
   hours:SetPoint("TOPLEFT", rateBox, "TOPLEFT", 0, 0)
   hours:SetPoint("BOTTOMRIGHT", rateBox, "RIGHT", 0, 6)
   local btNote = textBlock(rateBox, nil, "foot", 6)
@@ -477,7 +483,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     days.Set(d.weekdays, d.bestWeekday)
     hours.hint:SetText(d.bestHour and A.L["best %s, %s"]:format(d.bestHour.label, pctText(d.bestHour.saleRate)) or A.L["no hour has enough postings yet"])
     days.hint:SetText(d.bestWeekday and A.L["best %s, %s"]:format(d.bestWeekday.label, pctText(d.bestWeekday.saleRate)) or A.L["no weekday has enough postings yet"])
-    btNote:SetText(A.L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."]:format(d.minPosts, d.minFinished)
+    btNote:SetText(A.L["Bar: share sold. Number: postings. Short grey bar: under %s postings, or under %s sold or expired, too few to rank."]:format(d.minPosts, d.minFinished)
       .. (d.unattributedSales > 0 and ("  " .. A.L["%s sales without a posting left out."]:format(d.unattributedSales)) or ""))
   end
 
@@ -600,7 +606,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   function fs.Refresh()
     local d = data("Fees")
-    fs.gross:SetText(A.L["Gross sales %s"]:format(inn(d.gross)) .. tint("  = 100%", "muted"))
+    fs.gross:SetText(A.L["Gross sales %s"]:format(inn(d.gross)) .. (d.gross > 0 and tint("  = 100%", "muted") or ""))
     for _, def in ipairs(fdefs) do
       local r = fs.rows[def[1]]
       local v = d[def[4]] or 0
@@ -659,8 +665,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         csList:SetRows(catRows(cs.data))
       end
     end, emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
+  local csNote = textBlock(cs, nil, "foot", 6)
+  csNote:SetText(A.L["Click a category to show or hide its subcategories."])
   csList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
-  csList.frame:SetPoint("BOTTOMRIGHT", cs, "BOTTOMRIGHT", 0, 0)
+  csList.frame:SetPoint("BOTTOMRIGHT", csNote, "TOPRIGHT", 0, 0)
   function cs.Refresh()
     cs.data = data("Categories")
     csList:SetRows(catRows(cs.data))
@@ -698,7 +706,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local worthList
   worthList = UI.CreateList(ch, wcols, { id = "stats.worth", minFlex = 130, sortKey = "value", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if ch.worthRows then sortRows(ch.worthRows, k, asc); worthList:SetRows(ch.worthRows) end end,
-    onClick = function(r) UI.state.char = r.char; UI.ChangedNow() end,
+    onClick = function(r) UI.state.char = UI.state.char ~= r.char and r.char or nil; UI.ChangedNow() end, -- again: all characters
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t = S.TipOn(t)
@@ -706,7 +714,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       t:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), "white")
       if (r.mail or 0) > 0 then t:Data(A.L["Gold in the mailbox"], U.Coins(r.mail, true)) end
       if not r.parts then t:Line(A.L["Shown after next login"], "white", true) end
-      t:Hint("click", A.L["show only this character"])
+      t:Hint("click", UI.state.char == r.char and A.L["show all characters"] or A.L["show only this character"])
     end,
     emptyText = A.L["No net worth recorded yet: log in and open your bags"] })
   worthList.frame:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, -(62 + 32))
@@ -824,7 +832,16 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     return c.Flips
   end
-  local flSummary = textBlock(fl, S.FONT, nil, 8)
+  local flRow = CreateFrame("Frame", nil, fl)
+  flRow:SetPoint("TOPLEFT", fl, "TOPLEFT", 0, 0)
+  flRow:SetPoint("TOPRIGHT", fl, "TOPRIGHT", 0, 0)
+  flRow:SetHeight(62)
+  fl.kpis = {}
+  for i, l in ipairs({ A.L["Flip profit"], A.L["Win rate"], A.L["Average ROI"], A.L["Average hold"], A.L["Open positions"] }) do
+    fl.kpis[i] = newCell(flRow, l)
+  end
+  layoutCells(flRow, fl.kpis)
+  local flSummary = textBlock(fl, S.FONT, flRow, 8)
   local flNote = textBlock(fl, nil, "foot", 6)
   local function flList(titleText, rightSide, idKey)
     local box = CreateFrame("Frame", nil, fl)
@@ -859,18 +876,23 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   function fl.Refresh()
     local d = flipData()
     local sm = d.summary
+    local none = sm.count == 0
+    local k = fl.kpis
+    k[1].value:SetText(none and dash() or S.Signed(sm.profit))
+    k[1]:SetSub("")
+    k[2].value:SetText(none and dash() or tint(pctText(sm.winRate) or "-", "text"))
+    k[2]:SetSub(not none and A.L["%s won, %s lost"]:format(sm.wins, sm.losses) or "")
+    k[3].value:SetText(none and dash() or tint(sm.avgROI and string.format("%+.0f%%", sm.avgROI) or "-", "text"))
+    k[3]:SetSub("")
+    k[4].value:SetText(none and dash() or tint(holdText(sm.avgHold), "text"))
+    k[4]:SetSub("")
+    k[5].value:SetText(sm.openCount > 0 and tostring(sm.openCount) or dash())
+    k[5]:SetSub(sm.openCount > 0 and A.L["cost %s"]:format(U.CoinsShort(sm.openCost)) or "")
+    flRow.Relayout()
     local lines = {}
-    if sm.count == 0 then
-      lines[1] = tint(A.L["No flips in this range."], "dim")
-    else
-      lines[1] = A.L["Flip profit %s"]:format(S.Signed(sm.profit)) .. "    " .. plural(sm.count, A.L["flip"], A.L["flips"]) .. ", " .. plural(sm.qty, A.L["unit"], A.L["units"])
-      lines[2] = A.L["Win rate %s (%s won, %s lost)    Average ROI %s    Average hold %s"]:format(tint(pctText(sm.winRate) or "-", "text"), sm.wins, sm.losses,
-        tint(sm.avgROI and string.format("%+.0f%%", sm.avgROI) or "-", "text"), tint(holdText(sm.avgHold), "text"))
+    if sm.unrealised then
+      lines[#lines + 1] = A.L["Unrealised %s: the open positions sold at today's market value, after the AH cut"]:format(S.Signed(sm.unrealised))
     end
-    local pos = A.L["Open positions %s"]:format(tint(A.L["%s, %s, cost %s"]:format(plural(sm.openCount, A.L["lot"], A.L["lots"]), plural(sm.openQty, A.L["unit"], A.L["units"]),
-      U.CoinsShort(sm.openCost)), "text"))
-    if sm.unrealised then pos = pos .. "    " .. A.L["Unrealised %s"]:format(S.Signed(sm.unrealised)) end
-    lines[#lines + 1] = pos
     if sm.unmatchedQty > 0 then
       lines[#lines + 1] = tint(A.L["%s sold without a matching purchase (not flips)"]:format(plural(sm.unmatchedQty, A.L["unit"], A.L["units"])), "dim")
     end
@@ -909,19 +931,19 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "sold", title = A.L["Sold"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
     { key = "held", title = A.L["Held"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.held) end },
     { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true,
-      text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
+      text = function(r) return r.profit and (S.Signed(r.profit) .. (r.estimated and tint("*", "gold") or "")) or "-" end },
     { key = "perHour", title = A.L["Per hour"], width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
-  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onClick = cfOpen, emptyText = A.L["No crafts in this range"],
+  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onClick = cfOpen, emptyText = A.L["No crafts in this range. Crafts are recorded while a profession window is open."],
     emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
-  cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and postings.\nProfit = sales - AH cut - reagent cost at craft time\n~ = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
+  cfNote:SetText(A.L["Sold: units sold since the first craft. Held: bags, bank, mail and postings.\nProfit = sales - AH cut - reagent cost at craft time\n* = older crafts, reagents at today's prices\nPer hour = profit / crafting time"])
   cfList.frame:SetPoint("RIGHT", cf, "RIGHT", 0, 0)
   cfList.frame:SetPoint("BOTTOM", cfNote, "TOP", 0, 10)
   function cf.Refresh()
     local d = craftData()
     if #d.items == 0 then
-      cfSummary:SetText(tint(A.L["No crafts in this range. Crafts are recorded while a profession window is open."], "dim"))
+      cfSummary:SetText("") -- the empty list says it
       cfList:SetRows({})
       return
     end
@@ -953,7 +975,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     return c.Blackwater
   end
-  local BW_NAMES = { faction = A.L["Faction AH"], blackwater = A.L["Blackwater AH"], unknown = A.L["Unknown AH"] }
+  -- the names Filters uses: the faction AH is "Alliance AH" or "Horde AH" when one is picked
+  local function bwName(k)
+    if k == "blackwater" then return A.L["%s AH"]:format(UI.AH_LABEL.blackwater) end
+    if k == "unknown" then return A.L["Unknown AH"] end
+    local ah = UI.state.ah
+    return (ah == "Alliance" or ah == "Horde") and A.L["%s AH"]:format(UI.AH_LABEL[ah]) or A.L["Alliance/Horde AH"]
+  end
   local bwHead = H.subheading(bw, A.L["Profit by AH"], 0, 0)
   local bwTable = UI.CreateList(bw, {
     { key = "name", title = A.L["AH"], weight = 1, nosort = true, text = function(r) return r.name end },
@@ -962,7 +990,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "gross", title = A.L["Gross"], width = 90, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gross) end },
     { key = "cut", title = A.L["AH cut"], width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cut) end },
     { key = "cutPct", title = A.L["AH cut %"], width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
-    { key = "dep", title = A.L["Deposits"], width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
+    { key = "dep", title = A.L["Deposits paid"], width = 96, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
     { key = "sold", title = A.L["Sold"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
   }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = A.L["No AH sales or purchases in this range"],
     -- PerAH splits rows by AH, but still applies a selected faction to the records.
@@ -1004,14 +1032,15 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local bwEmpty = note(bw)
   bwEmpty:SetPoint("TOPLEFT", bwPremium, "BOTTOMLEFT", 2, 0)
   bwEmpty:SetText(A.L["Visit a Blackwater auctioneer and scan to collect prices."])
-  bwNote:SetText(A.L["Profit per unit = sell price x (1 - AH cut) - buy price\nPrices: market value. AH cut: 5% faction AH, 15% Blackwater. Deposits not counted.\nData: high = 3+ days priced on both sides, medium = 3+ on each, low = fewer.\nBlackwater sells less, so a posting may not sell."])
   function bw.Refresh()
     local d = bwData()
+    bwNote:SetText(A.L["Profit per unit = sell price x (1 - AH cut) - buy price. AH cut: %d%% faction AH, %d%% Blackwater.\nPrices and candidates: market value now, whatever the range. Deposits not counted.\nData (per item): high = priced on 3+ days on both AHs, medium = 3+ days on each, low = fewer.\nBlackwater sells less, so a posting may not sell. Unknown AH: records saved without an AH."]
+      :format(math.floor(U.Cut("faction") * 100 + 0.5), math.floor(U.Cut("blackwater") * 100 + 0.5)))
     local rows = {}
     for _, k in ipairs(A.Blackwater.AH_ORDER) do
       local o = d.perAH[k]
       if not o.empty then
-        local r = { name = BW_NAMES[k] }
+        local r = { name = bwName(k) }
         for f, v in pairs(o) do r[f] = v end
         rows[#rows + 1] = r
       end
@@ -1020,7 +1049,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local pr = d.premium
     local hasData = d.cand.count > 0
     if pr.median then
-      bwPremium:SetText(A.L["Blackwater premium %s (median of %s on both AHs, data %s)"]:format(tint(string.format("%+.0f%%", pr.median * 100), "gold"),
+      bwPremium:SetText(A.L["Blackwater premium %s (median of %s on both AHs; %s confidence: 10+ items high, 4+ medium)"]:format(tint(string.format("%+.0f%%", pr.median * 100), "gold"),
         plural(pr.count, A.L["item"], A.L["items"]), U.ConfText(pr.confidence)))
     else
       bwPremium:SetText(tint(A.L["Blackwater premium: no item priced on both AHs"], "dim"))
@@ -1046,8 +1075,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
   -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
-  -- Crafts, Blackwater and Before & after need a calculation of their own and show "-" until the section has been
+  -- Crafts, Blackwater and Flips need a calculation of their own and show "..." (with a tip) until the section has been
   -- opened (its data is in page.cache).
+  local PENDING, PENDING_TIP = "...", A.L["Open this section to calculate it."]
+  local ST_PEAK = A.Stats.PeakIndex
   function page:ExtraHead(key)
     local st, c = self.stats, self.cache
     if not st then return nil end
@@ -1062,22 +1093,28 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       return t > 0 and U.CoinsShort(t) or "0", t > 0 and "red" or "dim"
     elseif key == "timing" then
       if st.empty then return nil end
-      local b = data("BestTimes").bestHour -- the best hour to post; none yet falls back to the peak sale hour (Stats.Headline)
-      if b then return hourText(b.index), "gold" end
+      local b = data("BestTimes").bestHour -- the best hour to post; none yet falls back to the peak sale hour, and says so
+      if b then return hourText(b.index), "gold", A.L["Best hour to post, by sale rate (computer time)."] end
+      local i = ST_PEAK(st.hour)
+      if i then
+        return hourText(tonumber(st.hour[i].label)), "muted",
+          A.L["No hour has enough postings yet, so this is the hour with the most gold sold (computer time)."]
+      end
+      return "-", "dim"
     elseif key == "blackwater" then
       local d = c.Blackwater
-      if not d then return "-", "dim" end
+      if not d then return PENDING, "muted", PENDING_TIP end
       local m = d.premium.median
       return m and string.format("%+.0f%%", m * 100) or "-", m and "gold" or "dim"
     elseif key == "flips" then
       local d = c.Flips
-      if not d then return "-", "dim" end
+      if not d then return PENDING, "muted", PENDING_TIP end
       local sm = d.summary
       if sm.count == 0 then return "-", "dim" end
       return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
     elseif key == "crafts" then
       local d = c.Crafts
-      if not d then return "-", "dim" end
+      if not d then return PENDING, "muted", PENDING_TIP end
       if #d.items == 0 then return "-", "dim" end
       -- one coin unit ("62s/h", not "62s 87c/h"): the section list's 84 px headline box holds it in every locale
       return d.perHour and ((d.perHour > 0 and "+" or "") .. A.L["%s/h"]:format(U.CoinsUnit(d.perHour))) or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"

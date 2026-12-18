@@ -888,6 +888,7 @@ if StaticPopupDialogs then
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
+    EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
     OnAccept = function(self, data)
       if type(data) ~= "table" then return end
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
@@ -905,6 +906,7 @@ if StaticPopupDialogs then
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
+    EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
     OnAccept = function(self, data)
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
       local name, why = A.Tags.Create(A.DB.Get(), box and box:GetText() or "")
@@ -921,6 +923,7 @@ if StaticPopupDialogs then
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
+    EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
     OnAccept = function(self, data)
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
       local new, why = A.Tags.Rename(A.DB.Get(), data, box and box:GetText() or "")
@@ -968,6 +971,7 @@ if StaticPopupDialogs then
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
+    EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
     OnAccept = function(self, data)
       local ok, res = A.Profiles.Create(boxText(self), data == "copy" and "copy" or "blank")
       if not ok then A.Print(res); return end
@@ -982,6 +986,7 @@ if StaticPopupDialogs then
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
+    EditBoxOnEnterPressed = function(box) A.Util.PopupEnter(box) end,
     OnAccept = function(self, data)
       local ok, why = A.Profiles.Rename(data, boxText(self))
       if not ok then A.Print(why); return end

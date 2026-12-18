@@ -50,7 +50,7 @@ function UI.BuildCapital(page, ctx, section, H)
   }, 22)
   -- What each label's qualifier says, as a tooltip on its row.
   for key, text in pairs({ held = L["Bags, bank, mail, postings"], counted = L["Price and cost known"], market = L["Held units at the latest price"], value = L["Held units at the 14-day median, after the AH cut"],
-    turn = L["Weighted by gold"], under = L["Value after AH cut under break-even"] }) do
+    turn = L["Days your own sale rate needs to sell it all, weighted by gold"], under = L["Underwater: the value after the AH cut is under break-even, so selling now loses money"] }) do
     local row = kv[key]
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
@@ -75,7 +75,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "turnDays", drop = 1, title = L["Turn"], width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and A.Capital.DaysText(r.turnDays, true) or dim("-") end },
   }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = L["No stock recorded"], emptyHint = emptyHint, emptyAction = showAll,
-    onClick = function(d) UI.state.char = d.char; UI.ChangedNow() end,
+    onClick = function(d) UI.state.char = UI.state.char ~= d.char and d.char or nil; UI.ChangedNow() end, -- again: all characters
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t = S.TipOn(t)
@@ -84,7 +84,7 @@ function UI.BuildCapital(page, ctx, section, H)
       t:Data(L["Items"], tostring(r.items))
       if r.costUnknownQty > 0 then t:Data(L["Units with no known cost"], tostring(r.costUnknownQty)) end
       if r.unpricedQty > 0 then t:Data(L["Units with no market value"], tostring(r.unpricedQty)) end
-      t:Hint("click", L["show only this character"])
+      t:Hint("click", UI.state.char == r.char and L["show all characters"] or L["show only this character"])
     end })
   charList.frame:SetPoint("TOPLEFT", byChar, "TOPLEFT", 0, -22)
   charList.frame:SetPoint("TOPRIGHT", byChar, "TOPRIGHT", 0, -22)
@@ -94,6 +94,9 @@ function UI.BuildCapital(page, ctx, section, H)
   local itemHead = H.subheading(cs, L["Items"], 0, 0)
   local itemSum = S.Text(cs, S.FONT_SMALL, "LEFT", C.muted)
   itemSum:SetWordWrap(true)
+  local itemGloss = S.Text(cs, S.FONT_DISABLE_SMALL, "LEFT")
+  itemGloss:SetWordWrap(true)
+  itemGloss:SetText(L["Break-even: the price that recovers your cost after the AH cut and the expected deposit loss. At risk: what you lose selling at market value now, for items under break-even. Days: how long your sale rate needs to sell it."])
   local unit = U.CoinsUnit -- the narrow money cells; the tooltip has the exact amounts
   local function money(v) return v and unit(v) or dim("-") end
   local itemList
@@ -182,7 +185,11 @@ function UI.BuildCapital(page, ctx, section, H)
     itemSum:ClearAllPoints()
     itemSum:SetPoint("TOPLEFT", cs, "TOPLEFT", 2, -(topH + 30))
     itemSum:SetPoint("TOPRIGHT", cs, "TOPRIGHT", -2, -(topH + 30))
-    local listY = topH + 30 + math.ceil(itemSum:GetStringHeight() or 0) + 6
+    local sumH = math.ceil(itemSum:GetStringHeight() or 0)
+    itemGloss:ClearAllPoints()
+    itemGloss:SetPoint("TOPLEFT", cs, "TOPLEFT", 2, -(topH + 30 + sumH + 2))
+    itemGloss:SetPoint("TOPRIGHT", cs, "TOPRIGHT", -2, -(topH + 30 + sumH + 2))
+    local listY = topH + 30 + sumH + 2 + math.ceil(itemGloss:GetStringHeight() or 0) + 6
     itemList.frame:ClearAllPoints()
     itemList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, -listY)
     itemList.frame:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, -listY)
