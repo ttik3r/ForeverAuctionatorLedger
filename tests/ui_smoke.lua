@@ -1327,7 +1327,9 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
     end
     check(has("Net"), where .. ": the Net tile does not name the range")
     if lp:Layout() == "detailed" then
-      check(has("Next move") or has("Next"), where .. ": the Next move tile does not name the range")
+      local nt = plain(lp.tiles[5].label:GetText())
+      check(nt == "Next move" and not has("Next move") and not has("Next"),
+        where .. ": the Next move tile should name no range (its lists are the last 30 days and held now): " .. nt)
     end
     check(titled(lp.panels[2], "Profit curve", "Profit"), where .. ": the Profit curve does not name the range")
     check(titled(lp.panels[3], "Where gold came from", "Sources"), where .. ": where gold came from does not name the range")
@@ -1896,6 +1898,10 @@ do
     local top = lp.change.changes[1] or lp.change.aged[1] -- Results.Top: a weekly leak, else aged stock
     check(top and sub:GetText():find(top.itemName, 1, true) and fits(sub),
       "Ledger: the change tile should show its item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+    lp.change:GetScript("OnEnter")(lp.change); local tt = tipText(); GameTooltip:Hide()
+    check((not lp.change.changes[1] or tt:find("What to change, last 30 days", 1, true))
+      and (not lp.change.aged[1] or tt:find("Aged stock to sell, held now", 1, true)) and not tt:find("Next move ·", 1, true),
+      "Ledger: the change tile's tooltip should head each list like Results and name no range")
     click(lp.layoutButtons[saved], "restore home layout"); tickSeconds(0.3)
   end
 

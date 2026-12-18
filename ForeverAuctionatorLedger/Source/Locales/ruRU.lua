@@ -1414,7 +1414,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["On the AH"] = "На аукционе"
   L["%d soon"] = "%d скоро"
   L["Next move"] = "Следующий шаг"
-  L["Next"] = "Шаг"
   L["/week: gold lost per week over the last 30 days."] = "/нед.: золото, теряемое в неделю за последние 30 дней."
   L["Recent activity"] = "Недавняя активность"
   L["All activity >"] = "Вся активность >"
@@ -1453,7 +1452,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Gold on hand %s, %s"] = "Золото на руках %s, %s"
   L["On hand %s, %s"] = "На руках %s, %s"
   L["On hand %s"] = "На руках %s"
-  L["nothing to fix in this range"] = "за этот период исправлять нечего"
+  L["nothing to fix now"] = "сейчас исправлять нечего"
   -- UI/LevelUpPage.lua (FAL-587)
   L["%d at the AH, %d to a vendor"] = "%d на аукционе, %d торговцу"
   L["%d step"] = "%d шаг"

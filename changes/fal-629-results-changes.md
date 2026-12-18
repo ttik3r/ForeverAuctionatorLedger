@@ -8,5 +8,5 @@ section: changed
   - Soulbound items are left out of it: they can never go on the AH.
   - Headings that do not follow the range say so: "last 30 days" and "held
     now".
-  - The Desk's next-move tile shows the top weekly leak, else the top aged
-    stock.
+  - The Desk's Next move tile shows the top weekly leak, else the top aged
+    stock, and no longer names the page range.

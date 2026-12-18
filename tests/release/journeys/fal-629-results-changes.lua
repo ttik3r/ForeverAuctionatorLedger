@@ -62,5 +62,13 @@ return {
     P.step("the Desk's next-move tile falls back to the aged stock")
     P.open("ledger")
     P.see("Runecloth")
+    local page = P.view().pages.ledger
+    local title = P.Ids.plain(page.tiles[5].label:GetText() or "")
+    P.expect(title:find("Next move", 1, true) and not title:find(" · ", 1, true),
+      "the tile names no range: its lists are the last 30 days and the stock held now", title)
+    local tip = P.hover(page.change)
+    P.expect(tip and tip:find("Aged stock to sell, held now", 1, true) and not tip:find(" · ", 1, true),
+      "hovering it lists the aged stock under its heading, with no range in the title", tip)
+    P.unhover()
   end,
 }

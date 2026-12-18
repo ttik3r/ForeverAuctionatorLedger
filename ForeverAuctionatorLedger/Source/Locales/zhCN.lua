@@ -1414,7 +1414,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["On the AH"] = "拍卖行上"
   L["%d soon"] = "%d个即将"
   L["Next move"] = "下一步"
-  L["Next"] = "下一步"
   L["/week: gold lost per week over the last 30 days."] = "/周：过去30天每周损失的金币。"
   L["Recent activity"] = "最近动态"
   L["All activity >"] = "全部动态 >"
@@ -1453,7 +1452,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Gold on hand %s, %s"] = "现有金币%s，%s"
   L["On hand %s, %s"] = "现有%s，%s"
   L["On hand %s"] = "现有%s"
-  L["nothing to fix in this range"] = "此范围内无需调整"
+  L["nothing to fix now"] = "目前无需调整"
   -- UI/LevelUpPage.lua (FAL-587)
   L["%d at the AH, %d to a vendor"] = "拍卖行 %d，商人 %d"
   L["%d step"] = "%d 步"

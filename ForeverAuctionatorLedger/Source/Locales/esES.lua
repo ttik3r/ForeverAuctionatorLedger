@@ -1414,7 +1414,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["On the AH"] = "En la CS"
   L["%d soon"] = "%d pronto"
   L["Next move"] = "Próximo paso"
-  L["Next"] = "Paso"
   L["/week: gold lost per week over the last 30 days."] = "/semana: oro perdido por semana en los últimos 30 días."
   L["Recent activity"] = "Actividad reciente"
   L["All activity >"] = "Toda la actividad >"
@@ -1453,7 +1452,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Gold on hand %s, %s"] = "Oro disponible %s, %s"
   L["On hand %s, %s"] = "Disponible %s, %s"
   L["On hand %s"] = "Disponible %s"
-  L["nothing to fix in this range"] = "nada que corregir en este intervalo"
+  L["nothing to fix now"] = "nada que corregir ahora"
   -- UI/LevelUpPage.lua (FAL-587)
   L["%d at the AH, %d to a vendor"] = "%d en la casa de subastas, %d a un vendedor"
   L["%d step"] = "%d paso"

@@ -131,7 +131,7 @@ function UI.CreateLedgerPage(parent, ctx)
   local changeTile = tiles[5]
   rangedTile(tiles[3], A.L["Net"])
   rangedTile(tiles3[2], A.L["Net"])
-  rangedTile(changeTile, A.L["Next move"], A.L["Next"])
+  -- Next move names no range: its lists are the last 30 days (weekly leaks) and the stock held now.
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
   change:SetAllPoints(changeTile)
@@ -141,9 +141,10 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(A.L["Next move"] .. " · " .. UI.RANGE_NAME[UI.Range()], "gold")
+    tip:Title(A.L["Next move"], "gold")
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
+      if i == 1 then tip:Line(A.L["What to change, last 30 days"], "gold") end
       tip:Data(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c))
       tip:Line(c.reason, "dim", true)
       weekly = weekly or c.perWeek
@@ -972,10 +973,10 @@ function UI.CreateLedgerPage(parent, ctx)
       change.changes, change.aged = RS.changes, RS.aged
       if top then
         -- a long item name drops the action (the hover lists it in full)
-        changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
+        changeTile:Set(A.L["Next move"], A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
           S.ItemName(top.itemName or "?", top.itemID, top.link))
       else
-        changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
+        changeTile:Set(A.L["Next move"], S.Color("-", "dim"), S.Color(A.L["nothing to fix now"], "muted"), "accent")
       end
     else
       setMoneyTiles({ today = tiles3[1], range = tiles3[2], ah = tiles3[3] }, db, now, range, char, extra)
