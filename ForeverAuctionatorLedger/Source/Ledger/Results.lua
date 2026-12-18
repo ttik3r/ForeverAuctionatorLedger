@@ -20,9 +20,9 @@
 --                 only counts the net since that visit (short = true, since = its time).
 --   Drains        deposits lost on expiries and cancels, cancel fees; aging = open flip lots and held stock
 --                 older than RS.AGE_DAYS, at cost and at market.
---   Changes       the top RS.TOP_CHANGES by gold impact: a stop-posting row's gold lost per week (its 30 days
---                 scaled to 7), or the market
---                 value (else cost) of an item's aging stock.
+--   Changes       the top RS.TOP_CHANGES stop-posting rows by gold lost per week (their 30 days scaled to 7).
+--   Aged          the top RS.TOP_CHANGES items of aging stock held now by market value (else cost), bound units
+--                 left out: a value, so a list of its own next to the weekly changes.
 local A = FAL
 local L = A.L
 local U, Q = A.Util, A.Query
@@ -698,7 +698,12 @@ function RS.Compute(db, range, char, now, extra, opts)
   D.aging = RS.Aging(db, char, now, extra, { valueOf = valueOf, priceFn = opts.priceFn, nameOf = opts.nameOf })
   R.drains = D
 
-  -- What to change this week.
+  -- What to change this week: the stop-posting rows' gold lost per week. Aged stock is a value, not a weekly
+  -- figure, so it is a list of its own (R.aged), without bound units (they cannot go on the AH).
+  local function byImpact(a, b)
+    if a.impact ~= b.impact then return a.impact > b.impact end
+    return (a.itemName or "") < (b.itemName or "")
+  end
   local cand = {}
   for _, r in ipairs(stop.rows) do
     if r.weekly > 0 then
@@ -706,20 +711,21 @@ function RS.Compute(db, range, char, now, extra, opts)
         impact = r.weekly, perWeek = true, reason = r.reason }
     end
   end
+  table.sort(cand, byImpact)
+  R.changes = {}
+  for i = 1, math.min(RS.TOP_CHANGES, #cand) do R.changes[i] = cand[i] end
+  local aged = {}
   for _, r in ipairs(D.aging.rows) do
     local v = r.value or r.cost
-    if v > 0 then
-      cand[#cand + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, vk = r.vk, itemName = r.itemName, link = r.link,
+    if v > 0 and not r.bound then
+      aged[#aged + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, vk = r.vk, itemName = r.itemName, link = r.link,
         impact = v, perWeek = false, reason = (r.value and L["%d held %d+ days (%s), worth %s"] or L["%d held %d+ days (%s), cost %s"]):format(r.qty, math.floor(r.age / DAY),
           r.sources, U.CoinsShort(v)) }
     end
   end
-  table.sort(cand, function(a, b)
-    if a.impact ~= b.impact then return a.impact > b.impact end
-    return (a.itemName or "") < (b.itemName or "")
-  end)
-  R.changes = {}
-  for i = 1, math.min(RS.TOP_CHANGES, #cand) do R.changes[i] = cand[i] end
+  table.sort(aged, byImpact)
+  R.aged = {}
+  for i = 1, math.min(RS.TOP_CHANGES, #aged) do R.aged[i] = aged[i] end
   return R
 end
 
@@ -739,4 +745,9 @@ end
 -- (default Util.CoinsShort); the Stats section list passes Util.CoinsUnit, whose narrow cell has no room for copper.
 function RS.ImpactText(c, coins)
   return (coins or U.CoinsShort)(c.impact) .. (c.perWeek and L["/week"] or "")
+end
+
+-- The one change a tile shows: the top weekly change, else the top aged stock; nil when there is neither.
+function RS.Top(R)
+  return R and (R.changes[1] or R.aged[1]) or nil
 end

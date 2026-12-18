@@ -1893,8 +1893,9 @@ do
     local saved = A.DeskData.Layout(st, pro)
     click(lp.layoutButtons.detailed, "Detailed layout"); tickSeconds(0.3)
     local sub = lp.tiles[5].sub
-    check(sub:GetText():find("Greater Nature Protection Potion", 1, true) and fits(sub),
-      "Ledger: the change tile should show the aging-stock item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
+    local top = lp.change.changes[1] or lp.change.aged[1] -- Results.Top: a weekly leak, else aged stock
+    check(top and sub:GetText():find(top.itemName, 1, true) and fits(sub),
+      "Ledger: the change tile should show its item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
     click(lp.layoutButtons[saved], "restore home layout"); tickSeconds(0.3)
   end
 
@@ -2224,11 +2225,24 @@ do
   do -- Results: the four parts
     click(sp.rows.results, "stats results"); tickSeconds(0.05); checkNoErrors("stats results")
     local t = visibleTexts()
-    for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
+    for _, h in ipairs({ "What to change, last 30 days", "Aged stock to sell, held now", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock held now" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
     end
     local R = sp.sections.results.Data()
-    check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
+    check(R and R.stop and R.earners and R.drains and R.changes and R.aged, "Results data has no parts")
+    -- FAL-629: aged stock is a list of its own (a value), never in the weekly list
+    for _, c in ipairs(R.changes) do check(c.perWeek, "What to change lists a figure that is not per week: " .. tostring(c.itemName)) end
+    for _, c in ipairs(R.aged) do check(c.kind == "aged" and not c.perWeek, "the aged stock list has a weekly figure") end
+    local ag = sp.sections.results.aged[1]
+    check(R.aged[1] and ag:IsVisible(), "the playground has no aged stock to sell on Results")
+    if R.aged[1] and ag:IsVisible() then
+      check((ag.impact:GetText() or ""):find("/week", 1, true) == nil, "an aged stock row reads per week")
+      local peek, realPeek = nil, A.UI.PeekItem
+      A.UI.PeekItem = function(key) peek = key end
+      click(ag, "aged stock row"); tickSeconds(0.2)
+      A.UI.PeekItem = realPeek
+      check(peek == tostring(R.aged[1].itemID), "clicking an aged stock row does not open its item: " .. tostring(peek))
+    end
   end
   do -- Vs market: undercut regret, shown only past the sample gate
     click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")

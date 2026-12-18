@@ -148,6 +148,11 @@ function UI.CreateLedgerPage(parent, ctx)
       tip:Line(c.reason, "dim", true)
       weekly = weekly or c.perWeek
     end
+    for i, c in ipairs(self.aged or {}) do
+      if i == 1 then tip:Line(A.L["Aged stock to sell, held now"], "gold") end
+      tip:Data(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c))
+      tip:Line(c.reason, "dim", true)
+    end
     if weekly then tip:Line(A.L["/week: gold lost per week over the last 30 days."], "dim", true) end
     if A.Mode.Pro() and A.Modules.On("stats") then tip:Hint("click", A.L["open Stats > Results"]) end
     tip:Show()
@@ -963,8 +968,8 @@ function UI.CreateLedgerPage(parent, ctx)
     if detailed then
       setMoneyTiles({ today = tiles[1], week = tiles[2], range = tiles[3], ah = tiles[4] }, db, now, range, char, extra)
       local RS = A.Results.Cached(db, range, char, now, extra)
-      local top = RS.changes[1]
-      change.changes = RS.changes
+      local top = A.Results.Top(RS)
+      change.changes, change.aged = RS.changes, RS.aged
       if top then
         -- a long item name drops the action (the hover lists it in full)
         changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold",
