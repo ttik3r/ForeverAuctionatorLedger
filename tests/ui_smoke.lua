@@ -2205,7 +2205,9 @@ local function statsChecks(where)
         if p and not inList and fr.GetRect then
           local l, b2, w, h = fr:GetRect()
           if l and w and w > 0 and h and h > 0 then
-            check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
+            -- a section taller than the pane scrolls (FAL-637): what lies below the pane is reached with its wheel
+            local scrolls = (sp.sections[d.key].scroll:GetVerticalScrollRange() or 0) > 0
+            check((scrolls or b2 >= fb - 1) and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
           end
         end
       end
