@@ -534,11 +534,8 @@ return {
       section(P, page, "overview")
       local function view() return P.db(), A.UI.Range(), A.UI.state.char, time(), A.UI.Extra() end
       local function buyers() return tostring(A.StatsMore.Buyers(view()).distinct) end
-      local function best()
-        local b
-        for _, r in ipairs(A.StatsMore.ByDuration(view()).durations) do
-          if r.sellThrough and (not b or r.sellThrough > b.sellThrough) then b = r end
-        end
+      local function best() -- the duration with the best sale rate over enough postings (StatsMore.ByDuration .best)
+        local b = A.StatsMore.ByDuration(view()).best
         return b and A.L["%sh"]:format(b.hours) or "-"
       end
       local differs = false

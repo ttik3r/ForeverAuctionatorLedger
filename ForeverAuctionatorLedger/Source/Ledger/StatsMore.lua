@@ -106,6 +106,17 @@ end
 
 -- ## Time to sell ------------------------------------------------------------------
 
+-- How many numbers in the ascending list are < x (orEqual: <= x), by binary search.
+local function countBelow(list, x, orEqual)
+  local lo, hi = 0, #list
+  while lo < hi do
+    local mid = math.floor((lo + hi + 1) / 2)
+    local v = list[mid]
+    if v < x or (orEqual and v == x) then lo = mid else hi = mid - 1 end
+  end
+  return lo
+end
+
 function SM.TimeToSell(db, range, char, now, extra)
   local S = scope(db, range, char, now, extra)
   -- Relists look back past the range start: all-time sales and failures, same char / extra scope.
@@ -117,8 +128,9 @@ function SM.TimeToSell(db, range, char, now, extra)
   end
   for _, r in ipairs(Q.Filter(all.failures, "all", char, now, extra)) do
     local k = r.itemName or "?"
-    lost[k] = lost[k] or {}; table.insert(lost[k], r)
+    lost[k] = lost[k] or {}; table.insert(lost[k], r.t or 0) -- only the times count, sorted for the lookups below
   end
+  for _, list in pairs(lost) do table.sort(list) end
   for _, list in pairs(sold) do table.sort(list, byTimeThenId) end
   local prevOf = {}
   for _, list in pairs(sold) do
@@ -145,9 +157,11 @@ function SM.TimeToSell(db, range, char, now, extra)
       R.unknown = R.unknown + 1
     end
     local prev = prevOf[s]
-    local n = 0
-    for _, f in ipairs(lost[name] or {}) do
-      if (f.t or 0) < (s.t or 0) and (not prev or (f.t or 0) > (prev.t or 0)) then n = n + 1 end
+    -- failures of the item after the previous sale (any time without one) and before this sale
+    local n, fl = 0, lost[name]
+    if fl then
+      n = countBelow(fl, s.t or 0) - (prev and countBelow(fl, prev.t or 0, true) or 0)
+      if n < 0 then n = 0 end -- a tie in time with the previous sale leaves no window
     end
     it.relists = it.relists + n
     R.relists = R.relists + n
@@ -707,10 +721,10 @@ end
 --   Records: biggestSale, mostSold, mostProfitable, streak, distinctItems, activeChars
 --   Groups: chars (count), topChar (PerCharacter row), tags (count), topTag (Tags.Totals row)
 --   empty: nothing recorded in the range
-function SM.Overview(db, range, char, now, extra, st, bt)
+function SM.Overview(db, range, char, now, extra, st, bt, tts)
   st = st or ST.Compute(db, range, char, now, extra)
   local m, L, rec = st.money, st.listings, st.records
-  local tts = SM.TimeToSell(db, range, char, now, extra)
+  tts = tts or SM.TimeToSell(db, range, char, now, extra) -- the page passes the one it already has
   bt = bt or SM.BestTimes(db, range, char, now, extra) -- the page passes the one it already has
   local fees = SM.Fees(db, range, char, now, extra)
   local ranked = SM.ItemsByProfitPerDay(db, range, char, now, extra, 1)

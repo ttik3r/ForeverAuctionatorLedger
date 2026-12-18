@@ -3,6 +3,600 @@
 What changed in each release of Forever Auctionator Ledger, newest first. Entries
 for the coming release wait in `changes/` until it is made (changes/README.md).
 
+## 0.1.7 (2026-12-17)
+
+### Added
+
+- **Sell badges on bag items.**
+  A corner badge on each bag item showing how the Bags page would sell it.
+  - **The badge**
+    - **AH:** sell it at the auction house (BW at the Blackwater AH).
+    - **DE:** disenchant it.
+    - **V:** sell it to a vendor.
+    - **K:** keep it.
+  - **Where**
+    - Items in your bags, and in the bank while it is open.
+    - The Bags card picks the corner.
+    - Baganator shows it as one of its corner widgets.
+    - BetterBags shows it on its item buttons.
+  - Turn it on in Settings > Bags and loot > Bags or with /fal badges.
+  - It is off by default.
+- **Cancel undercut shows the deposit a cancel loses (FAL-564).**
+  Each undercut auction in the AH panel's Undercut tab shows its advice.
+  - **The advice**
+    - It shows the deposit a cancel loses.
+    - It says Cancel & repost or Leave it up.
+    - It weighs what a repost earns over leaving it up against that deposit
+      and the new one.
+  - **Skipping**
+    - **Leave it up:** skip that row until the next scan.
+    - Settings > Selling > At the Auction House > AH panel > Cancel undercut
+      skips ones better left up makes the Cancel undercut button pass over
+      them.
+  - It is off by default.
+  - Every cancel is still one press.
+- **Warning when a buy is more than about 3 days of sales (FAL-565).**
+  Sniper and Mass buy quotes say how many days of sales they cover.
+  - It shows when the quote is for more than about 3 days of sales.
+  - **Example:** "That's about 8 days of sales."
+  - It is only a note, the quantity stays as it was.
+  - Nothing is blocked.
+  - An item with no sales data shows no warning.
+- **Plan a profession nobody has yet: /fal levelup <profession> (FAL-566).**
+  /fal levelup takes a profession name and an optional target.
+  - **Names**
+    - "tail" is enough for Tailoring.
+    - English or your client's own profession names work.
+  - **Where the plan starts**
+    - Your character has it: from its skill.
+    - Another character has it: from the best skill among them.
+    - Nobody has it: from skill 1 to 75, unless you give a target.
+  - A new profession uses the recipes you learn with it and the trainer's.
+  - Can learn climbs from skill 1 count those starting recipes too.
+  - Needs Recipe sources.
+- **Mark vendor items worth waiting for in My Bags (FAL-567).**
+  Adds "(wait)" to a My Bags row when the AH would pay more than the vendor.
+  - It shows when the row's best way today is the vendor.
+  - It needs the usual AH price to beat the vendor by the sell verdict's
+    margin, after the AH cut and deposit.
+  - The usual AH price is the mean of its last 60 days.
+  - **Hover:** the usual AH net next to the vendor price.
+  - Turn it on in Settings > Selling > Sell verdict.
+  - It is off by default.
+- **The goblin swaps his top hat for a Santa hat for the Feast of Winter
+  Veil.**
+  The goblin wears a Santa hat from December 16 to January 2.
+  - **Where:** the window, the minimap button and the AH panel.
+  - The dates follow your computer's date.
+  - His top hat comes back on its own after the holiday.
+- **A What's new window after an update.**
+  The first login after an update opens a short list of what changed.
+  - One line per new or changed feature.
+  - **Hover:** the whole note.
+  - The fixes are counted in one line.
+  - **Full notes:** opens Help > What's new.
+  - /fal new opens the window again.
+  - Tick Don't show after updates to get the chat line instead.
+  - You can also switch it off in Settings > General > Help > Help and what's new.
+- **The Owned tooltip line shows who holds how many, and where (FAL-583).**
+  An item's tooltip lists each character that has it.
+  - Turn on Owned in the Tooltip Editor.
+  - It waits for Alt in the Trader and Full presets.
+  - **Each character**
+    - The class icon and the name in its class colour.
+    - An icon with a count for each place: bags, bank, mail, on the AH.
+    - **Right:** that character's total.
+  - **Order**
+    - The character you play first, then the one with the most.
+    - After four characters, a "+N more" row adds up the rest.
+  - The Owned line holds the grand total.
+  - A character or a place with none is left out.
+- **Level up tab: plan every character's professions in the window
+  (FAL-587).** A Ledger tab between Services and Bags, with Crafts on.
+  - **The list**
+    - Your characters with their professions, each its own plan.
+    - Two tailors are two plans, each from its own skill.
+    - Professions at their cap fold into one line.
+    - **Plan from skill 1:** plan one your character doesn't have yet.
+  - **A plan**
+    - Each step shows its crafts, materials, resale and net.
+    - The whole plan shows what to buy.
+  - **Put on (FAL) Level up:** every kept route's materials on the list.
+  - Have never counts a stack twice: a route listed earlier keeps what it
+    needs.
+  - Stock on another character says to mail it.
+- **Settings > Your data > Integrations links to each addon's settings, and SkillUp
+  Forever and Polestar can be switched off.** Each addon's row opens the
+  Ledger settings that work with it.
+  - **Baganator, BetterBags, Bagnon:** their bag badge and mail helper
+    settings.
+  - **EllesmereUI:** Look.
+  - **Use SkillUp Forever, Use Polestar:** untick one to keep the addon
+    running while the Ledger stops reading it.
+- **Trend 7d and Trend 30d tooltip lines.** The Tooltip Editor lists them
+  next to Trend 1d.
+  - Each is On, Shift, Alt or Off.
+  - A tooltip can show the day's move and the week's together.
+  - Both start Off.
+- **Level up: recipes you can learn (FAL-608).** A route may learn recipes
+  your character doesn't know yet, when that makes it cheaper or takes it
+  higher, and says by how much.
+  - **Where from:** a trainer, a vendor that sells the recipe, or the AH.
+    Recipes that only drop and have no AH price are left out.
+  - **Price:** counts once, with the recipe's first step. When a trainer's
+    fee isn't known, the saving reads "up to".
+  - **To learn:** a list under the route names each recipe, the skill it is
+    needed at, where to get it and its price.
+  - **Recipes menu:** picks which ways count, or only the recipes you know.
+    `/fal levelup` plans with the same choices.
+  - **Known recipes:** once you open a character's profession window, only
+    its own recipes count as known. A recipe only an alt knows is one to
+    learn.
+  - **All characters / This character:** shows only this character's
+    professions, and Have counts only its bags, bank and mail.
+  - Character names show in their class colours.
+  - A plan from skill 1 offers every cap up to 300, and "Plan from skill 1"
+    is now "Zero to Hero".
+- **Min profit and Max price boxes on the Vendor tab (FAL-609).** The Vendor
+  tab has Min profit and Max price boxes beside its section chips, as the
+  Sniper's Deals view has. Deals that make less or cost more are hidden as
+  you type; for Craft for vendor they apply per craft, to the profit and the
+  materials. The Min profit in Settings > Prices and deals still applies when
+  it is higher.
+- **Crafts > Can learn has a filter bar: skill, craft cost, recipe price,
+  profit, payback and source (FAL-611).** Under the Can learn now and All
+  recipes chips: Skill at least / at most, Max craft cost (one craft's
+  materials), Max recipe price, Min profit per craft, Pays back within so
+  many crafts, and a source menu (AH, Vendor, Drop, Quest, Trainer). The
+  chips and the profession menu count what the filters leave, the filters are
+  kept between sessions, and Clear filters resets them. A recipe whose amount
+  is unknown is hidden while that filter is set; the row tooltip now shows
+  the craft cost. Suggested by ttik3r.
+- **Shift-click an item with the Auction House open to search it in
+  Auctionator (FAL-612).** On any page of the window (Sniper, Activity, Bags,
+  Market and the rest), and for a bag item or chat link while the window is
+  open, Shift-click opens Auctionator's Shopping tab on the item and leaves
+  the page as it was. A plain click still opens the detail beside it. (thanks
+  @ttik3r)
+- **Set a Services price to Free or to the customer's choice, and reword the
+  Trade message (FAL-620).** Each price list row has a Your tip menu, and a
+  chat icon shows the message Post to Trade sends and lets you change it.
+  - **Your tip menu**
+    - **Average:** your average tip for that row, as before.
+    - **Gold:** an amount you type. Its box shows an example such as 50s or
+      2g.
+    - **Free:** the charge is the materials alone.
+    - **Their choice:** the post asks for the materials and welcomes a tip.
+  - **Post to Trade**
+    - A Free row with no materials posts as "free", and with materials as
+      "(mats only)".
+    - A Their choice row posts "tips welcome", after the materials when it has
+      any.
+    - The Charge column shows Free, or the materials with a "+ tip" marker.
+  - **Trade message (the chat icon)**
+    - On the Services tab it sits beside the (?). In Pop out it sits at the
+      right of the page row.
+    - **Click:** opens that page's message, a live preview and its length.
+    - **Wording:** type your own. {list} stands for the ticked rows.
+    - **Reset to default:** goes back to the page name and the rows.
+    - Nothing is sent until you press Post to Trade.
+  - The posted words follow the game's language.
+- **Transmutes shows the item each recipe makes.** In the All view, a row
+  under each recipe names the item it makes, with its price each; a click on
+  it opens that item.
+- **Recipe sources know Forever's vendors and drops (FAL-625).** Where to
+  learn a recipe now comes with what players saw in WoW: Forever (data from
+  Efficient Games' EG Link and Polestar's recordings, CC BY 4.0): the vendors
+  selling 611 recipes with their price or Merchant's Favor, the mobs seen
+  dropping 265 recipes (119 with a drop chance), and the skill and fee
+  trainers ask for 358 trainer recipes. 576 of the 927 recipes new in Forever
+  now have a source, and Classic sources seen in Forever no longer read
+  "Classic data".
+- **Import your Forever Profiteer history (FAL-626).**
+  Brings in its ledger while Forever Profiteer is enabled.
+  - AH sales, purchases, postings, expiries and cancels.
+  - Vendor, repair, mail, quest, loot, trade, flight and training gold.
+  - **Where**
+    - /fal import profiteer.
+    - Settings, Your data, Export, import and backups.
+    - The first-time setup, when Journalator is not installed.
+  - Running it again adds only what is new.
+  - What you or another import already recorded is skipped.
+  - Undo last import removes it.
+
+### Changed
+
+- **An item with no history reads "no data yet" for its sell chance.**
+  No more made-up percent, the same one for every item you never posted.
+  - **Where**
+    - The item tooltip, Stats by item and the market detail.
+    - The Sniper and the Results tooltips.
+  - It reads no data yet in grey until your postings or scans cover it.
+  - The scans now follow items your characters hold in bags and bank.
+  - They come after the items you trade or watch.
+  - A held item gets its chance after a few scans.
+  - A random-suffix version reads its share of the item's scans, not an
+    estimate.
+- **The tooltip Trend still reads without a scan today, and its daily
+  number says listed.**
+  The item tooltip's Trend and Volume lines read clearer.
+  - **Trend:** with no Auctionator price for today, it compares the newest
+    two days and shows their age, like Stable +0.0% (1d ago).
+  - It used to say "Not enough history".
+  - **Volume:** now reads Listed N/day.
+  - It counts the units listed a day, not sold.
+  - The Tooltip Editor help and the Market header say so too.
+- **The level up planner no longer counts on selling more than the AH
+  buys (FAL-561).**
+  /fal levelup and the Can learn climb price crafted items more carefully.
+  - Crafted items count at 80% of their AH price.
+  - At most a quarter of a week of AH sales per item, over the whole plan.
+  - The rest count at the vendor price.
+  - A route making hundreds of one item no longer looks free.
+- **The level up planner keeps the route you bought materials for (FAL-568).**
+  After /fal levelup ... list, later plans keep that route.
+  - **Kept route**
+    - The same recipes over the same skill, marked "kept".
+    - It stays even when prices move.
+    - Skill you gain drops the crafts already done.
+    - The list asks only for what is still missing.
+  - A kept recipe that turns grey early or can't be priced is let go with a
+    note.
+  - **/fal levelup replan:** drop the kept route and plan at today's prices.
+- **The add-on's short name is now FAL (FAL-571).**
+  Chat lines start with "FAL:" instead of "AHLedger:".
+  - **What moves by itself**
+    - Key bindings and windows use FAL inside.
+    - Your key bindings move at the first login.
+    - Your saved data stays, so going back to 0.1.6.1 still finds it.
+  - **What you may need to change**
+    - Macros with /click AHLedgerDEButton need /click FALDEButton.
+    - Windows the game places by name may open at their default place once.
+  - **What keeps working**
+    - /run macros calling AHLedger_ToggleWindow and other AHLedger_ key
+      functions work until 0.1.8.
+    - Addons and WeakAuras reading AHLedger.API keep working.
+    - FAL.API is its new name.
+- **Settings > Your data > Integrations lists every addon the Ledger works with.**
+  Auctionator, SkillUp Forever, Polestar, Baganator, BetterBags, Bagnon and
+  EllesmereUI.
+  - Each says what the Ledger uses it for.
+  - Each says whether it is loaded, disabled or not installed.
+- **Tooltip Editor samples cover more kinds of item.** The preview row
+  offers more samples, each from your bags when you carry one.
+  - **Samples:** Gear (soulbound), BoE, Trade good, Consumable, Recipe,
+    Crate, Mob and Node.
+  - The Herb nodes and Mining nodes lines are one Nodes line.
+  - Your setting for them is kept.
+- **The Trader and Full tooltip presets show Convert first.** The "Worth more
+  as" row now shows with no key held in those Tooltip Editor presets.
+  - For example ore that sells for more as bars.
+- **The sell verdict no longer sends junk to the AH for a few copper.** Grey
+  items and white gear you never sold on the AH now say VENDOR.
+  - **Why**
+    - Their AH price is only what sellers ask.
+    - The AH scans count an expired listing as one that sold.
+  - The runner-up row and the My Bags hover say what the AH would make and
+    why it lost.
+- **Sold, won and undercut cards grow from the centre.** The card stack is
+  centred on the spot you drop it.
+  - A wider or narrower card grows or shrinks the same on both sides.
+  - Near a screen edge it shifts inward just enough to stay visible.
+  - A spot saved earlier is converted and stays where it was.
+- **The sell verdict no longer says AH when the AH pays about what a vendor
+  does (FAL-603).** Linen Bandage said AH while the AH and the vendor both
+  paid 10c.
+  - **The new rules**
+    - The AH is priced at today's listings, not the last two weeks' price.
+    - The AH, or disenchanting, has to pay 25% more than the vendor to win.
+    - Items that rarely sell count the deposits of every repost.
+    - In My Bags, only the units of a stack expected to sell count at the AH
+      price.
+  - Trend rows no longer read one 1c listing as +900%.
+  - The Settings > Selling > Sell verdict card sets the margin and turns each
+    rule on or off.
+- **Level up tab: the skill bar moves into the route (FAL-604).** Each step
+  has its own colour on the bar and on its row.
+  - **Hover:** a part of the bar shows its step.
+  - **Click:** a part of the bar picks its step.
+  - The professions list is wider.
+  - In a window wider than the default, every tab keeps a margin from its
+    left and right edges.
+- **Settings has a new layout (FAL-605).**
+  Nine groups in a list on the left, each opening into tabs.
+  - **Groups:** General, Selling, Mail, Bags and loot, Prices and deals,
+    Tooltips, Crafting, Your data, About.
+  - **Tabs**
+    - **Start tab:** General, Selling, Prices and deals and Your data open on
+      Essentials, the settings players change most; the other groups on their
+      first tab.
+    - The other tabs hold the group's cards, one per feature.
+    - Most cards have their own on/off switch.
+  - **Changed settings**
+    - The Changed button lists every setting you moved off its default.
+    - A number beside a group or tab counts its changed settings.
+    - **Put one back:** click the arrow beside it, or right-click its name.
+    - **A card's Reset link:** puts back all its settings.
+  - Hovering a setting's name shows its help.
+  - **Gone**
+    - The Modules page, the cogs and the old tabs.
+    - The Expand less common settings option: every switch sits on its card.
+- **Sold, won, undercut and drop cards wear your skin.** The cards are framed
+  like the window's title plaque in each skin.
+  - **Stone:** a bronze bevel.
+  - **Classic:** the tooltip border.
+  - **Terminal, EllesmereUI:** a thin line.
+  - They use your skin and text size before you first open the Ledger window.
+  - *(thanks @ttik3r)*
+- **The Crafts list shows Sale rate as a percentage.** The bar is gone, so
+  the column is narrower and leaves more room for the rest of the list.
+- **The Sniper and craft detail button reads Market graph.** It opens the
+  item's price chart beside the window; it used to say Item details. (thanks
+  @ttik3r)
+- **Transmutes and Mooncloth are only in the Cooldowns list.** The Crafts
+  list counted them as crafts you can repeat, with profit and pay back per
+  craft; they wait 2 to 4 days between crafts, so the Cooldowns list, which
+  weighs them per day, is where they belong.
+- **Crafts > Cooldowns is now Transmutes, with All and My timers views.** All
+  lists every transmute and other cooldown craft once, with who knows it, its
+  profit per day and, for one nobody has learned, the days its recipe takes
+  to pay back. My timers lists your characters' cooldowns with the time left,
+  ready ones first.
+- **A ready transmute or other profession cooldown is always the Plan's first
+  step.** The Plan lists a profession cooldown that is ready (a transmute,
+  Mooncloth) first, ahead of every buy and craft, whatever it earns.
+- **Level up plans past your trainer cap.** Type any target up to 300: the
+  route goes on past your cap and marks each skill where you train the next
+  rank (Journeyman at 75, Expert at 150, Artisan at 225), on its step, on the
+  skill bar and in `/fal levelup`. Every cap button up to 300 shows. The
+  skill bar has a new look: a recessed track, textured step parts and a pin
+  with the rank's name at each cap, your own cap in red.
+- **Tooltips has its own group in Settings (FAL-623).** Settings > Tooltips > Tooltip
+  Editor now holds the item tooltip lines switch, the lines and the Open
+  Tooltip Editor button, right after Prices and deals.
+- **Level up in sections (FAL-638).** The route column is now three sections: the skill bar, the
+  steps, and the recipes to learn, the last two scrolling on their own, so
+  the recipes stay in view on a long route. Zero to Hero has its own section
+  under your professions.
+- **The mail summary sits under Take gold while the mailbox is open
+  (FAL-641).** It no longer floats over the world while you collect mail.
+  - Drag it there and it remembers its place at the mailbox, apart from its
+    usual spot.
+  - Close the mailbox and it stays for its time, back at its usual spot.
+  - Without the Take gold button it sits at the same place by the Inbox.
+  - **Reset:** Settings > Mail > Mail summary puts both places back.
+
+### Fixed
+
+- **Disenchant values count an essence as the better of its two sizes.**
+  Three lesser essences make one greater and a greater splits into three
+  lesser, so a lesser now counts for at least a third of the greater's price
+  and a greater for at least three lesser. The tooltip, Bags verdict,
+  Disenchant deals, Plan and the Disenchanting stats no longer undervalue the
+  size that sells for less per unit. The essence's own price in Market is
+  unchanged.
+- **The level up planner never plans Mooncloth or a transmute (FAL-562).** A
+  cooldown craft can be made once a day, so /fal levelup no longer picks one
+  as a skill-up step, even when the game gives it no Transmute name. When a
+  recipe in the plan needs Mooncloth, an Arcanite Bar or another cooldown
+  craft's product, the plan counts it at what you pay for it, not at what
+  making it cost you.
+- **/fal levelup plans Enchanting (FAL-572).** Enchants make no item, so the
+  planner skipped them and an Enchanting plan came out empty ("Enchanting 28
+  to 28: cost 0"). It now plans on the enchants your Enchanting window shows
+  and the trainer's, so a plan from skill 1 works too: an enchant's step
+  costs its materials and has no resale. Open the Enchanting window once so
+  its colours are recorded. When none of your recipes gives skill-ups at your
+  skill, /fal levelup now says it can't plan from there instead of printing
+  an empty plan, and asks you to open the profession window when some of
+  your recipes have no skill-up colours yet.
+- **A mail to a stranger cancelled at the confirm dialog is no longer booked
+  (FAL-577).**
+  - Gold or items to a player outside your guild, friends and characters ask
+    you to confirm first.
+  - Cancel there leaves no Mail line and no postage in All Activity.
+  - Accept books the send once, when the mail goes out.
+- **A sale linked to the wrong posting is moved to the right one (FAL-582).**
+  Before the ledger matched a sale by price, it could link the sale to an old
+  posting of the same item at another price that merely held the units. The
+  posting the sale came from then stayed open (or closed with no sale), and a
+  posting could show more sold than it held, which skewed On the AH, sell
+  chance and the price hints. At your next login the ledger moves each such
+  sale, on every character and in archived months, to the posting at its price
+  that it came from, and gives the old posting its units back. A sale that
+  fits no other posting stays where it is, or is left without a posting when
+  its posting shows more sold than it held; a sale spread over postings at
+  several prices stays on its first posting. The gold of every sale is
+  unchanged. A posting that gets its units back and is long past its end is
+  closed as lost without a lost deposit, since its expiry may already be
+  counted on another posting. A sale at a price that two or more of your
+  postings cover together now links to those, not to an older posting at
+  another price.
+- **Identical Auction House letters are each recorded.** Six buyouts of the
+  same stack at the same price, sent within a minute of each other and taken
+  over several trips to the mailbox, could be recorded as four: a new letter
+  read as one of the earlier ones, already taken. Each letter now counts
+  once, whatever order it is taken in, and a letter read again, over many
+  visits or after a reload, is still recorded once. The same goes for
+  identical sales, expiries and cancels. Letters lost this way before cannot
+  be recovered from the saved data.
+- **Not explained in the Ledger footer counts old sales on the day their money
+  came (FAL-589).** A sale recorded before the take time existed counted at
+  its sale time, a day before its money reached the wallet, which showed up
+  as gold not explained on Today and 1d. It now counts at its mail time. Rows
+  and Profit stay at the sale time.
+- **Tooltip and sell verdict follow-ups.** If you had applied the Trader or
+  Full tooltip preset, Convert first now turns On for you too, and the
+  Tooltip Editor names your preset again. An item the game had not loaded yet
+  gets the junk check once it loads. When disenchanting beats the vendor and
+  the AH was held back, the tooltip and the My Bags hover show both lines.
+- **A character the game reports with its surname as its realm is listed by
+  its full name (FAL-593).** In Settings > Your data > Characters (the ignore list) and
+  in the other character lists, such an alt showed as "First-Surname" while
+  your other characters showed as "First Surname-PvP". It is now "First
+  Surname" on your ruleset everywhere. A save that has the old name is fixed
+  at the next login: gold, net worth, holdings, auctions, mail history and
+  ignored characters move to the new name, and the character stays one of
+  yours for mail between your characters.
+- **Vendor purchases, sales and mounts show the item's icon, name and count
+  (FAL-601).** Recent activity and Activity > Other list a vendor line the
+  way they list an auction one: the item's icon, its name in the quality
+  colour, and the count in its own place (x5 in Recent activity, the Qty
+  column in Activity > Other). New lines remember the item. An older line
+  finds it by its name when your trade history or the game knows the name,
+  and shows a question mark until then. A Sold × n run, a trainer and a
+  quest line stay text.
+- **Period help names the trend windows.** Settings > Tooltips > Tooltip Editor: the Period
+  help said the trend reads the last day; it now says each Trend line keeps
+  its own span, 1d, 7d or 30d.
+- **Level up: crafted items the sell verdict sends to a vendor count at the
+  vendor price (FAL-606).** The planner's resale now follows the same
+  AH-or-vendor verdict as Bags and the item tooltip, so an item a vendor buys
+  for as much as the AH no longer shows as sold at the AH.
+- **Plan's vendor deals show on the Vendor tab.** A Buy to vendor step in
+  Plan opens the Vendor tab with its Min profit and Max price boxes cleared,
+  so the deal it names is in the list. Plan and the AH panel no longer say
+  they are looking for deals while only the Vendor tab's own filtered search
+  runs.
+- **The addon's tooltips have a solid background.**
+  The list under a tooltip no longer shows through its text.
+  - **Where:** help tips (?), hints, list rows and the charts.
+  - Tooltips of the game and other addons keep their own look.
+- **The dropdown arrow is centred again (FAL-617).** The arrow at the right
+  end of a dropdown button, such as All characters, sits in the middle of the
+  button's height and clear of its edge on every skin.
+- **Stats waits for a few finished auctions before it judges an item, an
+  hour or a duration (FAL-627).**
+  A single stack, or one sale among auctions still up, no longer decides it.
+  - **Stop posting:** an item needs 3 auctions that sold or expired, so one
+    big stack that expired no longer puts it there.
+  - **Post longer and Price lower:** each side needs 3 auctions that sold or
+    expired.
+  - **Timing:** the best hour and day need 3 auctions that sold or expired.
+  - **Durations:** the best duration needs 5 items and 3 auctions that sold
+    or expired, and says so until then.
+- **Stats numbers match the pages they open (FAL-628).** The list, the header and the
+  page of a Stats section now show the same figure.
+  - **Money**
+    - The list shows the all-gold total the page leads with.
+    - Overview's net cells are named AH net and AH net / day.
+    - The Deposits row reads refunded - paid and shows its sign.
+    - Best / worst day shows the worst day's date.
+  - **Postings**
+    - The Expiry rate bar is gone, it was 100% minus the sale rate.
+    - The cancel bar is named Cancelled / closed.
+    - A note under the bars gives the sale rate formula.
+  - **By item**
+    - The list and header count the rows of the table.
+  - **Characters**
+    - The list's net worth follows the character you pick.
+    - The section shows in a range with no AH record.
+  - **Categories**
+    - A sale taken from the mail counts in its item's category, not Unknown.
+  - **Phases**
+    - Volume % compares listed units only, never the scan count.
+    - It stays empty when a side has fewer than 3 days with a listed quantity.
+- **With many characters, you can reach every one on the Ledger home and in
+  long menus (FAL-639).** Net worth (Simple) and Wealth (Detailed) showed only
+  the characters that fit, and Detailed left the rest out without saying so.
+  - **Ledger home:** the mouse wheel scrolls the character rows, and a thin
+    bar beside them shows there are more. Total and Stock stay put.
+  - **Menus:** a menu taller than 3/4 of the screen scrolls, such as the
+    Filters characters, the Bags character list or Mail To:.
+  - **Known by:** the Crafts and Cooldowns cells show first names, so two
+    of them fit ("Thalindra, Valdrin +2"). The tooltip still gives full
+    names.
+  - **Tooltips:** the Gold chart's hover lists your 12 richest characters
+    that day and sums the others, where it used to list nobody past 12.
+    The Stats > Capital item tooltip counts the holders past the first four.
+  - **Net worth Total:** "Total +N more" no longer runs into the first
+    amount at the largest text size.
+  - **Bags:** the "Not read yet" note names three characters and counts the
+    rest.
+- **A character the game names in full later is one row in Net worth.** A
+  character known by its first name (or by its first name and
+  surname-as-realm) and later by its full name was two keys, so Net worth
+  counted it twice and listed it by its first name. The keys now merge
+  once the full name has its first gold reading and class, and once at login
+  for a save that already has the split: gold, worth, holdings, auctions,
+  skills and every record move to the full name. Only a first name and a
+  full name on the same realm, of the same class, with days that do not
+  overlap and are at most 2 days apart merge; characters who only share a
+  first name stay apart.
+- **Where gold came from: the Not explained line no longer counts a new
+  character or sale money still in the mail.** The footer compares the gold
+  your characters hold with what the ledger recorded. A character first seen
+  inside the range (a new alt) is now compared from the day after its first
+  reading, so its first-day records no longer show up as gold nobody
+  explains. A sale's money is counted when you take it from the mail, from
+  this version on: sale money still in the mailbox shows as "In the mail" in
+  the footer instead of as not explained, and a sale booked before the range
+  whose money you took inside it no longer leaves a gap. The footer names
+  where its window starts (the start of the UTC day the range starts in, as
+  its tooltip always said); the rows above it still start at the range's own
+  start. Sales recorded before this version have no take time and count as
+  before.
+- **Gold mailed to your own characters: the postage is the postage, and the
+  gold is a transfer.** A mail with gold could record its postage as the gold
+  sent (or the gold plus the postage), so All Activity and Where gold came
+  from counted the gold twice; the postage is now the 30c per mail and
+  attachment. At your next login the ledger fixes the postage lines it saved
+  that way, on every character and in archived months, including small sends
+  and Journalator imports: a postage line beside its gold line that equals the
+  gold, or holds the gold plus the postage, gets the postage alone (30c when
+  the attachments are unknown); real postage is left as it was, and importing
+  from Journalator again adds nothing. Gold mailed to one of your characters
+  by its full name ("First Surname") now counts as a transfer even when the
+  ledger knows that character by its first name only, and the other way
+  round, also for mail sent before, so a send between your characters nets
+  to zero and only the postage is spent. Once the ledger knows a character's
+  full name, someone else who shares its first name stays a stranger.
+- **Coin looted in combat is booked as Loot, and old double counts in the
+  gold books are repaired.** Looting while the add-on is restricted (in
+  combat) no longer lands in Unexplained (restricted): the coin chat line is
+  a Loot line, and a coin whose chat line comes just after the reconcile is
+  taken out of that line instead of being counted twice. At your next login
+  the ledger repairs what the older version saved: a restricted line beside
+  the loot that holds the same coins is removed, loot that follows a larger
+  restricted line takes its amount out of it, and a line that booked a whole
+  balance out at logout is shrunk to what the wallet shows,
+  or removed when the gold was still there. Nothing is
+  changed when the wallet snapshots do not support it.
+- **The Stats list's Results figure is no longer cut at the largest text.**
+  Under 1 gold it now shows whole silver, as the Crafts figure does;
+  the Results page keeps the copper.
+
+### Removed
+
+- **Targets is gone (FAL-621).** The Targets button on Crafts and the
+  Sniper, and the "keep N" lists behind it.
+  - **Gone with it**
+    - The Target box on a craft's detail page.
+    - Settings' Default target, the Sniper's limit for items with no target.
+    - `/fal target`, `/fal keep` and `/fal craftlist`.
+    - "hold N" on the Sniper's Recommended rows; the row's tooltip still
+      says how many you hold.
+  - The Sniper and Plan no longer stop at what you hold.
+  - Bags, the Mail helper and the Disenchant helper hold units back only
+    for a tracked SkillUp route.
+  - Your targets and sets are cleared from the save at the next login.
+  - The "(FAL) Targets" Auctionator List goes once, with any items you
+    added to it by hand, and so do its old names "Ledger Targets" and
+    "AHLedger Crafts".
+    - At login, or when you close the AH if it is open then.
+  - *(thanks @ttik3r)*
+- **Classic dark skin removed (FAL-622).** Settings > Look > Skin no longer
+  offers Classic dark; Stone, Classic, Terminal and EllesmereUI remain.
+  - If you used Classic dark, the window opens in Classic.
+  - *(thanks @ttik3r)*
+
+### For contributors
+
+- **The playground and the layout sweep can run with many alts (FAL-639).**
+  `?alts=24` in the playground, `FAL_ALTS=24` headless and `alts = 24` in a
+  release journey's boot add characters up to that count.
+  `scripts/release-test.sh` sweeps the layout with 24.
+
 ## 0.1.6.1 (2026-12-15)
 
 ### Added
