@@ -66,8 +66,8 @@ return {
       local page = P.view().pages.stats
       P.step("the optional reports wait to be opened")
       for _, key in ipairs({ "flips", "crafts", "blackwater" }) do
-        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "-",
-          "the unopened " .. key .. " entry shows a dash")
+        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "...",
+          "the unopened " .. key .. " entry shows it is not calculated yet")
       end
       P.look("stats overview before opening optional reports")
       for _, d in ipairs(A.Stats.SECTIONS) do

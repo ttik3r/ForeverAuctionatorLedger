@@ -96,7 +96,7 @@ function UI.BuildCapital(page, ctx, section, H)
   itemSum:SetWordWrap(true)
   local itemGloss = S.Text(cs, S.FONT_DISABLE_SMALL, "LEFT")
   itemGloss:SetWordWrap(true)
-  itemGloss:SetText(L["Break-even: the price that recovers your cost after the AH cut and the expected deposit loss. At risk: what you lose selling at market value now, for items under break-even. Days: how long your sale rate needs to sell it."])
+  itemGloss:SetText(L["Break-even: the price that recovers your cost after the AH cut and the expected deposit loss. At risk: what you lose by selling now at the value after the AH cut, for items under break-even. Days: how long your sale rate needs to sell it."])
   local unit = U.CoinsUnit -- the narrow money cells; the tooltip has the exact amounts
   local function money(v) return v and unit(v) or dim("-") end
   local itemList
