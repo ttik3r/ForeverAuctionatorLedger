@@ -797,6 +797,9 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["quote changed; review the new price"] = "цена изменилась; проверьте новую цену"
   L["%s, listing skipped"] = "%s; лот пропущен"
   -- Ledger/Stats.lua
+  L["Stock now"] = "Запасы сейчас"
+  L["Account-wide"] = "Весь аккаунт"
+  L["Net worth now"] = "Состояние сейчас"
   L["Mon"] = "Пн"
   L["Tue"] = "Вт"
   L["Wed"] = "Ср"
@@ -1546,6 +1549,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Filters"] = "Фильтры"
   L["All available"] = "Все доступные"
   L["Filters (%s)"] = "Фильтры (%s)"
+  L["Auction house"] = "Аукцион"
   -- UI/Lists.lua
   L["Columns"] = "Столбцы"
   L["Reset columns"] = "Сбросить столбцы"

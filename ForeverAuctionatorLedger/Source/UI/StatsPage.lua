@@ -319,14 +319,15 @@ function UI.CreateStatsPage(parent, ctx)
   sub:SetPoint("LEFT", title, "RIGHT", 14, 0)
   sub:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
   sub:SetWordWrap(false)
-  -- range, character and count; the character goes first, then the count, when they do not fit next to the title
+  -- what the section covers (the range, the picked auction house, or the section's own scope), the character and the
+  -- count; the count goes first when they do not fit next to the title, so the filters stay named
   local subParts
   local function fitSub()
     if not subParts then return end
     local room = (right:GetWidth() or 0) - PAD - 14 - PAD - math.ceil(title:GetUnboundedStringWidth())
-    for _, parts in ipairs({ { 1, 2, 3 }, { 1, 3 }, { 1 } }) do
+    for _, parts in ipairs({ { "lead", "who", "detail" }, { "lead", "who" }, { "lead" } }) do
       local t = {}
-      for _, i in ipairs(parts) do t[#t + 1] = subParts[i] end
+      for _, k in ipairs(parts) do t[#t + 1] = subParts[k] end
       sub:SetText(table.concat(t, "  "))
       if room <= 0 or sub:GetUnboundedStringWidth() <= room then return end
     end
@@ -1157,15 +1158,21 @@ function UI.CreateStatsPage(parent, ctx)
   local function showHeader()
     local st = page.stats
     local key = page.section
-    local label = key
-    for _, d in ipairs(ST.SECTIONS) do if d.key == key then label = d.label end end
-    title:SetText(label)
+    local def = { label = key }
+    for _, d in ipairs(ST.SECTIONS) do if d.key == key then def = d end end
+    title:SetText(def.label)
     if not st then subParts = nil; sub:SetText(""); return end
-    local rname = UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range()
-    local scope = UI.state.char or A.L["all characters"]
-    subParts = { tint(rname, "accent"), tint(scope, "muted"), tint(detailText(key, st), "green") }
+    -- A chip for each pick the section follows; what it ignores is named by its scope text instead
+    local ignores, lead = def.ignores or {}, {}
+    for _, text in ipairs(def.scope or {}) do lead[#lead + 1] = tint(text, "accent") end
+    if not ignores.range then lead[#lead + 1] = tint(UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range(), "accent") end
+    local ah = UI.state.ah
+    if ah and not ignores.ah then lead[#lead + 1] = tint(A.L["%s AH"]:format(UI.AH_LABEL[ah] or ah), "accent") end
+    subParts = { lead = table.concat(lead, "  "), detail = tint(detailText(key, st), "green") }
+    if not ignores.char then subParts.who = tint(UI.state.char or A.L["all characters"], "muted") end
     fitSub()
   end
+  page.header = { title = title, sub = sub }
 
   -- The section list's headline for key: Stats.Headline, or the section's own (ExtraHead); "-" when there is nothing.
   local function headline(key, st)
