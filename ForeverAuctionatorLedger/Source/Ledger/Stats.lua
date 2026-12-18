@@ -291,34 +291,35 @@ end
 -- whose parts differ (Results, Characters) ignores nothing and keeps every chip.
 ST.SECTIONS = {
   { key = "overview", label = A.L["Overview"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
-  { key = "money", label = A.L["Money"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "records", label = A.L["Records"], icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
+  { key = "money", label = A.L["Gold flow"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_02" },
   { key = "fees", label = A.L["Fees"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_06" },
-  { key = "losses", label = A.L["Losses"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "losses", label = A.L["Failed postings"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
   { key = "results", label = A.L["Results"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_Book_09" },
   { key = "listings", label = A.L["Postings"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Scroll_03" },
-  { key = "tts", label = A.L["Time to sell"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
-  { key = "durations", label = A.L["Durations"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
-  { key = "timing", label = A.L["Timing"], group = A.L["Selling"], icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "tts", label = A.L["Selling speed"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "timing", label = A.L["When to post"], group = A.L["Selling"], icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "market", label = A.L["Price vs market"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "items", label = A.L["By item"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
-  { key = "flips", pro = true, label = A.L["Flips"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_03",
-    ignores = { ah = true } },
-  { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_17",
-    ignores = { range = true, ah = true }, scope = { A.L["Stock now"] } },
-  { key = "crafts", pro = true, label = A.L["Crafts"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Hammer_20" },
-  { key = "blackwater", pro = true, label = A.L["Blackwater"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", pro = true, label = A.L["Before & after"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06",
-    ignores = { range = true, char = true, ah = true }, scope = { A.L["Account-wide"] } },
-  { key = "market", label = A.L["Vs market"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = A.L["Categories"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+  { key = "tags", label = A.L["Tags"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_05" },
+  { key = "flips", pro = true, label = A.L["Flips"], group = A.L["Trading"], icon = "Interface\\Icons\\INV_Misc_Coin_03",
+    ignores = { ah = true } },
+  { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Trading"], icon = "Interface\\Icons\\INV_Misc_Bag_17",
+    ignores = { range = true, ah = true }, scope = { A.L["Stock now"] } },
+  { key = "crafts", pro = true, label = A.L["Crafts"], group = A.L["Trading"], icon = "Interface\\Icons\\INV_Hammer_20" },
+  { key = "blackwater", pro = true, label = A.L["Blackwater"], group = A.L["Trading"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },
+  { key = "phases", pro = true, label = A.L["Before & after"], group = A.L["Trading"], icon = "Interface\\Icons\\INV_Misc_Note_06",
+    ignores = { range = true, char = true, ah = true }, scope = { A.L["Account-wide"] } },
   { key = "chars", label = A.L["Characters"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     scope = { A.L["Net worth now"] } },
-  { key = "buyers", label = A.L["Buyers"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
-  { key = "tags", label = A.L["Tags"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Note_05" },
-  { key = "records", label = A.L["Records"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
+  { key = "buyers", label = A.L["Buyers & sellers"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
 }
 ST.DEFAULT_SECTION = "overview"
 -- Keys of sections that were merged into another; saved selections and links still resolve.
-ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing" }
+ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing", durations = "timing" }
+-- The part of its new section an old key opens (Stats page sections' SetView): Durations is When to post's auction lengths.
+ST.ALIAS_VIEWS = { durations = "length" }
 
 -- Valid section key for a stored value (old keys map to the section that replaced them).
 -- pro = false (Ledger mode) refuses the Goblinomics-only sections; nil accepts all.
@@ -369,6 +370,16 @@ function ST.Shows(key, st)
   return st.otherGold == true and (key == "money" or key == "overview")
 end
 
+-- Net worth now of the characters Stats > Characters lists (Wallet.PerChar, the Desk's Net worth panel): total, count.
+function ST.Worth(char)
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  local total, n = 0, 0
+  if db and A.Wallet then
+    for _, d in ipairs(A.Wallet.PerChar(db, char, time())) do total = total + (d.value or 0); n = n + 1 end
+  end
+  return total, n
+end
+
 -- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing. char = the
 -- character picked (nil: all), which Characters' net worth follows. Money's list figure is the page's all-gold total
 -- (UI/StatsExtra.lua ExtraHead); the one here is the AH net only.
@@ -392,12 +403,7 @@ function ST.Headline(key, st, char)
     local i = ST.PeakIndex(st.hour)
     return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
   elseif key == "chars" then
-    -- Net worth of every character (Wallet.PerChar, the Desk's Net worth panel), not the count.
-    local db = A.DB and A.DB.ready and A.DB.Get()
-    local total, n = 0, 0
-    if db and A.Wallet then
-      for _, d in ipairs(A.Wallet.PerChar(db, char, time())) do total = total + (d.value or 0); n = n + 1 end
-    end
+    local total, n = ST.Worth(char) -- the net worth, not the count
     if n == 0 then return "-", "dim" end
     return U.CoinsShort(total), "gold"
   elseif key == "tags" then

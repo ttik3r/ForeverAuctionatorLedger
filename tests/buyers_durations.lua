@@ -94,5 +94,8 @@ return function(A, eq, fresh, NOW)
   -- sections registered
   local keys = {}
   for _, sct in ipairs(A.Stats.SECTIONS) do keys[sct.key] = true end
-  eq(keys.durations and keys.buyers, true, "sections registered")
+  eq(keys.timing and keys.buyers, true, "sections registered")
+  eq(keys.durations, nil, "Durations is part of When to post (FAL-635)")
+  eq(A.Stats.SectionKey("durations"), "timing", "a saved Durations opens When to post")
+  eq(A.Stats.ALIAS_VIEWS.durations, "length", "at its auction lengths")
 end

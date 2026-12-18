@@ -1,6 +1,6 @@
 -- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
--- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records,
--- Characters; the extra ones (incl. Timing) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
+-- selected section in depth on the right: Overview (grid), Gold flow (money, waterfall), Postings, Failed postings, Records,
+-- Characters; the extra ones (incl. When to post) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
 -- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
 -- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
 local A = FAL
@@ -452,7 +452,7 @@ function UI.CreateStatsPage(parent, ctx)
     return s
   end
 
-  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters).
+  -- Extra sections (Overview, Selling speed, When to post, Price vs market, Fees, Categories, Characters).
   local function openMarketItem(d) UI.PeekItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })
@@ -1195,7 +1195,7 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "listings" then return plural(L.posts, A.L["posting"], A.L["postings"]) .. ", " .. plural(L.soldCount, A.L["sale"], A.L["sales"])
     elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, A.L["failed posting"], A.L["failed postings"])
     elseif key == "records" then return A.L["%s traded"]:format(plural(R.distinctItems, A.L["item"], A.L["items"]))
-    elseif key == "chars" then return plural(#st.chars, A.L["character"], A.L["characters"])
+    elseif key == "chars" then return plural(select(2, ST.Worth(UI.state.char)), A.L["character"], A.L["characters"]) -- the ones listed
     elseif key == "tags" then return plural(#st.tags, A.L["tag"], A.L["tags"])
     elseif key == "items" then return plural(R.itemRows, A.L["item"], A.L["items"]) end
     return page:ExtraDetail(key, st) or ""
@@ -1241,9 +1241,13 @@ function UI.CreateStatsPage(parent, ctx)
   S.OnSkin(function() page:PaintRows() end)
 
   function page:Select(key)
+    local view = ST.ALIAS_VIEWS[key] -- an old key opens its part of the section that took it over
     local wanted = ST.SectionKey(key)
     key = ST.SectionKey(wanted, A.Mode.Pro())
     self.section = key
+    if view and key == wanted and self.sections[key].SetView then
+      self.sections[key].SetView(view, true) -- Refresh below shows it
+    end
     -- Overview can be shown in Ledger mode without replacing a saved trading section.
     if key == wanted then UI.Settings().statsSection = key end
     self:SetRail(key == "items")

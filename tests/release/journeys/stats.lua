@@ -537,14 +537,10 @@ return {
       P.eq(page.sections.capital.Data().value, want, "Capital shows the stock at the scan's prices")
       P.look("stats capital after a scan")
 
-      P.step("the Buyers and Durations entries follow a character picked in Filters")
+      P.step("the Buyers & sellers entry follows a character picked in Filters")
       section(P, page, "overview")
       local function view() return P.db(), A.UI.Range(), A.UI.state.char, time(), A.UI.Extra() end
       local function buyers() return tostring(A.StatsMore.Buyers(view()).distinct) end
-      local function best() -- the duration with the best sale rate over enough postings (StatsMore.ByDuration .best)
-        local b = A.StatsMore.ByDuration(view()).best
-        return b and A.L["%sh"]:format(b.hours) or "-"
-      end
       local differs = false
       for _, range in ipairs(A.Market.RANGES) do
         if range.key == "7d" or range.key == "all" then
@@ -554,7 +550,6 @@ return {
             P.choose(P.view().filters, char)
             P.eq(page.section, "overview", "picking a character keeps Overview open")
             P.eq(plain(page.rows.buyers.head:GetText()), buyers(), "the Buyers entry counts " .. char .. "'s buyers")
-            P.eq(plain(page.rows.durations.head:GetText()), best(), "the Durations entry is " .. char .. "'s best duration")
             differs = differs or buyers() ~= allBuyers
           end
           P.choose(P.view().filters, A.L["All characters"])

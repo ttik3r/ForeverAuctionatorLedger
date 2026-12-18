@@ -2312,7 +2312,21 @@ do
   end
   check(otherNet, "Stats > Money should display the Other net of -53g")
   -- headers are not selectable; old keys open Timing
-  check(#sp.headers == 4, "stats list should have 4 group headers")
+  check(#sp.headers == 5, "stats list should have 5 group headers in Goblinomics")
+  do -- FAL-635: the section names and groups a player reads
+    local heads = {}
+    for _, h in ipairs(sp.headers) do heads[#heads + 1] = h.label:GetText() end
+    check(table.concat(heads, ",") == "MONEY,SELLING,ITEMS,TRADING,MORE", "stats group headers: " .. table.concat(heads, ","))
+    for key, name in pairs({ money = "Gold flow", losses = "Failed postings", tts = "Selling speed", timing = "When to post",
+      market = "Price vs market", buyers = "Buyers & sellers" }) do
+      check(sp.rows[key].name:GetText() == name, "Stats list names " .. key .. " " .. tostring(sp.rows[key].name:GetText()) .. ", want " .. name)
+    end
+    check(sp.rows.durations == nil, "Stats still lists Durations next to When to post")
+    click(sp.rows.buyers, "stats Buyers & sellers"); tickSeconds(0.2); checkNoErrors("stats buyers")
+    local t = visibleTexts()
+    check(t:find("SALES", 1, true) and t:find("BUYS", 1, true) and not t:find("COUNT", 1, true),
+      "Buyers & sellers should count Sales and Buys, not Count")
+  end
   for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
   click(sp.rows.money, "stats Money before alias"); sp:Select("besttimes")
   check(sp.section == "timing" and sp.sections.timing:IsShown(), "besttimes key should open Timing")
@@ -2322,6 +2336,14 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
+  -- FAL-635: Durations is When to post > By auction length; its old key opens it there
+  click(visibleButton("By auction length"), "timing length switch"); tickSeconds(0.2); checkNoErrors("timing length mode")
+  check(sp.sections.timing.lengthBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "By auction length should show the auction lengths")
+  check(visibleTexts():find("Sale rate by posting duration", 1, true), "By auction length should show the duration table")
+  click(sp.rows.money, "stats Gold flow before the durations alias"); sp:Select("durations"); tickSeconds(0.2)
+  check(sp.section == "timing" and sp.sections.timing.lengthBox:IsShown(), "the old durations key should open When to post > By auction length")
+  click(visibleButton("Sale rate by posting time"), "timing rate switch back"); tickSeconds(0.2)
+  check(sp.sections.timing.rateBox:IsShown() and not sp.sections.timing.lengthBox:IsShown(), "back to the rate bars")
   local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "flips", "capital", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7 days", "All time", "30 days" }) do
     click(menuEntry(openMenu(view.rangeDrop, "stats extra range menu"), r), "stats extra range " .. r); tickSeconds(0.3)

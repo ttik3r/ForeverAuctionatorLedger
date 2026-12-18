@@ -44,10 +44,10 @@ return {
     P.step("Stats: one expired stack puts nothing on Stop posting and names no best auction length")
     P.open("stats")
     local page = P.view().pages.stats
-    P.eq(P.Ids.plain(page.rows.durations.head:GetText() or ""), "-", "the Durations figure waits for more postings")
-    P.click(page.rows.durations)
+    P.click(page.rows.timing)
+    P.click(L["By auction length"])
     P.wait(0.2)
-    P.see(L["no duration has enough postings yet"], "Durations says why it names no length")
+    P.see(L["no duration has enough postings yet"], "When to post > By auction length says why it names no length")
     results(page)
     P.see(L["No item to stop posting in the last 30 days"], "one expired stack is no stop-posting verdict")
     P.look("Results after one expired stack")
@@ -56,21 +56,24 @@ return {
     postAndExpire(2, 2)
     P.eq(#P.db().failures, 3, "three expiries recorded")
 
-    P.step("Stats: three expired postings put Runecloth on Stop posting and give the Durations figure")
+    P.step("Stats: three expired postings put Runecloth on Stop posting and name a best auction length")
     P.open("stats")
     page = P.view().pages.stats
-    P.expect(P.Ids.plain(page.rows.durations.head:GetText() or "-") ~= "-", "the Durations figure names a length",
-      tostring(page.rows.durations.head:GetText()))
+    P.click(page.rows.timing)
+    P.click(L["By auction length"])
+    P.wait(0.2)
+    P.notSee(L["no duration has enough postings yet"], "When to post > By auction length names a length")
     results(page)
     P.notSee(L["No item to stop posting in the last 30 days"], "three expired postings are a verdict")
     P.see("Runecloth", "Runecloth is on the Stop posting list")
     P.look("Results after three expired postings")
 
-    P.step("Timing: the note names both minimums")
+    P.step("When to post: the note names both minimums")
     P.click(page.rows.timing)
+    P.click(L["Sale rate by posting time"])
     P.wait(0.2)
     P.see(P.Ids.plain(L["Bar: share sold. Number: postings. Dim: under %s postings, or under %s sold or expired."]
-      :format(A.StatsMore.MIN_POSTS, A.StatsMore.MIN_FINISHED)), "the Timing note shows both minimums")
-    P.look("Timing note")
+      :format(A.StatsMore.MIN_POSTS, A.StatsMore.MIN_FINISHED)), "the When to post note shows both minimums")
+    P.look("When to post note")
   end,
 }
