@@ -848,8 +848,8 @@ return function(A, eq, fresh, NOW)
   eq(calls.req, before + 1, "...once, then kept")
 
   -- ## Live AH prices to SkillUp's routes (ObservePrices, SkillUp 1.24) ---------------------------------------------------
-  -- a commodity search's cheapest unit price, other sellers' units only, goes to SkillUp; items, own units and no SkillUp
-  -- ObservePrices send nothing
+  -- a commodity search's cheapest unit price at which 5 of other sellers' units are listed goes to SkillUp; items, too few
+  -- units, own units and no SkillUp ObservePrices send nothing
   local realCAH = C_AuctionHouse
   local rows, observed = {}, {}
   C_AuctionHouse = {
@@ -863,18 +863,44 @@ return function(A, eq, fresh, NOW)
   eq(#observed, 1, "a commodity search's answer goes to SkillUp")
   eq(observed[1].caller, "ForeverAuctionatorLedger", "under our name")
   eq(observed[1].prices[2589], 104, "the cheapest unit other sellers list (own units and no price left out)")
+  rows[2592] = { { unitPrice = 60, quantity = 10 }, { unitPrice = 10, quantity = 1 }, { unitPrice = 12, quantity = 2 },
+    { unitPrice = 30, quantity = 4, numOwnerItems = 2 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  eq(observed[2] and observed[2].prices[2592], 30, "a bait unit or two never sets the price: the cheapest where 5 are listed")
+  rows[2593] = { { unitPrice = 10, quantity = 4 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2593)
+  eq(#observed, 2, "fewer than 5 units listed: nothing sent")
   local n = 0; for _ in pairs(observed[1].prices) do n = n + 1 end
   eq(n, 1, "that item only")
   rows[2590] = { { unitPrice = 50, quantity = 3, numOwnerItems = 3 } }
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2590)
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2591)
-  eq(#observed, 1, "only own units, or no listing: nothing sent")
+  eq(#observed, 2, "only own units, or no listing: nothing sent")
   A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
-  eq(#observed, 1, "an item search (one price per variant) sends nothing")
+  eq(#observed, 2, "an item search (one price per variant) sends nothing")
   s.useSkillUp = false
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-  eq(#observed, 1, "Use SkillUp off: nothing sent")
+  eq(#observed, 2, "Use SkillUp off: nothing sent")
   s.useSkillUp = nil
+  -- SkillUp still loading: the price is held for its next callback, and the static answers are kept
+  local loading = true
+  install({ ObservePrices = function(caller, prices)
+    if loading then return nil, "loading" end
+    observed[#observed + 1] = { caller = caller, prices = prices }; return true
+  end })
+  fake.req[2153] = { skill = 5, source = "item" }
+  eq(SU.Requirement(2153) and SU.Requirement(2153).skill, 5, "a requirement is kept")
+  local v0, req0 = SU.Version(), calls.req
+  observed = {}
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 0, "SkillUp loading: nothing taken yet")
+  loading = false
+  fire()
+  eq(observed[1] and observed[1].prices[2589], 104, "...the held price goes at SkillUp's next callback")
+  eq(SU.Version() == v0 and SU.Requirement(2153) ~= nil and calls.req == req0, true,
+    "...and a loading price answer drops no requirement")
+  fire()
+  eq(#observed, 1, "...once")
   install()
   eq(pcall(A.Events.Dispatch, "COMMODITY_SEARCH_RESULTS_UPDATED", 2589), true, "a SkillUp without ObservePrices: no error")
   install({ ObservePrices = function() error("boom") end })

@@ -21,8 +21,9 @@
 --     SU.RouteHold(itemID) -> need, profession, target: the most units of an item one tracked route needs, or nil.
 --     SU.OnRoutes(fn, wanted): fn() once a callback changed what the routes hold (the bag advice regroups); callbacks come with
 --     every bag change, so while wanted() is false (wanted is optional) they read nothing.
--- A commodity search's answer (ours, Auctionator's or the AH window's) gives SkillUp the cheapest unit other sellers list
--- (ObservePrices, SkillUp 1.24): for this session it wins over Auctionator's quote in SkillUp's routes.
+-- A commodity search's answer (ours, Auctionator's or the AH window's) gives SkillUp the cheapest unit price at which 5 of
+-- other sellers' units are listed (ObservePrices, SkillUp 1.24): for this session it wins over Auctionator's quote in
+-- SkillUp's routes. A "loading" answer holds the prices until SkillUp's next callback.
 local A = FAL
 local SU = {}
 A.SkillUp = SU
@@ -34,7 +35,8 @@ local charsKept, knowsKept, routesKept, dirty, epoch = nil, {}, nil, false, 0
 local PARTS_TTL = 300
 local partsKept, partsVersion, partsAt = {}, 0, 0
 local watch, watchWanted, watchSig -- SU.OnRoutes: the function, its guard, and the holds it last saw
-local watchRoutes, call, chanceOf, askRequirement
+local watchRoutes, call, chanceOf, askRequirement, observe
+local heldPrices -- [itemID] = price ObservePrices answered "loading" to: sent again at the next callback
 
 local function apiOf(root)
   local a = root.API
@@ -86,6 +88,11 @@ local function onChange()
   end
   if changed and A.Data and A.Data.Changed then A.Data.Changed() end
   if watch then watchRoutes() end
+  if heldPrices then
+    local p = heldPrices
+    heldPrices = nil
+    observe(p)
+  end
 end
 
 -- Once per API table: a failed Subscribe is not retried on every read.
@@ -323,7 +330,7 @@ end
 
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
-  requirements, levels, pending = {}, {}, false
+  requirements, levels, pending, heldPrices = {}, {}, false, nil
   chanceMul, chanceAdd, chanceSpell = nil, nil, nil
   charsKept, knowsKept, routesKept, dirty = nil, {}, nil, false
   partsKept, partsVersion, partsAt = {}, 0, 0
@@ -350,17 +357,44 @@ A.Events.Register("LEARNED_SPELL_IN_TAB", onLearned)
 
 -- Live AH prices to SkillUp's routes (see the top). Item searches send nothing: their listings differ by item level and
 -- suffix, and SkillUp keeps one price an item.
-local OBSERVE_ROWS = 50 -- listings read per answer (cheapest first)
+local OBSERVE_ROWS = 50 -- listings read per answer
+local OBSERVE_MIN = 5 -- units: the price sent is the cheapest at which this many of other sellers' units are listed
+local units, avail = {}, {} -- reused per answer: unit price and other sellers' units of each listing read
+
+-- ObservePrices(prices) on its own path: a "loading" answer holds the prices for the next callback and never sets pending
+-- (that drops the static answers, and a price says nothing about them).
+function observe(prices)
+  local a = api()
+  if not a then return end
+  subscribe(a)
+  local ok, r, why = pcall(invoke, a, "ObservePrices", "ForeverAuctionatorLedger", prices)
+  if ok and r == nil and why == "loading" then
+    heldPrices = heldPrices or {}
+    for id, p in pairs(prices) do heldPrices[id] = p end
+  end
+end
+
+-- The cheapest unit price at which OBSERVE_MIN of other sellers' units are listed, among the first OBSERVE_ROWS listings
+-- (in price order): one bait listing of a unit or two never sets the price. None when fewer are listed.
 A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
   if type(itemID) ~= "number" or not api() then return end
   local AS = A.AHSearch
   local ok, n = AS.Call("GetNumCommoditySearchResults", itemID)
-  local best
+  local k = 0
   for i = 1, math.min(ok and tonumber(n) or 0, OBSERVE_ROWS) do
     local okr, r = AS.Call("GetCommoditySearchResultInfo", itemID, i)
     local unit = okr and type(r) == "table" and num(r.unitPrice)
-    if unit and unit > 0 and (not best or unit < best)
-      and (tonumber(r.quantity) or 0) - (tonumber(r.numOwnerItems) or 0) > 0 then best = unit end
+    local left = unit and unit > 0 and (tonumber(r.quantity) or 0) - (tonumber(r.numOwnerItems) or 0)
+    if left and left > 0 then
+      k = k + 1
+      local j = k -- insertion by price: the client lists cheapest first, so this rarely moves anything
+      while j > 1 and units[j - 1] > unit do units[j], avail[j] = units[j - 1], avail[j - 1]; j = j - 1 end
+      units[j], avail[j] = unit, left
+    end
   end
-  if best then call("ObservePrices", "ForeverAuctionatorLedger", { [itemID] = best }) end
+  local got = 0
+  for i = 1, k do
+    got = got + avail[i]
+    if got >= OBSERVE_MIN then observe({ [itemID] = units[i] }); return end
+  end
 end)
