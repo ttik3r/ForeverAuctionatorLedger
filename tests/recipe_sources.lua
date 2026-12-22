@@ -72,6 +72,13 @@ return function(A, eq, fresh, NOW)
     for _, v in ipairs(r.vendors or {}) do if not D.npcs[v] then bad = bad or id end end
   end
   eq(bad, nil, "every row has a profession, skill, kind and spell, and its vendors are in the NPC table")
+  -- The 11 Dec hotfix cut flask herbs (FAL-643): the data is built from client build 1.60.1.71542 or later
+  local titans = RS.Static(13519) -- Recipe: Flask of the Titans
+  local need = {}
+  for _, p in ipairs(titans.reagents) do need[p[1]] = p[2] end
+  eq(titans.out, 13510, "Flask of the Titans: the product")
+  eq(need[8846], 20, "Flask of the Titans takes 20 Gromsblood")
+  eq(need[13423], 6, "and 6 Stonescale Oil")
 
   -- ## Lookup and the Classic label
   fresh()

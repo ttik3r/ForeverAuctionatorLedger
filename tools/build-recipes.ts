@@ -19,7 +19,7 @@
 //     in the live WoW: Forever client (product wowf, every build; the beta's wow_classic_beta is left out): the vendors
 //     selling each recipe item and their price, the mobs seen dropping one, and the fee and skill each trainer recipe
 //     asks. The Wago UiMap table names the zones of its positions.
-//   - Polestar's recordings (CC BY 4.0, the Polestar authors, https://github.com/fitzforge/polestar)
+//   - Polestar's recordings (CC BY 4.0, the Polestar authors, https://github.com/Polestar-Guides/polestar)
 //     data/codex/recorded.json at POLESTAR_SHA: what established players of its Polestar Recorder saw in the live
 //     client, trusted facts only: the vendors selling each recipe item and the mobs dropping one, with a drop chance
 //     where enough players looted the mob.
@@ -28,7 +28,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, fetchAll, lua } from "./pf-data";
 
-const WAGO_BUILD = "1.60.1.71309";
+const WAGO_BUILD = "1.60.1.71542";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
 // Classic data lacks are Season of Discovery or later leftovers in the client's tables: left out.
 const FOREVER_MIN_ID = 248000;
@@ -360,7 +360,7 @@ async function build() {
   L.push(`--     {${EG_DATASETS.join(",")}}.json: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0`);
   L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to recipe vendors, recipe drops and trainer`);
   L.push(`--     skills and fees, merged across builds and reshaped into this table's layout.`);
-  L.push(`--   Polestar's recordings (https://github.com/fitzforge/polestar) ${POLESTAR_SHA}, data/codex/recorded.json: what`);
+  L.push(`--   Polestar's recordings (https://github.com/Polestar-Guides/polestar) ${POLESTAR_SHA}, data/codex/recorded.json: what`);
   L.push(`--     established players of the Polestar Recorder saw, (c) the Polestar authors, licensed under CC BY 4.0`);
   L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to the trusted vendors and drops of recipe`);
   L.push(`--     items, merged with EG Link's and reshaped into this table's layout.`);

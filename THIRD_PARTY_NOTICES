@@ -66,7 +66,7 @@ SOFTWARE.
 
 3. Game data: Wago and Blizzard Entertainment
    Recipe items, professions, skills, taught spells, products and materials come from the WoW: Forever client's
-   DB2 tables (build 1.60.1.71309) as exported by Wago (https://wago.tools). The game data itself is
+   DB2 tables (build 1.60.1.71542) as exported by Wago (https://wago.tools). The game data itself is
    (c) Blizzard Entertainment, Inc. World of Warcraft and Blizzard Entertainment are trademarks of Blizzard
    Entertainment, Inc. This addon is not made or endorsed by Blizzard or Wago. The facts the MIT projects above
    collected (names, drop chances, vendors) describe Blizzard's game; their MIT notices cover those projects'
@@ -81,10 +81,10 @@ SOFTWARE.
    and skills, NPC names). Changed: reduced to recipe items and trainer recipes, merged over builds, prices taken
    at their highest standing, drop counts summed with no chance kept, map ids turned into zone names.
 
-5. Polestar's recordings by the Polestar authors, https://github.com/fitzforge/polestar
+5. Polestar's recordings by the Polestar authors, https://github.com/Polestar-Guides/polestar
    Copyright (c) 2026 the Polestar authors; data/codex/recorded.json (facts from established players of the
    Polestar Recorder) licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-   Used: data/codex/recorded.json at commit 90f4060cb01a3720799917a198f28ed8430040d8 (the vendors players saw
+   Used: data/codex/recorded.json at commit 79cbcf04f8bce5496ad9e2faecb8aca1255f2cab (the vendors players saw
    selling each recipe item and the mobs they saw dropping recipe items, with a drop chance where enough players
    looted the mob). Changed: reduced to the trusted vendors and drops of recipe items, merged with the EG Link
    output's, vendors priced from the EG Link output or the Classic data, NPCs named and placed from pfQuest or the
