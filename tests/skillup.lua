@@ -154,6 +154,75 @@ return function(A, eq, fresh, NOW)
   SU.Levels(100); SU.Levels(105)
   eq(calls.skill, n, "thresholds are kept, none too")
 
+  -- ## Working Overtime (FAL-661): RecipeSkill's chance factor, the character's, so one for every recipe ----------------
+  install()
+  eq(SU.Chance(105), nil, "a recipe SkillUp does not know: no factor yet")
+  fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = 20, chanceMultiplier = 1.2 }
+  local mul, add = SU.Chance(100)
+  eq(mul == 1.2 and add == 0, true, "the multiplier; the legacy bonus is not added on top")
+  mul, add = SU.Chance(105)
+  eq(mul == 1.2 and add == 0, true, "once known, any recipe reads it")
+  local asked = calls.skill
+  SU.Chance(100); SU.Levels(100)
+  eq(calls.skill, asked, "kept with the thresholds")
+  -- the player turns the estimate off in SkillUp: its callback reads the factor again, and the views refresh on a change
+  local refreshed, realChanged0 = 0, A.Data.Changed
+  A.Data.Changed = function() refreshed = refreshed + 1 end
+  fake.skill[100].chanceMultiplier, fake.skill[100].chanceBonus = 1, 0
+  fire()
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0, true, "off: 1 and no bonus")
+  eq(refreshed, 1, "a changed factor refreshes the views")
+  eq(calls.skill, asked + 1, "one RecipeSkill per callback")
+  fire()
+  eq(refreshed, 1, "an unchanged factor (a bag change) refreshes nothing")
+  A.Data.Changed = realChanged0
+  -- an older SkillUp: no multiplier, the additive bonus in percentage points
+  install()
+  fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = 20 }
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0.2, true, "no multiplier: chanceBonus, as a share")
+  install()
+  fake.skill[100] = { yellow = 60, grey = 90 }
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0, true, "neither (SkillUp before minor 16): 1 and no bonus")
+  for i, bad in ipairs({ "1.2", 0, -1, 0.5, 0 / 0, math.huge, {} }) do
+    install()
+    fake.skill[100] = { yellow = 60, grey = 90, chanceMultiplier = bad, chanceBonus = 20 }
+    mul, add = SU.Chance(100)
+    eq(mul == 1 and add == 0.2, true, "a bad multiplier falls back to the bonus: " .. i)
+  end
+  for i, bad in ipairs({ "20", -5, 0 / 0, math.huge, 101 }) do
+    install()
+    fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = bad }
+    mul, add = SU.Chance(100)
+    eq(mul == 1 and add == 0, true, "a bad bonus is none: " .. i)
+  end
+  SkillUpForever = nil
+  SU.Reset()
+  eq(SU.Chance(100), nil, "no SkillUp: no factor")
+
+  -- the planner: the factor raises every yellow and green chance (capped at 1), so a point takes fewer crafts
+  fresh()
+  install()
+  local recs = { [100] = { p = "Tailoring", r = { { 10, 1 } }, o = 11, th = { yellow = 50, grey = 70 } } }
+  local function climb()
+    return LU.Plan(AHLEDGER_DB, { prof = "Tailoring", current = 50, target = 60, recipes = recs, held = {}, cut = 0.05,
+      costOf = function() return nil end, marketOf = function() return 10 end, chanceOf = function() return nil end })
+  end
+  local pct = function(x) return x and math.floor(x * 100 + 0.5) end
+  local plain = climb().steps[1]
+  eq(plain.crafts, 14, "no factor: 1/1 + 1/0.95 + ... + 1/0.55, 14 crafts")
+  eq(pct(plain.chanceFrom) .. ">" .. pct(plain.chanceTo), "100>55", "the chance at the step's first and last point")
+  fake.skill[100] = { yellow = 50, grey = 70, chanceMultiplier = 1.2 }
+  SU.Reset()
+  local boosted = climb().steps[1]
+  eq(boosted.crafts, 12, "x1.2, capped at 1: 12 crafts")
+  eq(pct(boosted.chanceFrom) .. ">" .. pct(boosted.chanceTo), "100>66", "the chances with the factor")
+  fake.skill[100] = { yellow = 50, grey = 70, chanceBonus = 20 }
+  SU.Reset()
+  eq(pct(climb().steps[1].chanceTo), 75, "an older SkillUp: 55% + 20 points")
+
   -- ## Loading: never kept, replaced when SkillUp says it is done --------------------------------------------------
   install()
   fake.req[100] = { skill = 57, source = "trainer", trainerFee = 1000 }

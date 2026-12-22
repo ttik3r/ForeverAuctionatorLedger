@@ -16,7 +16,8 @@
 -- Expected skill points per craft: orange 1, yellow 0.75, green 0.25, grey 0; with thresholds the standard
 -- formula (grey - skill) / (grey - yellow), 1 below yellow and 0 from grey. Without thresholds a recipe keeps
 -- the colour of its last observation below the skill (or the first above) until the next observation; such
--- steps are marked as estimates.
+-- steps are marked as estimates. With SkillUp Forever's Working Overtime estimate on (SU.Chance, FAL-661) a yellow or
+-- green chance is multiplied by its factor (an older SkillUp: its bonus added), capped at 1.
 -- Cost of a craft (gross) = reagents at your cost basis, else market value; the product of a cooldown craft (FAL-562) at what
 -- you paid for it (no "crafted" cost basis), else market value. Resale credit (FAL-561) = the product's market value
 -- x LU.AH_HAIRCUT (prices may drop before yours sell) after the AH cut, for at most LU.SHARE_OF_WEEK of the units the AH
@@ -226,7 +227,9 @@ function LU.ColourAt(rec, s, th)
 end
 
 -- Expected skill points of one craft at skill s: points, colour, estimate; nil without colour data. th: as LU.ColourAt.
-function LU.SkillUps(rec, s, th)
+-- mul and add (optional): SkillUp's Working Overtime estimate (SU.Chance, FAL-661), a yellow or green chance x mul + add,
+-- capped at 1; orange and grey are not touched.
+function LU.SkillUps(rec, s, th, mul, add)
   if th == nil then th = LU.CleanThresholds(rec.th) end
   local colour, est = LU.ColourAt(rec, s, th)
   if not colour then return nil end
@@ -236,6 +239,7 @@ function LU.SkillUps(rec, s, th)
   else
     p = LU.SKILL_UPS[colour]
   end
+  if (mul or add) and (colour == "yellow" or colour == "green") then p = math.min(1, p * (mul or 1) + (add or 0)) end
   local su = tonumber(rec.su)
   if colour == "orange" and su and su > 1 then p = p * su end
   return p, colour, est
@@ -459,7 +463,8 @@ end
 --   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross (reagents and the recipe's fee),
 --     credit, net, fee (the recipe's, on its first step), perCraft (CraftValue), estimate, kept (on a kept step), train, r (the
 --     recipe's reagents per craft, the stored table: do not change it), ahUnits and vendorUnits (units of the product the
---     credit counts at the AH and at a vendor; nil without a volume cap) } }, gross,
+--     credit counts at the AH and at a vendor; nil without a volume cap), chanceFrom and chanceTo (the skill-up chance of a
+--     craft, 0..1, at the step's first and last point: FAL-661) } }, gross,
 --   credit, net, fees, estimate, kept (steps kept), dropped = { index (into opts.kept), at (skill), name, why ("grey": no
 --   skill-ups there, "unusable": no colours, no price or a cooldown, "unknown": not among the recipes) } or nil,
 --   reagents = { { itemID, want, held, need } } by id (every reagent), buy = the ones with need > 0,
@@ -521,6 +526,15 @@ function LU.Plan(db, opts)
   local kept, ki = opts.kept, 1
   local byId, NONE = {}, {}
   if kept then for _, c in ipairs(cands) do byId[c.id] = c end end
+  -- SkillUp's Working Overtime estimate (FAL-661): the player's, one for every recipe; the first candidate it knows gives it
+  local mul, add
+  local SU = A.SkillUp
+  if SU and SU.Available() then
+    for _, c in ipairs(cands) do
+      mul, add = SU.Chance(c.id)
+      if mul then break end
+    end
+  end
 
   local step, done, curve = nil, 0, opts.curve
   -- live: the candidates that may still give skill-ups, in cands' order; one with thresholds is grey from th.grey on for
@@ -540,7 +554,7 @@ function LU.Plan(db, opts)
     if k and s >= k.from then
       local c = byId[k.id]
       local up, colour, est
-      if c then up, colour, est = LU.SkillUps(c.rec, s, c.th) end
+      if c then up, colour, est = LU.SkillUps(c.rec, s, c.th, mul, add) end
       if up and up > 0 and not (c.lo and s < c.lo) then
         best, bestUp, bestColour, bestEst, isKept = c, up, colour, est or c.loEst, true
       else
@@ -562,7 +576,7 @@ function LU.Plan(db, opts)
       live = left
     end
     for _, c in ipairs(isKept and NONE or live) do -- a kept step's recipe stands: no choice to make
-      local up, colour, est = LU.SkillUps(c.rec, s, c.th)
+      local up, colour, est = LU.SkillUps(c.rec, s, c.th, mul, add)
       if up and up > 0 and not (c.lo and s < c.lo) then
         local v = c.v
         local per = (v.cap and v.gross - unitsCredit(v, v.q, sold[c.rec.o] or 0) or v.net) / up
@@ -582,7 +596,7 @@ function LU.Plan(db, opts)
         done = done + closeStep(step, crafts, used)
       end
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
-        from = s, exp = carry, estimate = false, kept = isKept, train = trainAt[s] and s or nil }
+        from = s, exp = carry, estimate = false, kept = isKept, train = trainAt[s] and s or nil, chanceFrom = math.min(bestUp, 1) }
       if best.fee and best.fee > 0 and not feePaid[best.id] then
         feePaid[best.id] = true
         step.fee, fees = best.fee, fees + best.fee
@@ -591,6 +605,7 @@ function LU.Plan(db, opts)
       R.steps[#R.steps + 1] = step
     end
     step.exp = step.exp + 1 / bestUp
+    step.chanceTo = math.min(bestUp, 1)
     if best.v.cap and step.itemID then sold[step.itemID] = (sold[step.itemID] or 0) + best.v.q / bestUp end
     step.estimate = step.estimate or bestEst
     s = s + 1

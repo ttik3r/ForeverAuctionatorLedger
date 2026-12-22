@@ -6,6 +6,7 @@
 --   SU.Requirement(spell) -> { skill, source = "trainer" or "item", fee (trainer fee in copper, trainer recipes only),
 --     recipeItem }: the skill a recipe is learned at (the trainer's ask), or nil.
 --   SU.Levels(spell) -> { orange, yellow, green, grey } as LevelUp.CleanThresholds returns them, or nil.
+--   SU.Chance(spell) -> mul, add: the Working Overtime estimate RecipeSkill gives with the thresholds (FAL-661), or nil.
 --   SU.Characters() -> { key }: the characters SkillUp saved, in its own key form; SU.Knows(key, spell) -> true or false:
 --     whether it saved the spell as learned by that character (FAL-503).
 -- Requirement and Levels are static data: kept until SkillUp says (Subscribe) that its saved variables finished loading;
@@ -24,11 +25,12 @@ A.SkillUp = SU
 
 local requirements, levels = {}, {}
 local version, pending, subscribedTo = 0, false, nil
+local chanceMul, chanceAdd, chanceSpell -- SU.Chance: the estimate, and the spell it was read from (nil: none read yet)
 local charsKept, knowsKept, routesKept, dirty, epoch = nil, {}, nil, false, 0
 local PARTS_TTL = 300
 local partsKept, partsVersion, partsAt = {}, 0, 0
 local watch, watchWanted, watchSig -- SU.OnRoutes: the function, its guard, and the holds it last saw
-local watchRoutes
+local watchRoutes, call, chanceOf
 
 local function apiOf(root)
   local a = root.API
@@ -46,15 +48,25 @@ local function api()
   return ok and a or nil
 end
 
--- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale.
+-- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale. The
+-- Working Overtime estimate is the player's choice and talent, so each callback reads it again (one RecipeSkill call).
 local function onChange()
   dirty = true
+  local changed = false
   if pending then
     pending = false
     requirements, levels = {}, {}
     version = version + 1
-    if A.Data and A.Data.Changed then A.Data.Changed() end
+    changed = true
   end
+  if chanceSpell then
+    local r = call("RecipeSkill", chanceSpell)
+    if type(r) == "table" then
+      local m, a = chanceOf(r)
+      if m ~= chanceMul or a ~= chanceAdd then chanceMul, chanceAdd, changed = m, a, true end
+    end
+  end
+  if changed and A.Data and A.Data.Changed then A.Data.Changed() end
   if watch then watchRoutes() end
 end
 
@@ -72,7 +84,7 @@ local function invoke(a, name, ...)
 end
 
 -- name(...) of the API: the first answer, or nil and why ("loading", "none", "missing", "error").
-local function call(name, ...)
+function call(name, ...)
   local a = api()
   if not a then return nil, "missing" end
   subscribe(a)
@@ -83,6 +95,17 @@ local function call(name, ...)
 end
 
 local function num(v) return type(v) == "number" and v == v and v < math.huge and v or nil end
+
+-- The Working Overtime estimate in a RecipeSkill answer (FAL-661): mul = chanceMultiplier (minor 18+: a yellow or green
+-- chance x it; 1 or more), else add = the legacy chanceBonus (older SkillUp: percentage points added, 0 to 100) as a share;
+-- 1 and 0 when neither is usable, and when the player keeps the estimate off (SkillUp's 1 and 0).
+function chanceOf(r)
+  local m = num(r.chanceMultiplier)
+  if m and m >= 1 then return m, 0 end
+  local b = num(r.chanceBonus)
+  if b and b >= 0 and b <= 100 then return 1, b / 100 end
+  return 1, 0
+end
 
 -- True when SkillUp Forever's API (version 1) is there; it may still be loading.
 function SU.Available() return api() ~= nil end
@@ -120,9 +143,20 @@ function SU.Levels(spell)
   local out = false
   if type(r) == "table" then
     out = A.LevelUp.CleanThresholds({ orange = num(r.orange), yellow = num(r.yellow), green = num(r.green), grey = num(r.grey) }) or false
+    chanceMul, chanceAdd = chanceOf(r)
+    chanceSpell = spell
   end
   if r ~= nil or why == "none" then levels[spell] = out end
   return out or nil
+end
+
+-- SkillUp's Working Overtime estimate (FAL-661), the player's (one for every recipe): mul (a yellow or green skill-up chance
+-- x it) and add (a share added to it, from an older SkillUp), both to cap at 1; orange and grey are not touched. Read from
+-- spell's RecipeSkill answer (SU.Levels) until one answer gave it, then kept, and read again at each SkillUp callback. nil
+-- when no answer gave it (no SkillUp, Use SkillUp Forever off, loading, no recipe it knows asked yet).
+function SU.Chance(spell)
+  if not chanceSpell then SU.Levels(spell) end
+  if chanceSpell then return chanceMul, chanceAdd end
 end
 
 local function stale() -- a callback came: what a character learned is asked again
@@ -265,6 +299,7 @@ end
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
   requirements, levels, pending = {}, {}, false
+  chanceMul, chanceAdd, chanceSpell = nil, nil, nil
   charsKept, knowsKept, routesKept, dirty = nil, {}, nil, false
   partsKept, partsVersion, partsAt = {}, 0, 0
   watchSig = nil

@@ -523,6 +523,14 @@ do
   seg1:GetScript("OnEnter")(seg1)
   check(tipText():find("Smoke Bolt", 1, true), "Level up: hovering a bar part should name its step, got " .. tipText())
   seg1:GetScript("OnLeave")(seg1)
+  -- FAL-661: a step's row and tooltip give its skill-up chance (an orange recipe: always)
+  local rung1 = lp.rungs.items[1]
+  check(plain(rung1.sub:GetText()):find("100% chance", 1, true), "Level up: the step row should give its chance, got "
+    .. plain(rung1.sub:GetText()))
+  rung1:GetScript("OnEnter")(rung1)
+  check(tipText():find("Skill-up chance", 1, true) and tipText():find("100%", 1, true),
+    "Level up: the step's tooltip should give its chance, got " .. tipText())
+  rung1:GetScript("OnLeave")(rung1)
   -- the pages keep a margin from the window's sides in a window wider than the default, and none at it
   for _, case in ipairs({ { 1200, 8 }, { 960, 0 } }) do
     win:SetSize(case[1], 588); PG.tick(0.05)
@@ -638,6 +646,16 @@ do
   win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(2); PG.tick(0.05); checkNoErrors("Level up narrow")
   check(lp.narrow and visible(lp.profDrop.frame) and not visible(lp.railRows.items[1]) and visible(lp.routeTab),
     "Level up: 840x498 at the largest text should go narrow")
+  -- FAL-661: with thresholds the chance falls over a step: the row gives it from its first point to its last, whole even
+  -- in the narrow window at the largest text
+  db.recipes[99001].d, db.recipes[99001].th = nil, { yellow = 40, grey = 100 }
+  A.Data.Changed(); PG.tick(0.05); checkNoErrors("Level up chance range")
+  local sub1 = lp.rungs.items[1].sub
+  check(plain(sub1:GetText() or ""):find("83% to 2% chance", 1, true),
+    "Level up: a yellow step should give its chance from 50 to 99, got " .. plain(sub1:GetText() or ""))
+  local lay1 = visible(sub1) and PG.textLayout(sub1, sub1:GetWidth())
+  check(lay1 and not lay1.cut, "Level up: the step's chance should fit its row at 840x498 and the largest text, got "
+    .. plain(sub1:GetText() or "") .. " in " .. tostring(sub1:GetWidth()))
   click(lp.matsTab, "Level up: Materials tab"); PG.tick(0.05)
   check(visible(lp.planButton) and not visible(lp.rungs.items[1]), "Level up: the Materials tab shows the detail pane")
   A.UI.Skin.ApplyTextSize(0); win:SetSize(960, 588); PG.tick(0.05)

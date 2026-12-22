@@ -39,6 +39,13 @@ return function(A, eq, fresh, NOW)
   eq(LU.SkillUps(th, 40), 1, "below yellow: always"); eq(LU.SkillUps(th, 60), 0.5, "(grey - skill) / (grey - yellow)")
   eq(LU.SkillUps(th, 70), 0, "grey: never")
   eq(select(2, LU.SkillUps(th, 60)), "green", "green from the midpoint"); eq(select(2, LU.SkillUps(th, 55)), "yellow", "yellow")
+  -- SkillUp's Working Overtime estimate (FAL-661): mul and add raise a yellow or green chance, capped at 1
+  local function near(x, want, msg) eq(x and math.abs(x - want) < 1e-9, true, msg) end
+  near(LU.SkillUps(th, 60, nil, 1.2), 0.6, "green x1.2"); near(LU.SkillUps(th, 51, nil, 1.2), 1, "capped at 1")
+  near(LU.SkillUps(th, 40, nil, 1.2), 1, "orange stays 1"); near(LU.SkillUps(th, 70, nil, 1.2), 0, "grey stays 0")
+  near(LU.SkillUps(th, 60, nil, 1, 0.2), 0.7, "the legacy bonus adds"); near(LU.SkillUps(th, 51, nil, 1, 0.2), 1, "capped too")
+  near(LU.SkillUps({ d = { yellow = { 40, 60 } } }, 50, nil, 1.2), 0.9, "observed yellow 0.75 x1.2")
+  near(LU.SkillUps({ d = { orange = { 40, 60 } }, su = 2 }, 50, nil, 1.2), 2, "orange points untouched")
   eq(LU.CleanThresholds({ yellow = 70, grey = 50 }), nil, "thresholds out of order dropped")
   local rt = LU.ReadThresholds({ trivialSkillLineRankLow = 25, trivialSkillLineRankHigh = 65, minSkillLineRank = 1 })
   eq(rt.yellow, 25, "yellow from the recipe info"); eq(rt.grey, 65, "grey from the recipe info"); eq(rt.green, 45, "green midpoint")

@@ -59,6 +59,18 @@ local function netText(v)
   return coins(v)
 end
 local function craftsText(n) return (n == 1 and L["%d craft"] or L["%d crafts"]):format(n) end
+-- A step's skill-up chance per craft (FAL-661): "60% to 35%" from its first point to its last, one number when both round
+-- alike; nil for a step without one.
+local function chanceText(st)
+  if not st.chanceFrom then return nil end
+  local a, b = math.floor(st.chanceFrom * 100 + 0.5), math.floor((st.chanceTo or st.chanceFrom) * 100 + 0.5)
+  if a == b then return a .. "%" end
+  return L["%d%% to %d%%"]:format(a, b)
+end
+local function chancePart(st)
+  local t = chanceText(st)
+  return t and L[", %s chance"]:format(t) or ""
+end
 local function spellIcon(id)
   local get = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
   if not (get and id) then return nil end
@@ -349,6 +361,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     if not tip then return end
     tip:Title(st.name or "")
     tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from))
+    if st.chanceFrom then tip:Data(L["Skill-up chance"], chanceText(st)) end
     if st.train then tip:Line(LU.TrainText(st.train) .. ": " .. L["your cap stops you there until you do"], "red", true) end
     tip:Data(L["Cost"], coins(st.gross))
     if st.learnFirst then tip:Data(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
@@ -1069,7 +1082,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
       r.name:SetPoint("RIGHT", r.net, "LEFT", -6, 0)
       r.name:SetText((st.name or "") .. badges)
-      r.sub:SetText(L["%s, %s at %d"]:format(craftsText(st.crafts), COLOUR_TEXT[st.colour] or st.colour, st.from))
+      r.sub:SetText(L["%s, %s at %d"]:format(craftsText(st.crafts), COLOUR_TEXT[st.colour] or st.colour, st.from) .. chancePart(st))
       r.sub:Show()
       r.net:SetText(st.itemID and netText(st.net) or coins(st.gross))
       r.netLab:SetText(st.itemID and L["net"] or L["cost"])
@@ -1254,7 +1267,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     dSub:ClearAllPoints(); dSub:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, -y)
     dSub:SetWidth(w)
     dSub:SetText(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from)
-      .. (st.kept and L[", kept"] or "") .. (st.estimate and L[", estimate"] or ""))
+      .. chancePart(st) .. (st.kept and L[", kept"] or "") .. (st.estimate and L[", estimate"] or ""))
     y = y + math.ceil(dSub:GetStringHeight() or fh) + 8
     local lh = math.max(16, fontH(S.Fonts.small) + 4)
     local function label(text)

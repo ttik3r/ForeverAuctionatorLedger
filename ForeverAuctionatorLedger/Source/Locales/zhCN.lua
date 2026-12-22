@@ -3732,4 +3732,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["learn %s"] = "学习 %s"
   L["skill %d · %s"] = "技能 %d · %s"
   L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "关闭：此角色为自力更生模式（Self-Found），无法使用拍卖行、邮件或交易。"
+  -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
+  L[", %s chance"] = "，几率 %s"
+  L["%d%% to %d%%"] = "%d%% 到 %d%%"
+  L["Skill-up chance"] = "技能提升几率"
 end)
