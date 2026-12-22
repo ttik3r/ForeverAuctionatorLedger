@@ -210,4 +210,23 @@ return function(A, eq, fresh, NOW)
     end
     eq(u.discord:sub(-3), "...", name .. ": the Discord line was cut")
   end
+
+  -- FAL-648: the Forever auction, mail, bag and UI addons are named with their version when loaded, by their real
+  -- folder names (each checked from its CurseForge zip); one not loaded is left out.
+  local addons0, loaded0, meta0 = C_AddOns, IsAddOnLoaded, GetAddOnMetadata
+  local FOREVER = { "AuctionMaster", "Mastercraft", "Midas", "AHledger", "GoldCap", "Craftonomics", "ForeverTrading",
+    "AuctionCharts", "BagSync", "BetterBags_Forever", "Blackthornes_UI" }
+  local on = {}
+  for _, n in ipairs(FOREVER) do on[n] = true end
+  on.Midas = nil
+  C_AddOns, IsAddOnLoaded = nil, function(n) return on[n] == true end
+  GetAddOnMetadata = function(n, field) return field == "Version" and "v-" .. n or nil end
+  local okEnv, env = pcall(BR.Env)
+  C_AddOns, IsAddOnLoaded, GetAddOnMetadata = addons0, loaded0, meta0
+  eq(okEnv, true, "Env builds with the Forever addons loaded")
+  local listed = {}
+  for _, line in ipairs(okEnv and env.addons or {}) do listed[line] = true end
+  for _, n in ipairs(FOREVER) do
+    eq(listed[n .. " v-" .. n] == true, on[n] == true, "Env names " .. n .. " only when it is loaded")
+  end
 end

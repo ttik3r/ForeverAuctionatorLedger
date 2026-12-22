@@ -18,8 +18,10 @@ BR.TEXT_MAX = 300 -- what the player types
 BR.ERROR_KINDS = 5
 local LISTS = { "sales", "purchases", "failures", "other", "crafts", "loot", "sessions" }
 -- Addons that change what the Ledger sees (auctions, mail, bags, the UI); a loaded one is named with its version.
-BR.ADDONS = { "Journalator", "TradeSkillMaster", "Postal", "TradeSkillMaster_Mailing", "Baganator", "BetterBags",
-  "Bagnon", "BagBrother", "Syndicator", "ElvUI", "EllesmereUI", "BugSack" }
+BR.ADDONS = { "Journalator", "TradeSkillMaster", "AuctionMaster", "Mastercraft", "Midas", "AHledger", "GoldCap",
+  "Craftonomics", "ForeverTrading", "AuctionCharts", "Postal", "TradeSkillMaster_Mailing", "Baganator", "BetterBags",
+  "BetterBags_Forever", "Bagnon", "BagBrother", "BagSync", "Syndicator", "ElvUI", "EllesmereUI", "Blackthornes_UI",
+  "BugSack" }
 
 -- The kinds of problem: key, the dialog's label, and the English name in the report.
 BR.PROBLEMS = {
