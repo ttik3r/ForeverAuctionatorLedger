@@ -3,7 +3,7 @@
 --   Held      bags, bank and mail snapshots (Inventory) plus units still listed on the AH, per character
 --             (char nil = every character not ignored)
 --   Cost      Cost.Basis per unit (manual, purchases, crafts); nil = unknown
---   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict, else the
+--   Value     after the AH cut: the market value (Market.ValueOf) - floor(value x cut), as Verdict, else the
 --             vendor price of an item Auctionator has never priced (Market.VendorOnlyPrice, no cut), as
 --             Market.HeldValue (what the net worth item columns use too). Random-suffix gear is an item per version: each
 --             version held is a row of its own, priced at its own key (Market.PriceKey of the snapshot's versions),
@@ -110,7 +110,7 @@ end
 
 -- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter; realm keeps the
 -- characters of that realm).
--- opts: { valueOf(key) -> 14-day median, latestOf(key) -> latest price (key: the item id, or a version's own price key:
+-- opts: { valueOf(key) -> market value (Market.ValueOf), latestOf(key) -> latest price (key: the item id, or a version's own price key:
 --   Market.PriceKey), costOf(itemID, name, vk) -> unit cost, source (vk: the version held, nil for the item itself),
 --   vendorOf(itemID), vendorOnlyOf(key) -> vendor price of
 --   an item never priced (FAL-475), nameOf(itemID), ah (AH sold at for the cut, default faction), build

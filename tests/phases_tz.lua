@@ -47,6 +47,8 @@ for _, c in ipairs({ { 2027, 1, 15 }, { 2027, 3, 14 }, { 2027, 3, 15 }, { 2027, 
   local on = string.format("%04d-%02d-%02d", y, mo, d)
   for _, hm in ipairs({ { 0, 30 }, { 11, 50 }, { 23, 30 } }) do
     local now, when = at(y, mo, d, hm[1], hm[2]), string.format(" (%s %02d:%02d)", on, hm[1], hm[2])
+    eq(P.DaysIn({ t = P.Midnight(y, mo, d - 2), at = P.Midnight(y, mo, d - 2) + 15 * 3600 }, now), 2,
+      "an evening marker two days ago: its after side from the next day, two days" .. when)
     eq(P.DaysIn({ t = P.Midnight(y, mo, d) }, now), 1, "a marker today: day 1" .. when)
     eq(P.DaysIn({ t = P.Midnight(y, mo, d - 2) }, now), 3, "two days ago: three days" .. when)
     eq(P.Window({ t = P.Midnight(y, mo, d + 3) }, now).startsIn, 3, "in 3 days: starts in 3" .. when)

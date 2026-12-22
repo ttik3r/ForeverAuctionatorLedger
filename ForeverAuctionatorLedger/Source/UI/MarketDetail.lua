@@ -48,7 +48,7 @@ function UI.CreateMarketDetail(parent, mv)
   local changeFS = S.Text(head, S.FONT)
   det.nameFS, det.priceFS, det.changeFS = nameFS, priceFS, changeFS
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
-  -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
+  -- Market value line: the market value (Market.ComputeValue), volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
   det.valueFS = valueFS
   valueFS:SetJustifyH("LEFT")
@@ -273,7 +273,7 @@ function UI.CreateMarketDetail(parent, mv)
       salesLines(tip, L["Bought"], p.buys, "green")
       if p.lostQty > 0 then tip:Line(L["Expired/cancelled: %s"]:format(p.lostQty), "dim") end
       for _, m in ipairs(phaseMarks) do
-        if M.DayOf(m.t, day0) == p.day then tip:Line(L["Phase: %s"]:format(m.label), "orange") end
+        if A.Phases.MarketDay(m.t, day0) == p.day then tip:Line(L["Phase: %s"]:format(m.label), "orange") end
       end
     end }
     if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end
@@ -347,7 +347,7 @@ function UI.CreateMarketDetail(parent, mv)
         local hist = M.ItemStats(M.ItemRecords(db, item, nil, base, UI.state.char, mv.Extra())).avgSell
         if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
         local okV, mv14 = pcall(M.ValueOf, item.key, now, db, mv.ah)
-        local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
+        local mkt = okV and mv14 and mv14.value or price(item) -- market value (ValueOf)
         if mkt then refs[#refs + 1] = { label = L["Mkt"], v = mkt, key = "gold" }; extend(mkt) end
       end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)

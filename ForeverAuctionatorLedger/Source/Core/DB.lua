@@ -895,8 +895,10 @@ local function migrateSeenMail(db)
   end
 end
 
--- The raid unlock phase marker the code held before v5, written into the save once (DB.AddLegacyMarker).
-local LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" }
+-- The raid unlock phase marker the code held before v5, written into the save once (DB.AddLegacyMarker); Phases.All
+-- puts it on the raid unlock's local day and instant.
+DB.LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" }
+local LEGACY_MARKER = DB.LEGACY_MARKER
 
 -- v5 (AHL-177): the built-in phase marker becomes a marker of the active settings and of every profile (one with that
 -- label already is left alone).

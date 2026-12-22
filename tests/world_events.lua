@@ -74,13 +74,21 @@ return function(A, eq, fresh, NOW)
 
   -- ## Markers
   local ms = E.Markers(now)
-  eq(#ms, #ws, "one marker per window")
+  eq(#ms, #ws + 2, "one marker per window, plus the two raid hotfixes")
   eq(ms[2].id, "faire:2026-12", "marker id"); eq(ms[2].t, dec.open, "marker is on the open day")
   eq(ms[2].event, true, "marked as an event"); eq(ms[2].label, "Darkmoon Faire (Mulgore)", "marker label")
-  eq(ms[3].id, "raid:unlock", "raid marker")
+  eq(ms[3].id, "raid:unlock", "raid marker"); eq(ms[3].at, raid.at, "the raid marker keeps the unlock instant")
+  eq(ms[2].at, nil, "a Faire marker has no time of day")
+  -- FAL-646: the hotfixes that moved raid prices, on the day Blizzard dates them (no time of day is published)
+  eq(ms[4].id, "hotfix:2026-12-11", "11 Dec hotfix marker, by time"); eq(day(ms[4].t), "2026-12-11", "on its day")
+  eq(date("%H:%M", ms[4].t), "00:00", "at a local midnight"); eq(ms[4].at, nil, "no time of day")
+  eq(ms[4].event, true, "a hotfix is a game event"); eq(ms[4].short, "Fewer herbs", "11 Dec short label")
+  eq(ms[5].id, "hotfix:2026-12-17", "17 Dec hotfix marker"); eq(ms[5].short, "Herbs x2", "17 Dec short label")
+  eq(ms[6].id, "faire:2027-01", "the January Faire after them")
   local lateMs = E.Markers(mid(2027, 6, 1))
-  eq(#lateMs, 10, "markers reach back to the launch: Nov to Jul and the raid unlock")
+  eq(#lateMs, 12, "markers reach back to the launch: Nov to Jul, the raid unlock and its hotfixes")
   eq(lateMs[1].id, "faire:2026-11", "first marker is the first Faire"); eq(lateMs[3].id, "raid:unlock", "raid marker stays")
+  eq(#E.Windows(now), #ws, "hotfixes are markers, not event windows")
   fresh()
   eq(A.DB.Get().settings.phaseMarkers, nil, "computing markers stores nothing")
   eq(#P.Markers(A.DB.Get().settings), 0, "Markers stays yours only")
@@ -88,13 +96,34 @@ return function(A, eq, fresh, NOW)
   -- ## Phases.All
   local st = A.DB.Get().settings
   eq(#P.All(st, now), #ms, "no player marker: events only")
-  P.Add(st, date("%Y-%m-%d", raid.open), "Raids open (Onyxia, Hyjal, Barrow Deeps)", "Raids open")
+  -- a marker of yours on the raid's local day replaces the event marker and keeps its whole day
+  P.Add(st, date("%Y-%m-%d", raid.open), "Raid night")
   local all = P.All(st, now)
   eq(#all, #ms, "a player marker on the raid day replaces the event marker")
-  local nraid = 0
-  for _, m in ipairs(all) do if m.id == "raid:unlock" then nraid = nraid + 1 end end
-  eq(nraid, 0, "no duplicate raid marker")
+  local function nraid(list)
+    local n = 0
+    for _, m in ipairs(list) do if m.id == "raid:unlock" then n = n + 1 end end
+    return n
+  end
+  eq(nraid(all), 0, "no duplicate raid marker")
   eq(all[3].id, "u1", "the player's marker takes its place in order")
+  eq(all[3].at, nil, "FAL-646: your own marker on the raid day takes no unlock instant")
+  eq(P.Window(all[3], now).afterFrom, raid.open, "FAL-646: your own marker on the raid day compares from its day")
+  P.Remove(st, "u1")
+  -- the raid marker migrated into the save (stored on the unlock's UTC day) stands for the event in every time zone
+  local legacy = A.DB.LEGACY_MARKER
+  P.Add(st, legacy.day, legacy.label, legacy.short)
+  all = P.All(st, now)
+  eq(#all, #ms, "FAL-646: the migrated raid marker replaces the event marker")
+  eq(nraid(all), 0, "FAL-646: no raid event marker beside the migrated one")
+  local mig
+  for _, m in ipairs(all) do if m.label == legacy.label then mig = m end end
+  eq(mig and mig.t, raid.open, "FAL-646: the migrated raid marker sits on the unlock's local day")
+  eq(mig and mig.at, raid.at, "FAL-646: the migrated raid marker takes the unlock instant")
+  eq(P.Window(mig, now).afterFrom, A.Util.DayStart(raid.at, raid.at > raid.open and 1 or 0),
+    "FAL-646: the migrated raid marker compares from the first full day after the unlock")
+  eq(P.Markers(st)[1].at, nil, "FAL-646: the instant is not written into your save")
+  eq(day(P.Markers(st)[1].t), legacy.day, "FAL-646: the saved day stays as stored")
   P.Add(st, "2026-12-20", "Patch day")
   all = P.All(st, now)
   eq(#all, #ms + 1, "a player marker on another day is added"); eq(all[#all - 1].label, "Patch day", "sorted by time")
@@ -125,4 +154,15 @@ return function(A, eq, fresh, NOW)
   eq(E.RaidItems()[13457].need, "confirmed", "Greater Fire Protection is confirmed")
   eq(E.RaidItems()[13458].need, "speculative", "Greater Nature Protection is speculative")
   eq(E.RaidItems()[274030].role, "newmat", "Malleable Essence of Nature is the new mat")
+  -- FAL-646: what raiders buy since the 11 Dec hotfix (Chromatic flasks; Death Lotus and Dark Rune from the supply
+  -- crate; Artisan's Tier and enchanting mats)
+  local items = E.RaidItems()
+  eq(items[13513] and items[13513].role, "consumable", "Flask of Chromatic Resistance")
+  eq(items[248822] and items[248822].role, "mat", "Death Lotus")
+  eq(items[20520] and items[20520].role, "consumable", "Dark Rune")
+  eq(items[12360] and items[12360].role, "mat", "Arcanite Bar")
+  eq(items[16203] and items[16203].role, "mat", "Greater Eternal Essence")
+  for i, h in ipairs(A.WorldEventData.RAID.HOTFIXES) do
+    eq(P.ParseDay(h.day) ~= nil and h.label ~= "" and h.short ~= "", true, "raid hotfix " .. i .. " has a day, a label and a short label")
+  end
 end

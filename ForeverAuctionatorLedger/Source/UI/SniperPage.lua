@@ -655,7 +655,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip = S.TipOn(tip)
       tip:Line(" ")
       if d.value then
-        tip:Line(L["Market value %s (14-day median). %s buys listings up to %s per unit."]:format(
+        tip:Line(L["Market value %s (14-day median, or the median since a price step). %s buys listings up to %s per unit."]:format(
           U.Coins(d.value, true), threshText(d), d.thr and U.Coins(d.thr, true) or "-"), nil, true)
       else
         tip:Line(L["No market value yet: the scan skips it unless it has a fixed maximum."], nil, true)

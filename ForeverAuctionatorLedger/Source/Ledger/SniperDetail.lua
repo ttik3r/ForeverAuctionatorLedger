@@ -40,7 +40,7 @@ function D.Build(kind, row, now)
   if kind == "hit" then
     local cut = row.cut or A.Sniper.Cut()
     fact("lowest", L["Lowest listing"], coins(row.unitPrice))
-    fact("value", L["Market value (14-day median)"], coins(row.value))
+    fact("value", L["Market value (recent median)"], coins(row.value))
     fact("cut", L["Net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
     fact("profit", L["Profit"], profitText(row.estProfitUnit, row.unitPrice, row.qty, row.estProfit))
     fact("age", L["Price age"], row.seenAt and L["Scanned %s"]:format(U.Ago(now - row.seenAt)) or "-")

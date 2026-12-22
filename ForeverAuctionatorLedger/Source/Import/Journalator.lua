@@ -54,11 +54,12 @@ local function num(v, default)
   return default
 end
 
--- Journalator source {character, realm, faction} -> char, house.
+-- Journalator source {character, realm, faction} -> char, house. The realm is the ruleset ("HC" is Hardcore); a blank
+-- or missing one is "Unknown", the key the repairs fix (never "Name-").
 local function sourceOf(r)
   local s = r.source
   if type(s) ~= "table" or type(s.character) ~= "string" then return nil end
-  local realm = type(s.realm) == "string" and s.realm or "Unknown"
+  local realm = type(s.realm) == "string" and s.realm ~= "" and s.realm or "Unknown"
   realm = A.Util.RulesetName(realm) or realm
   return s.character .. "-" .. realm, realm .. "-" .. (type(s.faction) == "string" and s.faction or "Neutral"), s
 end
@@ -586,10 +587,12 @@ local function insert(db, list, rec, importId)
 end
 
 -- Inserts a plan in batches of BATCH records, one batch per frame. source names the import in the
--- undo log ("journalator" | "tsm"); every inserted record carries imp = the log id.
+-- undo log ("journalator" | "tsm"); every inserted record carries imp = the log id. plan.keys: more keys to keep as
+-- imported, for records already in the save (the Forever Profiteer import's new key for one an older key matched).
 function J.Apply(plan, done, source)
   local db = A.DB.Get()
   db.importedKeys = db.importedKeys or {}
+  for _, key in ipairs(plan.keys or {}) do db.importedKeys[key] = true end
   local queue = {}
   for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other" }) do
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end

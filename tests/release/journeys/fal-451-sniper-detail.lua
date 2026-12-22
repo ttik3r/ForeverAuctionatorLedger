@@ -107,7 +107,7 @@ return {
     P.eq(label, A.L["Lowest listing"], "the first line is the lowest listing")
     P.eq(text, plain(P, U.CoinsShort(h.unitPrice)), "the lowest listing is the unit price")
     label, text = fact(P, dp.detail, "value")
-    P.expect(label and label:find("14-day median", 1, true), "the normal value says it is a 14-day median", label)
+    P.expect(label and label:find("recent median", 1, true), "the normal value says it is a recent median", label)
     P.eq(text, plain(P, U.CoinsShort(h.value)), "the normal value is the row's value")
     label, text = fact(P, dp.detail, "cut")
     P.expect(label and label:find("%d+%% AH cut"), "the value after the AH cut names the cut", label)

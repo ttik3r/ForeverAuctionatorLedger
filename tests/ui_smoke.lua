@@ -2709,6 +2709,41 @@ do
       check(not found, "accepting Remove does not drop the date")
       checkNoErrors("before & after after removing the picked date")
     end
+    -- FAL-646: an item with too few of your own scans compares on Auctionator's daily prices: its figures end in a *,
+    -- a legend says so and the row's tooltip says where the prices come from
+    do
+      local KEY, adb = "13513", Auctionator.Database
+      local realHist, realGroups = adb.GetPriceHistory, sset_.watchGroups
+      sset_.watchGroups = nil
+      A.Watch.Add(sset_, KEY)
+      local mk = A.Phases.Add(sset_, date("%Y-%m-%d", A.Util.DayStart(time(), -10)), "Auctionator test")
+      local mday = A.Market.DayOf(mk.t)
+      function adb:GetPriceHistory(k)
+        if k ~= KEY then return realHist(self, k) end
+        local out = {}
+        for d = mday + 6, mday - 7, -1 do
+          local p, n = d < mday and 100 or 150, d < mday and 5 or 10
+          out[#out + 1] = { rawDay = d, minSeen = p, maxSeen = p, available = n }
+        end
+        return out
+      end
+      A.History.Bump()
+      click(menuEntry(openMenu(ph.picker.frame, "date picker (Auctionator test)"), entryText(mk)), "pick the Auctionator test date")
+      tickSeconds(0.3); checkNoErrors("before & after on Auctionator's prices")
+      local row = rowWhere(function(d) return d.itemID == 13513 end)
+      check(row and row._pgData.R.source == "auctionator", "a thinly scanned item does not compare on Auctionator's daily prices")
+      local shown = visibleTexts()
+      check(shown:find("+50%*", 1, true) and shown:find("+100%*", 1, true), "an Auctionator row's figures do not end in a *")
+      check(shown:find("* From Auctionator's daily prices: too few days of your own scans.", 1, true), "no legend for the * of Auctionator rows")
+      if row then
+        row:GetScript("OnEnter")(row)
+        local tip = tipText(); GameTooltip:Hide()
+        check(tip:find("From Auctionator's daily prices (each day's lowest)", 1, true), "an Auctionator row's tooltip does not say where its prices come from: " .. tip)
+      end
+      adb.GetPriceHistory, sset_.watchGroups = realHist, realGroups
+      A.Phases.Remove(sset_, mk.id)
+      A.History.Bump()
+    end
   end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
@@ -5357,7 +5392,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       "the pane should narrow the results, not cover them")
     check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")
     local pt = visibleTexts()
-    for _, label in ipairs({ "Lowest listing", "Market value (14-day median)", "Net of the", "Profit", "Price age" }) do
+    for _, label in ipairs({ "Lowest listing", "Market value (recent median)", "Net of the", "Profit", "Price age" }) do
       check(pt:find(label, 1, true), "detail pane: line missing: " .. label)
     end
     check(pt:find("Scanned now", 1, true) or pt:find("Scanned 0", 1, true) or pt:find("Scanned", 1, true), "detail pane: the price age is missing")

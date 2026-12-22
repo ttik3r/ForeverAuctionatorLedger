@@ -8,6 +8,8 @@
 --   https://news.blizzard.com/en-us/article/24303009/ and https://news.blizzard.com/en-us/article/24320506/ (raids, checked 2026-12-08)
 --   https://timesaver.gg/blog/wow-forever-raid-stockpile (checked 2026-12-08)
 --   item ids and names: Wago ItemSparse of build 1.60.1.71309 (https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71309), checked 2026-12-08.
+--   https://news.blizzard.com/en-us/article/24315281/ (hotfixes of 11 and 17 Dec, checked 2026-12-22)
+--   item ids of the FAL-646 additions: https://wow.petllama.com/item/<id> (Polestar Codex, client 1.60.1), checked 2026-12-22.
 -- FAIRE: Blizzard publishes no schedule; the rule is from the guides (setup the first Friday of the month, open the
 -- Monday after through Sunday, Elwynn Forest in odd months, Mulgore in even). The in-game calendar is the authority.
 -- TURNINS = { { item, qty, tickets, level, name, mats = { { itemID, perUnit, name }, ... } }, ... }: hand in qty of
@@ -17,9 +19,15 @@
 -- LAUNCH: the day the WoW: Forever realms opened (docs/research.md); no Faire before it.
 -- RAID: UNLOCK.utc is the instant the raids open, in UTC. ITEMS[itemID] = { role, school, need, keep }: role
 -- "consumable" (used in the raid), "mat" (made into one) or "newmat" (only exists once the raids open); school = the
--- resistance it covers; need "confirmed" (a source names the requirement: fire for Onyxia) or "speculative" (players
--- buy it, no source requires it); keep = the suggested count to hold. Malleable Essence of Nature (datamined) is in
--- ItemSparse of the build above.
+-- resistance it covers ("all" for the Chromatic flask); need "confirmed" (a source names the requirement: fire for
+-- Onyxia) or "speculative" (players buy it, no source requires it); keep = the suggested count to hold. Malleable
+-- Essence of Nature (datamined) is in ItemSparse of the build above; it comes from disenchanting the items that drop in
+-- Hyjal Summit and Barrow Deeps (Codex), and since the 11 Dec hotfix no longer from disenchanting crafted raid items.
+-- Black Lotus keep 2 (one per flask, as before) and Dreamfoil keep 20 (one Distilled Wisdom or Supreme Power flask
+-- since 11 Dec, was 30) stay: the 17 Dec hotfix doubled the herbs per node, so there is less reason to hold more.
+-- The Natural flasks (274273-274276, need Death Lotus) are in the client data but in no Blizzard post: left out.
+-- HOTFIXES = { { day, label, short }, ... }: hotfixes that moved raid prices, on the day Blizzard dates them. No time of
+-- day is published, so each is a marker at the local midnight of its day.
 local A = FAL
 local L = A.L
 A.WorldEventData = {
@@ -76,7 +84,16 @@ A.WorldEventData = {
       [7068] = { role = "mat", keep = 10 },         -- Elemental Fire
       [13463] = { role = "mat", keep = 20 },        -- Dreamfoil
       [4402] = { role = "mat", keep = 10 },         -- Small Flame Sac
-      [274030] = { role = "newmat", keep = 10 },    -- Malleable Essence of Nature (datamined; only from Hyjal and Barrow Deeps)
+      [274030] = { role = "newmat", keep = 10 },    -- Malleable Essence of Nature (datamined; disenchanted raid drops)
+      [13513] = { role = "consumable", school = "all", need = "speculative", keep = 2 }, -- Flask of Chromatic Resistance
+      [20520] = { role = "consumable", keep = 10 }, -- Dark Rune (in the supply crate since 11 Dec)
+      [248822] = { role = "mat", keep = 2 },        -- Death Lotus (in the supply crate since 11 Dec)
+      [12360] = { role = "mat", keep = 4 },         -- Arcanite Bar (Artisan's Tier: 2 to 4 a piece)
+      [16203] = { role = "mat", keep = 4 },         -- Greater Eternal Essence
+    },
+    HOTFIXES = {
+      { day = "2026-12-11", label = L["Hotfix: flasks and elixirs take fewer herbs"], short = L["Fewer herbs"] },
+      { day = "2026-12-17", label = L["Hotfix: herb nodes give twice the herbs"], short = L["Herbs x2"] },
     },
   },
 }

@@ -155,9 +155,9 @@ end
 -- ## Ruleset
 -- On Forever the realm string is the ruleset, and it can be empty. Canonical names: Normal, PvP, RP, RPPvP,
 -- Hardcore. Realm strings are matched EXACTLY against the known names (never by substring: "PvP" sits
--- inside "RPPvP").
+-- inside "RPPvP"). "HC" is how Journalator names Hardcore (GetRegionalRulesetName).
 local RULESET_NAMES = { PvP = "PvP", PvE = "Normal", Normal = "Normal", RP = "RP", RPPvP = "RPPvP",
-  ["RP-PvP"] = "RPPvP", Hardcore = "Hardcore" }
+  ["RP-PvP"] = "RPPvP", Hardcore = "Hardcore", HC = "Hardcore" }
 
 -- Canonical ruleset for a realm string, nil when it is not a ruleset name.
 function U.RulesetName(s)
