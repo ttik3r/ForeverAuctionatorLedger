@@ -103,7 +103,6 @@ function A.OnReady(fn) table.insert(A.installers, fn) end
 
 A.Events.Register("ADDON_LOADED", function(_, addon)
   if addon ~= A.name then return end
-  A.Rename.Saves() -- a test build's FAL_* saves move back to their AHLEDGER_ names first (Core/Rename.lua)
   A.DB.Init()
   for _, fn in ipairs(A.installers) do
     local ok, err = pcall(fn)
