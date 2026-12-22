@@ -30,6 +30,9 @@
 -- day is published, so each is a marker at the local midnight of its day.
 -- HARDCORE (FAL-649): the Hardcore realms open 4 Feb 2027, 3pm PST = 23:00 UTC
 -- (https://worldofwarcraft.blizzard.com/en-us/news/24319210, checked 2026-12-22). Shown on a Hardcore character only.
+-- WATCH (FAL-664): items Hardcore characters want while they level, shown as a Market watch group (WorldEvents.WatchGroups):
+-- the Engineering target dummies, which hold mobs off a player who dies for good. Not a price compare: the Hardcore AH
+-- opens empty and their demand comes with the levelling.
 local A = FAL
 local L = A.L
 A.WorldEventData = {
@@ -100,5 +103,10 @@ A.WorldEventData = {
   },
   HARDCORE = {
     LAUNCH = { utc = "2027-02-04 23:00", label = L["Hardcore realms open"], short = L["Hardcore opens"] },
+    WATCH = {
+      name = L["Hardcore levelling"],
+      note = L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."],
+      items = { 4366, 4392, 16023 }, -- Target Dummy, Advanced Target Dummy, Masterwork Target Dummy
+    },
   },
 }

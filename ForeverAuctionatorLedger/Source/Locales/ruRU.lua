@@ -316,6 +316,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Raids open"] = "Рейды открыты"
   L["Hardcore realms open"] = "Открытие миров Hardcore"
   L["Hardcore opens"] = "Старт Hardcore"
+  L["Hardcore levelling"] = "Прокачка Hardcore"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "Учебные манекены отвлекают противников, пока персонажи Hardcore качаются. Аукцион Hardcore открывается пустым: запасы дают ремесленники."
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
   L["Fewer herbs"] = "Меньше трав"
   L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"

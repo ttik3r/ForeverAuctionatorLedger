@@ -18256,6 +18256,61 @@ do -- a wrapped tooltip line takes all its lines' height: the line under it star
   check(GameTooltip:GetBottom() <= math.min(long:GetBottom(), under:GetBottom()), "wrapped tooltip: a line hangs below the tooltip")
   GameTooltip:Hide()
 end
+do -- FAL-664: on a Hardcore character that can use the AH, the Market groups list Hardcore levelling under Game events:
+  -- the three target dummies, never saved, never renamed or deleted. Another ruleset and a Self-Found character have none.
+  local U, L, Wt = A.Util, A.L, A.Watch
+  local realRules, realEnum, realPI = C_GameRules, Enum, C_PlayerInfo
+  local function ruleset(hc, sf)
+    C_GameRules = hc and { IsGameRuleActive = function(id) return id == 3 end } or realRules
+    Enum = hc and setmetatable({ GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }, { __index = realEnum }) or realEnum
+    C_PlayerInfo = hc and { IsSelfFoundActive = function() return sf == true end } or realPI
+    U.ResetCharCache(); A.Data.Changed()
+    U.RefreshSelfFound("UNIT_AURA", "player")
+  end
+  local wasShown = win:IsShown()
+  win:Show(); goTo("Market", "market")
+  local mv, sset = view.pages.market, A.DB.Get().settings
+  local res = mv.results
+  -- the page as a player opens it: no search, no filters (earlier blocks leave theirs)
+  mv.searchBox:SetText(""); mv.query = ""; sset.marketQuery = nil
+  mv.cat, mv.sub, mv.fOwned, mv.fSold, mv.fQuality, mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax, mv.fUsable, mv.fExact =
+    nil, nil, false, false, nil, nil, nil, nil, nil, false, false
+  mv:SetGroup("all"); tickSeconds(0.2)
+  local NAME, NOTE = L["Hardcore levelling"], L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."]
+  local function hcRow() return rowWhere(function(d) return not d.header and d.name == NAME end) end
+  local function eventsHead() return rowWhere(function(d) return d.header and d.name == L["Game events"] end) end
+  local savedGroups = #sset.watchGroups
+  check(hcRow() == nil and eventsHead() == nil and not visibleTexts():find(NAME, 1, true), "another ruleset: no Hardcore levelling group")
+
+  ruleset(true, false); mv:Refresh(); tickSeconds(0.2)
+  check(U.IsHardcore() and not U.SelfFound(), "Hardcore check: the character should read as Hardcore, not Self-Found")
+  local row = hcRow()
+  check(eventsHead() and row and row._pgData.count == 3, "Hardcore: Game events lists Hardcore levelling with its 3 items")
+  if row then
+    local hx, hy = row:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+    local tip = visible(GameTooltip) and tipText() or ""
+    GameTooltip:Hide()
+    check(tip:find(NOTE, 1, true), "Hardcore: the group's tooltip says why it is watched: " .. tip)
+    click(row, "Hardcore levelling group row"); tickSeconds(0.3)
+  end
+  check(mv:Group() == A.WorldEvents.HARDCORE_GROUP, "Hardcore: a click opens the Hardcore levelling group")
+  local got = {}
+  for _, r in ipairs(res.rows or {}) do if r.kind == "item" then got[#got + 1] = tostring(r.itemID) end end
+  table.sort(got)
+  check(table.concat(got, ",") == "16023,4366,4392", "Hardcore: the group lists the three target dummies: " .. table.concat(got, ","))
+  check(visibleTexts():find(NAME, 1, true), "Hardcore: the results pane is headed by the group's name")
+  check(not mv.buttons.rename:IsEnabled() and not mv.buttons.delete:IsEnabled(), "Hardcore: the event group cannot be renamed or deleted")
+  check(#sset.watchGroups == savedGroups and Wt.Find(sset, NAME) == nil, "Hardcore: the group is not saved with the account's watch groups")
+  checkNoErrors("Hardcore levelling group")
+
+  ruleset(true, true); mv:Refresh(); tickSeconds(0.3)
+  check(hcRow() == nil and eventsHead() == nil and mv:Group() == "all", "Self-Found: no Hardcore levelling group, the page falls back to All watched")
+  ruleset(false); mv:Refresh(); tickSeconds(0.3)
+  check(hcRow() == nil and eventsHead() == nil and mv:Group() == "all", "back on another ruleset: no Hardcore levelling group")
+  checkNoErrors("Hardcore levelling group off")
+  if not wasShown then win:Hide(); tickSeconds(0.2) end
+end
 do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in the game's open bag then shows the
   -- code of the way the Bags page sells it, a game redraw keeps it, the corner picked under the cog moves it, and
   -- turning them off takes them away
