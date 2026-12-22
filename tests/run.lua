@@ -2530,6 +2530,22 @@ do -- movers, settings migration
     eq(M.ComputeValue({}, nil, nil, now, day0).value, nil, "nothing known, no value")
     eq(M.ComputeValue({ h(1, 100), h(2, 100), h(3, 100) }, nil, 50, now, day0).source, "current", "days outside the window do not count")
     eq(M.ComputeValue({ h(98, 100), h(99, 100), h(100, 100) }, nil, nil, now, day0).volatility, 0, "flat prices have zero volatility")
+    -- a price step (FAL-645): the latest 3+ priced days all more than 40% from the 14-day median, on one side, are the
+    -- value; a one- or two-day spike and noise are not
+    local function series(...) local s = { ... } local out = {} for i, p in ipairs(s) do out[i] = h(100 - #s + i, p) end return out end
+    local function rep(p, n, t) t = t or {} for _ = 1, n do t[#t + 1] = p end return t end
+    local stepped = M.ComputeValue(series(unpack(rep(230, 1, rep(220, 1, rep(210, 1, rep(1000, 11)))))), nil, nil, now, day0)
+    eq(stepped.value, 220, "a step down held 3 days is the value"); eq(stepped.source, "median", "a step value is a median"); eq(stepped.days, 14, "a step keeps the window's days")
+    eq(math.abs(stepped.volatility - 10 / 220 * 100) < 1e-9, true, "a step's volatility is over the days the value rests on")
+    eq(M.ComputeValue(series(unpack(rep(220, 2, rep(1000, 12)))), nil, nil, now, day0).value, 1000, "a step of 2 days is not yet the price")
+    eq(M.ComputeValue(series(unpack(rep(3000, 3, rep(1000, 11)))), nil, nil, now, day0).value, 3000, "a step up held 3 days is the value")
+    eq(M.ComputeValue(series(unpack(rep(200, 1, rep(1000, 13)))), nil, nil, now, day0).value, 1000, "a one-day dip is no step")
+    eq(M.ComputeValue(series(unpack(rep(5000, 2, rep(1000, 12)))), nil, nil, now, day0).value, 1000, "a two-day spike is no step")
+    eq(M.ComputeValue(series(unpack(rep(1000, 1, rep(200, 3, rep(1000, 10))))), nil, nil, now, day0).value, 1000, "a dip the price came back from is no step")
+    eq(M.ComputeValue(series(1000, 1250, 800, 1150, 700, 1300, 950, 1100, 750, 1200, 900, 660, 650, 640), nil, nil, now, day0).value, 925, "noise of under 40% stays the 14-day median")
+    eq(M.ComputeValue(series(unpack(rep(220, 7, rep(1000, 7)))), nil, nil, now, day0).value, 220, "a step half the window old reads the new price, not the middle")
+    local gapped = { h(87, 1000), h(88, 1000), h(89, 1000), h(90, 1000), h(91, 1000), h(92, 1000), h(93, 1000), h(94, 1000), h(96, 220), h(98, 220), h(100, 220) }
+    eq(M.ComputeValue(gapped, nil, nil, now, day0).value, 220, "the step counts priced days, gaps between them allowed")
     eq(M.VolatilityLabel(2), "steady", "volatility steady"); eq(M.VolatilityLabel(10), "moderate", "volatility moderate")
     eq(M.VolatilityLabel(40), "volatile", "volatility volatile"); eq(M.VolatilityLabel(nil), nil, "no volatility label")
     local function flat(r) return r.text .. " " .. r.right end

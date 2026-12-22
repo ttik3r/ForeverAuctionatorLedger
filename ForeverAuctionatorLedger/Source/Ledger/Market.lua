@@ -541,9 +541,11 @@ end
 -- A trade's price is one data point in a volatile market, so "what is it worth" is a robust
 -- statistic: the median of the daily closes over the last VALUE_DAYS days. A day's close is our
 -- own recorder candle's close when we have one, else Auctionator's daily low. With fewer than
--- VALUE_MIN_DAYS such days the value falls back to Auctionator's current price.
+-- VALUE_MIN_DAYS such days the value falls back to Auctionator's current price. A price that stepped
+-- (FAL-645) is the median of the step's days instead: see stepRun.
 M.VALUE_DAYS = 14
 M.VALUE_MIN_DAYS = 3
+M.VALUE_STEP = 0.6 -- a close under VALUE_STEP x, or over 1 / VALUE_STEP x, the window's median is a step's
 
 local function medianOf(list)
   local n = #list
@@ -553,10 +555,32 @@ local function medianOf(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
+-- The closes of a price step, or nil. closes: oldest first. The latest VALUE_MIN_DAYS priced days all under
+-- VALUE_STEP x the median of the window's closes, or all over 1 / VALUE_STEP x it, are a step (with at least
+-- VALUE_MIN_DAYS days before them); it runs back over the days on the same side. One or two odd days are not one, so a
+-- spike keeps the median, but a price that moved and held is the price from its third day rather than after a week.
+local function stepRun(closes)
+  local n, k = #closes, M.VALUE_MIN_DAYS
+  if n < 2 * k then return nil end
+  local all = {}
+  for i = 1, n do all[i] = closes[i] end
+  local ref = medianOf(all) -- sorts its list: closes keep their day order
+  if not (ref > 0) then return nil end
+  local lo, hi = ref * M.VALUE_STEP, ref / M.VALUE_STEP
+  local down = closes[n] < lo
+  if not (down or closes[n] > hi) then return nil end
+  local i = n
+  while i >= 1 and ((down and closes[i] < lo) or (not down and closes[i] > hi)) do i = i - 1 end
+  if n - i < k then return nil end
+  local run = {}
+  for j = i + 1, n do run[#run + 1] = closes[j] end
+  return run
+end
+
 -- history: oldest-first { day, low, available } (Auctionator). candles: [day] = {c, a, ...} or nil.
 -- current: Auctionator's current price or nil. Returns
 -- { value (copper, nil when nothing is known), source ("median" | "current" | "thin"), days (days of data),
---   volatility (median absolute deviation as % of the value; nil under VALUE_MIN_DAYS),
+--   volatility (median absolute deviation of the closes the value rests on, as % of the value; nil under VALUE_MIN_DAYS),
 --   volume (median listed quantity per day, nil without data) }.
 function M.ComputeValue(history, candles, current, now, day0)
   day0 = day0 or M.Day0()
@@ -580,16 +604,20 @@ function M.ComputeValue(history, candles, current, now, day0)
     end
   end
   local closes, avails = {}, {}
-  for _, e in pairs(byDay) do
-    closes[#closes + 1] = e.close
-    if e.avail then avails[#avails + 1] = e.avail end
+  for day = from, today do -- oldest first: a step is read from the latest days
+    local e = byDay[day]
+    if e then
+      closes[#closes + 1] = e.close
+      if e.avail then avails[#avails + 1] = e.avail end
+    end
   end
   local R = { days = #closes, volume = medianOf(avails) }
   if R.days >= M.VALUE_MIN_DAYS then
-    R.value = math.floor(medianOf(closes))
+    local used = stepRun(closes) or closes
+    R.value = math.floor(medianOf(used))
     R.source = "median"
     local dev = {}
-    for _, c in ipairs(closes) do dev[#dev + 1] = math.abs(c - R.value) end
+    for _, c in ipairs(used) do dev[#dev + 1] = math.abs(c - R.value) end
     if R.value > 0 then R.volatility = medianOf(dev) / R.value * 100 end
   elseif type(current) == "number" and current > 0 then
     R.value, R.source = math.floor(current), "current"

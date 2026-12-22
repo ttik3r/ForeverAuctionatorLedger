@@ -33,6 +33,11 @@ out"), so an empty list says why it is empty.
   day weighted `0.5^(age / HALF_LIFE)` with `HALF_LIFE = 3` days, the decay of
   [exponential smoothing](https://en.wikipedia.org/wiki/Exponential_smoothing). A drop that holds for a few days becomes
   the price; a plain 14-day median keeps the old price for a week and calls the new one a dip.
+- **Market value** (`Market.ComputeValue`: the tooltip, Market, the Sniper's value, Crafts, held stock) is the plain
+  14-day median of the daily closes, except after a step: when the latest 3 priced days are all under
+  `VALUE_STEP = 0.6` × that median, or all over it / 0.6 (and 3+ days come before them), the value is the median of the
+  latest closes on that side ([design.md](design.md#market-value)). One or two odd days leave the median; volatility is
+  then read over those closes only.
 - **Safe price** `safe = price × e^(−RISK_Z × σ)`, `RISK_Z = 0.7`: the price a resale is planned at. The next days' low
   beat it in 70% of past dips.
 - **Fresh dip**: a low counts as a dip only when it is new. The previous priced day's low `prev` at least
@@ -212,6 +217,15 @@ before, 38.8% after). The effect is small because a held low usually becomes the
 recency-weighted median already follows; the rule catches the days in between, when a falling price looks like a dip.
 On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
 picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
+
+**Market value step** (FAL-645, `Market.ComputeValue`'s `VALUE_STEP`): 38 days of lows to 14 Dec, each day an item had
+6+ priced days in its 14 and 2+ in the next 3, the realised price the next 3 days' median low. The rule (the latest 3
+days all under 0.6× or over 1/0.6× the 14-day median) moved the value by more than 10% on 282 item-days (216 keys, 171
+down, 111 up); its median log error fell from 0.783 to 0.588 and it was closer on 57%. On liquid keys (10+ priced days,
+5+ listed a day): 19 item-days, 1.221 to 0.436, closer on 74%. A threshold of 0.5 or 0.7 scored alike (closer on 57%,
+169 and 536 item-days); 2 days instead of 3 fired on 1,522 and was worse than the median (0.549 to 0.705, closer on
+44%): two odd days are noise. Measuring the latest days against the median of the days before them, not the whole
+window, fired 6× as often and was worse (0.462 to 0.481, closer on 47%).
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
