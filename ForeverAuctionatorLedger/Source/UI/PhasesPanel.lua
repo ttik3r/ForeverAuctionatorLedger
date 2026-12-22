@@ -119,7 +119,8 @@ function UI.BuildPhases(page, ctx, section, H)
     for i = #ms, 1, -1 do
       local m = ms[i]
       local list = m.event and events or mine
-      list[#list + 1] = { value = m.id, text = dayText(m.t) .. "  ·  " .. m.label }
+      -- the picker shows the chart's short label when the whole entry does not fit it (a small window, a big text size)
+      list[#list + 1] = { value = m.id, text = dayText(m.t) .. "  ·  " .. m.label, short = dayText(m.t) .. "  ·  " .. P.Short(m) }
     end
     local out = {}
     if #mine > 0 then out[#out + 1] = { title = L["Your dates"] } end

@@ -622,6 +622,15 @@ function UI.CreateFarmingPage(parent, ctx)
     end },
   }, { id = "farming.itemdrops", sortKey = "rate", sortAsc = false, rowH = 22, minFlex = 100, emptyText = L["You have not looted this item in this range."],
     onSort = function() page:RefreshDetailMobs() end,
+    -- the mob's name whole (a long one is cut in the narrow list) and its zone (its column drops first)
+    onTooltip = function(d, tip)
+      tip = S.TipOn(tip)
+      if d.span then tip:Title(d.header or d.text or ""); return end
+      tip:Title(d.classic and d.name or d.mob.name)
+      local z = d.classic and d.zone or d.mob.zone
+      if z and z ~= "" then tip:Line(z) end
+      if d.classic then tip:Line(L["(Classic data: not checked in Forever)"], "dim", true) end
+    end,
     onClick = function(d, button) if button ~= "RightButton" and d.mob and not d.classic then page:SelectMob(d.mob.name) end end })
   local mobLists = { loot = mobLoot, runs = runsList }
   for _, l in pairs(mobLists) do

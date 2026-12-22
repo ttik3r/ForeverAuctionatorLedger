@@ -528,6 +528,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     r.sub = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
     r.sub:SetPoint("TOPLEFT", r.icon, "BOTTOMLEFT", 0, -3)
     r.sub:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r.sub:SetWordWrap(true) -- a long where (a vendor's name and zone) takes a second line: paintLearn grows the row
     r:SetScript("OnEnter", function(self)
       local lr = self.lr
       local tip = lr and S.Tip(self, "ANCHOR_RIGHT")
@@ -566,7 +567,12 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.name:SetText(lr.name or "")
       r.cost:SetText(lr.cost and coins(lr.cost) or S.Color("?", "dim"))
       r.sub:SetText(L["skill %d · %s"]:format(lr.at, whereOf(lr)))
-      y = y + rh + 1
+      local h = rh
+      if (r.sub:GetUnboundedStringWidth() or 0) > (r.sub:GetWidth() or 0) then
+        h = fh + math.ceil(r.sub:GetStringHeight() or fs) + 14
+        r:SetHeight(h)
+      end
+      y = y + h + 1
     end
     loc:SetHeight(math.max(1, y))
   end
