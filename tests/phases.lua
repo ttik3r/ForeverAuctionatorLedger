@@ -76,7 +76,7 @@ return function(A, eq, fresh, NOW)
   fresh()
   local db = A.DB.Get()
   local marker = { id = "t", t = NOW, label = "T" }
-  local md = A.Market.DayOf(NOW)
+  local md = P.MarketDay(marker.t)
   db.candles = { ["13457"] = {} }
   for d = md - 7, md + 6 do db.candles["13457"][d] = { c = d < md and 200 or 300, n = 2 } end
   R = P.Compare(13457, marker, nil, db)
@@ -117,7 +117,7 @@ return function(A, eq, fresh, NOW)
   eq(P.AfterStart(evening), A.Util.DayStart(eveT, 1), "an evening marker: the after side starts the next day")
   eq(P.AfterStart({ id = "m", t = eveT, at = eveT }), eveT, "a marker at midnight: its own day")
   eq(P.AfterStart({ id = "n", t = eveT }), eveT, "a marker without a time: its own day")
-  local md2 = A.Market.DayOf(eveT)
+  local md2 = P.MarketDay(eveT)
   local spike = {}
   for d = md2 - 6, md2 + 7 do spike[d] = { c = d < md2 and 200 or (d == md2 and 5000 or 300), n = 2 } end
   db.candles["13457"] = spike
@@ -177,7 +177,7 @@ return function(A, eq, fresh, NOW)
   fresh()
   db = A.DB.Get()
   local m0 = mk("m0", 10)
-  local md0 = A.Market.DayOf(m0.t)
+  local md0 = P.MarketDay(m0.t)
   db.candles = {}
   local function series(id, before, after)
     local c = {}

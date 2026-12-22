@@ -120,7 +120,7 @@ for line in listing:gmatch("[^\n]+") do
     for s in (f[5] or ""):gmatch("[^,]+") do covers[#covers + 1] = s end
     for s in (f[6] or ""):gmatch("[^|]+") do features[#features + 1] = s end
     journeys[#journeys + 1] = { name = f[3], phases = tonumber(f[4]) or 1, covers = covers, features = features,
-      file = f[7], title = f[8] }
+      file = f[7], title = f[8], tz = f[9] ~= "" and f[9] or nil }
   elseif f[1] == "ITEM" and f[2] == "state" then
     states[#states + 1] = f[3]
   elseif f[1] == "FIND" then
@@ -155,11 +155,14 @@ end
 -- ---------------------------------------------------------------- the plan
 -- A unit: { id, suite, cmds = { shell command, ... } } run in order in one shell; each command is one child process.
 local units, planned = {}, {}
--- A command is { kind, name, args, locale }; "@DB<n>" in an argument is the unit's n-th saved-data file, put in by
+-- A command is { kind, name, args, locale, tz }; "@DB<n>" in an argument is the unit's n-th saved-data file, put in by
 -- render (db) before the argument is quoted.
-local function child(kind, name, args, locale) return { kind = kind, name = name, args = args or {}, locale = locale } end
+local function child(kind, name, args, locale, tz)
+  return { kind = kind, name = name, args = args or {}, locale = locale, tz = tz }
+end
 local function render(c, db)
   local parts = {}
+  if c.tz then parts[#parts + 1] = "TZ=" .. sh(c.tz) end
   if c.locale and c.locale ~= "enUS" then parts[#parts + 1] = "FAL_LOCALE=" .. sh(c.locale) end
   parts[#parts + 1] = sh(LUA) .. " tests/release/engine/child.lua " .. sh(c.kind) .. " " .. sh(c.name)
   for _, a in ipairs(c.args) do parts[#parts + 1] = sh((a:gsub("@DB(%d+)", db))) end
@@ -184,7 +187,7 @@ local function journeyUnit(j, locale)
     local args = { "phase=" .. p }
     if p > 1 then args[#args + 1] = "db=@DB" .. (p - 1) end
     if p < j.phases then args[#args + 1] = "savedb=@DB" .. p end
-    u.cmds[#u.cmds + 1] = child("journey", j.name, args, locale)
+    u.cmds[#u.cmds + 1] = child("journey", j.name, args, locale, j.tz)
   end
   add(u)
 end

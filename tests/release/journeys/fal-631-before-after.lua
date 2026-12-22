@@ -35,7 +35,7 @@ return {
     P.step("Runecloth is pinned on Market; its saved price went from 1g to 1g 20s on the patch day, ten days ago")
     P.game("the saved scans and the pin", function()
       local db = P.db()
-      local md, c = A.Market.DayOf(patch), {}
+      local md, c = A.Phases.MarketDay(patch), {}
       for d = md - 7, md + 6 do c[d] = { o = 0, h = 0, l = 0, c = d < md and 10000 or 12000, n = 3, a = 20 } end
       db.candles = db.candles or {}
       db.candles[tostring(RUNECLOTH)] = c

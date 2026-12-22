@@ -86,6 +86,18 @@ function P.All(settings, now)
   return out
 end
 
+-- Local calendar days from the day of time a to the day of time b: their local midnights apart, rounded so a 23 or 25
+-- hour day (a summer time change) still counts as one. Market days (A.Market.DayOf) start at Auctionator's day 0, not
+-- at your midnight, so they do not count your days.
+local function daysApart(a, b)
+  local U = A.Util
+  return math.floor((U.DayStart(b) - U.DayStart(a)) / 86400 + 0.5)
+end
+
+-- The Market day that holds the local day of time t: the one its noon falls in, wherever Auctionator's day 0 puts the
+-- day boundary (UTC, or an hour off your midnight in summer time).
+function P.MarketDay(t, day0) return A.Market.DayOf(A.Util.DayStart(t) + 43200, day0) end
+
 -- The local midnight the marker's after side starts on: the marker day, or the day after it when the marker carries an
 -- instant (at) past its day's midnight, such as the raid unlock at 23:00 UTC (the afternoon or evening in the
 -- Americas). That part day belongs to neither side.
@@ -97,8 +109,7 @@ end
 -- Days of the marker's after side that have begun by now (P.AfterStart's day is the first), 0..P.DAYS; 0 for a marker
 -- in the future.
 function P.DaysIn(marker, now)
-  local n = A.Market.DayOf(now) - A.Market.DayOf(P.AfterStart(marker)) + 1
-  return math.max(0, math.min(P.DAYS, n))
+  return math.max(0, math.min(P.DAYS, daysApart(P.AfterStart(marker), now) + 1))
 end
 
 -- The marker a first look compares around, from P.All's list: the latest whose after side has P.MIN_DAYS days, else
@@ -118,7 +129,7 @@ function P.Window(marker, now)
   local U, from = A.Util, P.AfterStart(marker)
   return { beforeFrom = U.DayStart(marker.t, -P.DAYS), beforeTo = U.DayStart(marker.t, -1), afterFrom = from,
     afterTo = U.DayStart(from, P.DAYS - 1), days = P.DaysIn(marker, now),
-    startsIn = math.max(0, A.Market.DayOf(from) - A.Market.DayOf(now)) }
+    startsIn = math.max(0, daysApart(now, from)) }
 end
 
 -- Add a marker from "YYYY-MM-DD" and a label (short: its chart label, optional). Returns the marker, or nil and a
@@ -201,14 +212,13 @@ function P.CompareDays(byDay, markerDay, days, weeks, afterDay)
   return R
 end
 
--- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker (the after side from
--- P.AfterStart). When they have too few days, Auctionator's daily history of the item instead (each day's lowest price
--- as the close, its listed quantity as the volume; R.source = "auctionator"), one source for both sides so the two
--- measures never mix; when that is thin too, the candles' result.
+-- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker, from its Market day (the
+-- after side from P.AfterStart's). When they have too few days, Auctionator's daily history of the item instead (each
+-- day's lowest price as the close, its listed quantity as the volume; R.source = "auctionator"), one source for both
+-- sides so the two measures never mix; when that is thin too, the candles' result.
 function P.Compare(key, marker, days, db, day0)
   db, key = db or A.DB.Get(), tostring(key)
-  local M = A.Market
-  local markerDay, afterDay = M.DayOf(marker.t, day0), M.DayOf(P.AfterStart(marker), day0)
+  local markerDay, afterDay = P.MarketDay(marker.t, day0), P.MarketDay(P.AfterStart(marker), day0)
   local R = P.CompareDays((db.candles or {})[key], markerDay, days, (db.weeks or {})[key], afterDay)
   if R.ok then return R end
   local byDay = {}

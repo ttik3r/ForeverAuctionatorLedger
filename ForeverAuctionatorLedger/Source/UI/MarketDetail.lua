@@ -273,7 +273,7 @@ function UI.CreateMarketDetail(parent, mv)
       salesLines(tip, L["Bought"], p.buys, "green")
       if p.lostQty > 0 then tip:Line(L["Expired/cancelled: %s"]:format(p.lostQty), "dim") end
       for _, m in ipairs(phaseMarks) do
-        if M.DayOf(m.t, day0) == p.day then tip:Line(L["Phase: %s"]:format(m.label), "orange") end
+        if A.Phases.MarketDay(m.t, day0) == p.day then tip:Line(L["Phase: %s"]:format(m.label), "orange") end
       end
     end }
     if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end
@@ -358,7 +358,7 @@ function UI.CreateMarketDetail(parent, mv)
       end
       local vlines = {}
       for _, m in ipairs(phaseMarks) do
-        local day = M.DayOf(m.t, day0)
+        local day = A.Phases.MarketDay(m.t, day0)
         if spec.xmin and day >= spec.xmin and day <= spec.xmax then
           vlines[#vlines + 1] = { day = day, label = A.Phases.Short(m) }
         end
