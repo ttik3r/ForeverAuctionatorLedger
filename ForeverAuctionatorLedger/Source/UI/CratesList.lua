@@ -87,7 +87,7 @@ function UI.CreateCratesList(parent, anchor)
       if r.how then
         tip:Line(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), nil, true)
       end
-      if r.rep then tip:Line(L["About %d reputation (from guides)"]:format(r.rep), nil, true) end
+      if r.rep then tip:Line(L["About %d reputation (from Blizzard's hotfix notes)"]:format(r.rep), nil, true) end
       if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
       tip:Hint("shift", UI.ShiftHint(L["put it on the Auctionator List \"%s\""]:format(F.WRIT_LIST)))
     end,
@@ -217,7 +217,7 @@ function UI.CreateCratesList(parent, anchor)
       intro = L["Each writ at the cheaper of AH price and craft cost. %d of %d priced."]:format(priced, #rows),
       sections = {
         { heading = L["How it is ranked"], rows = {
-          { formula = L["Per rep = cost / reputation (~ from guides)"] },
+          { formula = L["Per rep = cost / reputation (~ from Blizzard's hotfix notes)"] },
           L["Quantity comes from your quest log once you take it (1? until then)."],
         } },
         { heading = L["Clicks"], rows = {
