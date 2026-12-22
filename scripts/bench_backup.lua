@@ -9,8 +9,14 @@ io.stdout:setvbuf("no")
 local NOW = 1800000000
 function time() return NOW end
 date = os.date
-for _, f in ipairs({ "Core/Init", "Core/Rename", "Core/Util", "Core/DB" }) do
-  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
+SlashCmdList = {}
+function UnitName() return "Hero" end
+function GetRealmName() return "Realm" end
+function UnitFactionGroup() return "Alliance" end
+-- The .toc's files in its order, as tests/run.lua loads them: DB.Init's migrations call into the other modules.
+for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+  local f = line:match("^Source/(.+)%.lua%s*$")
+  if f and (not f:match("^UI/") or f == "UI/Common") then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
 end
 local A = FAL
 
