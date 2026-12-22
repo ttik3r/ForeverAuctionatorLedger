@@ -81,7 +81,7 @@ function MH.Alts(db)
   local realm, me = U.Realm(), U.Char()
   local seen, out = {}, {}
   local function add(key)
-    if type(key) ~= "string" or key == me then return end
+    if type(key) ~= "string" or key == me or U.Unreachable(key) then return end
     local name, r = key:match("^(.-)%-(.*)$")
     if not name then name, r = key, realm end
     if r == realm and name ~= "" and not seen[name] then seen[name] = true; out[#out + 1] = name end

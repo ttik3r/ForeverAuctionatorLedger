@@ -314,6 +314,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "團隊副本開放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "團隊副本開放"
+  L["Hardcore realms open"] = "硬核伺服器開放"
+  L["Hardcore opens"] = "硬核開放"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "熱修正：精煉藥劑和藥劑所需草藥減少"
   L["Fewer herbs"] = "草藥減少"
   L["Hotfix: herb nodes give twice the herbs"] = "熱修正：草藥點產出加倍"
@@ -3720,7 +3722,9 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["learn"] = "學習"
   L["learn %s"] = "學習 %s"
   L["skill %d · %s"] = "技能 %d · %s"
+  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "關閉：此角色為自力更生模式（Self-Found），無法使用拍賣場、郵件或交易。"
   -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
   L[", %s chance"] = "，機率 %s"
+  L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升機率"
 end)

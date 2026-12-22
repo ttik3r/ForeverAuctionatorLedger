@@ -314,6 +314,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Рейды открыты (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Рейды открыты"
+  L["Hardcore realms open"] = "Открытие миров Hardcore"
+  L["Hardcore opens"] = "Старт Hardcore"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
   L["Fewer herbs"] = "Меньше трав"
   L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"
@@ -3720,7 +3722,9 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["learn"] = "изучить"
   L["learn %s"] = "изучить %s"
   L["skill %d · %s"] = "навык %d · %s"
+  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "Выключено: этот персонаж играет в режиме «Самостоятельный» (Self-Found) и не может пользоваться аукционом, почтой и обменом."
   -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
   L[", %s chance"] = ", шанс %s"
+  L["%d%% to %d%%"] = "от %d%% до %d%%"
   L["Skill-up chance"] = "Шанс повышения навыка"
 end)

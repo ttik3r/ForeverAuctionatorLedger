@@ -398,23 +398,25 @@ function RS.SkillUpKnows(db, char, spell)
   return key ~= nil and A.SkillUp.Knows(key, spell) == true
 end
 
--- true when SkillUp Forever says some character learned the spell.
+-- true when SkillUp Forever says some character learned the spell (not one this character can share nothing with,
+-- Util.Unreachable: FAL-649).
 function RS.SkillUpAnyKnows(db, spell)
-  for _, key in pairs(RS.SkillUpChars(db).toSU) do
-    if A.SkillUp.Knows(key, spell) == true then return true end
+  for c, key in pairs(RS.SkillUpChars(db).toSU) do
+    if not A.Util.Unreachable(c) and A.SkillUp.Knows(key, spell) == true then return true end
   end
   return false
 end
 
 -- Your characters the summary asks about: those with a profession reading or a known recipe, and SkillUp Forever's
--- (RS.SkillUpChars), sorted.
+-- (RS.SkillUpChars), sorted. Not those this character can share nothing with (Util.Unreachable: the other side of the
+-- Hardcore line, Self-Found).
 function RS.Chars(db)
   local set, out = {}, {}
   for _, store in ipairs({ db.profSkill, db.knownRecipes }) do
     if type(store) == "table" then for c in pairs(store) do if type(c) == "string" then set[c] = true end end end
   end
   for c in pairs(RS.SkillUpChars(db).toSU) do set[c] = true end
-  for c in pairs(set) do out[#out + 1] = c end
+  for c in pairs(set) do if not A.Util.Unreachable(c) then out[#out + 1] = c end end
   table.sort(out)
   return out
 end
@@ -609,17 +611,22 @@ function RS.PlanRecipes(db, cached)
   return out
 end
 
--- The spells some character of db knows: the recipe scans' knownRecipes and the recipe cache's knowers. { [spell] = true }.
+-- The spells some character of db knows: the recipe scans' knownRecipes and the recipe cache's knowers, those on the
+-- other side of the Hardcore line left out (U.Unreachable). { [spell] = true }.
 function RS.KnownSpells(db)
   local set = {}
   if type(db.knownRecipes) == "table" then
-    for _, own in pairs(db.knownRecipes) do
-      if type(own) == "table" then for id, v in pairs(own) do if v then set[id] = true end end end
+    for c, own in pairs(db.knownRecipes) do
+      if type(own) == "table" and not A.Util.Unreachable(c) then for id, v in pairs(own) do if v then set[id] = true end end end
     end
   end
   if type(db.recipes) == "table" then
     for id, rec in pairs(db.recipes) do
-      if type(rec) == "table" and type(rec.kb) == "table" and next(rec.kb) then set[id] = true end
+      if type(rec) == "table" and type(rec.kb) == "table" then
+        for c in pairs(rec.kb) do
+          if not A.Util.Unreachable(c) then set[id] = true; break end
+        end
+      end
     end
   end
   return set

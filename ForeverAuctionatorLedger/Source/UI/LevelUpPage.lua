@@ -59,13 +59,13 @@ local function netText(v)
   return coins(v)
 end
 local function craftsText(n) return (n == 1 and L["%d craft"] or L["%d crafts"]):format(n) end
--- A step's skill-up chance per craft (FAL-661): "60% > 35%" from its first point to its last, one number when both round
+-- A step's skill-up chance per craft (FAL-661): "60% to 35%" from its first point to its last, one number when both round
 -- alike; nil for a step without one.
 local function chanceText(st)
   if not st.chanceFrom then return nil end
   local a, b = math.floor(st.chanceFrom * 100 + 0.5), math.floor((st.chanceTo or st.chanceFrom) * 100 + 0.5)
   if a == b then return a .. "%" end
-  return a .. "% > " .. b .. "%"
+  return L["%d%% to %d%%"]:format(a, b)
 end
 local function chancePart(st)
   local t = chanceText(st)
