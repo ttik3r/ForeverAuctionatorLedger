@@ -3736,4 +3736,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L[", %s chance"] = "，几率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升几率"
+  L["AuctionMaster price where the AH price is missing or old"] = "拍卖行价格缺失或过旧时显示 AuctionMaster 价格"
+  L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "AuctionMaster 的常见价格和最低挂单，仅当 Auctionator 无价格或价格超过 %d 天时显示。"
+  L["lowest %s"] = "最低 %s"
+  L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "可选。Auctionator 无价格或价格过旧时，在物品提示中显示它的常见价格：在提示编辑器中开启它的那一行。"
 end)

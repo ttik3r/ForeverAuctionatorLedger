@@ -3736,4 +3736,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L[", %s chance"] = ", %s de probabilidad"
   L["%d%% to %d%%"] = "del %d%% al %d%%"
   L["Skill-up chance"] = "Probabilidad de subir"
+  L["AuctionMaster price where the AH price is missing or old"] = "Precio de AuctionMaster donde el precio de la SC falta o es antiguo"
+  L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "El precio habitual de AuctionMaster y su anuncio más bajo, solo donde Auctionator no tiene precio o tiene uno de más de %d días."
+  L["lowest %s"] = "más bajo %s"
+  L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "Opcional. Su precio habitual en el tooltip del objeto donde el de Auctionator falta o es antiguo: activa su línea en el Editor de tooltips."
 end)

@@ -3736,4 +3736,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L[", %s chance"] = ", шанс %s"
   L["%d%% to %d%%"] = "от %d%% до %d%%"
   L["Skill-up chance"] = "Шанс повышения навыка"
+  L["AuctionMaster price where the AH price is missing or old"] = "Цена AuctionMaster, где цены аукциона нет или она старая"
+  L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "Обычная цена AuctionMaster и его минимальный лот, только где у Auctionator нет цены или она старше %d дн."
+  L["lowest %s"] = "мин. %s"
+  L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "Необязателен. Его обычная цена в подсказке предмета, где цены Auctionator нет или она старая: включите его строку в Редакторе подсказок."
 end)
