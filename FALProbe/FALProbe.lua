@@ -1556,9 +1556,112 @@ for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLC
   dayUnit[e] = true
 end
 
+-- ### Login rules (FAL-595): do the ruleset game rules read all false (Normal) for a moment at login, then the real
+-- ruleset? The ledger would then key a character "First Surname-Normal" beside its "-PvP" key. From this file's load
+-- until RULES_WATCH seconds after each PLAYER_ENTERING_WORLD the rules are read every RULES_STEP seconds and each change
+-- is logged (category "rules", kind rules_read), plus one entry at this addon's ADDON_LOADED, PLAYER_LOGIN and each
+-- PLAYER_ENTERING_WORLD. Reads before PLAYER_LOGIN wait for it (the save is not loaded yet) and carry their own GetTime
+-- (readGt). No names: the realm string is saved only when it is a ruleset name, the player's name only as its shape. A
+-- watch ends with rules_end: the realm of the ledger's saved key and how many names its gold store has on two rulesets.
+local RULES_WATCH, RULES_STEP, RULES_EARLY_CAP = 20, 0.1, 40
+DAY_SESSION_CAP.rules = 120
+local RULESET_WORDS = { PvP = true, PvE = true, Normal = true, RP = true, RPPvP = true, ["RP-PvP"] = true,
+  Hardcore = true, HC = true }
+local rulesEarly = {} -- reads before PLAYER_LOGIN; nil once flushed
+local rulesLast -- the last read's signature
+local rulesUntil -- GetTime the watch ends; nil: until PLAYER_ENTERING_WORLD; false: over
+local rulesTicking = false
+
+-- true / false, or why there is no answer ("none", "error", "secret")
+local function ruleRead(name)
+  local id = type(Enum) == "table" and type(Enum.GameRule) == "table" and Enum.GameRule[name]
+  if id == nil or not (type(C_GameRules) == "table" and type(C_GameRules.IsGameRuleActive) == "function") then return "none" end
+  local ok, v = pcall(C_GameRules.IsGameRuleActive, id)
+  if not ok then return "error" end
+  if isSecret(v) then return "secret" end
+  return v and true or false
+end
+
+-- "empty", "secret", then a realm: the ruleset name or "other"; a name: "full" (with a space) or "first"
+local function shape(v, words)
+  if isSecret(v) then return "secret" end
+  if type(v) ~= "string" or v == "" then return "empty" end
+  if words then return words[v] and v or "other" end
+  return v:find(" ", 1, true) and "full" or "first"
+end
+
+local function rulesRead()
+  local r = { pvp = ruleRead("PvPRuleset"), rp = ruleRead("RPRuleset"), hc = ruleRead("HardcoreRuleset"),
+    realm = shape(first(GetRealmName), RULESET_WORDS), name = shape(first(UnitName, "player")) }
+  -- the ruleset the ledger's Util.KnownRuleset takes from these rules (the realm string when none can be read)
+  if type(r.pvp) == "boolean" or type(r.rp) == "boolean" or type(r.hc) == "boolean" then
+    r.ruleset = r.pvp == true and r.rp == true and "RPPvP" or r.pvp == true and "PvP" or r.rp == true and "RP"
+      or r.hc == true and "Hardcore" or "Normal"
+  else
+    r.ruleset = r.realm
+  end
+  return r, table.concat({ tostring(r.pvp), tostring(r.rp), tostring(r.hc), r.realm, r.name }, " ")
+end
+
+local function rulesLog(at, r, sig)
+  if not r then r, sig = rulesRead() end
+  rulesLast, r.at = sig, at
+  if not rulesEarly then dayLog("rules", "rules_read", r); return end
+  if #rulesEarly < RULES_EARLY_CAP then r.readGt = r3(now()); rulesEarly[#rulesEarly + 1] = r end
+end
+
+local function rulesEnd()
+  local db = AHLEDGER_DB
+  local gold = type(db) == "table" and type(db.gold) == "table" and db.gold or {}
+  local names, split = {}, 0
+  for k in pairs(gold) do
+    local n, rs = string.match(tostring(k), "^(.-)%-([^%-]*)$")
+    if n and RULESET_WORDS[rs] then
+      local seen = names[n] -- nil, the first ruleset, or true once counted
+      if seen == nil then names[n] = rs
+      elseif seen ~= true and seen ~= rs then split, names[n] = split + 1, true end
+    end
+  end
+  local last = type(db) == "table" and type(db.lastChar) == "string" and db.lastChar:match("%-([^%-]*)$")
+  dayLog("rules", "rules_end", { ledgerRealm = shape(last, RULESET_WORDS), splitNames = split, keys = countOf(gold) })
+end
+
+local rulesTick
+local function rulesSchedule()
+  if rulesTicking or rulesUntil == false or not (C_Timer and C_Timer.After) then return end
+  rulesTicking = true
+  C_Timer.After(RULES_STEP, rulesTick)
+end
+
+rulesTick = function()
+  rulesTicking = false
+  if rulesUntil and now() >= rulesUntil then
+    rulesUntil = false
+    rulesEnd()
+    return
+  end
+  local r, sig = rulesRead()
+  if sig ~= rulesLast then rulesLog("change", r, sig) end
+  rulesSchedule()
+end
+
+H.ADDON_LOADED = function(_, name) if name == ADDON then rulesLog("ADDON_LOADED") end end
+H.PLAYER_ENTERING_WORLD = function(e, ...)
+  moneyEntry(e, ...)
+  rulesLog(e)
+  rulesUntil = now() + RULES_WATCH
+  rulesSchedule()
+end
+rulesLog("load")
+rulesSchedule()
+
 -- ### Login: which APIs exist, the mail flag poll, the popup names while a money watch is open
 local lastNewMail
 H.PLAYER_LOGIN = function()
+  rulesLog("PLAYER_LOGIN")
+  local early = rulesEarly
+  rulesEarly = nil
+  for _, r in ipairs(early or {}) do dayLog("rules", "rules_read", r) end
   local api = {}
   for _, n in ipairs({ "GetTradeTargetItemInfo", "GetTradePlayerItemInfo", "GetTradeTargetItemLink", "GetTradePlayerItemLink",
     "GetPlayerTradeMoney", "GetTargetTradeMoney", "IsFishingLoot", "GetLootSourceInfo", "HasNewMail", "GetInboxNumItems",
@@ -1689,14 +1792,18 @@ f:SetScript("OnEvent", function(_, e, ...)
 end)
 
 -- Glyph widths for the headless layout check (FAL-192, playground/wow/render.lua). Measures every printable ASCII
--- glyph and the symbols the addon draws with FontString:GetStringWidth, in the font file the addon's fonts use, at the
--- sizes they come in (the bases, and the base size +-2 for the Settings > Look text sizes). Each glyph is measured as
--- 20 repeats between two "[", so spaces count and the width rounding is spread thin. Saved to FAL_PROBE.glyphs:
+-- glyph, the Latin-1 letters and signs (U+00A1..U+00FF: the Spanish text) and the symbols the addon draws with
+-- FontString:GetStringWidth, in the font file the addon's fonts use, at the sizes they come in (the bases, and the base
+-- size +-2 for the Settings > Look text sizes). Each glyph is measured as 20 repeats between two "[", so spaces count
+-- and the width rounding is spread thin; a glyph that measures 0 (not in the font) is left out, so the layout check
+-- keeps its estimate for it. Saved to FAL_PROBE.glyphs:
 -- { font, build, sizes = {..}, em = { [size] = { [byte or "symbol"] = width in 1/1000 em } } }. Convert with
 -- scripts/glyphs_from_probe.lua.
-local GLYPH_SYMBOLS = { "\194\183", "\226\128\147", "\226\128\148", "\226\128\166", "\195\151", "\226\150\178",
-  "\226\150\188", "\226\151\143", "\226\128\186", "\226\128\153", "\226\137\165", "\226\137\164",
-  "\226\134\146", "\226\137\136" } -- · – — … × ▲ ▼ ● › ’ ≥ ≤ → ≈
+local GLYPH_SYMBOLS = { "\226\128\147", "\226\128\148", "\226\128\166", "\226\150\178", "\226\150\188", "\226\151\143",
+  "\226\128\186", "\226\128\185", "\226\128\152", "\226\128\153", "\226\128\156", "\226\128\157", "\226\137\165",
+  "\226\137\164", "\226\134\146", "\226\134\144", "\226\137\136", "\226\132\150" } -- – — … ▲ ▼ ● › ‹ ‘ ’ “ ” ≥ ≤ → ← ≈ №
+for b = 0xA1, 0xBF do if b ~= 0xAD then GLYPH_SYMBOLS[#GLYPH_SYMBOLS + 1] = "\194" .. string.char(b) end end -- ¡..¿, no soft hyphen
+for b = 0x80, 0xBF do GLYPH_SYMBOLS[#GLYPH_SYMBOLS + 1] = "\195" .. string.char(b) end -- À..ÿ
 local GLYPH_BASES = { "GameFontHighlight", "GameFontHighlightSmall", "GameFontNormalSmall", "GameFontHighlightHuge",
   "GameFontHighlightLarge", "GameFontNormalLarge", "GameFontNormal", "GameFontDisable", "GameFontDisableSmall" }
 local function glyphProbe()
@@ -1707,7 +1814,7 @@ local function glyphProbe()
   local function add(sz) if sz and sz >= 8 and not seen[sz] then seen[sz] = true; sizes[#sizes + 1] = sz end end
   for _, n in ipairs(GLYPH_BASES) do
     local f = _G[n]
-    local _, sz = f and f.GetFont and f:GetFont()
+    local sz = f and f.GetFont and select(2, f:GetFont()) -- not `local _, sz = f and ... f:GetFont()`: `and` keeps one value
     if sz then add(sz); if n == "GameFontHighlight" or n == "GameFontHighlightSmall" then add(sz - 2); add(sz + 2) end end
   end
   table.sort(sizes)
@@ -1723,7 +1830,7 @@ local function glyphProbe()
     local function measure(key, ch)
       local unit = ch == "|" and "||" or ch -- "||" draws one bar
       local w = (width("[" .. unit:rep(REP) .. "[") - bars) / REP
-      row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10
+      if w > 0 then row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10 end
     end
     for b = 32, 126 do measure(b, string.char(b)) end
     for _, ch in ipairs(GLYPH_SYMBOLS) do measure(ch, ch) end
@@ -1750,6 +1857,10 @@ local topics = {
   glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
+-- Commands with free arguments, in the files after this one: ns.commands[name] = function(rest), rest = the text after
+-- the name as typed (an item link keeps its case and spaces). AuctionMaster.lua adds "am", Suffix.lua "suffix".
+ns.commands = {}
+ns.db = db
 local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
@@ -1765,6 +1876,9 @@ SlashCmdList.AHLPROBE = function(msg)
     for _, t in ipairs(ALL) do runTopic(t) end
   elseif topics[cmd] then
     runTopic(cmd)
+  elseif ns.commands[cmd] then
+    local ok, err = pcall(ns.commands[cmd], (msg or ""):match("^%s*%S*%s*(.-)%s*$"))
+    if not ok then log("probe_error", { topic = cmd, err = tostring(err) }); print("AHLP: " .. cmd .. " failed: " .. tostring(err)) end
   elseif cmd == "chat" then
     if arg == "on" or arg == "off" then
       db().chat = arg == "on"
@@ -1821,6 +1935,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().dumps = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off | casts on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | am [tabs|panels|bags|posts|watch on|off] | suffix <itemID or link> | day | events | dump | clear | chat on|off | casts on|off")
   end
 end

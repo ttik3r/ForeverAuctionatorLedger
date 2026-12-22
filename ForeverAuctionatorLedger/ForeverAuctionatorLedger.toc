@@ -12,14 +12,13 @@
 ## Group: Auctionator
 ## Category: Auctions
 ## OptionalDeps: Journalator, ForeverProfiteer, Polestar, SkillUpForever, Baganator, BetterBags
-## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK, FAL_DB, FAL_META, FAL_BAK
+## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 ## X-License: MIT
 ## X-Website: https://github.com/ttik3r/ForeverAuctionatorLedger
 ## X-Curse-Project-ID: 1862614
 
 Source/Core/Init.lua
-Source/Core/Rename.lua
 Source/Core/Locale.lua
 Source/Locales/esES.lua
 Source/Locales/ruRU.lua

@@ -6,3 +6,5 @@
 
 FALProbe.lua
 UIWatch.lua
+AuctionMaster.lua
+Suffix.lua
