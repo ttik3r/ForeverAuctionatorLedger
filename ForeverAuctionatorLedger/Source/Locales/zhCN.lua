@@ -3720,4 +3720,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["learn"] = "学习"
   L["learn %s"] = "学习 %s"
   L["skill %d · %s"] = "技能 %d · %s"
+  -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
+  L[", %s chance"] = "，几率 %s"
+  L["Skill-up chance"] = "技能提升几率"
 end)

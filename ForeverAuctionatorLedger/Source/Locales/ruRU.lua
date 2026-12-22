@@ -3720,4 +3720,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["learn"] = "изучить"
   L["learn %s"] = "изучить %s"
   L["skill %d · %s"] = "навык %d · %s"
+  -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
+  L[", %s chance"] = ", шанс %s"
+  L["Skill-up chance"] = "Шанс повышения навыка"
 end)
