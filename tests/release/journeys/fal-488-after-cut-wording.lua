@@ -69,7 +69,7 @@ return {
     cs.itemList.scrollBox:ForEachFrame(function(f) if not frame and f:IsVisible() and f.data and f.data.market then frame = f end end)
     if P.expect(frame, "Capital lists an item with a market price") then
       local tip = P.hover(frame)
-      P.expect(tip and plain(tip):find("14-day median, after AH cut", 1, true), "its tooltip gives the 14-day median after the AH cut", tip)
+      P.expect(tip and plain(tip):find("Market value, after AH cut", 1, true), "its tooltip gives the market value after the AH cut", tip)
       P.unhover()
     end
     P.look("Stats > Capital net columns")

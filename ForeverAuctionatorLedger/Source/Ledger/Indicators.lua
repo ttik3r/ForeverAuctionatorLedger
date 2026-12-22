@@ -57,7 +57,7 @@ I.TOGGLES = {
   { key = "supply", label = L["Supply"],
     tip = L["How many were listed each day; green when it went up.\nRising supply usually pushes the price down."] },
   { key = "ref", label = L["Hist / Mkt"],
-    tip = L["Hist: your average sell price.\nMkt: market value (14-day median)."] },
+    tip = L["Hist: your average sell price.\nMkt: market value (14-day median, or the median since a price step)."] },
 }
 function I.Config(settings)
   if type(settings.marketInd) ~= "table" then settings.marketInd = {} end

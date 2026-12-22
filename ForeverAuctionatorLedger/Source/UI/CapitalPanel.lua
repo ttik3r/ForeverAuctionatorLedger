@@ -1,5 +1,5 @@
 -- Stats > Capital (AHL-80): the stock you hold on every character (bags, bank, mail, open auctions) at cost, at
--- market value (the latest price, before the cut) and after the AH cut (the 14-day median less the cut: what
+-- market value (the latest price, before the cut) and after the AH cut (the market value less the cut: what
 -- the Ledger's net worth and stock line use), the unrealised P/L, the days your own sale rate needs to turn it,
 -- a split per character and an item list sortable by value, days to sell and gold at risk under break-even.
 -- Totals count items with both a value and a cost only (Ledger/Capital.lua, for the page's character and
@@ -49,7 +49,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "under", label = L["Underwater"] },
   }, 22)
   -- What each label's qualifier says, as a tooltip on its row.
-  for key, text in pairs({ held = L["Bags, bank, mail, postings"], counted = L["Price and cost known"], market = L["Held units at the latest price"], value = L["Held units at the 14-day median, after the AH cut"],
+  for key, text in pairs({ held = L["Bags, bank, mail, postings"], counted = L["Price and cost known"], market = L["Held units at the latest price"], value = L["Held units at the market value, after the AH cut"],
     turn = L["Days your own sale rate needs to sell it all, weighted by gold"], under = L["Underwater: the value after the AH cut is under break-even, so selling now loses money"] }) do
     local row = kv[key]
     row:EnableMouse(true)
@@ -68,7 +68,7 @@ function UI.BuildCapital(page, ctx, section, H)
   H.subheading(byChar, L["By character"], 0, 0)
   local charList = UI.CreateList(byChar, {
     { key = "char", title = L["Character"], weight = 1, nosort = true, text = function(r) return r.char:match("^[^%-]+") or r.char end },
-    { key = "value", title = L["Value"], tip = L["Held units at the 14-day median, after the AH cut"], width = 70, align = "RIGHT", nosort = true,
+    { key = "value", title = L["Value"], tip = L["Held units at the market value, after the AH cut"], width = 70, align = "RIGHT", nosort = true,
       text = function(r) return U.CoinsUnit(r.value) end },
     { key = "cost", drop = 2, title = L["Cost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.cost) end },
     { key = "unrealised", title = L["P/L"], width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
@@ -105,9 +105,9 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "held", drop = 4, title = L["Held"], width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
     { key = "unitCost", title = L["Cost"], width = 60, align = "RIGHT", text = function(r) return money(r.unitCost) end },
     { key = "latest", drop = 3, title = L["Latest"], width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
-    { key = "marketNet", drop = 2, title = L["After cut"], tip = L["One unit at the 14-day median, after the AH cut"], width = 60, align = "RIGHT",
+    { key = "marketNet", drop = 2, title = L["After cut"], tip = L["One unit at the market value, after the AH cut"], width = 60, align = "RIGHT",
       text = function(r) return money(r.marketNet) end },
-    { key = "value", title = L["Value"], tip = L["Held units at the 14-day median, after the AH cut"], width = 66, align = "RIGHT",
+    { key = "value", title = L["Value"], tip = L["Held units at the market value, after the AH cut"], width = 66, align = "RIGHT",
       text = function(r) return r.value and (r.counted and unit(r.value) or dim(unit(r.value))) or dim("-") end },
     { key = "unrealised", title = L["P/L"], width = 62, align = "RIGHT",
       text = function(r) return r.unrealised and S.Signed(r.unrealised, unit) or dim("-") end },
@@ -140,7 +140,7 @@ function UI.BuildCapital(page, ctx, section, H)
         if r.market then t:Data(L["Vendor price"], U.CoinsShort(r.market)) end
       elseif r.market then
         t:Data(L["Latest price"], U.CoinsShort(r.latest))
-        t:Data(L["14-day median, after AH cut"], U.CoinsShort(r.marketNet))
+        t:Data(L["Market value, after AH cut"], U.CoinsShort(r.marketNet))
       end
       if not r.counted then t:Warn(r.market and L["Not counted: no cost"] or L["Not counted: no price"]) end
       if r.days then
@@ -157,7 +157,7 @@ function UI.BuildCapital(page, ctx, section, H)
             math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
         end
       end
-      if r.underwater then t:Line(L["Underwater: %s lost if sold now at the 14-day median, after the AH cut."]:format(U.CoinsShort(r.atRisk)), "red") end
+      if r.underwater then t:Line(L["Underwater: %s lost if sold now at the market value, after the AH cut."]:format(U.CoinsShort(r.atRisk)), "red") end
       if r.bucket then t:Data(L["Aging"], r.bucket) end
     end })
   cs.itemList = itemList

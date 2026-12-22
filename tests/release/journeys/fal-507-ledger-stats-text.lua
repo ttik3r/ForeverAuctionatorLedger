@@ -56,7 +56,7 @@ return {
     for _, d in ipairs({
       { "Held", "Bags, bank, mail, postings" },
       { "Counted", "Price and cost known" },
-      { "Value after AH cut", "Held units at the 14-day median, after the AH cut" },
+      { "Value after AH cut", "Held units at the market value, after the AH cut" },
       { "Days to turn", "Days your own sale rate needs to sell it all, weighted by gold" },
       { "Underwater", "Underwater: the value after the AH cut is under break-even, so selling now loses money" },
     }) do

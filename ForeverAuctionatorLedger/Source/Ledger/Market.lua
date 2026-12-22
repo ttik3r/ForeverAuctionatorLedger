@@ -546,6 +546,7 @@ end
 M.VALUE_DAYS = 14
 M.VALUE_MIN_DAYS = 3
 M.VALUE_STEP = 0.6 -- a close under VALUE_STEP x, or over 1 / VALUE_STEP x, the window's median is a step's
+M.VALUE_STEP_LISTED = 5 -- units listed on each of a step down's latest days (DealMath.MIN_VOLUME)
 
 local function medianOf(list)
   local n = #list
@@ -555,11 +556,14 @@ local function medianOf(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
--- The closes of a price step, or nil. closes: oldest first. The latest VALUE_MIN_DAYS priced days all under
--- VALUE_STEP x the median of the window's closes, or all over 1 / VALUE_STEP x it, are a step (with at least
--- VALUE_MIN_DAYS days before them); it runs back over the days on the same side. One or two odd days are not one, so a
--- spike keeps the median, but a price that moved and held is the price from its third day rather than after a week.
-local function stepRun(closes)
+-- The closes of a price step, or nil. closes: oldest first; listed[i]: the units listed on closes[i]'s day, or nil.
+-- The latest VALUE_MIN_DAYS priced days all under VALUE_STEP x the median of the window's closes, or all over
+-- 1 / VALUE_STEP x it, are a step (with at least VALUE_MIN_DAYS days before them); it runs back over the days on the
+-- same side. One or two odd days are not one, so a spike keeps the median, but a price that moved and held is the
+-- price from its third day rather than after a week. A day's close can be one listing's price, so a step down also
+-- needs VALUE_STEP_LISTED units listed on each of those latest days: on a thinner market one cheap listing left
+-- unsold would read as the new price. A step up needs no count: the low rose past every cheaper listing.
+local function stepRun(closes, listed)
   local n, k = #closes, M.VALUE_MIN_DAYS
   if n < 2 * k then return nil end
   local all = {}
@@ -569,6 +573,11 @@ local function stepRun(closes)
   local lo, hi = ref * M.VALUE_STEP, ref / M.VALUE_STEP
   local down = closes[n] < lo
   if not (down or closes[n] > hi) then return nil end
+  if down then
+    for j = n - k + 1, n do
+      if not ((listed[j] or 0) >= M.VALUE_STEP_LISTED) then return nil end
+    end
+  end
   local i = n
   while i >= 1 and ((down and closes[i] < lo) or (not down and closes[i] > hi)) do i = i - 1 end
   if n - i < k then return nil end
@@ -603,17 +612,18 @@ function M.ComputeValue(history, candles, current, now, day0)
       end
     end
   end
-  local closes, avails = {}, {}
+  local closes, listed, avails = {}, {}, {}
   for day = from, today do -- oldest first: a step is read from the latest days
     local e = byDay[day]
     if e then
       closes[#closes + 1] = e.close
+      listed[#closes] = e.avail
       if e.avail then avails[#avails + 1] = e.avail end
     end
   end
   local R = { days = #closes, volume = medianOf(avails) }
   if R.days >= M.VALUE_MIN_DAYS then
-    local used = stepRun(closes) or closes
+    local used = stepRun(closes, listed) or closes
     R.value = math.floor(medianOf(used))
     R.source = "median"
     local dev = {}
@@ -825,7 +835,7 @@ function M.VendorOnlyPrice(key, list)
   return #list == 0 and v or nil
 end
 
--- What one unit of an item key is worth to you held: its value (ValueOf, the 14-day median) after the faction AH
+-- What one unit of an item key is worth to you held: its market value (ValueOf) after the faction AH
 -- cut, else the vendor price of an item Auctionator has never priced (VendorOnlyPrice). Stock (Capital), the net worth
 -- item columns and the recorded net worth use it. Nil without a price.
 function M.HeldValue(key, now, db)

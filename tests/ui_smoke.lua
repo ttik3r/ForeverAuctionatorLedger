@@ -5357,7 +5357,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       "the pane should narrow the results, not cover them")
     check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")
     local pt = visibleTexts()
-    for _, label in ipairs({ "Lowest listing", "Market value (14-day median)", "Net of the", "Profit", "Price age" }) do
+    for _, label in ipairs({ "Lowest listing", "Market value (recent median)", "Net of the", "Profit", "Price age" }) do
       check(pt:find(label, 1, true), "detail pane: line missing: " .. label)
     end
     check(pt:find("Scanned now", 1, true) or pt:find("Scanned 0", 1, true) or pt:find("Scanned", 1, true), "detail pane: the price age is missing")

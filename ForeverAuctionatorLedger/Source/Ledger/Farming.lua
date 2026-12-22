@@ -75,7 +75,7 @@
 --       the walk over frames. The kind of an item is asked once per session.
 --   Gatherables(items, opts) -> { { itemID, kind, price, normal, vs, day, demand, gold, trend, conf, confRank, info } } by gold a day: the MaterialItems
 --       that have a price or a normal, their rows filled in place (the list is built again at every pricing). opts:
---       price(itemID) -> copper now, normal(itemID) -> the 14-day median, afterCut(copper) -> copper (default as is),
+--       price(itemID) -> copper now, normal(itemID) -> the market value, afterCut(copper) -> copper (default as is),
 --       change(itemID) -> the 24h change in percent, demand(itemID) -> units sold a day, assess(itemID) -> info (see
 --       Confidence; trend = info.change, the 7-day change as a fraction; read again at every pricing, so memoise it).
 --       vs = price / normal - 1, gold = the normal price after the cut x demand (0 without a demand)
