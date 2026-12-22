@@ -73,11 +73,22 @@ function P.All(settings, now)
   return out
 end
 
+-- Local calendar days from the day of time a to the day of time b: their local midnights apart, rounded so a 23 or 25
+-- hour day (a summer time change) still counts as one. Market days (A.Market.DayOf) start at Auctionator's day 0, not
+-- at your midnight, so they do not count your days.
+local function daysApart(a, b)
+  local U = A.Util
+  return math.floor((U.DayStart(b) - U.DayStart(a)) / 86400 + 0.5)
+end
+
+-- The Market day that holds the local day of time t: the one its noon falls in, wherever Auctionator's day 0 puts the
+-- day boundary (UTC, or an hour off your midnight in summer time).
+function P.MarketDay(t, day0) return A.Market.DayOf(A.Util.DayStart(t) + 43200, day0) end
+
 -- Days of the marker's after side that have begun by now (the marker day is the first), 0..P.DAYS; 0 for a marker
 -- in the future.
 function P.DaysIn(marker, now)
-  local n = A.Market.DayOf(now) - A.Market.DayOf(marker.t) + 1
-  return math.max(0, math.min(P.DAYS, n))
+  return math.max(0, math.min(P.DAYS, daysApart(marker.t, now) + 1))
 end
 
 -- The marker a first look compares around, from P.All's list: the latest whose after side has P.MIN_DAYS days, else
@@ -97,7 +108,7 @@ function P.Window(marker, now)
   local U = A.Util
   return { beforeFrom = U.DayStart(marker.t, -P.DAYS), beforeTo = U.DayStart(marker.t, -1), afterFrom = marker.t,
     afterTo = U.DayStart(marker.t, P.DAYS - 1), days = P.DaysIn(marker, now),
-    startsIn = math.max(0, A.Market.DayOf(marker.t) - A.Market.DayOf(now)) }
+    startsIn = math.max(0, daysApart(now, marker.t)) }
 end
 
 -- Add a marker from "YYYY-MM-DD" and a label (short: its chart label, optional). Returns the marker, or nil and a
@@ -179,10 +190,10 @@ function P.CompareDays(byDay, markerDay, days, weeks)
   return R
 end
 
--- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker.
+-- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker, from its Market day.
 function P.Compare(key, marker, days, db, day0)
   db = db or A.DB.Get()
-  return P.CompareDays((db.candles or {})[tostring(key)], A.Market.DayOf(marker.t, day0), days,
+  return P.CompareDays((db.candles or {})[tostring(key)], P.MarketDay(marker.t, day0), days,
     (db.weeks or {})[tostring(key)])
 end
 
