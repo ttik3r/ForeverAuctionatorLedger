@@ -1,6 +1,7 @@
 -- Tests for FAL-307: the Journalator import pairs each sale, expiry and cancel with the posting it closed (by
 -- deposit, quantity, unit price and time), links and tags them as the recorder does, puts other activity in time
--- order, and the one-time relink fixes what earlier imports left. Made-up data. Loaded by tests/run.lua.
+-- order, and the one-time relink fixes what earlier imports left. FAL-642: the realm Journalator logs ("HC", "")
+-- becomes our ruleset key. Made-up data. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local J = A.JImport
   local T0 = NOW - 60 * 86400
@@ -376,5 +377,26 @@ return function(A, eq, fresh, NOW)
     eq(js.postingId, opals[1].id, "login order: the imported sale keeps the post whose deposit it refunded")
     eq(mine.postingId, opals[2].id, "login order: the recorded sale takes the other post")
     eq(opals[1].state .. opals[2].state, "soldsold", "login order: both posts sold")
+  end
+
+  -- ## FAL-642: Journalator logs the ruleset as the realm ("RPPvP", "PvP", "RP", "HC", "PvE"); "HC" is Hardcore. A
+  -- blank realm is a missing one: "Unknown", which the key repairs treat as they treat "", never a "Name-" key.
+  do
+    eq(A.Util.RulesetName("HC"), "Hardcore", "ruleset: HC is Hardcore")
+    fresh()
+    local function realmPost(realm, name)
+      return { itemName = name, buyout = 10, count = 1, deposit = 1, time = T0,
+        source = { character = "Hero", realm = realm, faction = "Alliance" } }
+    end
+    local plan = J.Map({ { id = "Logs-6", logs = { Posting = {
+      realmPost("HC", "Thorium Ore"), realmPost("", "Arcanite Bar"), realmPost("PvE", "Dark Iron Ore") } } } })
+    local by = {}
+    for _, r in ipairs(plan.postings) do by[r.itemName] = r end
+    eq(by["Thorium Ore"].char .. " " .. by["Thorium Ore"].house, "Hero-Hardcore Hardcore-Alliance",
+      "realm HC: the Hardcore character and house")
+    eq(by["Arcanite Bar"].char .. " " .. by["Arcanite Bar"].house, "Hero-Unknown Unknown-Alliance",
+      "blank realm: the unknown realm, as a missing one")
+    eq(by["Dark Iron Ore"].char .. " " .. by["Dark Iron Ore"].house, "Hero-Normal Normal-Alliance",
+      "realm PvE: the Normal character and house")
   end
 end
