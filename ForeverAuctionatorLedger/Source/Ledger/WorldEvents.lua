@@ -140,6 +140,3 @@ function E.TurnIns(level)
 end
 
 function E.RaidItems() return A.WorldEventData.RAID.ITEMS end
-
--- The Hardcore watch list (HARDCORE.ITEMS: items to watch or stock for the levelling ramp); nil on another ruleset.
-function E.HardcoreItems() return onHardcore() and A.WorldEventData.HARDCORE.ITEMS or nil end

@@ -178,7 +178,6 @@ return function(A, eq, fresh, NOW)
   end
   eq(#hcWindows(), 0, "another ruleset: no Hardcore launch window")
   eq(hcMarker(), nil, "another ruleset: no Hardcore launch marker")
-  eq(E.HardcoreItems(), nil, "another ruleset: no Hardcore watch list")
   local oRuleset = AHLEDGER_DB.lastRuleset
   AHLEDGER_DB.lastRuleset = "Hardcore"
   local hw = hcWindows()
@@ -188,10 +187,5 @@ return function(A, eq, fresh, NOW)
   eq(hw[1] and hw[1].short, "Hardcore opens", "Hardcore launch short label")
   local hm = hcMarker()
   eq(hm and hm.at, 1801782000, "Hardcore: the launch marker keeps the instant")
-  local hcItems = E.HardcoreItems() or {}
-  for _, id in ipairs({ 4366, 4392, 16023 }) do
-    eq(hcItems[id] and hcItems[id].role, "watch", "Hardcore watch list holds target dummy " .. id)
-    eq(hcItems[id] and hcItems[id].when, "levelling", "target dummy " .. id .. ": demand comes with levelling")
-  end
   AHLEDGER_DB.lastRuleset = oRuleset
 end
