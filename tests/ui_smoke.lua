@@ -11608,6 +11608,38 @@ do
       panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
       check(tipText():find("Nothing undercut", 1, true), "Cancel undercut tooltip with none left: " .. tipText())
       GameTooltip:Hide()
+      do -- FAL-659: nobody cheaper but two other sellers at the very same price: the row reads Matched in yellow
+        local P = 5000
+        local function listing(unit) -- read as an item or a commodity result, whichever the stub AH answers with
+          return { itemKey = { itemID = hid, itemLevel = 10, itemSuffix = 0 }, quantity = 1, buyoutAmount = unit, unitPrice = unit,
+            numOwnerItems = 0, owners = { "Seller" }, containsOwnerItem = false }
+        end
+        local list = { listing(P), listing(P), listing(2 * P) }
+        local savedNI, savedI, savedNC, savedC = AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo,
+          AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo
+        AH.GetNumItemSearchResults, AH.GetNumCommoditySearchResults = function() return #list end, function() return #list end
+        AH.GetItemSearchResultInfo = function(_, i) return list[i] end
+        AH.GetCommoditySearchResultInfo = function(_, i) return list[i] end
+        A.UndercutScan.Clear()
+        A.DB.Get().owned[ownedChar] = { t = time(), list = {
+          { auctionID = 3, itemID = hid, ilvl = 10, suffix = 0, qty = 1, buyout = P, timeLeftSeconds = 3600 } } }
+        A.Data.Changed(); tickSeconds(0.5)
+        tickSeconds(2) -- the last search's throttle settles
+        click(panel.undercutScanBtn, "Undercut scan, a tied auction"); tickSeconds(1)
+        local kt = panel.events[1] and panel.events[1].kindText or ""
+        check(plain(kt):find("Matched (2 others)", 1, true) and kt:find("|cffffd100", 1, true),
+          "an auction tied at the lowest price does not read Matched (2 others) in yellow: " .. plain(kt))
+        check(plain(panel.rows[1].kind:GetText() or ""):find("Matched", 1, true), "the Matched row does not show Matched: "
+          .. plain(panel.rows[1].kind:GetText() or ""))
+        check(not panel.rows[1].skip:IsShown() and not panel.rows[1].detail:IsShown(), "a Matched row has no Leave it up or deposit line")
+        check(not panel.cancelBtn:IsEnabled(), "Cancel undercut is ready for a Matched auction")
+        panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
+        check(tipText():find("other sellers list 2 at your price", 1, true), "Matched row tooltip: " .. tipText())
+        GameTooltip:Hide()
+        AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo, AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo =
+          savedNI, savedI, savedNC, savedC
+        check(#cancels == 1, "a Matched auction was cancelled")
+      end
       A.DB.Get().owned[ownedChar].list = {}
       A.Data.Changed(); tickSeconds(0.5)
       check(not panel.cancelBtn:IsShown() and not panel.undercutScanBtn:IsShown(), "Undercut buttons shown without rows")

@@ -10,8 +10,9 @@
 --                          search. ok, why: true, "searching <key>"; false, "closed" | "sniper" (a Sniper search or
 --                          purchase check waits for its answer: both read the same AH events by item id) | "waiting" |
 --                          "throttled" | "done" | "nothing to scan"
---   Verdict(row)           nil (no scan saw its variant) or { status = "undercut"|"lowest", under (row.unit - the
---                          cheapest other seller's unit), ahead (their units cheaper than row.unit), cheapest, t }
+--   Verdict(row)           nil (no scan saw its variant) or { status = "undercut"|"matched"|"lowest", under (row.unit -
+--                          the cheapest other seller's unit), ahead (their units cheaper than row.unit), tied (matched:
+--                          their units at row.unit, none cheaper), cheapest, t }
 --   Status()               { running, index, total, awaiting, throttled, done, failed, t (when the last scan ended) }
 --   Busy()                 true while a search of this scan waits for its answer (Sniper.Step holds its searches)
 --   CancelTarget(rows)     the undercut row to cancel next: the largest under, seen by a scan within RESULT_MAX_AGE, no
@@ -179,6 +180,12 @@ function US.Verdict(row)
   end
   local cheapest = res.listings[1] and res.listings[1].unit
   if ahead > 0 then return { status = "undercut", under = row.unit - cheapest, ahead = ahead, cheapest = cheapest, t = res.t } end
+  local tied = 0 -- nobody cheaper: other sellers' units at the very same price, which buyers may take first
+  for _, l in ipairs(res.listings) do
+    if l.unit ~= row.unit then break end
+    tied = tied + l.qty
+  end
+  if tied > 0 then return { status = "matched", tied = tied, ahead = 0, cheapest = cheapest, t = res.t } end
   return { status = "lowest", ahead = 0, cheapest = cheapest, t = res.t }
 end
 

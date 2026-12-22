@@ -3,14 +3,15 @@
 -- PH.Undercuts(db, char, now, verdictFn) -> list of own auctions, undercut ones first:
 --   { auctionID, itemID, ilvl, suffix, link, qty, unit, buyout (the snapshot's, for the live check before a cancel), bid,
 --     left (seconds, nil when unknown), soon (left <= 2 h),
---     status = "undercut"|"lowest"|"unchecked", under (unit - the cheapest other seller's), ahead (units cheaper
---     from other sellers), cheapest (their unit price), checked (when the scan saw them);
+--     status = "undercut"|"matched"|"lowest"|"unchecked", under (unit - the cheapest other seller's), ahead (units
+--     cheaper from other sellers), tied (matched: their units at the same unit price), cheapest (their unit price),
+--     checked (when the scan saw them);
 --     an undercut row also has depositLost (copper a cancel loses: the posting's recorded deposit, else estimated from
 --     the learned rate or the formula; nil when neither is known), depositSource ("recorded"|"estimated") and advice
 --     (PH.Advise's result: nil while the item has no sell chance, price or deposit to judge by) }
 --   Source: the own-auction snapshot db.owned[char] (sold entries skipped, time left aged by the
 --   snapshot's age), else the character's open postings (never checked: no variant to search).
---   verdictFn(row) -> UndercutScan.Verdict's { status, under, ahead, t } or nil; default UndercutScan.Verdict.
+--   verdictFn(row) -> UndercutScan.Verdict's { status, under, ahead, tied, t } or nil; default UndercutScan.Verdict.
 local A = FAL
 local Q = A.Query
 local PH = {}
@@ -153,7 +154,7 @@ function PH.Undercuts(db, char, now, verdictFn)
   for _, r in ipairs(rows) do
     local v = r.ilvl and r.unit and verdictFn(r) or nil
     if v then
-      r.status, r.under, r.ahead, r.cheapest, r.checked = v.status, v.under, v.ahead, v.cheapest, v.t
+      r.status, r.under, r.ahead, r.tied, r.cheapest, r.checked = v.status, v.under, v.ahead, v.tied, v.cheapest, v.t
     else
       r.status = "unchecked"
     end
@@ -163,7 +164,7 @@ function PH.Undercuts(db, char, now, verdictFn)
       annotate(r, ctx)
     end
   end
-  local rank = { undercut = 1, lowest = 2, unchecked = 3 }
+  local rank = { undercut = 1, matched = 2, lowest = 3, unchecked = 4 }
   table.sort(rows, function(a, b)
     if a.status ~= b.status then return rank[a.status] < rank[b.status] end
     if a.status == "undercut" and a.under ~= b.under then return a.under > b.under end

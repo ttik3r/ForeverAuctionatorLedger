@@ -163,6 +163,8 @@ return function(A, eq, fresh, NOW)
   cheapest = 400
   AL.CheckUndercuts(verdict)
   eq(#cards, 2, "undercut: the lowest shows nothing")
+  AL.CheckUndercuts(function(r) return { status = "matched", tied = 3, ahead = 0, cheapest = r.unit, t = NOW } end)
+  eq(#cards, 2, "undercut: matched at the lowest shows nothing")
   s = A.DB.Get().settings
   s.alertUndercut = false; cheapest = 100
   AL.CheckUndercuts(verdict)

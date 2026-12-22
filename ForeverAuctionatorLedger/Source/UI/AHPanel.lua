@@ -805,15 +805,24 @@ local function undercutEvents(f, db, now, char)
       for _, line in ipairs({ depositLine(r) or false, adviceLine(r) }) do
         if line then e.adviceLines[#e.adviceLines + 1] = line end
       end
+    elseif r.status == "matched" then
+      local m = (r.tied == 1 and A.L["Matched (%d other)"] or A.L["Matched (%d others)"]):format(r.tied)
+      e.kindText = YELLOW .. m .. "|r" .. qty
+      e.kindFits = { YELLOW .. m .. "|r", YELLOW .. A.L["Matched"] .. "|r" }
     elseif r.status == "lowest" then
       e.kindText = GREEN .. A.L["Lowest"] .. "|r" .. qty
     else
       e.kindText = GREY .. A.L["Not checked"] .. "|r" .. qty
     end
     if r.checked then
-      local v = A.UndercutScan.Verdict(r)
-      e.note = A.L["Checked %s ago: %d cheaper from other sellers, cheapest %s"]:format(shortAge(math.max(0, now - r.checked)),
-        r.ahead or 0, v and v.cheapest and U.CoinsShort(v.cheapest) or "-")
+      local ago = shortAge(math.max(0, now - r.checked))
+      if r.status == "matched" then
+        e.note = A.L["Checked %s ago: none cheaper; other sellers list %d at your price, which buyers may take first"]:format(ago, r.tied)
+      else
+        local v = A.UndercutScan.Verdict(r)
+        e.note = A.L["Checked %s ago: %d cheaper from other sellers, cheapest %s"]:format(ago,
+          r.ahead or 0, v and v.cheapest and U.CoinsShort(v.cheapest) or "-")
+      end
     end
     out[i] = e
   end
