@@ -399,4 +399,26 @@ return function(A, eq, fresh, NOW)
     eq(by["Dark Iron Ore"].char .. " " .. by["Dark Iron Ore"].house, "Hero-Normal Normal-Alliance",
       "realm PvE: the Normal character and house")
   end
+
+  -- ## FAL-652: Journalator before 20 Nov 2026 logged GetRealmName(), the Forever realm's full name
+  -- ("CAMWOWUS2Realm8PvP"), which ends with its ruleset: imported as that ruleset, as the Profiteer import does. A realm
+  -- that ends with none stays as it is.
+  do
+    fresh()
+    local function realmPost(realm, name)
+      return { itemName = name, buyout = 10, count = 1, deposit = 1, time = T0,
+        source = { character = "Hero", realm = realm, faction = "Horde" } }
+    end
+    local plan = J.Map({ { id = "Logs-7", logs = { Posting = {
+      realmPost("CAMWOWUS2Realm8PvP", "Thorium Ore"), realmPost("CAMWOWUS2 Realm3 RP-PvP", "Arcanite Bar"),
+      realmPost("CAMWOWUS2Realm1PvE", "Dark Iron Ore"), realmPost("CAMWOWUS2Realm9Hardcore", "Iron Ore"),
+      realmPost("Stormrage", "Tin Ore") } } } })
+    local by = {}
+    for _, r in ipairs(plan.postings) do by[r.itemName] = r.char .. " " .. r.house end
+    eq(by["Thorium Ore"], "Hero-PvP PvP-Horde", "full realm name: its PvP ruleset")
+    eq(by["Arcanite Bar"], "Hero-RPPvP RPPvP-Horde", "full realm name with spaces and RP-PvP: RPPvP, not PvP")
+    eq(by["Dark Iron Ore"], "Hero-Normal Normal-Horde", "full realm name ending PvE: Normal")
+    eq(by["Iron Ore"], "Hero-Hardcore Hardcore-Horde", "full realm name ending Hardcore: Hardcore")
+    eq(by["Tin Ore"], "Hero-Stormrage Stormrage-Horde", "a realm with no ruleset at its end stays")
+  end
 end

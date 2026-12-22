@@ -166,6 +166,20 @@ function U.RulesetName(s)
   return type(s) == "string" and RULESET_NAMES[s] or nil
 end
 
+-- The ruleset a Forever realm's full name ends with: older saves of other addons hold GetRealmName() from before Forever
+-- dropped realm names ("CAMWOWUS2Realm8PvP"). Spaces and hyphens are dropped first and the longest tail wins, so
+-- "... RP-PvP" is RPPvP, not PvP. An exact ruleset name is that ruleset; nil when the name ends with none.
+local RULESET_TAILS = { "RPPvP", "Hardcore", "Normal", "PvP", "PvE", "RP" }
+function U.RealmRuleset(s)
+  if type(s) ~= "string" then return nil end
+  if RULESET_NAMES[s] then return RULESET_NAMES[s] end
+  s = s:gsub("[ %-]", "")
+  for _, tail in ipairs(RULESET_TAILS) do
+    if s:sub(-#tail) == tail then return RULESET_NAMES[tail] end
+  end
+  return nil
+end
+
 -- true / false, or nil when the game rule cannot be read (no C_GameRules, no such Enum entry).
 local function gameRule(name)
   local id = type(Enum) == "table" and type(Enum.GameRule) == "table" and Enum.GameRule[name]
