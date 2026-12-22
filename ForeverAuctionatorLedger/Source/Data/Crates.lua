@@ -2,8 +2,8 @@
 -- Built by hand from public guides, cross-checked against the client's item table:
 --   https://foreverdb.net/guide/waylaid-crates-and-trade-reputation (client build 1.60.1.70959, checked 2026-11-21)
 --   https://www.foreverwiki.net/professions/craftsmans-writs/ (updated 2026-12-01)
---   item ids, names, crate quality and the sealed crates: Wago ItemSparse of build 1.60.1.71309
---   (https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71309), checked 2026-12-07.
+--   item ids, names, crate quality and the sealed crates: Wago ItemSparse of build 1.60.1.71542
+--   (https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71542), checked 2026-12-22.
 -- [empty crate item id] = { tier (1 Apprentice, 2 Journeyman, 3 Expert, 4 Artisan), kind, quality (1 white, 2 green),
 -- sealed (the sealed crate it turns into), bundles = { { itemID, qty, English name }, ... } }: fill it with any ONE
 -- bundle. A crate missing here learns its bundles from its own tooltip (UI/Tooltip.lua, Favor.ParseBundles).

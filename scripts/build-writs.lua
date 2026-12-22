@@ -8,8 +8,8 @@
 -- Without --csv the four tables are downloaded with curl into $TMPDIR/fal-wago-<build>/ (never into the repo: the CSVs
 -- are not committed) from https://wago.tools/db2/<Table>/csv?build=<BUILD>.
 --
--- Pinned build: 1.60.1.71309, product wowf (WoW: Forever), build config 666c7832e5a35439957638c4004bca20, listed by
--- https://wago.tools/api/builds on 2026-12-05. Change BUILD and BUILD_CONFIG together, run it, review the diff.
+-- Pinned build: 1.60.1.71542, product wowf (WoW: Forever), build config 8974db196b2e67b4609f41ce1a88f552, listed by
+-- https://wago.tools/api/builds on 2026-12-22. Change BUILD and BUILD_CONFIG together, run it, review the diff.
 --
 -- Rules:
 --   * A writ is an item named "Craftsman's Writ: <item>" (the colon form; the old Argent Dawn "Craftsman's Writ - X"
@@ -18,12 +18,12 @@
 --     of SkillLineAbility in one of PROFESSIONS). Names are compared case-blind without punctuation; ALIAS holds the
 --     writs whose text spells the item differently from the item itself.
 --   * band: writ item ids run through the professions in PROFESSIONS order three times; each pass is one band (1, 2,
---     3), the guides' 75, 125 and 200 reputation (Ledger/Favor.lua WRIT_REP, estimated). An item two professions
---     make takes the profession of the writ before it.
+--     3), taken as the Journeyman, Expert and Artisan writs (Ledger/Favor.lua WRIT_REP, estimated). An item two
+--     professions make takes the profession of the writ before it.
 -- Any writ it cannot match stops the build with the list (exit 1): fix ALIAS, never hand-edit the output.
 
-local BUILD = "1.60.1.71309"
-local BUILD_CONFIG = "666c7832e5a35439957638c4004bca20"
+local BUILD = "1.60.1.71542"
+local BUILD_CONFIG = "8974db196b2e67b4609f41ce1a88f552"
 local TABLES = { "ItemSparse", "SpellEffect", "SkillLineAbility", "SkillLine" }
 local PROFESSIONS = { "Alchemy", "Blacksmithing", "Engineering", "Leatherworking", "Tailoring" }
 local ALIAS = { -- writ text -> the item's own name

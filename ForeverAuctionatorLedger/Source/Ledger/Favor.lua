@@ -7,7 +7,7 @@
 --     FAVOR_EST (from guides, estimated). Unknown Favor shows "?" and is never ranked.
 --   * A writ costs min(Auctionator price, craft cost) x how many it asks for (db.trade.writs from the quest log, else
 --     1, "usually 1"). Craft cost: the cheapest cached recipe making the item (Crafting.Breakdown over the Crafts
---     price chain), per unit. Reputation per writ is WRIT_REP by the writ's band (from guides, estimated).
+--     price chain), per unit. Reputation per writ is WRIT_REP by the writ's band (Blizzard's numbers per writ rank).
 -- Prices come only from Auctionator (History.HomePrice); nothing here scans or buys.
 local A = FAL
 local L = A.L
@@ -27,8 +27,10 @@ F.FAVOR_EST = {
   [1] = { 5, 10, 15 },
   [2] = { 10, 20, 30 },
 }
--- Reputation per writ by band (Data/Writs.lua). Guides, estimated: https://www.foreverwiki.net/professions/craftsmans-writs/
-F.WRIT_REP = { 75, 125, 200 }
+-- Reputation per writ by band (Data/Writs.lua): Journeyman, Expert, Artisan writs pay 175, 225, 300 since Blizzard's
+-- hotfix of 2026-12-08 (https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-december-18-2026; was
+-- 75, 125, 200). Band 1-3 is taken as that rank, estimated: the client tables give a writ no rank.
+F.WRIT_REP = { 175, 225, 300 }
 
 local function trade(db)
   if type(db.trade) ~= "table" then db.trade = {} end
