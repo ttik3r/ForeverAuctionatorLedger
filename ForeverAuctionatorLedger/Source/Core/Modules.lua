@@ -100,13 +100,17 @@ function M.Label(key) return BY_KEY[key] and BY_KEY[key].label or tostring(key) 
 -- off on it, whatever the account's switch says, and the switch is left as it is for the other characters.
 local SELF_FOUND_OFF = { sniper = true, ahpanel = true, sellguard = true, shopping = true, mailhelper = true }
 
+-- The account's switch: true unless settings.modules[key] is false.
+local function switchedOn(s, key)
+  local t = s and s.modules
+  return not (type(t) == "table" and t[key] == false)
+end
+
 -- True unless the module is switched off, or this character cannot use it (M.Blocked). A missing setting (fresh save,
 -- reset), a key that is not a module and a database that is not ready all read as on.
 function M.On(key)
   if SELF_FOUND_OFF[key] and A.Util.SelfFound() then return false end
-  local s = settings()
-  local t = s and s.modules
-  return not (type(t) == "table" and t[key] == false)
+  return switchedOn(settings(), key)
 end
 
 -- Why this character cannot use the module (its Settings card says so), or nil.
@@ -162,14 +166,14 @@ end
 
 local told = {} -- TellOnce: modules already announced as off; a switch clears it
 
--- Switch a module. Off is saved as settings.modules[key] = false, on drops the key. Returns false for an unknown key
--- or without a database.
+-- Switch a module for the account. Off is saved as settings.modules[key] = false, on drops the key. Returns false for an
+-- unknown key or without a database.
 function M.Set(key, on)
   if not BY_KEY[key] then return false end
   local s = settings()
   if not s then return false end
   on = on and true or false
-  if on == M.On(key) then return true end
+  if on == switchedOn(s, key) then return true end
   if on then
     if s.modules then s.modules[key] = nil end
   else

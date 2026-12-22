@@ -44,15 +44,20 @@ end
 
 -- A Hardcore character seen dead (PLAYER_DEAD, or entering the world dead or a ghost): db.hcDead[char] keeps the first
 -- time, the evidence DB.MergeCharKeys needs to follow it to another ruleset after a Hardcore Character Transfer (FAL-649).
--- Never on another ruleset.
+-- A Hardcore character cannot come back to life, so one seen alive under that key is a new character of the same name
+-- (the dead one deleted): its mark goes, and the key is no longer followed anywhere. Never on another ruleset.
 function G.RecordDeath()
   if not (A.DB.ready and A.Util.IsHardcore()) then return end
   if type(UnitIsDeadOrGhost) ~= "function" then return end
   local ok, dead = pcall(UnitIsDeadOrGhost, "player")
-  if not (ok and A.Util.Readable(dead) and dead) then return end
+  if not (ok and A.Util.Readable(dead)) then return end
   local char = A.Util.Char()
   if char:find("^Unknown%-") then return end
   local db = A.DB.Get()
+  if not dead then
+    if type(db.hcDead) == "table" then db.hcDead[char] = nil end
+    return
+  end
   if type(db.hcDead) ~= "table" then db.hcDead = {} end
   db.hcDead[char] = db.hcDead[char] or time()
 end

@@ -172,17 +172,23 @@ function Sv.Summary(db, range, char, now, page)
   return s
 end
 
+-- One of the characters char names (nil: any of your characters this one can reach, U.Unreachable): is c?
+local function isChar(c, char)
+  if char then return c == char end
+  return not A.Util.Unreachable(c)
+end
+
 -- The enchants char knows (nil: any of your characters): { [spellID] = true }.
 local function knownEnchants(db, char)
   local known = {}
   for c, set in pairs(type(db.knownRecipes) == "table" and db.knownRecipes or {}) do
-    if (not char or c == char) and type(set) == "table" then
+    if isChar(c, char) and type(set) == "table" then
       for id in pairs(set) do if Sv.IsEnchant(id, db) then known[id] = true end end
     end
   end
   for id, e in pairs(cached(db) or {}) do
     for c in pairs(type(e) == "table" and type(e.kb) == "table" and e.kb or {}) do
-      if not char or c == char then known[id] = true end
+      if isChar(c, char) then known[id] = true end
     end
   end
   return known
@@ -192,7 +198,7 @@ end
 local function knownSpells(db, char)
   local known = {}
   for c, set in pairs(type(db.serviceSpells) == "table" and db.serviceSpells or {}) do
-    if (not char or c == char) and type(set) == "table" then for id in pairs(set) do known[id] = true end end
+    if isChar(c, char) and type(set) == "table" then for id in pairs(set) do known[id] = true end end
   end
   return known
 end

@@ -611,17 +611,22 @@ function RS.PlanRecipes(db, cached)
   return out
 end
 
--- The spells some character of db knows: the recipe scans' knownRecipes and the recipe cache's knowers. { [spell] = true }.
+-- The spells some character of db knows: the recipe scans' knownRecipes and the recipe cache's knowers, those on the
+-- other side of the Hardcore line left out (U.Unreachable). { [spell] = true }.
 function RS.KnownSpells(db)
   local set = {}
   if type(db.knownRecipes) == "table" then
-    for _, own in pairs(db.knownRecipes) do
-      if type(own) == "table" then for id, v in pairs(own) do if v then set[id] = true end end end
+    for c, own in pairs(db.knownRecipes) do
+      if type(own) == "table" and not A.Util.Unreachable(c) then for id, v in pairs(own) do if v then set[id] = true end end end
     end
   end
   if type(db.recipes) == "table" then
     for id, rec in pairs(db.recipes) do
-      if type(rec) == "table" and type(rec.kb) == "table" and next(rec.kb) then set[id] = true end
+      if type(rec) == "table" and type(rec.kb) == "table" then
+        for c in pairs(rec.kb) do
+          if not A.Util.Unreachable(c) then set[id] = true; break end
+        end
+      end
     end
   end
   return set

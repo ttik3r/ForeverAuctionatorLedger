@@ -604,7 +604,8 @@ end
 --   - both have the same class;
 --   - both have a gold or net worth snapshot, and the other key's oldest day is not before the Hardcore key's newest: it
 --     was played only after. A transfer can come weeks after the death, so no CHANGEOVER_DAYS cap.
--- A key the first-name merge moves onto this run waits for the next run. The Hardcore key's readings are the earlier ones.
+-- A key the first-name merge moves onto or away from this run waits for the next run. The Hardcore key's readings are the
+-- earlier ones.
 local function hardcoreTransfers(db, classes, map, later)
   local dead = type(db.hcDead) == "table" and db.hcDead or {}
   if next(dead) == nil then return end
@@ -623,11 +624,11 @@ local function hardcoreTransfers(db, classes, map, later)
   for hc in pairs(dead) do
     local n, r = splitChar(hc)
     local cls, _, hi = classes[hc], dayRange(db, hc)
-    if r == "Hardcore" and not targets[hc] and type(cls) == "string" and cls ~= "" and hi then
+    if r == "Hardcore" and not targets[hc] and map[hc] == nil and type(cls) == "string" and cls ~= "" and hi then
       local pass, count = nil, 0
       for c in pairs(others[n] or {}) do
         local lo = dayRange(db, c)
-        if classes[c] == cls and lo and lo >= hi then pass, count = c, count + 1 end
+        if map[c] == nil and classes[c] == cls and lo and lo >= hi then pass, count = c, count + 1 end
       end
       if count == 1 then map[hc], later[hc] = pass, false end
     end
@@ -1502,6 +1503,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
+  AHLEDGER_DB.selfFound = old.selfFound or AHLEDGER_DB.selfFound
+  AHLEDGER_DB.hcDead = old.hcDead or AHLEDGER_DB.hcDead
   AHLEDGER_DB.serviceSpells = old.serviceSpells or AHLEDGER_DB.serviceSpells
   AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry

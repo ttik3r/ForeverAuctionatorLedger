@@ -43,6 +43,10 @@ return function(A, eq, fresh, NOW)
   end
   local mods = DB.Get().settings.modules
   eq(type(mods) == "table" and mods.sniper or nil, nil, "Self-Found writes no module setting (the switch is per account)")
+  eq(M.Set("sniper", false), true, "Self-Found: the Sniper can still be switched off for the account")
+  eq(DB.Get().settings.modules.sniper, false, "...and the account switch is written")
+  M.Set("sniper", true)
+  eq(DB.Get().settings.modules.sniper, nil, "...and switched back on")
   eq(DB.Get().selfFound["Dan Solo-Hardcore"], true, "the Self-Found character is remembered")
   eq(A.Plan.KindOn("buy"), false, "Self-Found: no Buy to resell rows")
   eq(A.Plan.KindOn("de"), false, "Self-Found: no Buy to disenchant rows")
@@ -68,9 +72,35 @@ return function(A, eq, fresh, NOW)
   login("Dan Solo", true, true)
   eq(U.SelfFound(), true, "without C_UnitAuras: the buff list is read")
   login("Dan Solo", true, false)
-  eq(U.SelfFound(), false, "...and a list without the buff is not Self-Found")
+  U.RefreshSelfFound("PLAYER_ENTERING_WORLD", "player")
+  eq(U.SelfFound(), false, "...and a list without the buff, once in the world, is not Self-Found")
   UnitBuff = nil
   C_UnitAuras = { GetPlayerAuraBySpellID = function(id) if buff and id == SELF_FOUND then return { spellId = id } end end }
+  -- a read before the auras load says false: it keeps the saved mark and never erases it
+  login("Dan Solo", true, true)
+  eq(U.SelfFound(), true, "Self-Found again")
+  login("Dan Solo", true, false)
+  eq(U.SelfFound(), true, "before entering the world: a false read keeps the saved Self-Found mark")
+  eq(DB.Get().selfFound["Dan Solo-Hardcore"], true, "...and does not erase it")
+  eq(M.On("sniper"), false, "...so the Sniper stays off")
+  U.RefreshSelfFound("PLAYER_ENTERING_WORLD", "player")
+  eq(U.SelfFound(), false, "in the world: the read counts")
+  eq(M.On("sniper"), true, "...and the Sniper is back")
+  -- a first read that differs from the answer the modules saw lays them out again
+  local notified = 0
+  M.Subscribe(function() notified = notified + 1 end)
+  local auras = C_UnitAuras
+  C_UnitAuras = nil
+  login("Eve New", true, true)
+  eq(U.SelfFound(), false, "nothing readable, nothing saved: not Self-Found yet")
+  C_UnitAuras = auras
+  U.RefreshSelfFound("UNIT_AURA", "player")
+  eq(U.SelfFound(), true, "the first read finds the buff")
+  eq(notified > 0, true, "...and the modules are laid out again")
+  notified = 0
+  login("Eve New", true, true)
+  U.RefreshSelfFound("PLAYER_ENTERING_WORLD", "player")
+  eq(notified, 0, "a first read that matches the saved answer lays nothing out")
 
   -- ## Self-Found: the sell advice has no AH way
   do
@@ -99,7 +129,9 @@ return function(A, eq, fresh, NOW)
     db.inv = { ["Anna Smith-Hardcore"] = { bags = { [2589] = 1 } }, ["Dan Solo-Hardcore"] = { bags = { [2589] = 10 } },
       ["Bob Jones-PvP"] = { bags = { [2589] = 100 } }, ["Cara Lee-Normal"] = { bags = { [2589] = 1000 } } }
     db.selfFound = { ["Dan Solo-Hardcore"] = true }
-    db.knownRecipes = { ["Anna Smith-Hardcore"] = { [7] = true }, ["Bob Jones-PvP"] = { [7] = true } }
+    db.knownRecipes = { ["Anna Smith-Hardcore"] = { [7] = true, [8] = true }, ["Bob Jones-PvP"] = { [7] = true } }
+    db.cooldowns = { ["Anna Smith-Hardcore"] = { [18560] = { name = "Mooncloth", readyAt = NOW + 60 } },
+      ["Bob Jones-PvP"] = { [18560] = { name = "Mooncloth", readyAt = NOW + 120 } } }
     return db
   end
   local function chars(db) return table.concat(W.Chars(db, nil, "gold"), ",") end
@@ -112,6 +144,9 @@ return function(A, eq, fresh, NOW)
   eq(own("Cara Lee"), true, "PvP: a Normal alt still is")
   eq(table.concat(A.RecipeSources.Chars(db), ","), "Bob Jones-PvP", "PvP: no Hardcore recipe knower")
   eq(table.concat(A.Crafting.KnownBy(db, 7, {}, {}), ","), "Bob Jones-PvP", "PvP: a Hardcore knower is not listed")
+  eq(A.RecipeSources.KnownSpells(db)[8], nil, "PvP: a recipe only a Hardcore character knows is not known")
+  local function cdChars() local t = {}; for _, r in ipairs(A.Cooldowns.List(db, NOW)) do t[#t + 1] = r.char end; return table.concat(t, ",") end
+  eq(cdChars(), "Bob Jones-PvP", "PvP: no Hardcore character's cooldown")
   eq(Q.IsIgnored("Anna Smith-Hardcore"), true, "PvP: a Hardcore character is out of totals")
   eq(Q.MarkedIgnored("Anna Smith-Hardcore"), false, "...but not marked ignored in Settings")
   eq(U.OtherRuleset("Anna Smith-Hardcore"), true, "PvP: the Settings character list leaves a Hardcore character out")
@@ -121,6 +156,8 @@ return function(A, eq, fresh, NOW)
   eq((A.Inventory.Holdings(db, NOW))[2589], 1, "Hardcore: holdings are the Hardcore characters' only")
   eq(own("Bob Jones"), false, "Hardcore: a PvP character is no own transfer")
   eq(table.concat(A.RecipeSources.Chars(db), ","), "Anna Smith-Hardcore", "Hardcore: no PvP recipe knower")
+  eq(A.RecipeSources.KnownSpells(db)[8], true, "Hardcore: its own recipes are known")
+  eq(cdChars(), "Anna Smith-Hardcore", "Hardcore: no PvP character's cooldown")
   login("Dan Solo", true, true)
   eq(chars(db), "Dan Solo-Hardcore", "Self-Found: the character alone")
   eq((A.Inventory.Holdings(db, NOW))[2589], 10, "Self-Found: its own holdings only")
@@ -136,6 +173,8 @@ return function(A, eq, fresh, NOW)
   A.Gold.RecordDeath()
   eq(DB.Get().hcDead["Anna Smith-Hardcore"], NOW, "a dead Hardcore character is recorded")
   UnitIsDeadOrGhost = function() return false end
+  A.Gold.RecordDeath()
+  eq(DB.Get().hcDead["Anna Smith-Hardcore"], nil, "a Hardcore character seen alive (a new one of that name): the mark goes")
 
   -- ## A dead Hardcore character moved to another ruleset keeps its history
   local function moved()
@@ -169,6 +208,17 @@ return function(A, eq, fresh, NOW)
   db.classes["Anna Smith-Normal"] = "MAGE"; db.gold["Anna Smith-Normal"] = { [D - 1] = 10 }
   DB.MergeCharKeys(db)
   eq(db.gold["Anna Smith-Hardcore"] ~= nil, true, "two rulesets could be the one it moved to: no guess")
+  -- a key the first-name merge moves this run is never the transfer's target (nor overwritten)
+  db = {
+    classes = { ["Anna-Hardcore"] = "MAGE", ["Anna-PvP"] = "MAGE", ["Anna Smith-PvP"] = "MAGE" },
+    gold = { ["Anna-Hardcore"] = { [D - 9] = 100, [D - 6] = 150 }, ["Anna-PvP"] = { [D - 3] = 155 },
+      ["Anna Smith-PvP"] = { [D - 2] = 160, [D] = 170 } },
+    hcDead = { ["Anna-Hardcore"] = NOW - 6 * 86400 },
+    settings = {}, applied = {},
+  }
+  DB.MergeCharKeys(db)
+  eq(db.gold["Anna Smith-PvP"][D - 3], 155, "the first-name merge still runs")
+  eq(db.gold["Anna-Hardcore"] ~= nil, true, "...and the transfer does not move onto the key it moved away")
 
   UnitName, GetRealmName, Enum, C_GameRules = saved.UnitName, saved.GetRealmName, saved.Enum, saved.C_GameRules
   C_PlayerInfo, C_UnitAuras, UnitBuff, UnitIsDeadOrGhost = saved.C_PlayerInfo, saved.C_UnitAuras, saved.UnitBuff, saved.UnitIsDeadOrGhost

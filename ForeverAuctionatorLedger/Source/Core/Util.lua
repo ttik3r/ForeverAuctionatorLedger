@@ -254,8 +254,17 @@ local function readSelfFound()
   return nil
 end
 
-local selfFound -- this character's last read; nil: not read yet
+local selfFound -- this character's last trusted read; nil: none yet
+-- The aura list can read empty before the character is in the world: a false read counts only once PLAYER_ENTERING_WORLD
+-- or a player UNIT_AURA has come (a true read always counts).
+local aurasLoaded = false
+
 -- db.selfFound[char] = true for a Self-Found character (DB.lua): the other Hardcore characters leave it out (U.Unreachable)
+local function savedSelfFound()
+  local db = AHLEDGER_DB
+  local sf = type(db) == "table" and db.selfFound
+  return type(sf) == "table" and sf[U.Char()] == true
+end
 local function rememberSelfFound(v)
   local db = A.DB and A.DB.ready and A.DB.Get()
   local char = db and U.Char()
@@ -264,34 +273,35 @@ local function rememberSelfFound(v)
   db.selfFound[char] = v or nil
 end
 
--- True when this character is Self-Found. Always false on another ruleset. Unreadable: the saved answer.
+-- True when this character is Self-Found. Always false on another ruleset. No trusted read yet: the saved answer.
 function U.SelfFound()
   if not U.IsHardcore() then return false end
   if selfFound == nil then
     local v = readSelfFound()
-    if v == nil then
-      local db = AHLEDGER_DB
-      local sf = type(db) == "table" and db.selfFound
-      return type(sf) == "table" and sf[U.Char()] == true
-    end
+    if v == nil or (v == false and not aurasLoaded) then return savedSelfFound() end
     selfFound = v
     rememberSelfFound(v)
   end
   return selfFound
 end
 
--- UNIT_AURA (event, unit): Self-Found read again on a Hardcore character; a change (turned off at an Apprentice Watcher,
--- or a first read that the login read missed) re-lays out everything the modules gate (A.Modules.Notify).
+-- PLAYER_ENTERING_WORLD and the player's UNIT_AURA: Self-Found read again on a Hardcore character. When the answer
+-- differs from the one the modules last saw (turned off at an Apprentice Watcher, or a first read that differs from the
+-- saved answer) everything the modules gate is laid out again (A.Modules.Notify).
 function U.RefreshSelfFound(_, unit)
-  if unit ~= "player" or not U.IsHardcore() then return end
+  if unit ~= "player" then return end
+  aurasLoaded = true
+  if not U.IsHardcore() then return end
   local v = readSelfFound()
   if v == nil or v == selfFound then return end
-  local was = selfFound
+  local seen = selfFound
+  if seen == nil then seen = savedSelfFound() end
   selfFound, world = v, nil
   rememberSelfFound(v)
-  if was ~= nil and A.Modules then A.Modules.Notify(nil) end
+  if v ~= seen and A.Modules then A.Modules.Notify(nil) end
 end
 A.Events.RegisterUnit("UNIT_AURA", "player", U.RefreshSelfFound)
+A.Events.Register("PLAYER_ENTERING_WORLD", function() U.RefreshSelfFound("PLAYER_ENTERING_WORLD", "player") end)
 
 -- True when character c is on the other side of the Hardcore line from this one (a Hardcore key on another ruleset, a
 -- key of another ruleset on Hardcore). The Settings character list leaves those out.
@@ -637,8 +647,8 @@ A.Events.Register("AUCTION_HOUSE_CLOSED", function() latchedAH = nil end)
 -- Test hook.
 function U.ResetAH() latchedAH = nil end
 
--- Test hook: forget the cached key.
-function U.ResetCharCache() good, selfFound, world, worldChar = {}, nil, nil, nil end
+-- Test hook: forget the cached key (and the Self-Found read: a new login, the auras not loaded yet).
+function U.ResetCharCache() good, selfFound, world, worldChar, aurasLoaded = {}, nil, nil, nil, false end
 
 A.Events.Register("PLAYER_LOGIN", function() U.Refresh() end)
 A.Events.Register("PLAYER_ENTERING_WORLD", function() U.Refresh() end)
