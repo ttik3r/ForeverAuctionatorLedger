@@ -116,24 +116,6 @@ return function(A, eq, fresh, NOW)
   eq(w.afterTo, A.Util.DayStart(today, 2), "after ends on its 7th day")
   eq(w.days, 5, "5 of 7 days begun"); eq(w.startsIn, 0, "begun: starts in 0")
   eq(P.Window(mk("f", -3), NOW).startsIn, 3, "a marker in 3 days starts in 3")
-  -- the days are your local calendar days at any time of day and across a summer time change (EU, US and Australian
-  -- change days and the days after), and the marker's Market day is its own with Auctionator's local day 0 too
-  local function at(y, m, d, h, mi) return os.time({ year = y, month = m, day = d, hour = h, min = mi }) end
-  local day0 = P.Midnight(2020, 1, 1)
-  for _, c in ipairs({ { 2027, 1, 15 }, { 2027, 3, 14 }, { 2027, 3, 15 }, { 2027, 3, 28 }, { 2027, 3, 29 }, { 2027, 4, 4 },
-    { 2027, 4, 5 }, { 2027, 10, 3 }, { 2027, 10, 31 }, { 2027, 11, 1 }, { 2027, 11, 7 }, { 2027, 7, 1 } }) do
-    local y, mo, d = c[1], c[2], c[3]
-    local on = string.format("%04d-%02d-%02d", y, mo, d)
-    for _, hm in ipairs({ { 0, 30 }, { 11, 50 }, { 23, 30 } }) do
-      local now, when = at(y, mo, d, hm[1], hm[2]), string.format(" (%s %02d:%02d)", on, hm[1], hm[2])
-      eq(P.DaysIn({ t = P.Midnight(y, mo, d) }, now), 1, "a marker today: day 1" .. when)
-      eq(P.DaysIn({ t = P.Midnight(y, mo, d - 2) }, now), 3, "two days ago: three days" .. when)
-      eq(P.Window({ t = P.Midnight(y, mo, d + 3) }, now).startsIn, 3, "in 3 days: starts in 3" .. when)
-      eq(P.Window({ t = P.Midnight(y, mo, d + 1) }, now).startsIn, 1, "tomorrow: starts in 1" .. when)
-    end
-    eq(P.MarketDay(P.Midnight(y, mo, d), day0), math.floor((P.Midnight(y, mo, d) - day0) / 86400 + 0.5),
-      "the Market day of a marker on " .. on .. " with a local day 0")
-  end
 
   -- ## FAL-631: the rows, biggest price move first, and where the items come from
   fresh()

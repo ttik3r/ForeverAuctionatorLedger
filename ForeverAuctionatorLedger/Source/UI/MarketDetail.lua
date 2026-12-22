@@ -358,7 +358,7 @@ function UI.CreateMarketDetail(parent, mv)
       end
       local vlines = {}
       for _, m in ipairs(phaseMarks) do
-        local day = M.DayOf(m.t, day0)
+        local day = A.Phases.MarketDay(m.t, day0)
         if spec.xmin and day >= spec.xmin and day <= spec.xmax then
           vlines[#vlines + 1] = { day = day, label = A.Phases.Short(m) }
         end
