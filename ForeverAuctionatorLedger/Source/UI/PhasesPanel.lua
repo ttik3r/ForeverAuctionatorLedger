@@ -144,12 +144,14 @@ function UI.BuildPhases(page, ctx, section, H)
   cbox:SetPoint("TOPLEFT", source, "BOTTOMLEFT", 0, 0)
   cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 0)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end
+  -- a row compared on Auctionator's daily prices ends its figures in a * (the legend is under the window line)
+  local function mark(r) return r.R.source == "auctionator" and "*" or "" end
   local clist = UI.CreateList(cbox, {
     { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
     { key = "price", title = L["Price change"], width = 110, align = "RIGHT", nosort = true,
-      text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color(L["too few scans"], "dim") end },
+      text = function(r) return r.R.ok and pctCell(r.R.closePct) .. mark(r) or S.Color(L["too few scans"], "dim") end },
     { key = "vol", drop = 1, title = L["Listed change"], width = 110, align = "RIGHT", nosort = true,
-      text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
+      text = function(r) return r.R.ok and r.R.volumePct and pctCell(r.R.volumePct) .. mark(r) or "" end },
   }, { id = "phases.compare", minFlex = 160, sortKey = "none", rowH = 26, onClick = function(d) H.openMarket(d) end,
     emptyText = L["Add a date to compare around."],
     onTooltip = function(r, tip)
@@ -158,6 +160,9 @@ function UI.BuildPhases(page, ctx, section, H)
         tip:Line(L["Median price: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
         if r.R.before.volume and r.R.after.volume then
           tip:Line(L["Median listed: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
+        end
+        if r.R.source == "auctionator" then
+          tip:Line(L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."], "dim", true)
         end
       else
         tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded price."]:format(
@@ -200,16 +205,22 @@ function UI.BuildPhases(page, ctx, section, H)
     local rows, src = P.Rows(db, db.settings, now, marker)
     setTop(marker, rows)
     clist:SetEmptyText(L["No watched items. Pin items on the Market page."])
-    if src.total == 0 then
-      source:SetText("")
-    elseif src.pinned then
-      source:SetText(src.total > #rows and L["Your Market watchlist: %d items, the first %d shown."]:format(src.total, #rows)
+    local text = ""
+    if src.total > 0 and src.pinned then
+      text = src.total > #rows and L["Your Market watchlist: %d items, the first %d shown."]:format(src.total, #rows)
         or src.total == 1 and L["Your Market watchlist: 1 item."]
-        or L["Your Market watchlist: %d items."]:format(src.total))
-    else
-      source:SetText(src.total == 1 and L["Your best seller. Pin items on the Market page to choose your own."]
-        or L["Your %d best sellers. Pin items on the Market page to choose your own."]:format(src.total))
+        or L["Your Market watchlist: %d items."]:format(src.total)
+    elseif src.total > 0 then
+      text = src.total == 1 and L["Your best seller. Pin items on the Market page to choose your own."]
+        or L["Your %d best sellers. Pin items on the Market page to choose your own."]:format(src.total)
     end
+    for _, r in ipairs(rows) do
+      if r.R.source == "auctionator" then
+        text = text .. (text == "" and "" or "\n") .. L["* From Auctionator's daily prices: too few days of your own scans."]
+        break
+      end
+    end
+    source:SetText(text)
     clist:SetRows(rows)
   end
 end

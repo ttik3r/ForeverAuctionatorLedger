@@ -1799,6 +1799,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["%d sessions    Net %s    %s"] = "%d 次    净额 %s    %s"
   L["Gold per hour = (looted gold + items at market - repairs) / hours"] = "每小时金币 = (拾取金币 + 物品市场价 - 修理) / 小时"
   -- UI/PhasesPanel.lua
+  L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."] = "来自 Auctionator 的每日价格（每天的最低价）：你自己的扫描天数太少。"
+  L["* From Auctionator's daily prices: too few days of your own scans."] = "* 来自 Auctionator 的每日价格：你自己的扫描天数太少。"
   L["No watched items. Pin items on the Market page."] = "没有关注的物品。在市场页面固定物品。"
   L["%d days before, %d days after; each side needs %d days with a recorded price."] = "之前 %d 天，之后 %d 天；每一侧需要 %d 天有记录的价格。"
   L["%d of %d days so far"] = "目前 %d / %d 天"

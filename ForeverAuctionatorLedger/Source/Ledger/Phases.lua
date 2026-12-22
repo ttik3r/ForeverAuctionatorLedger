@@ -60,22 +60,27 @@ function P.Markers(settings)
 end
 
 -- Your markers plus the computed event markers (Ledger/WorldEvents.lua, A.WorldEvents: Darkmoon Faire weeks, the raid
--- unlock, its hotfixes), oldest first. An event marker on a day you already have a marker for is dropped; its instant
--- (at) goes to a copy of yours, so the raid unlock migrated into your save (DB.AddLegacyMarker) compares from the first
--- full day too. Event markers cannot be removed.
+-- unlock, its hotfixes), oldest first. An event marker on a day you already have a marker for is dropped, yours kept as
+-- you made it. The raid marker migrated into your save (DB.LEGACY_MARKER, stored on the unlock's UTC day) stands for
+-- the raid unlock event in every time zone: in this list a copy of it takes the event's local day and instant (at), so
+-- it compares from the first full day after the unlock; your save keeps it as stored. Event markers cannot be removed.
 function P.All(settings, now)
   local out = P.Markers(settings)
-  local days = {}
-  for i, m in ipairs(out) do days[date("%Y-%m-%d", m.t)] = i end
-  for _, m in ipairs(A.WorldEvents and A.WorldEvents.Markers(now) or {}) do
-    local i = days[date("%Y-%m-%d", m.t)]
-    if not i then
-      out[#out + 1] = m
-    elseif m.at and not out[i].at then
+  local events = A.WorldEvents and A.WorldEvents.Markers(now) or {}
+  local legacy, raid = A.DB.LEGACY_MARKER, nil
+  for _, e in ipairs(events) do if e.id == "raid:unlock" then raid = e end end
+  for i, m in ipairs(out) do
+    if raid and m.label == legacy.label and date("%Y-%m-%d", m.t) == legacy.day then
       local c = {}
-      for k, v in pairs(out[i]) do c[k] = v end
-      c.at, out[i] = m.at, c
+      for k, v in pairs(m) do c[k] = v end
+      c.t, c.at, out[i], raid.replaced = raid.t, raid.at, c, true
+      break
     end
+  end
+  local days = {}
+  for _, m in ipairs(out) do days[date("%Y-%m-%d", m.t)] = true end
+  for _, m in ipairs(events) do
+    if not m.replaced and not days[date("%Y-%m-%d", m.t)] then out[#out + 1] = m end
   end
   table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
   return out

@@ -96,15 +96,34 @@ return function(A, eq, fresh, NOW)
   -- ## Phases.All
   local st = A.DB.Get().settings
   eq(#P.All(st, now), #ms, "no player marker: events only")
-  P.Add(st, date("%Y-%m-%d", raid.open), "Raids open (Onyxia, Hyjal, Barrow Deeps)", "Raids open")
+  -- a marker of yours on the raid's local day replaces the event marker and keeps its whole day
+  P.Add(st, date("%Y-%m-%d", raid.open), "Raid night")
   local all = P.All(st, now)
   eq(#all, #ms, "a player marker on the raid day replaces the event marker")
-  local nraid = 0
-  for _, m in ipairs(all) do if m.id == "raid:unlock" then nraid = nraid + 1 end end
-  eq(nraid, 0, "no duplicate raid marker")
+  local function nraid(list)
+    local n = 0
+    for _, m in ipairs(list) do if m.id == "raid:unlock" then n = n + 1 end end
+    return n
+  end
+  eq(nraid(all), 0, "no duplicate raid marker")
   eq(all[3].id, "u1", "the player's marker takes its place in order")
-  eq(all[3].at, raid.at, "FAL-646: your marker on the raid day takes the unlock instant")
+  eq(all[3].at, nil, "FAL-646: your own marker on the raid day takes no unlock instant")
+  eq(P.Window(all[3], now).afterFrom, raid.open, "FAL-646: your own marker on the raid day compares from its day")
+  P.Remove(st, "u1")
+  -- the raid marker migrated into the save (stored on the unlock's UTC day) stands for the event in every time zone
+  local legacy = A.DB.LEGACY_MARKER
+  P.Add(st, legacy.day, legacy.label, legacy.short)
+  all = P.All(st, now)
+  eq(#all, #ms, "FAL-646: the migrated raid marker replaces the event marker")
+  eq(nraid(all), 0, "FAL-646: no raid event marker beside the migrated one")
+  local mig
+  for _, m in ipairs(all) do if m.label == legacy.label then mig = m end end
+  eq(mig and mig.t, raid.open, "FAL-646: the migrated raid marker sits on the unlock's local day")
+  eq(mig and mig.at, raid.at, "FAL-646: the migrated raid marker takes the unlock instant")
+  eq(P.Window(mig, now).afterFrom, A.Util.DayStart(raid.at, raid.at > raid.open and 1 or 0),
+    "FAL-646: the migrated raid marker compares from the first full day after the unlock")
   eq(P.Markers(st)[1].at, nil, "FAL-646: the instant is not written into your save")
+  eq(day(P.Markers(st)[1].t), legacy.day, "FAL-646: the saved day stays as stored")
   P.Add(st, "2026-12-20", "Patch day")
   all = P.All(st, now)
   eq(#all, #ms + 1, "a player marker on another day is added"); eq(all[#all - 1].label, "Patch day", "sorted by time")
