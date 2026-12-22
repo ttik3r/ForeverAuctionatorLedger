@@ -564,6 +564,39 @@ do
     pin:GetScript("OnEnter")(pin)
     check(tipText():find("train Expert at 150", 1, true), "Level up: the pin's tooltip should say what to train, got " .. tipText())
     pin:GetScript("OnLeave")(pin)
+    -- FAL-619: the pin names the nearest trainer that teaches Expert Tailoring, and a click sets a waypoint to it:
+    -- Polestar's arrow, else the client's map pin, else chat names the trainer
+    local trainer = A.Trainers.Find("Tailoring", 150)
+    check(trainer and trainer[4] >= 3 and trainer[3] ~= "H", "Level up: an Alliance trainer of Expert Tailoring is known")
+    if trainer then
+      pin:GetScript("OnEnter")(pin)
+      check(tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
+        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name the nearest trainer, got " .. tipText())
+      pin:GetScript("OnLeave")(pin)
+      local savedMap, savedPoint, savedST, savedP = C_Map, UiMapPoint, C_SuperTrack, Polestar
+      local sent, pinned
+      Polestar = { API = { version = 1 }, Nav = { API = { version = 1, Navigate = function(...) sent = { ... }; return true end } } }
+      local n = #PG.chat
+      click(pin, "Level up: the train pin (Polestar)"); PG.tick(0.05); checkNoErrors("Level up train pin arrow")
+      check(sent and sent[2] == trainer[8] and sent[3] == trainer[9] and sent[4] == trainer[10] and sent[5] == trainer[2],
+        "Level up: a click on the pin should set Polestar's arrow on the trainer")
+      check(chatFrom(n):find("Waypoint: Polestar's arrow to " .. trainer[2], 1, true), "Level up: chat should say where the arrow points, got " .. chatFrom(n))
+      Polestar = nil
+      UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { uiMapID = m, x = x, y = y } end }
+      C_Map = setmetatable({ SetUserWaypoint = function(p) pinned = p end, CanSetUserWaypointOnMap = function() return true end,
+        GetMapInfo = function(m) return m == trainer[8] and { name = "Smoke City" } or nil end }, { __index = savedMap })
+      C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+      n = #PG.chat
+      click(pin, "Level up: the train pin (map pin)"); PG.tick(0.05); checkNoErrors("Level up train pin map pin")
+      check(pinned and pinned.uiMapID == trainer[8] and pinned.x == trainer[9], "Level up: without Polestar a click should set the map pin on the trainer")
+      check(chatFrom(n):find("Waypoint: map pin on " .. trainer[2] .. ", Smoke City", 1, true), "Level up: chat should name the trainer and zone, got " .. chatFrom(n))
+      C_Map = setmetatable({ GetMapInfo = function() return { name = "Smoke City" } end }, { __index = function() return nil end })
+      n = #PG.chat
+      click(pin, "Level up: the train pin (no waypoint)"); PG.tick(0.05); checkNoErrors("Level up train pin none")
+      check(chatFrom(n):find("Couldn't set a waypoint. The trainer is " .. trainer[2] .. ", Smoke City", 1, true),
+        "Level up: with neither, chat should name the trainer and zone, got " .. chatFrom(n))
+      C_Map, UiMapPoint, C_SuperTrack, Polestar = savedMap, savedPoint, savedST, savedP
+    end
   end
   local pastCaps = {}
   for _, b in ipairs(lp.capButtons) do if visible(b) then pastCaps[#pastCaps + 1] = plain(b:GetText()) end end

@@ -3736,4 +3736,11 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L[", %s chance"] = "，機率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升機率"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "最近的訓練師"
+  L["Click to set a waypoint there."] = "點擊在那裡設定路徑點。"
+  L["No trainer known for this rank yet."] = "尚不知道哪位訓練師教授這一等級。"
+  L["Waypoint: Polestar's arrow to %s."] = "路徑點：Polestar 的箭頭指向%s。"
+  L["Waypoint: map pin on %s."] = "路徑點：地圖標記在%s。"
+  L["Couldn't set a waypoint. The trainer is %s."] = "無法設定路徑點。訓練師是%s。"
 end)
