@@ -3748,5 +3748,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Nameplate text size"] = "Tamaño de texto en la placa"
   L["Nudge right"] = "Desplazar a la derecha"
   L["Nudge up"] = "Desplazar hacia arriba"
-  L["Pixels; a negative number goes the other way."] = "Píxeles; un número negativo va hacia el otro lado."
+  L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."] = "Píxeles; un número negativo va hacia el otro lado. Con las placas de Plater o ElvUI el texto se coloca según la placa propia del juego, que ellos ocultan: desplázalo para alinearlo con las suyas."
+  L["%s/kill"] = "%s/muerte"
 end)

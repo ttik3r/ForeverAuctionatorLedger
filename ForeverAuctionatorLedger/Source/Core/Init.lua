@@ -56,6 +56,15 @@ function A.Events.Register(event, fn)
   if frame then pcall(frame.RegisterEvent, frame, event) end
 end
 
+-- Take fn off an event; the last one off unregisters the event. A new list, so a dispatch running it goes on.
+function A.Events.Unregister(event, fn)
+  local list, kept = handlers[event], {}
+  if not list then return end
+  for _, f in ipairs(list) do if f ~= fn then kept[#kept + 1] = f end end
+  handlers[event] = kept[1] and kept or nil
+  if not kept[1] and frame then pcall(frame.UnregisterEvent, frame, event) end
+end
+
 if CreateFrame then
   frame = CreateFrame("Frame")
   frame:SetScript("OnEvent", dispatch)

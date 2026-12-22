@@ -1660,7 +1660,7 @@ local function buildSections(add, page)
         function() return (NP.Nudge(st())) end, set("plateWorthX"), nudgeText, plateOn)
       o:key("plateWorthY"):dropdown(L["Nudge up"], choices(NP.NUDGES, nudgeText),
         function() return select(2, NP.Nudge(st())) end, set("plateWorthY"), nudgeText, plateOn)
-      o:help(L["Pixels; a negative number goes the other way."])
+      o:help(L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."])
     end })
 
     b:feature("shopping")

@@ -1,14 +1,17 @@
 -- Mob worth on nameplates (FAL-495; off by default: settings.plateWorth, Settings > Bags and loot > Farming). On the
 -- nameplate of a mob you looted, what a kill gave you on average: Farming.OwnMob's perKill, the mob tooltip's "Per kill"
--- (its drops at today's Auctionator price, before the AH cut, and its coin), grey under Farming.FEW_KILLS kills, none
--- under settings.plateWorthMin. settings.plateWorthAt puts it above, below, left or right of the plate (of its UnitFrame
--- when it has one), plateWorthSize is its point size, plateWorthX and plateWorthY nudge it.
--- One font string per plate, made the first time the plate shows a worth: drawn at NAME_PLATE_UNIT_ADDED, hidden at
--- NAME_PLATE_UNIT_REMOVED (the game hands the plate to another unit), and redrawn by Apply (a setting changed) and after
--- each build of your mobs (Farming.OnOwnBuilt: the first build comes a frame after the first plate asks). A forbidden
--- plate, a secret unit token or name, a player and a player's pet are left alone. While an addon restriction is on
--- (OtherGold.restricted: Midnight's combat in an instance) every text hides and no unit is read; its end redraws them.
--- Reads only; no OnUpdate.
+-- (its drops at today's Auctionator price, before the AH cut, and its coin), as "12s/kill", grey under
+-- Farming.FEW_KILLS kills, none under settings.plateWorthMin. settings.plateWorthAt puts it above, below, left or right
+-- of the plate (of its UnitFrame when it has one: Blizzard's, which Plater and ElvUI hide and draw their own beside),
+-- plateWorthSize is its point size, plateWorthX and plateWorthY nudge it.
+-- Off, nothing is registered. On: one font string per plate, made the first time the plate shows a worth: drawn at
+-- NAME_PLATE_UNIT_ADDED, hidden at NAME_PLATE_UNIT_REMOVED (the game hands the plate to another unit), and redrawn by
+-- Apply (a setting changed) and after each build of your mobs (Farming.OnOwnBuilt: the first build comes a frame after
+-- the first plate asks). The plates ask for a new build only when the last is OWN_MAX_AGE old (PLATE_TTL), not
+-- OWN_TTL after each loot as a hover does: while farming that would rebuild the whole loot history every 30 seconds.
+-- A forbidden plate, a secret unit token or name, a player and a player's pet are left alone. While an addon
+-- restriction is on (OtherGold.restricted: Midnight's combat in an instance) every text hides and no unit is read; its
+-- end redraws them. Reads only; no OnUpdate.
 local A = FAL
 local L = A.L
 local U = A.Util
@@ -24,6 +27,7 @@ NP.ANCHOR = { above = { "BOTTOM", "TOP" }, below = { "TOP", "BOTTOM" }, left = {
 NP.SIZES = { 8, 9, 10, 12, 14, 16 }
 NP.SIZE = 10
 NP.NUDGES = { -20, -15, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 15, 20 } -- pixels
+NP.PLATE_TTL = A.Farming.OWN_MAX_AGE -- seconds: see the head of the file
 
 local function inList(list, v)
   for _, x in ipairs(list) do if x == v then return true end end
@@ -53,13 +57,13 @@ function NP.Nudge(s)
   return inList(NP.NUDGES, x) and x or 0, inList(NP.NUDGES, y) and y or 0
 end
 
--- The text of a Farming mob: its worth a kill (rounded), grey under FEW_KILLS kills; nil without a kill, at nothing, or
--- under MinWorth.
+-- The text of a Farming mob: its worth a kill (rounded) as "12s/kill", grey under FEW_KILLS kills; nil without a kill,
+-- at nothing, or under MinWorth.
 function NP.Text(m, s)
   if not (m and (m.kills or 0) > 0) then return nil end
   local v = U.Round(m.perKill or 0)
   if v <= 0 or v < NP.MinWorth(s) then return nil end
-  local txt = U.CoinsUnit(v)
+  local txt = L["%s/kill"]:format(U.CoinsUnit(v))
   if m.few then txt = "|c" .. U.COLORS.muted .. txt .. "|r" end
   return txt
 end
@@ -97,14 +101,23 @@ local function mobOf(unit)
   if not readable(p) or p then return nil end
   p = UnitPlayerControlled and UnitPlayerControlled(unit)
   if not readable(p) or p then return nil end
-  return A.Farming.OwnMob(A.DB.Get(), name, time())
+  return A.Farming.OwnMob(A.DB.Get(), name, time(), NP.PLATE_TTL)
 end
 
 local function place(fs, plate, s)
-  local a, x, y = NP.ANCHOR[NP.Place(s)], NP.Nudge(s)
-  fs:ClearAllPoints()
-  fs:SetPoint(a[1], type(plate.UnitFrame) == "table" and plate.UnitFrame or plate, a[2], x, y)
-  fs:SetFont(fs:GetFont() or STANDARD_TEXT_FONT, NP.Size(s), "OUTLINE")
+  local at, x, y = NP.Place(s), NP.Nudge(s)
+  local anchor = type(plate.UnitFrame) == "table" and plate.UnitFrame or plate
+  if fs.falAt ~= at or fs.falX ~= x or fs.falY ~= y or fs.falAnchor ~= anchor then
+    local a = NP.ANCHOR[at]
+    fs:ClearAllPoints()
+    fs:SetPoint(a[1], anchor, a[2], x, y)
+    fs.falAt, fs.falX, fs.falY, fs.falAnchor = at, x, y, anchor
+  end
+  local size = NP.Size(s)
+  if fs.falSize ~= size then
+    fs:SetFont(fs:GetFont() or STANDARD_TEXT_FONT, size, "OUTLINE")
+    fs.falSize = size
+  end
 end
 
 local function draw(unit)
@@ -129,24 +142,63 @@ local function draw(unit)
   fs:Show()
 end
 
--- Redraw every plate shown: a setting changed, a build of your mobs came in, a restriction began or ended. Off or
--- restricted, it hides them.
+local function added(_, unit)
+  if not (readable(unit) and type(unit) == "string") then return end
+  units[unit] = false
+  draw(unit)
+end
+local function removed(_, unit)
+  if not (readable(unit) and type(unit) == "string") then return end
+  hide(units[unit])
+  units[unit] = nil
+end
+
+-- The units of the plates the game shows now (the forbidden ones are not in GetNamePlates).
+local function scan()
+  local np = C_NamePlate
+  if not (np and np.GetNamePlates) then return end
+  local ok, plates = pcall(np.GetNamePlates)
+  if not ok or type(plates) ~= "table" then return end
+  for _, plate in ipairs(plates) do
+    local okU, unit = pcall(function()
+      return plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit) or nil
+    end)
+    if okU and readable(unit) and type(unit) == "string" then units[unit] = false end
+  end
+end
+
+-- Only while on are the plate events and the build and restriction hooks registered; switching on reads the plates
+-- already shown, switching off hides every text and forgets them.
+local on, offBuilt, offRestricted
+local function setOn(want)
+  if want == on then return end
+  on = want
+  if want then
+    A.Events.Register("NAME_PLATE_UNIT_ADDED", added)
+    A.Events.Register("NAME_PLATE_UNIT_REMOVED", removed)
+    offBuilt = A.Farming.OnOwnBuilt(NP.Apply)
+    offRestricted = A.OtherGold.OnRestricted(NP.Apply)
+    scan()
+  else
+    A.Events.Unregister("NAME_PLATE_UNIT_ADDED", added)
+    A.Events.Unregister("NAME_PLATE_UNIT_REMOVED", removed)
+    if offBuilt then offBuilt(); offBuilt = nil end
+    if offRestricted then offRestricted(); offRestricted = nil end
+    for unit, plate in pairs(units) do hide(plate); units[unit] = nil end
+  end
+end
+-- Whether the plate events are registered (tests).
+function NP.Listening() return on == true end
+
+-- Switch on or off with the setting, then redraw every plate shown: a setting changed (or a profile, reset or import),
+-- a build of your mobs came in, a restriction began or ended. Restricted, it hides them.
 function NP.Apply()
+  setOn(A.DB.ready and NP.Enabled(settings()) or false)
   for unit in pairs(units) do
     local ok, err = pcall(draw, unit)
     if not ok then A.LogError("Nameplates", err) end
   end
 end
 
-A.Events.Register("NAME_PLATE_UNIT_ADDED", function(_, unit)
-  if not (readable(unit) and type(unit) == "string") then return end
-  units[unit] = false
-  draw(unit)
-end)
-A.Events.Register("NAME_PLATE_UNIT_REMOVED", function(_, unit)
-  if not (readable(unit) and type(unit) == "string") then return end
-  hide(units[unit])
-  units[unit] = nil
-end)
-A.Farming.OnOwnBuilt(NP.Apply)
-A.OtherGold.OnRestricted(NP.Apply)
+A.Events.Register("PLAYER_LOGIN", function() NP.Apply() end)
+A.Modules.Subscribe(function(key) if key == nil then NP.Apply() end end)

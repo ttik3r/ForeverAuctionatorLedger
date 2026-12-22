@@ -770,9 +770,15 @@ end
 
 -- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the
 -- restriction (a loot slot, or a chat line that comes after) is recorded before the reconcile leaves it out.
--- OnRestricted(fn): fn(on) each time the restriction starts (true) or ends (false), after the gold above.
+-- OnRestricted(fn): fn(on) each time the restriction starts (true) or ends (false), after the gold above; returns a
+-- function that takes fn off again.
 local restrictedFns = {}
-function R.OnRestricted(fn) restrictedFns[#restrictedFns + 1] = fn end
+function R.OnRestricted(fn)
+  restrictedFns[#restrictedFns + 1] = fn
+  return function()
+    for i = #restrictedFns, 1, -1 do if restrictedFns[i] == fn then table.remove(restrictedFns, i) end end
+  end
+end
 function R.SetRestricted(on)
   on = on and true or false
   if on == restricted then return end

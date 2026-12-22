@@ -18342,7 +18342,9 @@ do -- FAL-495: mob worth on nameplates. Settings > Bags and loot > Farming turns
   local real = { C_NamePlate = C_NamePlate, UnitName = UnitName, UnitIsPlayer = UnitIsPlayer, OwnMob = F.OwnMob }
   local plate = CreateFrame("Frame", "NamePlate1", UIParent)
   plate:SetSize(120, 30); plate:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
-  C_NamePlate = { GetNamePlateForUnit = function(u) if u == "nameplate1" then return plate end end }
+  plate.namePlateUnitToken = "nameplate1"
+  C_NamePlate = { GetNamePlateForUnit = function(u) if u == "nameplate1" then return plate end end,
+    GetNamePlates = function() return plate:IsShown() and { plate } or {} end }
   UnitName = function(u) if u == "nameplate1" then return "Mottled Boar" end return real.UnitName(u) end
   UnitIsPlayer = function(u) if u == "nameplate1" then return false end return real.UnitIsPlayer and real.UnitIsPlayer(u) end
   F.OwnMob = function(_, name) if name == "Mottled Boar" then return { name = name, kills = 30, perKill = 4321 } end end
@@ -18353,7 +18355,7 @@ do -- FAL-495: mob worth on nameplates. Settings > Bags and loot > Farming turns
   local sw = sp.keys.plateWorth and sp.keys.plateWorth.control
   check(visible(sw), "nameplates: no switch on the Farming card")
   if visible(sw) then click(reveal(sp, sw), "nameplate worth switch"); tickSeconds(0.3) end
-  check(sset.plateWorth == true and worth() == A.Util.CoinsUnit(4321),
+  check(sset.plateWorth == true and worth() == A.Util.CoinsUnit(4321) .. "/kill",
     "nameplates: the switch shows a kill's worth on the plate: " .. tostring(worth()))
   local dd = sp.keys.plateWorthAt and sp.keys.plateWorthAt.control
   check(visible(dd), "nameplates: the place shows on the open card")

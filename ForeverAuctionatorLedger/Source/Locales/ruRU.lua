@@ -3748,5 +3748,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Nameplate text size"] = "Размер текста на индикаторе"
   L["Nudge right"] = "Сдвиг вправо"
   L["Nudge up"] = "Сдвиг вверх"
-  L["Pixels; a negative number goes the other way."] = "В пикселях; отрицательное число сдвигает в другую сторону."
+  L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."] = "В пикселях; отрицательное число сдвигает в другую сторону. С индикаторами Plater или ElvUI текст ставится по индикатору самой игры, который они скрывают: сдвиньте его, чтобы он совпал с их индикатором."
+  L["%s/kill"] = "%s/убийство"
 end)

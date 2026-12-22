@@ -23,29 +23,30 @@ return function(A, eq, fresh, NOW)
   x, y = NP.Nudge({ plateWorthX = 3.5, plateWorthY = "up" })
   eq(x .. "," .. y, "0,0", "a nudge not in the list reads as none")
 
-  -- ## The text: what a kill gave on average, grey under Farming.FEW_KILLS kills
+  -- ## The text: what a kill gave on average, "/kill", grey under Farming.FEW_KILLS kills
+  local function worth(v) return U.CoinsUnit(v) .. "/kill" end
   local boar = { name = "Boar", kills = 25, perKill = 1234, few = false }
-  eq(NP.Text(boar, {}), U.CoinsUnit(1234), "a kill's worth")
+  eq(NP.Text(boar, {}), worth(1234), "a kill's worth, said to be a kill's")
   eq(NP.Text(boar, { plateWorthMin = 10000 }), nil, "under the minimum: none")
-  eq(NP.Text({ kills = 25, perKill = 99.6 }, { plateWorthMin = 100 }), U.CoinsUnit(100), "the worth is rounded before the minimum")
-  eq(NP.Text({ kills = 3, perKill = 1234, few = true }, {}), "|c" .. U.COLORS.muted .. U.CoinsUnit(1234) .. "|r",
-    "few kills: grey")
+  eq(NP.Text({ kills = 25, perKill = 99.6 }, { plateWorthMin = 100 }), worth(100), "the worth is rounded before the minimum")
+  eq(NP.Text({ kills = 3, perKill = 1234, few = true }, {}), "|c" .. U.COLORS.muted .. worth(1234) .. "|r", "few kills: grey")
   eq(NP.Text(nil, {}), nil, "no mob: none"); eq(NP.Text({ kills = 0, perKill = 0 }, {}), nil, "no kill: none")
 
   -- ## The plates
   local saved = { C_NamePlate = C_NamePlate, UnitName = UnitName, UnitIsPlayer = UnitIsPlayer, C_Timer = C_Timer,
     UnitPlayerControlled = UnitPlayerControlled, issecretvalue = issecretvalue, OwnMob = F.OwnMob,
     TooltipPricer = F.TooltipPricer }
-  local function newPlate(forbidden)
-    local p = { made = 0, forbidden = forbidden }
+  local calls = { points = 0, fonts = 0 }
+  local function newPlate(unit, forbidden)
+    local p = { made = 0, forbidden = forbidden, namePlateUnitToken = unit }
     function p:IsForbidden() return self.forbidden end
     function p:CreateFontString(_, layer, font)
       self.made = self.made + 1
       local fs = { layer = layer, font = font, size = 10, shown = true }
       function fs:GetFont() return "Fonts\\FRIZQT__.TTF", self.size, "" end
-      function fs:SetFont(path, size, flags) self.path, self.size, self.flags = path, size, flags end
+      function fs:SetFont(path, size, flags) calls.fonts = calls.fonts + 1; self.path, self.size, self.flags = path, size, flags end
       function fs:ClearAllPoints() self.point = nil end
-      function fs:SetPoint(...) self.point = { ... } end
+      function fs:SetPoint(...) calls.points = calls.points + 1; self.point = { ... } end
       function fs:SetText(t) self.text = t end
       function fs:Show() self.shown = true end
       function fs:Hide() self.shown = false end
@@ -53,12 +54,20 @@ return function(A, eq, fresh, NOW)
     end
     return p
   end
-  local plates = { nameplate1 = newPlate(), nameplate2 = newPlate(), nameplate3 = newPlate(), nameplate4 = newPlate(true),
-    nameplate5 = newPlate() }
+  local plates = {}
+  for i = 1, 5 do plates["nameplate" .. i] = newPlate("nameplate" .. i, i == 4) end
   plates.nameplate5.UnitFrame = {}
   local names = { nameplate1 = "Boar", nameplate2 = "Hero", nameplate3 = "SECRET", nameplate4 = "Boar", nameplate5 = "Boar" }
-  C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
-  UnitName = function(u) return names[u] end
+  local shown, reads = {}, 0 -- the plates the game shows (GetNamePlates leaves the forbidden ones out), unit reads
+  C_NamePlate = {
+    GetNamePlateForUnit = function(unit) reads = reads + 1; return plates[unit] end,
+    GetNamePlates = function()
+      local out = {}
+      for i = 1, 5 do local p = plates["nameplate" .. i]; if shown[p] and not p.forbidden then out[#out + 1] = p end end
+      return out
+    end,
+  }
+  UnitName = function(u) reads = reads + 1; return names[u] end
   UnitIsPlayer = function(u) return names[u] == "Hero" end
   UnitPlayerControlled = function() return false end
   issecretvalue = function(v) return v == "SECRET" end
@@ -67,14 +76,17 @@ return function(A, eq, fresh, NOW)
   local s = A.DB.Get().settings
   eq(NP.Enabled(s), false, "a new install: off by default (no setting, migration or first run turns it on)")
   local function text(unit) local fs = plates[unit].falWorth; return fs and fs.shown and fs.text or nil end
-  local function add(unit) A.Events.Dispatch("NAME_PLATE_UNIT_ADDED", unit) end
-  local function remove(unit) A.Events.Dispatch("NAME_PLATE_UNIT_REMOVED", unit) end
+  local function add(unit) shown[plates[unit]] = true; A.Events.Dispatch("NAME_PLATE_UNIT_ADDED", unit) end
+  local function remove(unit) shown[plates[unit]] = nil; A.Events.Dispatch("NAME_PLATE_UNIT_REMOVED", unit) end
 
-  add("nameplate1")
-  eq(text("nameplate1"), nil, "off by default: no text")
+  NP.Apply()
+  eq(NP.Listening(), false, "off: the plate events are not registered")
+  add("nameplate1"); remove("nameplate1"); add("nameplate1")
+  eq(reads, 0, "off: no handler runs, no plate or unit is read")
   eq(plates.nameplate1.made, 0, "off: nothing is made on the plate")
   s.plateWorth = true; NP.Apply()
-  eq(text("nameplate1"), U.CoinsUnit(1234), "turned on: a plate already shown gets its mob's worth")
+  eq(NP.Listening(), true, "on: the plate events are registered")
+  eq(text("nameplate1"), worth(1234), "turned on: a plate already shown gets its mob's worth")
   local fs = plates.nameplate1.falWorth
   eq(table.concat({ fs.point[1], tostring(fs.point[2] == plates.nameplate1), fs.point[3], fs.point[4], fs.point[5] }, ","),
     "BOTTOM,true,TOP,0,0", "above the plate by default")
@@ -86,6 +98,9 @@ return function(A, eq, fresh, NOW)
   eq(plates.nameplate4.made, 0, "a forbidden plate is not touched")
   add("nameplate5")
   eq(plates.nameplate5.falWorth.point[2], plates.nameplate5.UnitFrame, "placed by the plate's unit frame when it has one")
+  local p0, f0 = calls.points, calls.fonts
+  NP.Apply()
+  eq(calls.points .. "," .. calls.fonts, p0 .. "," .. f0, "a redraw with nothing changed neither moves nor resizes a text")
 
   s.plateWorthAt, s.plateWorthSize, s.plateWorthX, s.plateWorthY = "right", 14, 4, -2
   NP.Apply()
@@ -100,15 +115,14 @@ return function(A, eq, fresh, NOW)
   names.nameplate1 = "Wolf"; add("nameplate1")
   eq(text("nameplate1"), nil, "a mob you never looted gets none")
   names.nameplate1 = "Boar"; remove("nameplate1"); add("nameplate1")
-  eq(text("nameplate1"), U.CoinsUnit(1234), "the plate back on a looted mob shows it again")
+  eq(text("nameplate1"), worth(1234), "the plate back on a looted mob shows it again")
   eq(plates.nameplate1.made, 1, "one text per plate, reused")
 
   -- an addon restriction (Midnight: combat in an instance) hides every text, reads nothing, and redraws at its end
-  local reads = 0
   C_Timer = nil -- the restriction's end reconciles the gold at once (an earlier test's timer would run it in a loop)
-  UnitName = function(u) reads = reads + 1; return names[u] end
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 0, 1)
   eq(text("nameplate1"), nil, "restricted: the text hides")
+  reads = 0
   remove("nameplate5"); add("nameplate5")
   eq(reads, 0, "restricted: no unit is read")
   eq(text("nameplate5"), nil, "restricted: a new plate gets none")
@@ -131,11 +145,26 @@ return function(A, eq, fresh, NOW)
   remove("nameplate1"); add("nameplate1")
   eq(text("nameplate1"), nil, "no build yet: no text")
   for _, fn in ipairs(later) do fn() end
-  eq(text("nameplate1"), "|c" .. U.COLORS.muted .. U.CoinsUnit(500) .. "|r", "the build in: the plate shows the mob's worth")
+  later = {}
+  eq(text("nameplate1"), "|c" .. U.COLORS.muted .. worth(500) .. "|r", "the build in: the plate shows the mob's worth")
+  -- new loot: a hover asks for a new build OWN_TTL after it, the plates only once the build is OWN_MAX_AGE old
+  local builds = 0
+  local offBuilt = F.OnOwnBuilt(function() builds = builds + 1 end)
+  local function flush() local fns = later; later = {}; for _, fn in ipairs(fns) do fn() end end
+  A.Data.Changed(); flush()
+  local t = time() + F.OWN_TTL + 5
+  F.OwnMob(db, "Boar", t, NP.PLATE_TTL); flush()
+  eq(builds, 0, "the plates do not rebuild the loot history after each loot")
+  F.OwnMob(db, "Boar", t); flush()
+  eq(builds, 1, "a hover does")
+  offBuilt()
 
   s.plateWorth = nil; NP.Apply()
   eq(text("nameplate1"), nil, "turned off: every text hides")
-  for unit in pairs(plates) do remove(unit) end
+  eq(NP.Listening(), false, "turned off: the plate events are unregistered again")
+  reads = 0
+  remove("nameplate1"); add("nameplate1")
+  eq(reads .. "," .. tostring(text("nameplate1")), "0,nil", "turned off: no handler runs")
   C_NamePlate, UnitName, UnitIsPlayer, C_Timer = saved.C_NamePlate, saved.UnitName, saved.UnitIsPlayer, saved.C_Timer
   UnitPlayerControlled, issecretvalue, F.OwnMob, F.TooltipPricer = saved.UnitPlayerControlled, saved.issecretvalue, saved.OwnMob,
     saved.TooltipPricer

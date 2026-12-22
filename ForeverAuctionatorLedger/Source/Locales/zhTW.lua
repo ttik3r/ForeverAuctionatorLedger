@@ -3748,5 +3748,6 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Nameplate text size"] = "名條文字大小"
   L["Nudge right"] = "向右微調"
   L["Nudge up"] = "向上微調"
-  L["Pixels; a negative number goes the other way."] = "單位為像素；負數向相反方向移動。"
+  L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."] = "單位為像素；負數向相反方向移動。使用 Plater 或 ElvUI 名條時，文字按遊戲內建的名條定位，而它們會隱藏該名條：請微調使其與它們的名條對齊。"
+  L["%s/kill"] = "%s/次擊殺"
 end)
