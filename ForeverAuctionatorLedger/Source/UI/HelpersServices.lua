@@ -565,4 +565,5 @@ end
 
 UI.Helpers.Register({ key = "services", label = L["Services"],
   make = function(parent) return UI.CreateServicesHelper(parent) end,
-  on = function() return true end })
+  -- the services are given to other players (trade, enchanting their items): none for a Self-Found character (FAL-649)
+  on = function() return not A.Util.SelfFound() end })

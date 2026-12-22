@@ -314,6 +314,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "团队副本开放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "团队副本开放"
+  L["Hardcore realms open"] = "硬核服务器开放"
+  L["Hardcore opens"] = "硬核开放"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "热修复：合剂和药剂所需草药减少"
   L["Fewer herbs"] = "草药减少"
   L["Hotfix: herb nodes give twice the herbs"] = "热修复：草药点产出翻倍"
@@ -3723,4 +3725,5 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["learn"] = "学习"
   L["learn %s"] = "学习 %s"
   L["skill %d · %s"] = "技能 %d · %s"
+  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "关闭：此角色为自力更生模式（Self-Found），无法使用拍卖行、邮件或交易。"
 end)
