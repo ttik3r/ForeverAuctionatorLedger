@@ -244,7 +244,7 @@ The ledger's `.toc` has `## Dependencies: Auctionator` and `## OptionalDeps: Jou
 
 Safe default: read nothing and hook nothing new; the two addons coexist today on post-hooks alone, and our bag badges and its bag icons sit in opposite top corners by default. If anything, ranked by value for a player: (1) a price source from `(API.GetUsualPrice or API.GetMarketPrice)` with `GetDataAge` as a fallback or cross-check beside Auctionator, shown in tooltips and the craft and break-even maths, only when Auctionator has no or a stale price, behind a setting, off by default; with AuctionMaster: Data installed this is a region-fed 30-day median, which no scan of ours gives, without it the old scan-based price; (2) a one-off import of `ledger.events` types 2, 4, 6 for history from before install, only after slot order and a real save are checked; (3) nothing from scan data or sniper lists, there is none worth reading. Do not write into `AuctionMasterDB`, as `AuctionMasterExtensions` does, and do not read the `AuctionMasterData` global (AuctionMaster takes it over and nils it on load).
 
-Unverified, needs the game with both addons: tab and panel overlap; Sniper scan against AuctionMaster searches on the same throttle; `AuctionMaster.API` present at our `PLAYER_LOGIN`; real `ledger.events` rows for types 2, 4, 6 (slots and units); that a post made from AuctionMaster's Sell form is recorded once by us; our bag badge in each corner beside its bag icons at sizes 16 to 28. Follow-ups: FAL-325 (in-game probe), FAL-326 (price source), FAL-327 (ledger import, only if FAL-325 shows it is worth it).
+Unverified, needs the game with both addons: tab and panel overlap; Sniper scan against AuctionMaster searches on the same throttle; `AuctionMaster.API` present at our `PLAYER_LOGIN`; real `ledger.events` rows for types 2, 4, 6 (slots and units); that a post made from AuctionMaster's Sell form is recorded once by us; our bag badge in each corner beside its bag icons at sizes 16 to 28. FALProbe's `/ahlprobe am` checks all but the `ledger.events` rows ([FALProbe/README.md](../FALProbe/README.md)). Follow-ups: FAL-325 (in-game probe), FAL-326 (price source), FAL-327 (ledger import, only if FAL-325 shows it is worth it).
 
 ## Robustness (before more capture)
 
@@ -320,6 +320,14 @@ Recommended model:
 - Post hint: highest price with P(sell within target) ≥ 60%, capped at min(Q75, 3×Q50) of recent sales.
 - Buy list: (after-cut price − cost) × P(sell), using the lower 80% bound for small samples.
 - UI confidence badge: n sold, hours watched, data age; "inferred" when only scan data; low = < 3 sales or < 2 h of scans, stale = > 3 days.
+
+## Scan tap probe (FAL-73)
+
+FALProbe `scan` (listen only) on 1.60.1, 26 AH visits on 11-16 Dec 2026 at a faction AH, Auctionator with autoscan on (every 60 min) and its replicate scan off:
+- The replicate API exists: `ReplicateItems`, `GetNumReplicateItems`, `GetReplicateItemInfo`, `GetReplicateItemTimeLeft`, `GetReplicateItemLink` (also `GetBrowseResults`, `HasFullBrowseResults`).
+- `REPLICATE_ITEM_LIST_UPDATE` fired 0 times: nobody asked for a replicate scan (Auctionator's is off, no other scanning addon). Whether the list reads back to another addon, the client's time-left values and the read cost per row are still open; they need one replicate scan in game.
+- Auctionator's full scan is the browse-based incremental scan: 8 whole runs of 26.8k-30.9k rows, 7.3k items, 39-47 s each; summed 500 rows a frame, 54-62 frames, at most 0.7 ms a frame. Row fields: `itemKey` (`itemID`, `itemLevel`, `itemSuffix`, `battlePetSpeciesID`), `minPrice`, `totalQuantity`, `containsOwnerItem`. No listings, no time left. One run failed (`ScanFailed`), three had only 1-3 rows.
+- So the tap is built for both replicate sources (Auctionator's `FullScan` rows, the client's list on the event) and idle until a replicate scan runs; candles are tagged full or partial from Auctionator's scan-complete events (item 7a), and the sell speed reads the incremental rows without bands (`Recorder/ScanDiff.lua`, docs/design.md "Passive scan tap").
 
 ## Sniper buying speed
 
