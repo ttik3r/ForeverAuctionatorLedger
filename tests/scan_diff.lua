@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
     fresh(); db = A.DB.Get()
     db.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = items or { "100", "200" } } }
     clock, ah = NOW, "faction"
-    SD.state.running, SD.state.pending = false, nil
+    SD.state.running, SD.state.pending, SD.state.lastAt = false, nil, {}
   end
   -- an incremental scan's rows (browse results): { {itemID, units, lowest price}, ... }, padded with untracked rows
   -- to `size` (default 10), so the scans look whole to each other
@@ -376,6 +376,101 @@ return function(A, eq, fresh, NOW)
   H.RegisterForScanComplete(function() error("listener bug") end)
   eq(pcall(got.l.ReceiveEvent, got.l, "IS", inc.data), true, "a listener error never reaches Auctionator")
   Auctionator = savedA
+
+  -- ## FAL-73: a full scan's listings (replicate rows): listing count and time-left bands, expiry left out
+  do
+    -- entry { t, units, lowest, own, listings, short, medium, long, very long }: units in a band that could run
+    -- out within the gap may have expired, so they are not counted as cleared
+    local a = { t0, 10, 50, nil, 4, 4, 0, 0, 6 }
+    eq(SD.Pair(a, { t0 + HOUR, 2, 55 }), 4, "short-band units gone may have expired: left out")
+    eq(SD.Pair(a, { t0 + HOUR, 6, 55 }), 0, "only the short band gone: nothing counts")
+    local b = { t0, 10, 50, nil, 3, 0, 2, 3, 5 }
+    eq(SD.Pair(b, { t0 + 3 * HOUR, 2, 55 }), 3, "after 3 h the medium and long bands may have run out too")
+    eq(SD.Pair(b, { t0 + 20 * 60, 2, 55 }), 8, "after 20 min only the short band could run out")
+    eq(SD.Pair({ t0, 10, 50, nil, 3, 0, 0, 0, 10 }, { t0 + HOUR, 14, 40 }), 0, "a repost still does not count")
+    eq(SD.Pair({ t0, 10, 50, nil, 3 }, { t0 + HOUR, 6, 55 }), 4, "no bands: as before")
+
+    -- the band of a row follows the client's enum
+    local fullRow = { family = "full", data = { { replicateInfo = { [3] = 4, [10] = 400, [17] = 56 }, timeLeft = 2 } } }
+    eq(H.ScanBand(fullRow, 1), 3, "replicate row: band 2 (Long) is the third band")
+    local savedEnum = Enum
+    Enum = { AuctionHouseTimeLeftBand = { Short = 1, Medium = 2, Long = 3, VeryLong = 4 } }
+    eq(H.ScanBand(fullRow, 1), 2, "an enum from 1: band 2 is the second band")
+    fullRow.data[1].timeLeft = 9
+    eq(H.ScanBand(fullRow, 1), nil, "an unknown band: none")
+    eq(H.ScanRow(fullRow, 1), 56, "and the row still reads")
+    eq(H.ScanBand({ data = { { itemKey = { itemID = 56 }, totalQuantity = 1 } } }, 1), nil, "a browse row: no band")
+    Enum = savedEnum
+
+    -- Auctionator's full scan rows: { itemID, units, unit buyout, band (0..3, nil = none) }
+    local function full(rows, size)
+      local data = {}
+      for i, r in ipairs(rows) do data[i] = { replicateInfo = { [3] = r[2], [10] = r[3] * r[2], [17] = r[1] }, timeLeft = r[4] } end
+      for i = #data + 1, size or 10 do data[i] = { replicateInfo = { [3] = 1, [10] = 1, [17] = 5000 + i }, timeLeft = 3 } end
+      return { family = "full", data = data, n = #data }
+    end
+    reset()
+    SD.Run(full({ { 100, 3, 50, 0 }, { 100, 2, 60, 3 }, { 100, 5, 55, 3 }, { 200, 1, 80 } }))
+    local e = ringOf(100)[1]
+    eq(e[2], 10, "full scan: units summed over the listings")
+    eq(e[3], 50, "full scan: the lowest unit buyout")
+    eq(e[5], 3, "full scan: listings counted")
+    eq(table.concat({ e[6] or "-", e[7] or "-", e[8] or "-", e[9] or "-" }, ","), "3,0,0,7", "full scan: units by time-left band")
+    eq(ringOf(200)[1][5], 1, "one listing")
+    eq(ringOf(200)[1][6], nil, "a listing with no band: no bands for the item")
+    clock = clock + HOUR
+    SD.Run(scan({ { 100, 4, 60 } }))
+    eq(ringOf(100)[2][5], nil, "browse rows: no listing count")
+    eq(SD.Pair(ringOf(100)[1], ringOf(100)[2]), 3, "the 3 short-band units that went are left out")
+
+    -- another addon's full scan: the replicate list read on REPLICATE_ITEM_LIST_UPDATE (0-based, as the client)
+    reset()
+    local list, savedCAH, timeLefts = {}, C_AuctionHouse, 0
+    C_AuctionHouse = {
+      GetNumReplicateItems = function() return #list end,
+      GetReplicateItemInfo = function(i)
+        local r = list[i + 1]
+        return "name", 1, r[2], 1, true, 1, "", 0, 0, r[3] * r[2], 0, false, nil, nil, nil, 0, r[1], true
+      end,
+      GetReplicateItemTimeLeft = function(i) timeLefts = timeLefts + 1; return list[i + 1][4] end,
+    }
+    for i, r in ipairs({ { 100, 4, 70, 1 }, { 100, 6, 65, 2 }, { 200, 2, 90, 3 } }) do list[i] = r end
+    for i = 4, 10 do list[i] = { 6000 + i, 1, 1, 3 } end
+    A.Events.Dispatch("REPLICATE_ITEM_LIST_UPDATE")
+    eq(timeLefts, 3, "the time left is read for the tracked items' 3 listings only, not the 7 others")
+    e = ringOf(100) and ringOf(100)[1]
+    eq(e and e[2], 10, "replicate list: units")
+    eq(e and e[3], 65, "replicate list: lowest unit buyout")
+    eq(e and e[5], 2, "replicate list: listings")
+    eq(e and table.concat({ e[6] or "-", e[7] or "-", e[8] or "-", e[9] or "-" }, ","), "0,4,6,0", "replicate list: bands")
+    -- Auctionator's report of the same scan a minute later is not read again
+    clock = clock + 60
+    local origRow, reads = H.ScanRow, 0
+    H.ScanRow = function(...) reads = reads + 1; return origRow(...) end
+    SD.Run(full({ { 100, 9, 10, 3 } }))
+    H.ScanRow = origRow
+    eq(reads, 0, "the same scan a minute later is not read again")
+    eq(#ringOf(100), 1, "nor stored")
+    -- closing the AH ends a read of the list
+    clock = clock + HOUR
+    local queue = {}
+    SD.after, SD.BATCH = function(fn) queue[#queue + 1] = fn end, 2
+    A.Events.Dispatch("REPLICATE_ITEM_LIST_UPDATE")
+    if queue[1] then table.remove(queue, 1)() end
+    ah = nil
+    while #queue > 0 do table.remove(queue, 1)() end
+    eq(#ringOf(100), 1, "AH closed mid read: nothing stored")
+    eq(SD.state.running, false, "AH closed mid read: the read ends")
+    ah = "faction"
+    SD.after, SD.BATCH = function(fn) fn() end, origBatch
+    list = {}
+    A.Events.Dispatch("REPLICATE_ITEM_LIST_UPDATE")
+    eq(SD.state.running, false, "an empty list: no read")
+    C_AuctionHouse = nil
+    A.Events.Dispatch("REPLICATE_ITEM_LIST_UPDATE")
+    eq(SD.state.running, false, "no replicate API: no read")
+    C_AuctionHouse = savedCAH
+  end
 
   -- ## listen only: no source file calls ReplicateItems
   local bad = {}

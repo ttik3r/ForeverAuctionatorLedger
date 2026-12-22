@@ -2165,7 +2165,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Loaded"] = "已載入"
   L["Disabled"] = "已停用"
   L["Required. Prices, price history and Auctionator Lists."] = "必要。價格、價格歷史和Auctionator 清單。"
-  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] = "可選。訓練師的技能要求和費用、技能提升顏色、你的分身已學會的配方，以及你追蹤路線所需的材料。"
+  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. The Ledger sends it the AH prices you see."] = "可選。訓練師的技能要求和費用、技能提升顏色、你的分身已學會的配方，以及你追蹤路線所需的材料。帳本會把你看到的拍賣場價格傳給它。"
   L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] = "可選。你的任務和指南仍需要的物品不會進入出售清單；「帶我去」會把它的箭頭指向配方來源或地圖上的點。"
   L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] = "可選。在它的物品按鈕上顯示出售標記，並為郵件助手提供它的分類。"
   L["Optional. Its rules for the mail helper."] = "可選。為郵件助手提供它的規則。"
@@ -3738,4 +3738,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L[", %s chance"] = "，機率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升機率"
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色無法在拍賣場購買，因此這裡沒有交易。"
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色無法在拍賣場出售，因此製造沒有可顯示的拍賣場利潤。"
 end)
