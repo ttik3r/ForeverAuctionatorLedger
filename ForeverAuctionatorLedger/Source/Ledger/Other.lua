@@ -58,6 +58,7 @@ end
 function O.OwnSet(db)
   local set, full, any = {}, {}, {}
   local function add(c)
+    if U.Unreachable(c) then return end -- no mail or trade can come from it (Hardcore, Self-Found: FAL-649)
     local n = bare(c)
     if not n then return end
     set[n] = true

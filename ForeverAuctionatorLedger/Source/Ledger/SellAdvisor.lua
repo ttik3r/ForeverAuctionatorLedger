@@ -356,8 +356,9 @@ function SA.Context(db, now, ah)
   local deposits = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
   local selfDE = SA.KnowsDisenchant()
   if selfDE == nil then selfDE = (db.canDE or {})[U.Char()] == true end
+  -- selfFound: a Self-Found character cannot use the AH (FAL-649): no item has an AH way
   return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits,
-    waitMark = (db.settings or {}).bagsWaitMark == true, verdict = V.Settings(db.settings) }
+    waitMark = (db.settings or {}).bagsWaitMark == true, verdict = V.Settings(db.settings), selfFound = U.SelfFound() }
 end
 
 -- GetItemInfo of an item (link or id), every value; nothing when the call fails.
@@ -409,7 +410,8 @@ function SA.Evaluate(item, ctx)
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
   if vendor == nil and not item.noValue and id and itemInfo(item) == nil then SA.waiting[id] = true end
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
-  local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
+  local noAH = item.noAH or ctx.selfFound -- bound, or a Self-Found character: no AH way
+  local value = not noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
   -- today's price (Auctionator's current one) and the market value's spread: the median absolute deviation, V x volatility
   local current = vs.priceNow and value and value.value and A.Market.CurrentAt(key, ctx.ah) or nil
   local mad = value and value.value and value.volatility and value.value * value.volatility / 100 or nil
@@ -447,7 +449,7 @@ function SA.Evaluate(item, ctx)
     r.canDE, r.duration = canDE, duration
     if item.noAH then r.bound = true end
     -- the optional "(wait)" mark (settings.bagsWaitMark): vendor today, the usual AH price would pay more (FAL-567)
-    if ctx.waitMark and r.best == "vendor" and not item.noAH and key then
+    if ctx.waitMark and r.best == "vendor" and not noAH and key then
       r.wait = V.WaitMark(r, A.Market.UsualPrice(key, ctx.now, ctx.db, ctx.ah), ctx.cut)
     end
   end

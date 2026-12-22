@@ -48,6 +48,8 @@ local function defaults()
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     canDE = {},        -- [char] = true/false: knows Disenchanting, see Ledger/SellAdvisor
     classes = {},      -- [char] = class file ("MAGE"), recorded at login: names in class colours, see Recorder/Gold
+    selfFound = {},    -- [char] = true: a Self-Found Hardcore character (no AH, mail or trade), see Core/Util (U.SelfFound)
+    hcDead = {},       -- [char] = time a Hardcore character was first seen dead, see Recorder/Gold and DB.MergeCharKeys
     serviceSpells = {}, -- [char][spellID] = true: the conjure, portal, summon and Pick Lock spells it knows, see Recorder/Services
     lockpicking = {},  -- [char] = Lockpicking skill of a character that knows Pick Lock, see Recorder/Services
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
@@ -451,6 +453,7 @@ local CHAR_STORES = {
   { "knownRecipes", unionTrue },
   { "reputation", byDayMax }, -- [faction] = standing: the higher one
   { "cooldowns", byKeyNewer("readyAt") },
+  { "selfFound", eitherTrue }, { "hcDead", laterTime },
 }
 
 function DB.RepairKeys(db)
@@ -594,6 +597,44 @@ local function dayRange(db, c)
   return lo, hi
 end
 
+-- A dead Hardcore character moved to another ruleset (the Hardcore Character Transfer, FAL-649): "First Surname-Hardcore"
+-- plays on as "First Surname-<ruleset>" and never goes back. The Hardcore key joins the other in map only on all of:
+--   - the Hardcore key was seen dead (db.hcDead, Recorder/Gold);
+--   - exactly one key of the same name on another ruleset passes the rest (two do: no guess);
+--   - both have the same class;
+--   - both have a gold or net worth snapshot, and the other key's oldest day is not before the Hardcore key's newest: it
+--     was played only after. A transfer can come weeks after the death, so no CHANGEOVER_DAYS cap.
+-- A key the first-name merge moves onto or away from this run waits for the next run. The Hardcore key's readings are the
+-- earlier ones.
+local function hardcoreTransfers(db, classes, map, later)
+  local dead = type(db.hcDead) == "table" and db.hcDead or {}
+  if next(dead) == nil then return end
+  local others = {} -- [name] = { key on another ruleset, ... }
+  for _, t in ipairs({ "gold", "worth", "inv", "classes" }) do
+    for c in pairs(type(db[t]) == "table" and db[t] or {}) do
+      local n, r = splitChar(c)
+      if n and n ~= "" and r ~= "Hardcore" and A.Util.RulesetName(r) then
+        others[n] = others[n] or {}
+        others[n][c] = true
+      end
+    end
+  end
+  local targets = {}
+  for _, to in pairs(map) do targets[to] = true end
+  for hc in pairs(dead) do
+    local n, r = splitChar(hc)
+    local cls, _, hi = classes[hc], dayRange(db, hc)
+    if r == "Hardcore" and not targets[hc] and map[hc] == nil and type(cls) == "string" and cls ~= "" and hi then
+      local pass, count = nil, 0
+      for c in pairs(others[n] or {}) do
+        local lo = dayRange(db, c)
+        if map[c] == nil and classes[c] == cls and lo and lo >= hi then pass, count = c, count + 1 end
+      end
+      if count == 1 then map[hc], later[hc] = pass, false end
+    end
+  end
+end
+
 local applyKeyMap
 function DB.MergeCharKeys(db, copy)
   local classes = type(db.classes) == "table" and db.classes or {}
@@ -626,6 +667,7 @@ function DB.MergeCharKeys(db, copy)
     end
     if #passing == 1 then map[b], bareLater[b] = passing[1], later end
   end
+  hardcoreTransfers(db, classes, map, bareLater)
   return applyKeyMap(db, map, bareLater, copy)
 end
 
@@ -819,6 +861,7 @@ function DB.MigrateRuleset(db)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   rename("levelUpPlans", byKeyNewer("t"))
   rename("reputation", byDayMax)
+  rename("selfFound", eitherTrue); rename("hcDead", laterTime)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
     local moves = {}
@@ -1301,7 +1344,7 @@ function DB.ApplyData(data)
   AHLEDGER_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "reputation", "placePoints", "canDE", "classes", "selfFound", "hcDead", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed", "listsDropped" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
@@ -1462,6 +1505,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.classes = old.classes or AHLEDGER_DB.classes
+  AHLEDGER_DB.selfFound = old.selfFound or AHLEDGER_DB.selfFound
+  AHLEDGER_DB.hcDead = old.hcDead or AHLEDGER_DB.hcDead
   AHLEDGER_DB.serviceSpells = old.serviceSpells or AHLEDGER_DB.serviceSpells
   AHLEDGER_DB.lockpicking = old.lockpicking or AHLEDGER_DB.lockpicking
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry

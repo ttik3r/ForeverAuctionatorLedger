@@ -129,7 +129,10 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.gold["Corin-Duskmane"], nil, "login: the step renamed the key")
   eq(AHLEDGER_DB.applied.surnameRealmKeys, true, "login: the step is marked")
 
-  -- ## Own-character matching: the alt is still yours after the rename, and its mail pairs with the new key
+  -- ## Own-character matching: the alt is still yours after the rename, and its mail pairs with the new key. The alt is
+  -- on Hardcore, so the character playing is too (from another ruleset it is never yours, FAL-649).
+  local oRuleset = AHLEDGER_DB.lastRuleset
+  AHLEDGER_DB.lastRuleset = "Hardcore"; U.ResetCharCache()
   local function kinds(d)
     local own = A.Other.OwnSet(d)
     return A.Other.Kind({ kind = "mail", source = "To Corin Duskmane: Gold for you" }, own),
@@ -146,6 +149,9 @@ return function(A, eq, fresh, NOW)
   eq(a, "transfer", "after: gold to \"First Surname\" is a transfer"); eq(b, "transfer", "after: from its first name too")
   eq(c, "mail", "after: another surname of that first name is a stranger"); eq(d, "mail", "after: postage stays mail")
   eq(A.Other.IsOwn("Corin Duskmane-Hardcore", A.Other.OwnSet(db)), true, "after: the key itself is one of yours")
+  AHLEDGER_DB.lastRuleset = "PvP"; U.ResetCharCache()
+  eq(A.Other.IsOwn("Corin Duskmane-Hardcore", A.Other.OwnSet(db)), false, "from another ruleset: a Hardcore key is not yours")
+  AHLEDGER_DB.lastRuleset = oRuleset; U.ResetCharCache()
 
   -- ## Follow-up: houses, RP-PvP, the marks
   db = save(); db.sales, db.postings, db.archive = {}, {}, {}
