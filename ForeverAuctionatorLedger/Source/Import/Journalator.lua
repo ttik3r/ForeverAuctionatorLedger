@@ -54,11 +54,12 @@ local function num(v, default)
   return default
 end
 
--- Journalator source {character, realm, faction} -> char, house.
+-- Journalator source {character, realm, faction} -> char, house. The realm is the ruleset ("HC" is Hardcore); a blank
+-- or missing one is "Unknown", the key the repairs fix (never "Name-").
 local function sourceOf(r)
   local s = r.source
   if type(s) ~= "table" or type(s.character) ~= "string" then return nil end
-  local realm = type(s.realm) == "string" and s.realm or "Unknown"
+  local realm = type(s.realm) == "string" and s.realm ~= "" and s.realm or "Unknown"
   realm = A.Util.RulesetName(realm) or realm
   return s.character .. "-" .. realm, realm .. "-" .. (type(s.faction) == "string" and s.faction or "Neutral"), s
 end
