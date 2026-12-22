@@ -3736,4 +3736,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L[", %s chance"] = ", %s de probabilidad"
   L["%d%% to %d%%"] = "del %d%% al %d%%"
   L["Skill-up chance"] = "Probabilidad de subir"
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."
 end)
