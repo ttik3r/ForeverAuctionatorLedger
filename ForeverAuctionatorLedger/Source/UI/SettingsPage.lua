@@ -1524,7 +1524,11 @@ local function buildSections(add, page)
         o:sub(L["Adds (wait) to a My Bags row whose best way today is the vendor but whose usual AH price (the mean of its last 60 days) would pay more after the AH cut and deposit."])
       end })
 
-    b:feature("sellguard")
+    b:feature("sellguard", { fill = function(o)
+      o:key("sellGuardPaid"):check(L["Also cover posts under what I paid"],
+        function() return st().sellGuardPaid == true end, function(v) st().sellGuardPaid = v and true or nil; A.Data.Changed() end)
+      o:note(L["Post also locks when the post pays less than you paid, after the AH cut and deposit: your own cost, else the purchases you still hold, else all your purchases or crafts. No cost known: no lock."])
+    end })
     b:feature("scanspeed")
 
     -- The switch shows in both modes (Vendor drives the Bags Vendor column, tooltips and the verdict); the vendor deals

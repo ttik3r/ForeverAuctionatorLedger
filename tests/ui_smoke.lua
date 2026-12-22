@@ -9736,6 +9736,22 @@ do
     checkNoErrors("undercut setting")
   end
 
+  -- FAL-660: Sell protection's "Also cover posts under what I paid": off by default, a click turns it on, a second off
+  do
+    open("selling", "sellguard")
+    local label = "Also cover posts under what I paid"
+    check(sset.sellGuardPaid == nil, "the paid cover is off by default")
+    local box = checkBox(label)
+    check(box, "the Sell protection card has no '" .. label .. "' check")
+    if box then
+      click(reveal(sp, box), label)
+      check(sset.sellGuardPaid == true, "a click on '" .. label .. "' did not turn it on")
+      click(reveal(sp, box), label .. " again")
+      check(sset.sellGuardPaid == nil, "a second click did not turn it off")
+    end
+    checkNoErrors("paid cover setting")
+  end
+
   -- UI.OpenSettings selects a section and opens a card, and never closes the page
   open("crafting", "crafts")
   check(view.page == "settings" and sp.section == "crafting" and sp.cards.crafts.frame:IsVisible() and sp.cards.crafts.body.f:IsShown(), "OpenSettings did not open Crafting > Crafts")
@@ -11774,6 +11790,38 @@ do
       check(not o:IsShown(), "sell guard: overlay stayed after the AH closed")
       ah:Show(); tickSeconds(0.5)
       check(o:IsShown(), "sell guard: reopening the AH did not lock Post again")
+      -- FAL-660: with "Also cover posts under what I paid" on, a price that clears the vendor but not what you paid keeps
+      -- the cover, worded for what you paid, its tooltip naming the cost and its source; Alt-click passes it and Post posts.
+      -- Off, the vendor floor alone; a cost under the vendor's leaves the vendor wording.
+      local cdb, cv = A.DB.Get(), A.History.VendorPrice(item.itemID, item.hyperlink)
+      local vbe = o.res.breakEven
+      A.Cost.SetOverride(cdb, { itemID = item.itemID }, cv * 10)
+      sf.PriceInput:SetAmount(vbe); tickSeconds(0.5)
+      check(not o:IsShown(), "sell guard: what you paid covered Post with the setting off")
+      cdb.settings.sellGuardPaid = true; tickSeconds(0.5)
+      check(o:IsShown() and o.res.kind == "paid" and (o.text:GetText() or ""):find("Below what you paid: post at", 1, true),
+        "sell guard: no 'Below what you paid' cover at the vendor's break-even under what you paid")
+      if o:IsShown() then
+        check(PG.clickFrame(post) == o and posts == 1, "sell guard: a plain click got past the paid cover")
+        o:GetScript("OnEnter")(o); local t = tipText(); GameTooltip:Hide()
+        check(t:find("Below what you paid", 1, true) and t:find("(manual)", 1, true) and t:find(plain(A.Util.Money(cv * 10)), 1, true),
+          "sell guard: the paid cover's tooltip does not name your cost and its source: " .. t)
+        local pbe = o.res.breakEven
+        sf.PriceInput:SetAmount(pbe); tickSeconds(0.5)
+        check(not o:IsShown(), "sell guard: the paid cover stays at its break-even price")
+        sf.PriceInput:SetAmount(pbe - 1); tickSeconds(0.5)
+        check(o:IsShown() and o.res.kind == "paid", "sell guard: the paid cover is missing a copper under its break-even")
+        PG.setMods(false, false, true); click(o, "sell guard paid cover with Alt"); PG.setMods(); tickSeconds(0.5)
+        check(not o:IsShown(), "sell guard: Alt-click did not pass the paid cover")
+        click(post, "Post after the Alt-click on the paid cover")
+        check(posts == 2, "sell guard: Post after the Alt-click on the paid cover did not post")
+      end
+      A.Cost.SetOverride(cdb, { itemID = item.itemID }, math.floor(cv / 2))
+      sf.PriceInput:SetAmount(1); tickSeconds(0.5)
+      check(o:IsShown() and o.res.kind == "vendor" and (o.text:GetText() or ""):find("Below what a vendor pays", 1, true),
+        "sell guard: a cost under the vendor price did not leave the vendor cover")
+      A.Cost.SetOverride(cdb, { itemID = item.itemID }, nil)
+      cdb.settings.sellGuardPaid = nil
     end
     C_AuctionHouse.PostCommodity = realPost
     sf:SetItem(nil); tickSeconds(0.5)
@@ -11796,6 +11844,14 @@ do
       check(not io_:IsShown(), "sell guard: item form overlay stays at the break-even unit price for 7")
       isf.PriceInput:SetAmount(ibe - 1); tickSeconds(0.5)
       check(io_:IsShown(), "sell guard: item form overlay missing a copper under break-even for 7")
+      -- FAL-660: the paid floor on the item form, for 7 units
+      A.DB.Get().settings.sellGuardPaid = true; A.Cost.SetOverride(A.DB.Get(), { itemID = item.itemID }, vendor * 10)
+      isf.PriceInput:SetAmount(ibe); tickSeconds(0.5)
+      check(io_:IsShown() and io_.res.kind == "paid" and io_.res.paidTotal == vendor * 70,
+        "sell guard: item form: no paid cover for 7 under what you paid")
+      A.Cost.SetOverride(A.DB.Get(), { itemID = item.itemID }, nil); A.DB.Get().settings.sellGuardPaid = nil
+      isf.PriceInput:SetAmount(ibe); tickSeconds(0.5)
+      check(not io_:IsShown(), "sell guard: item form: the paid cover stayed with the setting off")
     end
     isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
     check(not (io_ and io_:IsShown()), "sell guard: item form overlay stayed with no item")
@@ -11834,6 +11890,13 @@ do
     check(ao and ao:IsShown() and PG.clickFrame(apost) == ao, "sell guard: no overlay on Auctionator's Post at 1c")
     aprice = ao and ao.res.breakEven or 1; tickSeconds(0.5)
     check(not (ao and ao:IsShown()), "sell guard: Auctionator overlay stays at the break-even price")
+    -- FAL-660: the paid floor on Auctionator's Selling tab
+    A.DB.Get().settings.sellGuardPaid = true; A.Cost.SetOverride(A.DB.Get(), { itemID = item.itemID }, vendor * 10); tickSeconds(0.5)
+    check(ao and ao:IsShown() and ao.res.kind == "paid" and PG.clickFrame(apost) == ao,
+      "sell guard: no paid cover on Auctionator's Post under what you paid")
+    aprice = ao and ao.res.breakEven or 1; tickSeconds(0.5)
+    check(not (ao and ao:IsShown()), "sell guard: Auctionator paid cover stays at its break-even price")
+    A.Cost.SetOverride(A.DB.Get(), { itemID = item.itemID }, nil); A.DB.Get().settings.sellGuardPaid = nil
     form:Hide(); AuctionatorSellingFrame = nil; tickSeconds(0.5)
     checkNoErrors("sell guard")
   end
