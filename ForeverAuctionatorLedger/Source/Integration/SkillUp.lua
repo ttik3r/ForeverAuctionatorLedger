@@ -10,7 +10,9 @@
 --   SU.Characters() -> { key }: the characters SkillUp saved, in its own key form; SU.Knows(key, spell) -> true or false:
 --     whether it saved the spell as learned by that character (FAL-503).
 -- Requirement and Levels are static data: kept until SkillUp says (Subscribe) that its saved variables finished loading;
--- a "loading" answer is never kept. SU.Version() moves then, so caches built from the answers know to drop them.
+-- a "loading" answer is never kept. SU.Version() moves then, so caches built from the answers know to drop them. A "trainer"
+-- answer is asked again at every callback: SkillUp gives it for a recipe only the other faction's trainers teach until it
+-- has read who they are (QuestieDB), then the recipe item. SU.Version() moves when one changed.
 -- What a character learned changes while you play: Characters and Knows are kept until any Subscribe callback (the next read
 -- asks again), and SU.Stamp() moves then. SU.Parts(spell) (RequiredMaterials, SubComponents; FAL-505) is not dropped per
 -- callback, which fires on every bag change: it is kept PARTS_TTL seconds, and dropped when a recipe is learned or
@@ -19,6 +21,9 @@
 --     SU.RouteHold(itemID) -> need, profession, target: the most units of an item one tracked route needs, or nil.
 --     SU.OnRoutes(fn, wanted): fn() once a callback changed what the routes hold (the bag advice regroups); callbacks come with
 --     every bag change, so while wanted() is false (wanted is optional) they read nothing.
+-- A commodity search's answer (ours, Auctionator's or the AH window's) gives SkillUp the cheapest unit price at which 5 of
+-- other sellers' units are listed (ObservePrices, SkillUp 1.24): for this session it wins over Auctionator's quote in
+-- SkillUp's routes. A "loading" answer holds the prices until SkillUp's next callback.
 local A = FAL
 local SU = {}
 A.SkillUp = SU
@@ -30,7 +35,8 @@ local charsKept, knowsKept, routesKept, dirty, epoch = nil, {}, nil, false, 0
 local PARTS_TTL = 300
 local partsKept, partsVersion, partsAt = {}, 0, 0
 local watch, watchWanted, watchSig -- SU.OnRoutes: the function, its guard, and the holds it last saw
-local watchRoutes, call, chanceOf
+local watchRoutes, call, chanceOf, askRequirement, observe
+local heldPrices -- [itemID] = price ObservePrices answered "loading" to: sent again at the next callback
 
 local function apiOf(root)
   local a = root.API
@@ -48,8 +54,13 @@ local function api()
   return ok and a or nil
 end
 
--- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale. The
--- Working Overtime estimate is the player's choice and talent, so each callback reads it again (one RecipeSkill call).
+local function sameRequirement(a, b)
+  return a and b and a.skill == b.skill and a.source == b.source and a.fee == b.fee and a.recipeItem == b.recipeItem or a == b
+end
+
+-- SkillUp answered "loading" to something: when its Subscribe next fires, the answers are real and ours are stale. A kept
+-- "trainer" answer is asked again (see the top). The Working Overtime estimate is the player's choice and talent, so each
+-- callback reads it again (one RecipeSkill call).
 local function onChange()
   dirty = true
   local changed = false
@@ -58,6 +69,15 @@ local function onChange()
     requirements, levels = {}, {}
     version = version + 1
     changed = true
+  else
+    local moved = false
+    for spell, hit in pairs(requirements) do
+      if hit and hit.source == "trainer" then
+        local out, keep = askRequirement(spell)
+        if keep and not sameRequirement(out, hit) then requirements[spell], moved = out, true end
+      end
+    end
+    if moved then version, changed = version + 1, true end
   end
   if chanceSpell then
     local r = call("RecipeSkill", chanceSpell)
@@ -68,6 +88,11 @@ local function onChange()
   end
   if changed and A.Data and A.Data.Changed then A.Data.Changed() end
   if watch then watchRoutes() end
+  if heldPrices then
+    local p = heldPrices
+    heldPrices = nil
+    observe(p)
+  end
 end
 
 -- Once per API table: a failed Subscribe is not retried on every read.
@@ -113,14 +138,11 @@ function SU.Available() return api() ~= nil end
 -- Moves when SkillUp's answers changed under us (it finished loading): the stamp of caches built from them.
 function SU.Version() return version end
 
--- The learn requirement of a recipe spell: { skill (whole, 1 or more), source ("trainer" or "item"), fee (copper, above 0,
--- a trainer's price only), recipeItem }, or nil (no SkillUp, loading, unknown recipe, a bad answer).
-function SU.Requirement(spell)
-  if type(spell) ~= "number" then return nil end
-  local hit = requirements[spell]
-  if hit ~= nil then return hit or nil end
+-- One RecipeRequirement answer as SU.Requirement gives it (false: no requirement), and whether to keep it (not while
+-- SkillUp is loading, missing or failed).
+function askRequirement(spell)
   local r, why = call("RecipeRequirement", spell)
-  if r == nil and why == "loading" then return nil end
+  if r == nil and why == "loading" then return nil, false end
   local out = false
   local skill = type(r) == "table" and num(r.skill)
   if skill and skill >= 1 and (r.source == "trainer" or r.source == "item") then
@@ -128,7 +150,17 @@ function SU.Requirement(spell)
     out = { skill = math.floor(skill), source = r.source, fee = fee and fee > 0 and math.floor(fee) or nil,
       recipeItem = r.source == "item" and num(r.recipeItem) or nil }
   end
-  if r ~= nil or why == "none" then requirements[spell] = out end
+  return out, r ~= nil or why == "none"
+end
+
+-- The learn requirement of a recipe spell: { skill (whole, 1 or more), source ("trainer" or "item"), fee (copper, above 0,
+-- a trainer's price only), recipeItem }, or nil (no SkillUp, loading, unknown recipe, a bad answer).
+function SU.Requirement(spell)
+  if type(spell) ~= "number" then return nil end
+  local hit = requirements[spell]
+  if hit ~= nil then return hit or nil end
+  local out, keep = askRequirement(spell)
+  if keep then requirements[spell] = out end
   return out or nil
 end
 
@@ -298,7 +330,7 @@ end
 
 -- Forget what is kept (tests; and a profile change would call it).
 function SU.Reset()
-  requirements, levels, pending = {}, {}, false
+  requirements, levels, pending, heldPrices = {}, {}, false, nil
   chanceMul, chanceAdd, chanceSpell = nil, nil, nil
   charsKept, knowsKept, routesKept, dirty = nil, {}, nil, false
   partsKept, partsVersion, partsAt = {}, 0, 0
@@ -322,3 +354,47 @@ end)
 local function onLearned() partsKept = {} end
 A.Events.Register("NEW_RECIPE_LEARNED", onLearned)
 A.Events.Register("LEARNED_SPELL_IN_TAB", onLearned)
+
+-- Live AH prices to SkillUp's routes (see the top). Item searches send nothing: their listings differ by item level and
+-- suffix, and SkillUp keeps one price an item.
+local OBSERVE_ROWS = 50 -- listings read per answer
+local OBSERVE_MIN = 5 -- units: the price sent is the cheapest at which this many of other sellers' units are listed
+local units, avail = {}, {} -- reused per answer: unit price and other sellers' units of each listing read
+
+-- ObservePrices(prices) on its own path: a "loading" answer holds the prices for the next callback and never sets pending
+-- (that drops the static answers, and a price says nothing about them).
+function observe(prices)
+  local a = api()
+  if not a then return end
+  subscribe(a)
+  local ok, r, why = pcall(invoke, a, "ObservePrices", "ForeverAuctionatorLedger", prices)
+  if ok and r == nil and why == "loading" then
+    heldPrices = heldPrices or {}
+    for id, p in pairs(prices) do heldPrices[id] = p end
+  end
+end
+
+-- The cheapest unit price at which OBSERVE_MIN of other sellers' units are listed, among the first OBSERVE_ROWS listings
+-- (in price order): one bait listing of a unit or two never sets the price. None when fewer are listed.
+A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
+  if type(itemID) ~= "number" or not api() then return end
+  local AS = A.AHSearch
+  local ok, n = AS.Call("GetNumCommoditySearchResults", itemID)
+  local k = 0
+  for i = 1, math.min(ok and tonumber(n) or 0, OBSERVE_ROWS) do
+    local okr, r = AS.Call("GetCommoditySearchResultInfo", itemID, i)
+    local unit = okr and type(r) == "table" and num(r.unitPrice)
+    local left = unit and unit > 0 and (tonumber(r.quantity) or 0) - (tonumber(r.numOwnerItems) or 0)
+    if left and left > 0 then
+      k = k + 1
+      local j = k -- insertion by price: the client lists cheapest first, so this rarely moves anything
+      while j > 1 and units[j - 1] > unit do units[j], avail[j] = units[j - 1], avail[j - 1]; j = j - 1 end
+      units[j], avail[j] = unit, left
+    end
+  end
+  local got = 0
+  for i = 1, k do
+    got = got + avail[i]
+    if got >= OBSERVE_MIN then observe({ [itemID] = units[i] }); return end
+  end
+end)

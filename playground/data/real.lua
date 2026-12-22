@@ -100,10 +100,9 @@ local function timed(name, fn, ...)
   return a, b
 end
 
--- The ledger save and its meta: AHLEDGER_DB and AHLEDGER_META, or in a save from a test build of next (FAL-578) FAL_DB
--- and FAL_META, the newer data, which the addon moves back to the AHLEDGER_ names when it loads (Core/Rename.lua).
-local function ledgerDB() return type(FAL_DB) == "table" and FAL_DB or type(AHLEDGER_DB) == "table" and AHLEDGER_DB or nil end -- FAL-571
-local function ledgerMeta() return type(FAL_META) == "table" and FAL_META or type(AHLEDGER_META) == "table" and AHLEDGER_META or nil end -- FAL-571
+-- The ledger save and its meta: AHLEDGER_DB and AHLEDGER_META (the names the .toc lists).
+local function ledgerDB() return type(AHLEDGER_DB) == "table" and AHLEDGER_DB or nil end
+local function ledgerMeta() return type(AHLEDGER_META) == "table" and AHLEDGER_META or nil end
 
 -- Runs the save files in the global environment, as the client does before the addons start. Returns true, or false and
 -- a message (a missing folder or ledger save, a file that does not parse).

@@ -2234,7 +2234,7 @@ local function buildSections(add, page)
         function() return A.History and A.History.Available() end)
       o:gap(6)
       page.addons.skillup = addon("SkillUp Forever", "SkillUpForever",
-        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."])
+        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. The Ledger sends it the AH prices you see."])
       use("useSkillUp", L["Use SkillUp Forever"], function() A.SkillUp.Reset() end)
       o:gap(6)
       page.addons.polestar = addon("Polestar", "Polestar",

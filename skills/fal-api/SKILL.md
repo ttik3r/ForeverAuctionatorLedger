@@ -11,9 +11,9 @@ the saved variables (`AHLEDGER_DB`, `AHLEDGER_META`, `AHLEDGER_BAK`) and the sla
 and change without notice. The API only reads: no call changes the Ledger's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/ForeverAuctionatorLedger/blob/main/docs/api.md).
 
-The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.7 renamed it `FAL` and keeps `AHLedger` as another
-name for the same table through 0.1.7 only, so code written for `AHLedger.API.v1` still works there (FAL-571).
-Write `FAL`, and look it up as `FAL or AHLedger` so a player still on an older Ledger is served too (FAL-571).
+The global was `AHLedger` up to Ledger 0.1.6.1 (FAL-571). 0.1.7 renamed it `FAL` and kept `AHLedger` as another
+name for the same table; 0.1.8 removed `AHLedger` (FAL-574), so code written for `AHLedger.API.v1` alone finds nothing.
+Write `FAL`, and look it up as `FAL or AHLedger` so a player still on a Ledger before 0.1.7 is served too.
 
 ## Setup
 
@@ -126,7 +126,7 @@ knows that the block does not show, not a second copy of it.
 | Mistake | Instead |
 |---|---|
 | A global named after the folder (`ForeverAuctionatorLedger`) | `FAL.API.v1` |
-| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.8 on, `FAL` is missing before 0.1.7 (FAL-571) |
+| `AHLedger.API.v1` alone (FAL-571) | `FAL or AHLedger`: `AHLedger` is gone from 0.1.8 on (FAL-574), `FAL` is missing before 0.1.7 |
 | Days as a number (`30`) or a start time as the period | `"30d"`; anything else means all time |
 | `avgSellPrice`, `profit`, `lastSold` as field names | the names in the table above |
 | Reading `AHLEDGER_DB` or other `FAL` tables | only `FAL.API.v1`; the rest changes without notice |

@@ -937,15 +937,19 @@ return function(A, eq, fresh, NOW)
 
   -- ## Recommended picks through P.Refresh and when Auctionator saw them
   local house = A.ScanDiff.House("faction")
-  db.scanDiff = { [house] = { [761] = { { NOW - 2 * DAY, 5, G }, { NOW, 0 } }, [762] = { { NOW - 2 * DAY, 5, G }, { NOW, 4, G } },
-    [764] = { { NOW - 2 * 3600, 5, G }, { NOW - 3600, 0 } }, [765] = { { NOW - 2 * DAY, 0 }, { NOW - 2 * 3600, 4, G } },
-    [766] = { { NOW - 2 * DAY, 5, G }, { NOW - DAY, 0 } } } }
+  -- "Today" is the player's local day (P.SeenOf), and NOW is local midnight in some zones (00:00 in Los Angeles):
+  -- these checks run at least 3 hours into NOW's local day, so their earlier-today sightings stay in today (FAL-654)
+  local lt = os.date("*t", NOW)
+  local T = NOW + math.max(0, 3 * 3600 - (lt.hour * 3600 + lt.min * 60 + lt.sec))
+  db.scanDiff = { [house] = { [761] = { { T - 2 * DAY, 5, G }, { T, 0 } }, [762] = { { T - 2 * DAY, 5, G }, { T, 4, G } },
+    [764] = { { T - 2 * 3600, 5, G }, { T - 3600, 0 } }, [765] = { { T - 2 * DAY, 0 }, { T - 2 * 3600, 4, G } },
+    [766] = { { T - 2 * DAY, 5, G }, { T - DAY, 0 } } } }
   -- the game has no os library, only date and time (FAL-387)
   local realOs = os
   os = nil
   local okSeen, seen = pcall(function()
-    local f = P.SeenOf(db, "faction", NOW)
-    return { f(761), f(762), f(764), f(765), f(766), f(763), P.SeenOf(db, "faction", NOW + 30)(762) }
+    local f = P.SeenOf(db, "faction", T)
+    return { f(761), f(762), f(764), f(765), f(766), f(763), P.SeenOf(db, "faction", T + 30)(762) }
   end)
   os = realOs
   eq(okSeen, true, "SeenOf runs without the os library, as in the game (" .. tostring(not okSeen and seen or "") .. ")")
@@ -956,14 +960,14 @@ return function(A, eq, fresh, NOW)
   eq(seen[5], nil, "sold out yesterday: not today's news, Auctionator's price stands")
   eq(seen[6], nil, "never scanned: unknown"); eq(seen[7], 30, "seconds since the sighting")
   DM.Quality = function() return steady end -- restored below
-  local picked = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
+  local picked = P.Refresh(db, T, { char = char, settings = db.settings, range = "30d", gold = 5000000,
     picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 } } end })
   local got
   for _, a in ipairs(picked.actions) do if a.itemID == 762 then got = a end end
   eq(got ~= nil and got.source, "picks", "Refresh reads the picks into the plan"); eq(got and got.seen, 0, "with when Auctionator saw them")
   local function refreshAt(invest, extra)
     db.settings.planInvest = invest
-    local res = P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
+    local res = P.Refresh(db, T, { char = char, settings = db.settings, range = "30d", gold = 5000000,
       picks = function() return { { itemID = 762, itemName = "Pick", current = 6000 }, { itemID = 764, itemName = "Gone", current = 6000 } } end,
       searched = extra })
     db.settings.planInvest = nil
