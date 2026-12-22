@@ -337,6 +337,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   -- Import/Profiteer.lua
   L["Forever Profiteer's ledger is not loaded. Enable Forever Profiteer for this character and /reload."] = "未載入 Forever Profiteer 的帳本。請為此角色啟用 Forever Profiteer 並 /reload。"
   L["%d sales, %d purchases, %d postings, %d failures, %d other gold added. Skipped %d already imported, %d already recorded, %d unusable."] = "新增 %d 筆售出、%d 筆購買、%d 筆上架、%d 筆失敗、%d 筆其他金幣。略過 %d 筆已匯入、%d 筆已記錄、%d 筆無法使用。"
+  L["Skipped %d day totals from XE (a sum per day, not single entries)."] = "略過 %d 筆來自 XE 的每日合計（每天一個總數，不是單筆紀錄）。"
   L["Forever Profiteer import done: %s"] = "Forever Profiteer 匯入完成：%s"
   L["Forever Profiteer import is already running."] = "Forever Profiteer 匯入已在執行中。"
   L["Forever Profiteer import failed: %s"] = "Forever Profiteer 匯入失敗：%s"

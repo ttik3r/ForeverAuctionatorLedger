@@ -6,8 +6,9 @@
 -- ("other": unexplained change after an addon restriction, or "Unattributed": a change no recorder explains, with
 -- `detail` = what was open: a facility ("Bank", "Guild bank", "Barber", "Stable master") or the NPC's name; or a big
 -- spend with its own name: "Dual spec", "Mount: <item>").
--- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
--- characters (gold moving between your characters is not income). Net worth is unaffected.
+-- "transfer": Kind() reports it for a mail or trade whose counterparty is one of your own characters (gold moving
+-- between your characters is not income); stored only by the Forever Profiteer import, for mail its sync marks as
+-- between your characters without the name. Net worth is unaffected.
 local A = FAL
 local L = A.L
 local U = A.Util

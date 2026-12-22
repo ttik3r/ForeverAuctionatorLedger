@@ -337,6 +337,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   -- Import/Profiteer.lua
   L["Forever Profiteer's ledger is not loaded. Enable Forever Profiteer for this character and /reload."] = "Журнал Forever Profiteer не загружен. Включите Forever Profiteer для этого персонажа и выполните /reload."
   L["%d sales, %d purchases, %d postings, %d failures, %d other gold added. Skipped %d already imported, %d already recorded, %d unusable."] = "Добавлено продаж %d, покупок %d, лотов %d, неудач %d, другого золота %d. Пропущено: уже импортировано %d, уже записано %d, непригодных %d."
+  L["Skipped %d day totals from XE (a sum per day, not single entries)."] = "Пропущено дневных итогов из XE: %d (сумма за день, а не отдельные записи)."
   L["Forever Profiteer import done: %s"] = "Импорт Forever Profiteer завершён: %s"
   L["Forever Profiteer import is already running."] = "Импорт Forever Profiteer уже выполняется."
   L["Forever Profiteer import failed: %s"] = "Ошибка импорта Forever Profiteer: %s"
