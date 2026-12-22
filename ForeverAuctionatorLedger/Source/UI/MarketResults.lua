@@ -49,7 +49,7 @@ end
 local COLS = {
   { key = "ilvl", title = L["iLvl"], w = 34, prio = 6, tip = L["Item level, or of the gear variant in a row."] },
   { key = "price", title = L["Price"], w = 62, prio = 1, tip = L["The price now, from the latest scan"] },
-  { key = "normal", title = L["Market value"], w = 62, prio = 7, tip = L["Market value: the 14-day median of the daily prices"] },
+  { key = "normal", title = L["Market value"], w = 62, prio = 7, tip = L["Market value: the 14-day median of the daily prices, or their median since a price step"] },
   { key = "listed", title = L["Listed"], w = 40, prio = 5, tip = L["Units on the AH at the latest scan"] },
   { key = "change24", title = L["24h"], w = 46, prio = 8, tip = L["Price change against the last priced day before it"] },
   { key = "change", title = L["Change"], w = 46, prio = 2, range = true, tip = L["Price change over the range: green up, red down"] },
@@ -565,7 +565,7 @@ function UI.CreateMarketResults(parent, mv)
     d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
     d.noBlackwater = mv.ah == "blackwater" and d.price == nil -- no Blackwater price to show: the row's tooltip says so
     d.pinned = pinnedSet[item.key] == true
-    -- the latest scan's listed units, and the normal price (the 14-day median, only with enough days behind it)
+    -- the latest scan's listed units, and the normal price (the market value, only with enough days behind it)
     d.listed = #hist > 0 and hist[#hist].available or nil
     return d
   end

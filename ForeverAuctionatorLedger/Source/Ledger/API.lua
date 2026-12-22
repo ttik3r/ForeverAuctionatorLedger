@@ -102,9 +102,9 @@ function V1.GetPostHint(item)
   return call(item, "all", function(db, it) return IS.Hint(db, it, time()) end)
 end
 
--- Market value of an item: the median of daily closes over the last 14 days (own candles, else
--- Auctionator's daily low; Auctionator's current price under 3 days of data). An item link prices its own version
--- (History.DBKeyForItem: a random-suffix version's price key). Returns
+-- Market value of an item: the median of daily closes over the last 14 days, or of the latest days after a price step
+-- (Market.ComputeValue; own candles, else Auctionator's daily low; Auctionator's current price under 3 days of data).
+-- An item link prices its own version (History.DBKeyForItem: a random-suffix version's price key). Returns
 -- copper, { source ("median"|"current"|"thin"), days, volatility (% of the value, or nil),
 -- volume (median listed quantity per day, or nil) }, or nil without any price.
 function V1.GetMarketValue(item)

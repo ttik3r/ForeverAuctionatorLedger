@@ -495,7 +495,7 @@ end
 function builders.marketLowest(S, Mk, cfg, now) return T.AHLowestText(S.ahLowest, now, Mk) end
 
 -- "Blackwater | 12g (median 11g, 2d ago)": the price the item has at the other auction house, labelled by that house's name,
--- with its 14-day median and how old the price is (the age only when it is not today's). o = T.OtherAHFor result.
+-- with its market value and how old the price is (the age only when it is not today's). o = T.OtherAHFor result.
 local function ahName(ah) return A.SniperDetail.AHName(ah) end
 function T.OtherAHText(o)
   if not (o and o.price and o.price > 0) then return nil end
@@ -1174,7 +1174,7 @@ function T.DEAH(cfg)
 end
 
 -- The item's price at the other auction house (the faction AH when Blackwater is the one in use, else Blackwater) with its
--- 14-day median there and the age of the price in days: { ah, price, median, age }, nil without a price there.
+-- market value there and the age of the price in days: { ah, price, median, age }, nil without a price there.
 function T.OtherAHFor(itemID, dbKey, now)
   local key = dbKey or (itemID and tostring(itemID))
   if not key then return nil end

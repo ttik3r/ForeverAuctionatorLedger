@@ -9,7 +9,7 @@
 --     world) over Find loot (what you looted, searched by name; with the Classic drop data, items you never looted),
 --     and the detail of the picked mob (its loot and its runs) or item (who drops it, you and Classic data).
 --   Materials: every herb, ore, leather, cloth, fish and elemental in Auctionator's price database, looted by you or not:
---     price, normal (14-day median), price against normal, 24h change, 7d trend, sold a day, the gold a day it makes and a
+--     price, normal (market value), price against normal, 24h change, 7d trend, sold a day, the gold a day it makes and a
 --     Confidence, by gold a day. Chips pick one kind; Watch these puts the items on the Market watchlist, a group for each kind.
 -- A right-click on a place row adds Guide me there while Polestar can guide and the place has a recorded map point
 -- (Ledger/PlacePoints.lua, FAL-506).

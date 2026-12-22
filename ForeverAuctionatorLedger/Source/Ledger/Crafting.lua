@@ -32,7 +32,7 @@ function C.NamedSources(list)
   return names
 end
 -- Materials are priced at what you would pay now (current price first); the product at the lower of its
--- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
+-- market value (a robust median of recent days, so one dear listing does not decide the profit) and Auctionator's
 -- current price (what it sells for today when the market has dropped), see C.SellChain. The Crafts list prices
 -- the product with DealMath instead (C.Breakdown's opts.market).
 C.BUY_ORDER = { "auctionator", "market", "cost", "candle", "vendor" }

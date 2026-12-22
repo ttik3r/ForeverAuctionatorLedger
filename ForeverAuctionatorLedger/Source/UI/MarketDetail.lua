@@ -48,7 +48,7 @@ function UI.CreateMarketDetail(parent, mv)
   local changeFS = S.Text(head, S.FONT)
   det.nameFS, det.priceFS, det.changeFS = nameFS, priceFS, changeFS
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
-  -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
+  -- Market value line: the market value (Market.ComputeValue), volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
   det.valueFS = valueFS
   valueFS:SetJustifyH("LEFT")
@@ -347,7 +347,7 @@ function UI.CreateMarketDetail(parent, mv)
         local hist = M.ItemStats(M.ItemRecords(db, item, nil, base, UI.state.char, mv.Extra())).avgSell
         if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
         local okV, mv14 = pcall(M.ValueOf, item.key, now, db, mv.ah)
-        local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
+        local mkt = okV and mv14 and mv14.value or price(item) -- market value (ValueOf)
         if mkt then refs[#refs + 1] = { label = L["Mkt"], v = mkt, key = "gold" }; extend(mkt) end
       end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)
