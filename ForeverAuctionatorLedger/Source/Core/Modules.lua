@@ -96,12 +96,24 @@ end
 function M.Def(key) return BY_KEY[key] end
 function M.Label(key) return BY_KEY[key] and BY_KEY[key].label or tostring(key) end
 
--- True unless the module is switched off. A missing setting (fresh save, reset), a key that is not a module and a
--- database that is not ready all read as on.
+-- What a Self-Found character cannot do (FAL-649: no AH, no mail to or from players, no trade): these modules read as
+-- off on it, whatever the account's switch says, and the switch is left as it is for the other characters.
+local SELF_FOUND_OFF = { sniper = true, ahpanel = true, sellguard = true, shopping = true, mailhelper = true }
+
+-- True unless the module is switched off, or this character cannot use it (M.Blocked). A missing setting (fresh save,
+-- reset), a key that is not a module and a database that is not ready all read as on.
 function M.On(key)
+  if SELF_FOUND_OFF[key] and A.Util.SelfFound() then return false end
   local s = settings()
   local t = s and s.modules
   return not (type(t) == "table" and t[key] == false)
+end
+
+-- Why this character cannot use the module (its Settings card says so), or nil.
+function M.Blocked(key)
+  if SELF_FOUND_OFF[key] and A.Util.SelfFound() then
+    return L["Off: this character is Self-Found and cannot use the auction house, mail or trade."]
+  end
 end
 
 -- True when at least one of the modules is on: the test of work several modules share (it runs while any needs it).

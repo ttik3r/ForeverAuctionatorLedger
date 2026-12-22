@@ -398,23 +398,25 @@ function RS.SkillUpKnows(db, char, spell)
   return key ~= nil and A.SkillUp.Knows(key, spell) == true
 end
 
--- true when SkillUp Forever says some character learned the spell.
+-- true when SkillUp Forever says some character learned the spell (not one this character can share nothing with,
+-- Util.Unreachable: FAL-649).
 function RS.SkillUpAnyKnows(db, spell)
-  for _, key in pairs(RS.SkillUpChars(db).toSU) do
-    if A.SkillUp.Knows(key, spell) == true then return true end
+  for c, key in pairs(RS.SkillUpChars(db).toSU) do
+    if not A.Util.Unreachable(c) and A.SkillUp.Knows(key, spell) == true then return true end
   end
   return false
 end
 
 -- Your characters the summary asks about: those with a profession reading or a known recipe, and SkillUp Forever's
--- (RS.SkillUpChars), sorted.
+-- (RS.SkillUpChars), sorted. Not those this character can share nothing with (Util.Unreachable: the other side of the
+-- Hardcore line, Self-Found).
 function RS.Chars(db)
   local set, out = {}, {}
   for _, store in ipairs({ db.profSkill, db.knownRecipes }) do
     if type(store) == "table" then for c in pairs(store) do if type(c) == "string" then set[c] = true end end end
   end
   for c in pairs(RS.SkillUpChars(db).toSU) do set[c] = true end
-  for c in pairs(set) do out[#out + 1] = c end
+  for c in pairs(set) do if not A.Util.Unreachable(c) then out[#out + 1] = c end end
   table.sort(out)
   return out
 end

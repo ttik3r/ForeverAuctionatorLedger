@@ -86,7 +86,8 @@ end
 -- GetRealmName() with "" and UnitName("player") with only the first name, which would record
 -- "Aldric-" (or "Aldric-Stonehand") instead of "Aldric Stonehand-PvP". The last good answer is cached for the session and
 -- saved in the DB (lastChar / lastRealm), so a /reload starts with it too.
-local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Alliance" }
+local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Alliance", ruleset = "PvP" (the client's last answer) }
+local world, worldChar -- U.Unreachable's view of this character ("main", "hardcore" or "self"); nil: work it out again
 
 local function filled(s) return type(s) == "string" and s ~= "" end
 
@@ -95,6 +96,7 @@ local function persist()
   if type(db) ~= "table" then return end
   local changed = db.lastChar ~= good.char or db.lastRealm ~= good.realm
   if changed then
+    world = nil
     -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known,
     -- and the relink tie those records to their postings after it
     if type(db.applied) == "table" then
@@ -194,6 +196,7 @@ function U.KnownRuleset()
     found = U.RulesetName(realm)
   end
   if found then
+    if good.ruleset ~= found then good.ruleset, world = found, nil end
     if type(db) == "table" and db.lastRuleset ~= found then
       db.lastRuleset = found
       if type(db.applied) == "table" then
@@ -204,6 +207,116 @@ function U.KnownRuleset()
     return found
   end
   return type(db) == "table" and U.RulesetName(db.lastRuleset) or nil
+end
+
+-- ## Hardcore (FAL-649)
+-- Hardcore is a world of its own: nothing moves between it and the other rulesets (no mail, trade or AH in common), and
+-- a Self-Found character (Hardcore only, chosen at creation, turned off for good at an Apprentice Watcher) cannot mail
+-- other players, trade or use the AH at all. Every Hardcore check asks U.IsHardcore first, so nothing of it runs on another
+-- ruleset. A character's side is its key's realm part: "Anna Smith-Hardcore" is Hardcore, "Anna Smith-PvP" (any other
+-- ruleset) is not, and a key whose realm is no ruleset (an old key the load repairs have not reached) is on neither.
+function U.IsHardcore() return (good.ruleset or U.KnownRuleset()) == "Hardcore" end
+
+local sides = {} -- [char key] = "hardcore" | "main" | false, worked out once per key
+local function sideOf(c)
+  local s = sides[c]
+  if s == nil then
+    local r = U.RulesetName(c:match("^.*%-(.-)$"))
+    s = r == "Hardcore" and "hardcore" or r and "main" or false
+    sides[c] = s
+  end
+  return s
+end
+
+-- Self-Found: the game's own call when the client has it (C_PlayerInfo.IsSelfFoundActive, as on Classic Era), else the
+-- Self-Found Adventurer buff (spell 431567, in the client since 1.60.1). nil when neither can be read.
+local SELF_FOUND_SPELL = 431567
+local function readSelfFound()
+  if type(C_PlayerInfo) == "table" and type(C_PlayerInfo.IsSelfFoundActive) == "function" then
+    local ok, v = pcall(C_PlayerInfo.IsSelfFoundActive)
+    if ok and U.Readable(v) and type(v) == "boolean" then return v end
+  end
+  if type(C_UnitAuras) == "table" and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
+    local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, SELF_FOUND_SPELL)
+    if ok and U.Readable(aura) then return aura ~= nil end
+  end
+  if type(UnitBuff) == "function" then
+    for i = 1, 40 do
+      local ok, name, _, _, _, _, _, _, _, _, id = pcall(UnitBuff, "player", i)
+      if not ok then return nil end
+      if U.Readable(name) then
+        if name == nil then return false end
+        if U.Readable(id) and id == SELF_FOUND_SPELL then return true end
+      end
+    end
+    return false
+  end
+  return nil
+end
+
+local selfFound -- this character's last read; nil: not read yet
+-- db.selfFound[char] = true for a Self-Found character (DB.lua): the other Hardcore characters leave it out (U.Unreachable)
+local function rememberSelfFound(v)
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  local char = db and U.Char()
+  if not char or char:find("^Unknown%-") then return end
+  if type(db.selfFound) ~= "table" then db.selfFound = {} end
+  db.selfFound[char] = v or nil
+end
+
+-- True when this character is Self-Found. Always false on another ruleset. Unreadable: the saved answer.
+function U.SelfFound()
+  if not U.IsHardcore() then return false end
+  if selfFound == nil then
+    local v = readSelfFound()
+    if v == nil then
+      local db = AHLEDGER_DB
+      local sf = type(db) == "table" and db.selfFound
+      return type(sf) == "table" and sf[U.Char()] == true
+    end
+    selfFound = v
+    rememberSelfFound(v)
+  end
+  return selfFound
+end
+
+-- UNIT_AURA (event, unit): Self-Found read again on a Hardcore character; a change (turned off at an Apprentice Watcher,
+-- or a first read that the login read missed) re-lays out everything the modules gate (A.Modules.Notify).
+function U.RefreshSelfFound(_, unit)
+  if unit ~= "player" or not U.IsHardcore() then return end
+  local v = readSelfFound()
+  if v == nil or v == selfFound then return end
+  local was = selfFound
+  selfFound, world = v, nil
+  rememberSelfFound(v)
+  if was ~= nil and A.Modules then A.Modules.Notify(nil) end
+end
+A.Events.RegisterUnit("UNIT_AURA", "player", U.RefreshSelfFound)
+
+-- True when character c is on the other side of the Hardcore line from this one (a Hardcore key on another ruleset, a
+-- key of another ruleset on Hardcore). The Settings character list leaves those out.
+function U.OtherRuleset(c)
+  if type(c) ~= "string" then return false end
+  local s = sideOf(c)
+  return s ~= false and s ~= (U.IsHardcore() and "hardcore" or "main")
+end
+
+-- True when this character can share nothing with character c: c is on the other side of the Hardcore line, or one of
+-- the two is Self-Found (db.selfFound). Query.IsIgnored leaves those characters out of every total, list and tooltip.
+-- Called per record: the view of this character is worked out once (a key, ruleset or Self-Found change resets it).
+function U.Unreachable(c)
+  if type(c) ~= "string" then return false end
+  if not world then
+    if not U.IsHardcore() then world = "main"
+    elseif U.SelfFound() then world, worldChar = "self", U.Char()
+    else world = "hardcore" end
+  end
+  local s = sideOf(c)
+  if world == "main" then return s == "hardcore" end
+  if world == "self" then return c ~= worldChar end
+  if s == "main" then return true end
+  local sf = type(AHLEDGER_DB) == "table" and AHLEDGER_DB.selfFound
+  return type(sf) == "table" and sf[c] == true
 end
 
 -- Look at the client; remember a complete answer. Returns name, realm (realm "" when unknown).
@@ -525,7 +638,7 @@ A.Events.Register("AUCTION_HOUSE_CLOSED", function() latchedAH = nil end)
 function U.ResetAH() latchedAH = nil end
 
 -- Test hook: forget the cached key.
-function U.ResetCharCache() good = {} end
+function U.ResetCharCache() good, selfFound, world, worldChar = {}, nil, nil, nil end
 
 A.Events.Register("PLAYER_LOGIN", function() U.Refresh() end)
 A.Events.Register("PLAYER_ENTERING_WORLD", function() U.Refresh() end)
