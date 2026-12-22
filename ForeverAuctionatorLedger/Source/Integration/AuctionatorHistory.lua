@@ -460,35 +460,43 @@ local function unitOf(q, buyout)
 end
 local function readRow(scan, i)
   if scan.live then
-    local AH = C_AuctionHouse
-    local _, _, q, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = AH.GetReplicateItemInfo(i - 1)
-    return id, q, unitOf(q, buyout), AH.GetReplicateItemTimeLeft and AH.GetReplicateItemTimeLeft(i - 1)
+    local _, _, q, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = C_AuctionHouse.GetReplicateItemInfo(i - 1)
+    return id, q, unitOf(q, buyout)
   end
   local row = scan.data[i]
   if scan.family == "full" then
     local info = row.replicateInfo
-    return info[17], info[3], unitOf(info[3], info[10]), row.timeLeft
+    return info[17], info[3], unitOf(info[3], info[10])
   end
   return row.itemKey.itemID, row.totalQuantity, row.minPrice
 end
 
--- Time-left band 1..4 (short, medium, long, very long) of the client's Enum.AuctionHouseTimeLeftBand value
--- (Short = 0 when the enum is missing); nil for anything else.
-local function bandOf(v)
-  if type(v) ~= "number" then return nil end
+-- Row i of a scan (H.RegisterForScanComplete, H.ReplicateList): itemID, units listed, lowest unit price (nil when
+-- none), or nil when the row can't be read (changed shape, secret values).
+function H.ScanRow(scan, i)
+  local ok, id, q, p = pcall(readRow, scan, i)
+  if not (ok and readable(id) and readable(q) and readable(p)) then return nil end
+  if type(id) ~= "number" or type(q) ~= "number" or q < 0 then return nil end
+  return id, q, (type(p) == "number" and p > 0) and p or nil
+end
+
+local function timeLeftOf(scan, i)
+  if scan.live then
+    local get = C_AuctionHouse.GetReplicateItemTimeLeft
+    return get and get(i - 1)
+  end
+  return scan.family == "full" and scan.data[i].timeLeft or nil
+end
+
+-- Time-left band 1..4 (short, medium, long, very long) of listing row i of a full scan (Auctionator's rows or the
+-- replicate list), from the client's Enum.AuctionHouseTimeLeftBand value (Short = 0 when the enum is missing); nil
+-- for a browse row, an unknown value or a secret one. A separate read, so callers ask only for the rows they keep.
+function H.ScanBand(scan, i)
+  local ok, v = pcall(timeLeftOf, scan, i)
+  if not (ok and type(v) == "number" and readable(v)) then return nil end
   local E = Enum and Enum.AuctionHouseTimeLeftBand
   local b = v - (E and type(E.Short) == "number" and E.Short or 0) + 1
   return (b >= 1 and b <= 4 and b % 1 == 0) and b or nil
-end
-
--- Row i of a scan (H.RegisterForScanComplete, H.ReplicateList): itemID, units listed, lowest unit price (nil when
--- none), time-left band (1..4, a listing's row only, nil when unknown), or nil when the row can't be read (changed
--- shape, secret values).
-function H.ScanRow(scan, i)
-  local ok, id, q, p, tl = pcall(readRow, scan, i)
-  if not (ok and readable(id) and readable(q) and readable(p)) then return nil end
-  if type(id) ~= "number" or type(q) ~= "number" or q < 0 then return nil end
-  return id, q, (type(p) == "number" and p > 0) and p or nil, readable(tl) and bandOf(tl) or nil
 end
 
 local function replicateCount()

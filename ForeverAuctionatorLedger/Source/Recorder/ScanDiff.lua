@@ -390,7 +390,7 @@ function SD.Run(scan)
     local last = math.min(i + SD.BATCH - 1, n)
     local j = i
     while j <= last do
-      local id, q, p, band = H.ScanRow(scan, j)
+      local id, q, p = H.ScanRow(scan, j)
       if id and tracked[id] then
         local a = agg[id]
         if not a then
@@ -402,7 +402,8 @@ function SD.Run(scan)
         if p and (not a.p or p < a.p) then a.p = p end
         if full then
           a.l = a.l + 1
-          if a.b and band then a.b[band] = a.b[band] + q else a.b = nil end
+          local band = a.b and H.ScanBand(scan, j)
+          if band then a.b[band] = a.b[band] + q else a.b = nil end
         end
       end
       j = j + 1

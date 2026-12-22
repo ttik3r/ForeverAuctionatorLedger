@@ -392,13 +392,14 @@ return function(A, eq, fresh, NOW)
 
     -- the band of a row follows the client's enum
     local fullRow = { family = "full", data = { { replicateInfo = { [3] = 4, [10] = 400, [17] = 56 }, timeLeft = 2 } } }
-    eq(select(4, H.ScanRow(fullRow, 1)), 3, "replicate row: band 2 (Long) is the third band")
+    eq(H.ScanBand(fullRow, 1), 3, "replicate row: band 2 (Long) is the third band")
     local savedEnum = Enum
     Enum = { AuctionHouseTimeLeftBand = { Short = 1, Medium = 2, Long = 3, VeryLong = 4 } }
-    eq(select(4, H.ScanRow(fullRow, 1)), 2, "an enum from 1: band 2 is the second band")
+    eq(H.ScanBand(fullRow, 1), 2, "an enum from 1: band 2 is the second band")
     fullRow.data[1].timeLeft = 9
-    eq(select(4, H.ScanRow(fullRow, 1)), nil, "an unknown band: none")
+    eq(H.ScanBand(fullRow, 1), nil, "an unknown band: none")
     eq(H.ScanRow(fullRow, 1), 56, "and the row still reads")
+    eq(H.ScanBand({ data = { { itemKey = { itemID = 56 }, totalQuantity = 1 } } }, 1), nil, "a browse row: no band")
     Enum = savedEnum
 
     -- Auctionator's full scan rows: { itemID, units, unit buyout, band (0..3, nil = none) }
@@ -424,18 +425,19 @@ return function(A, eq, fresh, NOW)
 
     -- another addon's full scan: the replicate list read on REPLICATE_ITEM_LIST_UPDATE (0-based, as the client)
     reset()
-    local list, savedCAH = {}, C_AuctionHouse
+    local list, savedCAH, timeLefts = {}, C_AuctionHouse, 0
     C_AuctionHouse = {
       GetNumReplicateItems = function() return #list end,
       GetReplicateItemInfo = function(i)
         local r = list[i + 1]
         return "name", 1, r[2], 1, true, 1, "", 0, 0, r[3] * r[2], 0, false, nil, nil, nil, 0, r[1], true
       end,
-      GetReplicateItemTimeLeft = function(i) return list[i + 1][4] end,
+      GetReplicateItemTimeLeft = function(i) timeLefts = timeLefts + 1; return list[i + 1][4] end,
     }
     for i, r in ipairs({ { 100, 4, 70, 1 }, { 100, 6, 65, 2 }, { 200, 2, 90, 3 } }) do list[i] = r end
     for i = 4, 10 do list[i] = { 6000 + i, 1, 1, 3 } end
     A.Events.Dispatch("REPLICATE_ITEM_LIST_UPDATE")
+    eq(timeLefts, 3, "the time left is read for the tracked items' 3 listings only, not the 7 others")
     e = ringOf(100) and ringOf(100)[1]
     eq(e and e[2], 10, "replicate list: units")
     eq(e and e[3], 65, "replicate list: lowest unit buyout")
