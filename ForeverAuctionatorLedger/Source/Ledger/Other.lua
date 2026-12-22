@@ -139,7 +139,7 @@ function O.SourceText(source, kind)
   local head, n = source:match("^(.-) \195\151 (%d+)$")
   local fmt = head and FOLD_TEXT[kind] and FOLD_TEXT[kind][head]
   if fmt then return fmt:format(n) end
-  if kind == "mail" then
+  if kind == "mail" or kind == "transfer" then
     local who = source:match("^Postage to (.+)$")
     if who then return L["Postage to %s"]:format(who == "Unknown" and L["Unknown"] or who) end
     local rest

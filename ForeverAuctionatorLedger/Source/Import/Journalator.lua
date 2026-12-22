@@ -586,10 +586,12 @@ local function insert(db, list, rec, importId)
 end
 
 -- Inserts a plan in batches of BATCH records, one batch per frame. source names the import in the
--- undo log ("journalator" | "tsm"); every inserted record carries imp = the log id.
+-- undo log ("journalator" | "tsm"); every inserted record carries imp = the log id. plan.keys: more keys to keep as
+-- imported, for records already in the save (the Forever Profiteer import's new key for one an older key matched).
 function J.Apply(plan, done, source)
   local db = A.DB.Get()
   db.importedKeys = db.importedKeys or {}
+  for _, key in ipairs(plan.keys or {}) do db.importedKeys[key] = true end
   local queue = {}
   for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other" }) do
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end

@@ -179,14 +179,17 @@ function P.Map(ledger)
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
   local chars = type(ledger) == "table" and type(ledger.chars) == "table" and ledger.chars or {}
   local txs = type(ledger) == "table" and type(ledger.tx) == "table" and ledger.tx or {}
-  local seen, occ, occOld, now = {}, {}, {}, time()
+  local seen, occ, occOld, aliases, now = {}, {}, {}, {}, time()
 
   -- Key = hash of what Profiteer never rewrites (type, time, character, item, a purchase's tier) plus an occurrence
   -- number, so identical entries (three of one item sold to a vendor in the same second) stay distinct. Not the
   -- amount or count: Profiteer settles a purchase at the gold that left (dropping its tiers), joins a stack part bought
   -- a moment later, cuts an old group of non-stacking auctions to one, and folds loot into its last entry (imported
   -- only once it can no longer grow, below). The character is ours: Profiteer respells realms in its keys.
-  -- Second value: the key 0.1.7 saved (amount and count in it), so what it imported still counts as imported.
+  -- Second value: the key 0.1.7 saved (amount and count in it), so what it imported still counts as imported; such a
+  -- hit hands its new key to J.Apply (plan.keys), so the entry stays known once Profiteer rewrites it.
+  -- The occurrence number counts only entries that reach a key: an unusable purchase (price not known) settled later
+  -- shifts a same-time sibling of the same item to #2. Rare (two purchases of one item in one second); left as is.
   -- (from the checked values: a field of the wrong type must not stop the whole import)
   local function newKey(tx, t, char, amount, part)
     local base = table.concat({ "profiteer2", tx.type, t, char, num(tx.itemID) or str(tx.name) or "", part or "" }, "|")
@@ -196,8 +199,9 @@ function P.Map(ledger)
     return J.Hash(base .. "#" .. occ[base]), J.Hash(old .. "#" .. occOld[old])
   end
   local function fresh(key, old)
-    if known[key] or known[old] or seen[key] then stats.dup = stats.dup + 1; return false end
+    if known[key] or seen[key] then stats.dup = stats.dup + 1; return false end
     seen[key] = true
+    if known[old] then aliases[#aliases + 1] = key; stats.dup = stats.dup + 1; return false end
     return true
   end
   -- by item id first: a name the client has not loaded yet is "Item <id>", which no native name matches
@@ -347,7 +351,7 @@ function P.Map(ledger)
   end
   for _, r in ipairs(out.sales) do r._post = links[r] end
 
-  out.stats = stats
+  out.stats, out.keys = stats, aliases
   return out
 end
 

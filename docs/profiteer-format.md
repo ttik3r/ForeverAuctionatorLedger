@@ -43,7 +43,7 @@ ForeverProfiteerDB = {
 - Looted gold is folded into the ledger's last entry while it is a loot entry of the same character within 15 minutes and not synced: `amount`, `n` and `t` grow.
 - Character keys are respelled (realm spellings, a first name to the full name).
 
-The import's key therefore holds only type, time, character (ours), item and a purchase's tier, and a loot entry that is still the ledger's last and under 15 minutes old waits for a later import. Keys saved by 0.1.7 (with the amount and count) still count as imported.
+The import's key therefore holds only type, time, character (ours), item and a purchase's tier, and a loot entry that is still the ledger's last and under 15 minutes old waits for a later import. Keys saved by 0.1.7 (with the amount and count) still count as imported, and such a match saves the entry's new key too (`plan.keys`, written by `J.Apply`), so a later rewrite is still known.
 
 ## Types
 | `type` | Import |

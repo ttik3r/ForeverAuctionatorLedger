@@ -206,6 +206,12 @@ return function(A, eq, fresh, NOW)
   local tin, tout = okS and other(ps, "transfer", 5000), okS and other(ps, "transfer", -7000)
   eq(tin and A.Other.Kind(tin), "transfer", "pf own mail in is a transfer")
   eq(tout and A.Other.Kind(tout), "transfer", "pf own mail out is a transfer")
+  -- the transfer's "To Unknown" reads in the player's language, as a mail's does
+  local L = A.L
+  local toWas, unknownWas = rawget(L, "To %s"), rawget(L, "Unknown")
+  rawset(L, "To %s", "A %s"); rawset(L, "Unknown", "Desconocido")
+  eq(tout and A.Other.SourceText(tout.source, tout.kind), "A Desconocido", "pf transfer source text translated")
+  rawset(L, "To %s", toWas); rawset(L, "Unknown", unknownWas)
   eq(okS and other(ps, "mail", -30) and other(ps, "mail", -30).source, "Postage to Unknown", "pf own postage stays postage")
   eq(okS and other(ps, "mail", 400) and other(ps, "mail", 400).source, "Unknown", "pf synced mail from someone else stays mail")
   -- our own record of that mail claims the synced transfer
@@ -251,6 +257,35 @@ return function(A, eq, fresh, NOW)
   AHLEDGER_DB.importedKeys[A.JImport.Hash("profiteer|quest|" .. (NOW - 500) .. "|" .. C .. "|200||||#1")] = true
   local po = P.Map({ chars = {}, tx = { { type = "quest", t = NOW - 500, char = C, amount = 200 } } })
   eq(po.stats.dup, 1, "pf 0.1.7 key still known"); eq(#po.other, 0, "pf 0.1.7 import not doubled")
+  -- a record matched by its 0.1.7 key gets its new key too, so a later rewrite by Profiteer is still known
+  fresh()
+  local function k017(ty, t, amount, itemID, name, qty, part)
+    return A.JImport.Hash(table.concat({ "profiteer", ty, t, C, amount, itemID or "", name or "", qty or "", part or "" }, "|")
+      .. "#1")
+  end
+  local function old()
+    return { chars = {}, tx = {
+      { type = "sale", t = NOW - 3000, char = C, amount = 1010, itemID = 2589, name = "Linen Cloth", qty = 20, refund = 60,
+        note = "AH cut 0g 0s 50c" },
+      { type = "buy", t = NOW - 2000, char = C, amount = 860, itemID = 2589, name = "Linen Cloth", qty = 8,
+        tiers = { { 100, 5 }, { 120, 3 } }, await = 8 },
+      { type = "deposit", t = NOW - 5000, char = C, amount = 60, itemID = 2589, name = "Linen Cloth", qty = 20, hours = 24 },
+    } }
+  end
+  AHLEDGER_DB.importedKeys = AHLEDGER_DB.importedKeys or {}
+  for _, k in ipairs({ k017("sale", NOW - 3000, 1010, 2589, "Linen Cloth", 20),
+    k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 1), k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 2),
+    k017("deposit", NOW - 5000, 60, 2589, "Linen Cloth", 20) }) do
+    AHLEDGER_DB.importedKeys[k] = true
+  end
+  local pk = P.Map(old())
+  eq(P.NewRecords(pk.stats), 0, "pf 0.1.7 import: nothing new"); eq(pk.stats.dup, 4, "pf 0.1.7 keys all known")
+  eq(count(AHLEDGER_DB.importedKeys), 4, "pf map writes no key")
+  P.Import(old())
+  local settled = old()
+  settled.tx[2].amount, settled.tx[2].tiers = 850, nil
+  local pk2 = P.Map(settled)
+  eq(P.NewRecords(pk2.stats), 0, "pf purchase settled after a 0.1.7 import not added again")
 
   -- XE's day totals (Profiteer's /fp importxe: a day's sum per source and item, at noon) are skipped and counted;
   -- XE's single records import
