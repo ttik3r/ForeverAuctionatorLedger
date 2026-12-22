@@ -4,7 +4,7 @@
 --
 -- Pure mapping (offline tests), applied through the Journalator importer's batch writer, so every import shares dedupe
 -- keys and the undo log. Re-running imports nothing new: every record carries src = "profiteer" and a key (a hash of
--- the fields Profiteer does not change after it logs an entry), kept in AHLEDGER_DB.importedKeys.
+-- the fields Profiteer never rewrites after it logs an entry), kept in AHLEDGER_DB.importedKeys.
 local A = FAL
 local L = A.L
 local J = A.JImport
@@ -70,6 +70,13 @@ function P.Cut(note)
     found = true
   end
   return found and total or nil
+end
+
+-- The AH cut of a sale whose mail brought net (gross - cut, deposit back taken off) and whose cut is not noted: the
+-- learned cut (faction AH: the AH is not known either), rounded. nil for no gold.
+function P.EstimatedCut(net)
+  if not (type(net) == "number" and net > 0) then return nil end
+  return math.floor(net / (1 - A.Util.Cut(nil)) + 0.5) - net
 end
 
 -- A purchase whose price Profiteer never had: read from its mail alone, which gives a stackable's count as its cost.
@@ -157,7 +164,7 @@ end
 
 -- ledger: Profiteer's ledger table ({ tx = { entries }, chars = { [key] = { faction } } }).
 -- Returns a plan: { postings, sales, purchases, failures, other (arrays, time ascending), stats = { sales, purchases,
--- postings, failures, other = { [kind] = n }, dup, native, invalid } }. Does not touch the database.
+-- postings, failures, other = { [kind] = n }, dup, native, invalid, xeDays } }. Does not touch the database.
 function P.Map(ledger)
   local db = A.DB.Get()
   local known = db.importedKeys or {}
@@ -167,23 +174,34 @@ function P.Map(ledger)
   local native = J.NativeIndex(db, notProfiteer)
   local nativeOther = J.OtherIndex(db, notProfiteer)
   local loots = lootTimes(db)
-  local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0, other = {} }
+  local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0, xeDays = 0,
+    other = {} }
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
   local chars = type(ledger) == "table" and type(ledger.chars) == "table" and ledger.chars or {}
-  local seen, occ = {}, {}
+  local txs = type(ledger) == "table" and type(ledger.tx) == "table" and ledger.tx or {}
+  local seen, occ, occOld, aliases, now = {}, {}, {}, {}, time()
 
-  -- Key = hash of the fields Profiteer does not change later (not a purchase's seller, which its mail adds) plus an
-  -- occurrence number, so identical entries (three of one item sold to a vendor in the same second) stay distinct.
+  -- Key = hash of what Profiteer never rewrites (type, time, character, item, a purchase's tier) plus an occurrence
+  -- number, so identical entries (three of one item sold to a vendor in the same second) stay distinct. Not the
+  -- amount or count: Profiteer settles a purchase at the gold that left (dropping its tiers), joins a stack part bought
+  -- a moment later, cuts an old group of non-stacking auctions to one, and folds loot into its last entry (imported
+  -- only once it can no longer grow, below). The character is ours: Profiteer respells realms in its keys.
+  -- Second value: the key 0.1.7 saved (amount and count in it), so what it imported still counts as imported; such a
+  -- hit hands its new key to J.Apply (plan.keys), so the entry stays known once Profiteer rewrites it.
+  -- The occurrence number counts only entries that reach a key: an unusable purchase (price not known) settled later
+  -- shifts a same-time sibling of the same item to #2. Rare (two purchases of one item in one second); left as is.
   -- (from the checked values: a field of the wrong type must not stop the whole import)
-  local function newKey(tx, t, amount, part)
-    local base = table.concat({ "profiteer", tx.type, t, tx.char, amount, num(tx.itemID) or "",
+  local function newKey(tx, t, char, amount, part)
+    local base = table.concat({ "profiteer2", tx.type, t, char, num(tx.itemID) or str(tx.name) or "", part or "" }, "|")
+    local old = table.concat({ "profiteer", tx.type, t, tx.char, amount, num(tx.itemID) or "",
       str(tx.name) or "", num(tx.qty) or "", part or "" }, "|")
-    occ[base] = (occ[base] or 0) + 1
-    return J.Hash(base .. "#" .. occ[base])
+    occ[base], occOld[old] = (occ[base] or 0) + 1, (occOld[old] or 0) + 1
+    return J.Hash(base .. "#" .. occ[base]), J.Hash(old .. "#" .. occOld[old])
   end
-  local function fresh(key)
+  local function fresh(key, old)
     if known[key] or seen[key] then stats.dup = stats.dup + 1; return false end
     seen[key] = true
+    if known[old] then aliases[#aliases + 1] = key; stats.dup = stats.dup + 1; return false end
     return true
   end
   -- by item id first: a name the client has not loaded yet is "Item <id>", which no native name matches
@@ -194,7 +212,7 @@ function P.Map(ledger)
     return ok
   end
 
-  for _, tx in ipairs(type(ledger) == "table" and type(ledger.tx) == "table" and ledger.tx or {}) do
+  for _, tx in ipairs(txs) do
     local char, rs, ty, t, amount
     if type(tx) == "table" then
       char, rs = P.Char(tx.char)
@@ -216,16 +234,23 @@ function P.Map(ledger)
         return r
       end
       local qty = math.floor(num(tx.qty) or 1)
-      if ty == "sale" then
+      if tx.xe and type(tx.note) == "string" and tx.note:find("day total$") then
+        -- XE's older days, which Profiteer's /fp importxe brought in as one sum per source and item at noon: not
+        -- single events (a "sale" of a day's units at their summed gold)
+        stats.xeDays = stats.xeDays + 1
+      elseif ty == "sale" then
         local refund = num(tx.refund) or 0
-        local cut = P.Cut(tx.note) or 0
+        local cut = P.Cut(tx.note)
+        -- (Profiteer's sync drops the cut note: the learned cut of what reached the mail, never 0)
+        local est = not cut and tx.synced and P.EstimatedCut(amount - refund) or nil
+        cut = cut or est or 0
         local gross = amount - refund + cut
-        local key = newKey(tx, t, amount)
+        local key, old = newKey(tx, t, char, amount)
         if qty <= 0 or gross <= 0 then stats.invalid = stats.invalid + 1
-        elseif fresh(key) then
-          -- (_ah false: no AH logged and no cut to tell it by, so the sale keeps none)
+        elseif fresh(key, old) then
+          -- (_ah false: no AH logged and no cut noted to tell it by, so the sale keeps none)
           local ah = AH_OF[tx.ah]
-          if ah == nil and cut == 0 then ah = false end
+          if ah == nil and (cut == 0 or est) then ah = false end
           local r = rec({ qty = qty, gross = gross, cut = cut, depositBack = refund, buyer = str(tx.other), key = key,
             _ah = ah })
           if not claim("sale", r, BEFORE, function(n)
@@ -238,8 +263,8 @@ function P.Map(ledger)
         if qty <= 0 or amount <= 0 or noPrice(tx, qty) then stats.invalid = stats.invalid + 1
         else
           for i, part in ipairs(buyParts(tx, qty)) do
-            local key = newKey(tx, t, amount, i)
-            if fresh(key) then
+            local key, old = newKey(tx, t, char, amount, i)
+            if fresh(key, old) then
               local q, price = part.qty, part.price
               local r = rec({ qty = q, price = price, unit = math.floor(price / q), seller = str(tx.other),
                 ah = AH_OF[tx.ah], key = key })
@@ -252,9 +277,9 @@ function P.Map(ledger)
         end
       elseif ty == "deposit" then
         -- (deposits saved before Profiteer 0.5.5 have no count: they can't be told apart or paired)
-        local key = newKey(tx, t, amount)
+        local key, old = newKey(tx, t, char, amount)
         if not num(tx.qty) or qty <= 0 or not num(tx.itemID) then stats.invalid = stats.invalid + 1
-        elseif fresh(key) then
+        elseif fresh(key, old) then
           local r = rec({ qty = qty, deposit = amount, duration = DURATION_OF[tx.hours], state = "imported",
             remaining = 0, key = key, _ah = AH_OF[tx.ah] })
           if not claim("post", r, POST_WINDOW, function(n) return n.qty == qty and n.deposit == amount end) then
@@ -263,27 +288,33 @@ function P.Map(ledger)
           end
         end
       elseif ty == "expired" or ty == "cancelled" then
-        local key = newKey(tx, t, amount)
+        local key, old = newKey(tx, t, char, amount)
         if qty <= 0 then stats.invalid = stats.invalid + 1
-        elseif fresh(key) then
+        elseif fresh(key, old) then
           local r = rec({ qty = qty, kind = ty, key = key, _ah = AH_OF[tx.ah] })
           if not claim("fail", r, BEFORE, function(n) return n.qty == qty and n.kind == ty end, AFTER) then
             out.failures[#out.failures + 1] = r
             stats.failures = stats.failures + 1
           end
         end
+      elseif ty == "loot" and tx == txs[#txs] and not tx.synced and now - t < LOOT_FOLD then
+        -- Profiteer still folds loot into its last entry (not one from another computer): left for a later import,
+        -- so the entry is final when it comes in
       elseif other then
-        local key = newKey(tx, t, amount)
+        local key, old = newKey(tx, t, char, amount)
         if amount <= 0 then stats.invalid = stats.invalid + 1
-        elseif fresh(key) then
-          local kind, signed = other[1], other[2] * amount
+        elseif fresh(key, old) then
+          local kind, signed, source = other[1], other[2] * amount, otherSource(tx)
           local folded = kind == "loot" and (num(tx.n) or 1) > 1
           if J.ClaimOther(nativeOther, char, kind, signed, t)
             or (folded and lootIn(loots[char], t - LOOT_FOLD, t + 60)) then
             stats.native = stats.native + 1
           else
+            -- Gold between your own characters, as Profiteer's sync marks it without the name: a transfer (postage
+            -- stays a cost)
+            if tx.own == true and kind == "mail" and not source:find("^Postage to ") then kind = "transfer" end
             local vendor = kind == "vendor" and num(tx.itemID)
-            out.other[#out.other + 1] = { kind = kind, amount = signed, source = otherSource(tx), char = char,
+            out.other[#out.other + 1] = { kind = kind, amount = signed, source = source, char = char,
               house = base.house, t = t, src = "profiteer", key = key, itemID = vendor or nil,
               itemCount = vendor and num(tx.qty) or nil }
             stats.other[kind] = (stats.other[kind] or 0) + 1
@@ -300,8 +331,13 @@ function P.Map(ledger)
 
   -- Imported postings are always closed (sold, expired, cancelled or imported), never open. The AH Profiteer logged
   -- (its mail's sender, or the AH open at the post) wins over the one J.Pair reads from a sale's cut; a sale with no cut
-  -- noted has none to read.
+  -- noted (0, or estimated) has none to read, so J.Pair does not see it.
+  local cuts = {}
+  for _, r in ipairs(out.sales) do
+    if r._ah == false then cuts[r] = r.cut; r.cut = nil end
+  end
   local links = J.Pair(out.postings, out.sales, out.failures)
+  for r, cut in pairs(cuts) do r.cut = cut end
   for _, list in ipairs({ out.postings, out.sales }) do
     for _, r in ipairs(list) do
       if r._ah ~= nil then r.ah = r._ah or nil end
@@ -315,7 +351,7 @@ function P.Map(ledger)
   end
   for _, r in ipairs(out.sales) do r._post = links[r] end
 
-  out.stats = stats
+  out.stats, out.keys = stats, aliases
   return out
 end
 
@@ -347,8 +383,12 @@ end
 function P.Summary(st)
   local o = 0
   for _, v in pairs(st.other) do o = o + v end
-  return L["%d sales, %d purchases, %d postings, %d failures, %d other gold added. Skipped %d already imported, %d already recorded, %d unusable."]:format(
+  local s = L["%d sales, %d purchases, %d postings, %d failures, %d other gold added. Skipped %d already imported, %d already recorded, %d unusable."]:format(
     st.sales, st.purchases, st.postings, st.failures, o, st.dup, st.native, st.invalid)
+  if (st.xeDays or 0) > 0 then
+    s = s .. " " .. L["Skipped %d day totals from XE (a sum per day, not single entries)."]:format(st.xeDays)
+  end
+  return s
 end
 
 -- Maps ledger and applies it. done(stats) afterwards; done(nil) when it stopped.
