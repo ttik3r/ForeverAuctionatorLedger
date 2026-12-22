@@ -1,23 +1,31 @@
 -- Sell speed from Auctionator's scans (AHL-222). Listen only: the addon never asks the AH for a scan or a search.
--- After each Auctionator full or incremental scan, H.RegisterForScanComplete hands over the scan's rows (per item
--- key: units listed and the lowest unit price; no single listings, no time left). They are read within FRAME_MS of
--- profiler time (at most BATCH rows) per frame
+-- After each Auctionator full or incremental scan, H.RegisterForScanComplete hands over the scan's rows (incremental:
+-- per item key, units listed and the lowest unit price; full: one row per listing with its time left). A full scan
+-- another addon asked for is read from the client's replicate list on REPLICATE_ITEM_LIST_UPDATE (H.ReplicateList,
+-- FAL-73), and that list stops being read when the AH closes. Rows are read within FRAME_MS of profiler time (at most
+-- BATCH rows) per frame
 -- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
--- the outputs of known recipes, then the items your characters hold), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
+-- the outputs of known recipes, then the items your characters hold), one entry { t, units, lowest price, own,
+-- listings, short, medium, long, very long } is added to a ring of the last SD.RING
 -- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
 -- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
--- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
+-- bought or cancelled since the previous entry (Purchases and cancels from the records). listings (full scans only)
+-- is the listing count, and short..very long the units by time-left band (only when every listing of the item had
+-- one). A tracked item missing
 -- from a scan gets { t, 0 } once (sold out or ran out), but only when the scan is whole (SD.WholeScan: its row count
 -- is at least FULL_SHARE of the median of the house's last ROWS_KEEP whole scans of that kind; never with no
--- history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored.
+-- history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored, and
+-- not even read when the last pass at that house stored entries under MIN_GAP ago (Auctionator's report of a full
+-- scan already read from the list).
 -- Size: a house keeps the MAX_ITEMS most recently written rings (longer rings win a tie), RING entries each, about
--- 80 B an entry saved: under 1 MB a house.
+-- 80 B an entry saved (120 B with bands): under 1.5 MB a house.
 --
 -- Signal (SD.Pair; inferred, the scans hold no sales): between two entries MIN_GAP..MAX_GAP apart with units listed
--- before, the drop d = before - after - own counts as cleared units ("floor cleared") when the lowest price rose
+-- before, the drop d = before - after - own - the units of the bands that could have run out in the gap
+-- (SD.Expirable) counts as cleared units ("floor cleared") when the lowest price rose
 -- (or nothing is left), or when it held (within STEADY) and d is more than DROP_SHARE of the units before. Anything
--- else counts 0: a repost (more units, lower price), a lower floor, a small drop. Expired listings look the same
--- as sales, so this ranks items; it is not a sales count.
+-- else counts 0: a repost (more units, lower price), a lower floor, a small drop. Without bands expired listings
+-- look the same as sales, so this ranks items; it is not a sales count.
 -- Speed (SD.Speed, SD.Build): share = sum of cleared / before over the pairs, hours = their summed gaps; turnover =
 -- share / hours, the part of the listed units that clears per hour. It is shrunk toward the median turnover of the
 -- item's class (StatsMore.ClassOf; every item when the class has under CLASS_MIN with enough scans) by PRIOR_HOURS
@@ -42,6 +50,7 @@ SD.RING = 24
 SD.MAX_ITEMS = 500
 SD.MIN_GAP = 5 * 60
 SD.MAX_GAP = 12 * 3600
+SD.BAND_MIN = { 0, 30 * 60, 2 * 3600, 12 * 3600 } -- least time left of each band (short, medium, long, very long)
 SD.STEADY = 0.02
 SD.DROP_SHARE = 0.1
 SD.MIN_PAIRS, SD.MIN_HOURS = 4, 3
@@ -54,7 +63,7 @@ SD.FRESH_DAYS = 7
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
 SD.NOT_ENOUGH = L["Not enough scans"]
 SD.ROWS_KEEP, SD.FULL_SHARE = 5, 0.8
-SD.state = { running = false, pending = nil, passes = 0, lastT = nil }
+SD.state = { running = false, pending = nil, passes = 0, lastT = nil, lastAt = {} }
 SD.version = 0
 
 -- Overridable in tests: after(fn) runs fn on a later frame.
@@ -192,6 +201,10 @@ function SD.Commit(db, house, agg, tracked, now, own, whole)
         end
         if o > 0 then e[4] = o end
       end
+      if a and a.l then
+        e[5] = a.l
+        if a.b then for k = 1, 4 do e[5 + k] = a.b[k] end end
+      end
       if not ring then ring = {}; rings[id] = ring end
       ring[#ring + 1] = e
       while #ring > SD.RING do table.remove(ring, 1) end
@@ -202,13 +215,23 @@ function SD.Commit(db, house, agg, tracked, now, own, whole)
   return added
 end
 
+-- Units of entry a in the time-left bands that could have run out within gap seconds (0 without bands).
+function SD.Expirable(a, gap)
+  if a[6] == nil then return 0 end
+  local n = 0
+  for k = 1, 4 do
+    if SD.BAND_MIN[k] < gap then n = n + (a[5 + k] or 0) end
+  end
+  return n
+end
+
 -- Units cleared between entries a and b, the hours between them and the units before; nil when they are no pair
 -- (too close, too far apart, nothing listed before).
 function SD.Pair(a, b)
   local gap, before = b[1] - a[1], a[2] or 0
   if gap < SD.MIN_GAP or gap > SD.MAX_GAP or before <= 0 then return nil end
   local after, p0, p1 = b[2] or 0, a[3], b[3]
-  local d = before - after - (b[4] or 0)
+  local d = before - after - (b[4] or 0) - SD.Expirable(a, gap)
   local cleared = 0
   if d > 0 then
     if after == 0 or (p0 and p1 and p1 > p0) then cleared = d
@@ -340,32 +363,47 @@ local function finish(st)
 end
 
 -- Read one scan in batches and store it. A scan that arrives during a pass waits for it (only the newest waits).
--- The pass is dropped when the row count changes under it (Auctionator reused the table) or no AH is open.
+-- The pass is dropped when the row count changes under it (Auctionator reused the table), when no AH is open, or,
+-- for the replicate list, when the AH closes. Skipped when the last pass at this house stored entries under
+-- MIN_GAP ago (none of them could be stored).
 function SD.Run(scan)
+  if not scan then return end
   local st = SD.state
   if st.running then st.pending = scan; return end
-  if not (A.DB.ready and scan and (scan.n or 0) > 0) or not A.Modules.On("scanspeed") then return end
+  if not (A.DB.ready and (scan.n or 0) > 0) or not A.Modules.On("scanspeed") then return end
   local ah = U.AH()
   if not ah then return end
   local db, now = A.DB.Get(), time()
   local house = SD.House(ah)
+  if st.lastDb ~= db then st.lastDb, st.lastAt = db, {} end
+  local lastAt = st.lastAt[house]
+  if lastAt and now >= lastAt and now - lastAt < SD.MIN_GAP then return end
   local tracked = SD.Tracked(db, now)
   if not next(tracked) then return end
   st.running = true
+  local full = scan.family == "full"
   local agg, i, n = {}, 1, scan.n
   local function step()
-    if H.ScanRows(scan) ~= n then return finish(st) end
+    if H.ScanRows(scan) ~= n or (scan.live and not U.AH()) then return finish(st) end
     local clock = C_Timer and debugprofilestop
     local stop = clock and clock() + SD.FRAME_MS
     local last = math.min(i + SD.BATCH - 1, n)
     local j = i
     while j <= last do
-      local id, q, p = H.ScanRow(scan, j)
+      local id, q, p, band = H.ScanRow(scan, j)
       if id and tracked[id] then
         local a = agg[id]
-        if not a then a = { q = 0 }; agg[id] = a end
+        if not a then
+          a = { q = 0 }
+          if full then a.l, a.b = 0, { 0, 0, 0, 0 } end
+          agg[id] = a
+        end
         a.q = a.q + q
         if p and (not a.p or p < a.p) then a.p = p end
+        if full then
+          a.l = a.l + 1
+          if a.b and band then a.b[band] = a.b[band] + q else a.b = nil end
+        end
       end
       j = j + 1
       if stop and clock() >= stop then break end
@@ -374,7 +412,10 @@ function SD.Run(scan)
     if i <= n then return SD.after(step) end
     local ok, err = pcall(function()
       local whole = SD.WholeScan(db, house, scan.family or "incremental", n)
-      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP), whole) > 0 and A.Data then A.Data.Changed() end
+      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP), whole) > 0 then
+        st.lastAt[house] = now
+        if A.Data then A.Data.Changed() end
+      end
     end)
     if not ok then A.LogError("scan speed", err) end
     finish(st)
@@ -402,3 +443,8 @@ function SD.Install()
 end
 
 A.OnReady(SD.Install)
+
+-- A full scan another addon (or Auctionator) asked for: the client's replicate list, read only.
+A.Events.Register("REPLICATE_ITEM_LIST_UPDATE", function()
+  if A.DB.ready then SD.Run(H.ReplicateList()) end
+end)

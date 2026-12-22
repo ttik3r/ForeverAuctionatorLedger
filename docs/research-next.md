@@ -321,6 +321,14 @@ Recommended model:
 - Buy list: (after-cut price − cost) × P(sell), using the lower 80% bound for small samples.
 - UI confidence badge: n sold, hours watched, data age; "inferred" when only scan data; low = < 3 sales or < 2 h of scans, stale = > 3 days.
 
+## Scan tap probe (FAL-73)
+
+FALProbe `scan` (listen only) on 1.60.1, 26 AH visits on 11-16 Dec 2026 at a faction AH, Auctionator with autoscan on (every 60 min) and its replicate scan off:
+- The replicate API exists: `ReplicateItems`, `GetNumReplicateItems`, `GetReplicateItemInfo`, `GetReplicateItemTimeLeft`, `GetReplicateItemLink` (also `GetBrowseResults`, `HasFullBrowseResults`).
+- `REPLICATE_ITEM_LIST_UPDATE` fired 0 times: nobody asked for a replicate scan (Auctionator's is off, no other scanning addon). Whether the list reads back to another addon, the client's time-left values and the read cost per row are still open; they need one replicate scan in game.
+- Auctionator's full scan is the browse-based incremental scan: 8 whole runs of 26.8k-30.9k rows, 7.3k items, 39-47 s each; summed 500 rows a frame, 54-62 frames, at most 0.7 ms a frame. Row fields: `itemKey` (`itemID`, `itemLevel`, `itemSuffix`, `battlePetSpeciesID`), `minPrice`, `totalQuantity`, `containsOwnerItem`. No listings, no time left. One run failed (`ScanFailed`), three had only 1-3 rows.
+- So the tap is built for both replicate sources (Auctionator's `FullScan` rows, the client's list on the event) and idle until a replicate scan runs; candles are tagged full or partial from Auctionator's scan-complete events (item 7a), and the sell speed reads the incremental rows without bands (`Recorder/ScanDiff.lua`, docs/design.md "Passive scan tap").
+
 ## Sniper buying speed
 
 Ours: one Scan click = one targeted search for one list item (no loop, no `ReplicateItems` lead list); item buy 1 click (`PlaceBid`), commodity buy 2 clicks with a wait (`Sniper.lua:476, 500`); no fresh search before an item buy; no keybinds or mouse-wheel buying (`Bindings.xml` only toggles the window). Players report Blackwater deals gone in under a second.
