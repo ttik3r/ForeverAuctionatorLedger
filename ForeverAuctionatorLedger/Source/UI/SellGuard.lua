@@ -1,8 +1,9 @@
 -- Sell protection (AHL-214, module `sellguard`): while a post on the AH sell frame (Blizzard's ItemSellFrame or
 -- CommoditiesSellFrame) or on Auctionator's Selling tab would pay less than a vendor after the AH cut and the
--- deposit (Ledger/SellGuard.lua), an overlay of our own sits on that Post button: it dims the button, eats the click
--- and says on one line above it the lowest price that beats the vendor. Alt-click on it unlocks Post until the item,
--- price, quantity or duration changes; the player then presses Post. Nothing here posts, and no Blizzard or
+-- deposit, or (FAL-660, settings.sellGuardPaid) less than what you paid (Ledger/SellGuard.lua), an overlay of our own
+-- sits on that Post button: it dims the button, eats the click and says on one line above it the lowest price that
+-- clears. Alt-click on it unlocks Post until the item, price, quantity or duration changes; the player then presses
+-- Post. Nothing here posts, and no Blizzard or
 -- Auctionator table is written: the overlay is a UIParent frame anchored to the button, the forms are only read
 -- (Auctionator's through History.SaleForm). A key binding or a macro that clicks Post, and Enter in Auctionator's
 -- Price or Quantity box (it posts on its own), are not stopped.
@@ -17,6 +18,7 @@ local SG, U = A.SellGuard, A.Util
 local PERIOD = 0.2
 local KEYS = { "item", "commodity", "auctionator" }
 local overlays, unlocked = {}, {} -- by form key (KEYS); unlocked = the signature of the form Alt-click let through
+local paidMemo -- the last SellGuard.Paid read: { sig, unit, source }
 local driver, hooked, hookedAH
 local run -- below: starts or stops the guard with the AH window and the module
 
@@ -88,16 +90,39 @@ local function deposit(f, vendor, ah)
   return SG.FormulaDeposit(vendor, f.duration or A.SellChance.HORIZON_DURATION, ah, f.qty) or 0
 end
 
--- SellGuard.Check for a form, or nil (no item, no price, no vendor price). An unknown vendor price (the client has not
--- loaded the item: GetItemInfo asks the server) blocks nothing; a read after it arrives has it.
+-- What you paid per unit for the form's item and its source (SellGuard.Paid), with settings.sellGuardPaid on; nil
+-- when off or unknown. Random-suffix gear is its version (the link's "gr:" key). The held units come from the
+-- inventory the addon recorded (at least the units posted); the read is kept while the data, the inventory, the item
+-- and the quantity stay and for 10 s at most (a crafted cost follows the market).
+local function paidFor(f)
+  local db = A.DB.Get()
+  if not (db and (db.settings or {}).sellGuardPaid == true) then return nil end
+  local vk = f.link and A.Versions.Key(A.History.VersionKey(f.link)) or nil
+  local sig = table.concat({ tostring(db), A.Data.version, A.Inventory.Stamp(), f.itemID, vk or "", f.qty,
+    math.floor(time() / 10) }, ":")
+  if not (paidMemo and paidMemo.sig == sig) then
+    local held
+    if db.inv and next(db.inv) ~= nil then held = math.max(A.SniperPicks.Held(f.itemID, db), f.qty) end
+    local unit, source = SG.Paid(db, { itemID = f.itemID, vk = vk }, A.Flips.Matched(db).lots, held)
+    paidMemo = { sig = sig, unit = unit, source = source }
+  end
+  return paidMemo.unit, paidMemo.source
+end
+
+-- SellGuard.Check for a form, or nil (no item, no price, no vendor price and no paid price). An unknown vendor price
+-- (the client has not loaded the item: GetItemInfo asks the server) blocks nothing; a read after it arrives has it.
 local function evaluate(f)
   if not (f.itemID and num(f.price) and f.price > 0) then return nil end
-  local vendor = A.History.VendorPrice(f.itemID, f.link)
-  if not vendor then return nil end
   f.qty = (num(f.qty) and f.qty >= 1) and math.floor(f.qty) or 1
+  local vendor = A.History.VendorPrice(f.itemID, f.link)
+  local paid, source = paidFor(f)
+  if not (vendor or paid) then return nil end
   if not (f.duration and A.Verdict.DURATION_HOURS[f.duration]) then f.duration = nil end
   local ah = U.AH()
-  return SG.Check({ vendor = vendor, price = f.price, qty = f.qty, cut = U.Cut(ah), deposit = deposit(f, vendor, ah) })
+  local res = SG.Check({ vendor = vendor, paid = paid, price = f.price, qty = f.qty, cut = U.Cut(ah),
+    deposit = deposit(f, vendor, ah) })
+  if res then res.paidUnit, res.source = paid, source end
+  return res
 end
 
 local function showTip(o)
@@ -105,10 +130,18 @@ local function showTip(o)
   if not r then return end
   local tip = S.Tip(o, "ANCHOR_TOP")
   if not tip then return end
-  tip:Title(L["Below what a vendor pays"], "red")
-  tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. A vendor pays %s."]:format(
-    U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), "white", true)
-  tip:Line(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), "gold", true)
+  if r.kind == "paid" then
+    tip:Title(L["Below what you paid"], "red")
+    tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. You paid %s each (%s), %s in all."]:format(
+      U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.paidUnit), A.Cost.SOURCE_LABEL[r.source] or "",
+      U.Money(r.paidTotal)), "white", true)
+    tip:Line(L["Post at %s or more each to cover what you paid."]:format(U.Money(r.breakEven)), "gold", true)
+  else
+    tip:Title(L["Below what a vendor pays"], "red")
+    tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. A vendor pays %s."]:format(
+      U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), "white", true)
+    tip:Line(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), "gold", true)
+  end
   tip:Line(L["Changing the item, price, quantity or duration locks Post again."], "white", true)
   tip:Line(L["Keys, macros and Enter in Auctionator still post."], "dim", true)
   tip:Hint("alt", L["post anyway"]):Show()
@@ -148,7 +181,8 @@ local function place(o, f, res)
   local b = f.button
   o.res = res
   local scale, strata, level = b:GetEffectiveScale() / UIParent:GetEffectiveScale(), b:GetFrameStrata(), b:GetFrameLevel() + 10
-  local msg = L["Below what a vendor pays: post at %s or more"]:format(U.Money(res.breakEven))
+  local msg = res.kind == "paid" and L["Below what you paid: post at %s or more"]:format(U.Money(res.breakEven))
+    or L["Below what a vendor pays: post at %s or more"]:format(U.Money(res.breakEven))
   -- the 5 Hz refresh finds it all unchanged almost always: the anchors follow the button by themselves
   if o.placed and o.placed.b == b and o.placed.scale == scale and o.placed.strata == strata and o.placed.level == level
       and o.placed.msg == msg and o.placed.w == o.text:GetStringWidth() and o:IsShown() then

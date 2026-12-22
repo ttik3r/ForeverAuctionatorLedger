@@ -1,5 +1,6 @@
--- Tests for sell protection's rule (Source/Ledger/SellGuard.lua, AHL-214): the post against the vendor after the AH cut
--- and the deposit, and the break-even price the overlay names. The overlay itself is in tests/ui_smoke.lua.
+-- Tests for sell protection's rule (Source/Ledger/SellGuard.lua, AHL-214, FAL-660): the post against the vendor, or what
+-- you paid, after the AH cut and the deposit, and the break-even price the overlay names. The overlay itself is in
+-- tests/ui_smoke.lua.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local SG, V = A.SellGuard, A.Verdict
@@ -67,4 +68,47 @@ return function(A, eq, fresh, NOW)
     if at.below or not under.below then bad = bad or table.concat(c, "/") end
   end
   eq(bad, nil, "break-even clears and a copper less does not")
+
+  -- ## What you paid (FAL-660): a second floor, the higher one binds; the vendor wins a tie
+  r = SG.Check({ vendor = 100, paid = 300, price = 250, cut = 0.05 })
+  eq(r.below, true, "250 pays 238 after the cut, you paid 300"); eq(r.kind, "paid", "the paid floor binds")
+  eq(r.paidTotal, 300, "paid total"); eq(r.vendorTotal, 100, "vendor total kept"); eq(r.breakEven, 315, "break-even covers what you paid")
+  eq(SG.Check({ vendor = 100, paid = 300, price = 315, cut = 0.05 }).below, false, "315 less a 15c cut pays the 300 you paid")
+  r = SG.Check({ vendor = 100, paid = 60, price = 104, cut = 0.05 })
+  eq(r.kind, "vendor", "the vendor floor wins when it is higher"); eq(r.below, true, "104 is under the vendor"); eq(r.breakEven, 105, "vendor break-even")
+  eq(SG.Check({ vendor = 100, paid = 100, price = 104, cut = 0.05 }).kind, "vendor", "a tie names the vendor")
+  r = SG.Check({ paid = 300, price = 250, qty = 4, cut = 0.05, deposit = 20 })
+  eq(r.kind, "paid", "no vendor price: the paid floor alone"); eq(r.vendorTotal, nil, "no vendor total")
+  eq(r.paidTotal, 1200, "paid for 4"); eq(r.net, 930, "4 at 250 pay 950 after the cut, 930 after the deposit"); eq(r.breakEven, 321, "break-even for 4 with the deposit")
+  eq(SG.Check({ paid = 300, cut = 0.05 }), nil, "no price entered: no check")
+  eq(SG.Check({ paid = 0, price = 1, cut = 0.05 }), nil, "a cost of 0 is no floor")
+  eq(SG.Check({ vendor = 100, paid = 300, price = 500, cut = 0.05 }).below, false, "a price over both floors clears")
+
+  -- ## SellGuard.Paid: manual cost, else the purchases still held, else Cost.Basis
+  fresh()
+  local db = A.DB.Get()
+  local function buy(t, qty, price)
+    db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = t, itemID = 2589, itemName = "Linen Cloth", qty = qty,
+      price = price, unit = math.floor(price / qty), char = "Me", house = "R-A" }
+  end
+  local item = { itemID = 2589 }
+  eq(SG.Paid(db, item, A.Flips.Matched(db).lots), nil, "no cost known: nothing")
+  buy(NOW - 30 * 86400, 10, 1000) -- 10 at 100, all sold
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 20 * 86400, itemID = 2589, itemName = "Linen Cloth", qty = 10,
+    gross = 1500, cut = 75, char = "Me", house = "R-A" }
+  buy(NOW - 2 * 86400, 2, 1000) -- 2 at 500, still held
+  A.Data.Changed()
+  local lots = A.Flips.Matched(db).lots
+  eq(A.Cost.Basis(db, item), 166, "all purchases average 166")
+  local unit, src = SG.Paid(db, item, lots)
+  eq(unit, 500, "the old cheap buy, sold, does not hide the dear one still held"); eq(src, "purchases", "held purchases are purchases")
+  buy(NOW - 86400, 2, 200) -- 2 more at 100: hold 4, newest first
+  A.Data.Changed(); lots = A.Flips.Matched(db).lots
+  eq(SG.Paid(db, item, lots), 300, "4 held: 2 at 500 and 2 at 100 average 300")
+  eq(SG.Paid(db, item, lots, 2), 100, "2 held: the newest lot only")
+  eq(SG.Paid(db, item, lots, 0), A.Cost.Basis(db, item), "none held: Cost.Basis")
+  eq(SG.Paid(db, { itemID = 2589, vk = "gr:2589:1" }, lots), nil, "a random-suffix version is an item of its own")
+  A.Cost.SetOverride(db, item, 777)
+  unit, src = SG.Paid(db, item, lots)
+  eq(unit, 777, "your own cost wins"); eq(src, "override", "manual source")
 end

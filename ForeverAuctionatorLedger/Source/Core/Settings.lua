@@ -258,6 +258,7 @@ SE.WHERE = {
   alertSold = { "selling", "cards" }, alertWon = { "selling", "cards" }, alertUndercut = { "selling", "cards" },
   alertSound = { "selling", "cards" }, alertPos = { "selling", "cards" },
   cancelSkipsLeave = { "selling", "ahpanel" },
+  sellGuardPaid = { "selling", "sellguard" },
   verdictMargin = { "selling", "verdict" }, verdictPriceNow = { "selling", "verdict" }, verdictDEMargin = { "selling", "verdict" },
   verdictRelist = { "selling", "verdict" }, verdictStackChance = { "selling", "verdict" }, verdictJunk = { "selling", "verdict" },
   trendSmooth = { "selling", "verdict" }, bagsWaitMark = { "selling", "verdict" },
