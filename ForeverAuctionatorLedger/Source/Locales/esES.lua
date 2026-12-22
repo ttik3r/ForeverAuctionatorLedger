@@ -314,6 +314,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Bandas abiertas (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Bandas abiertas"
+  L["Hardcore realms open"] = "Se abren los reinos Hardcore"
+  L["Hardcore opens"] = "Abre Hardcore"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Corrección: los frascos y elixires requieren menos hierbas"
   L["Fewer herbs"] = "Menos hierbas"
   L["Hotfix: herb nodes give twice the herbs"] = "Corrección: los nodos de hierbas dan el doble de hierbas"
@@ -3726,4 +3728,5 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["learn"] = "aprender"
   L["learn %s"] = "aprender %s"
   L["skill %d · %s"] = "nivel %d · %s"
+  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "Desactivado: este personaje es Autosuficiente (Self-Found) y no puede usar la casa de subastas, el correo ni el comercio."
 end)

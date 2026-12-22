@@ -980,6 +980,7 @@ function Body:feature(key, o)
   local sw
   if mod or def.sw then
     sw = S.Check(card, "", function()
+      if mod and A.Modules.Blocked(mod) then self.refresh(); return end -- off for this character: the account's switch stays
       local v = not on()
       if mod then A.Modules.Set(mod, v) else o.set(v) end
       self.refresh()
@@ -1012,6 +1013,8 @@ function Body:feature(key, o)
     cb:reg(function()
       local rest = (m.note or ""):match("^[^\n]*\n(.*)$") or ""
       local extra = A.Modules.Lost(mod) or A.Modules.Effects(mod)
+      local blocked = A.Modules.Blocked(mod)
+      if blocked then extra = extra and (blocked .. "\n" .. extra) or blocked end
       if extra then rest = (rest ~= "" and (rest .. "\n") or "") .. S.Color(extra, "orange") end
       note:SetText(rest)
     end)
@@ -1845,10 +1848,16 @@ local function buildSections(add, page)
 
   -- Your data --------------------------------------------------------------------
   add("yours", function(b)
+    -- the characters on this side of the Hardcore line (Util.OtherRuleset): the others never show here
+    local function shownChars()
+      local out = {}
+      for _, ch in ipairs(Q.Chars(A.DB.Get())) do if not A.Util.OtherRuleset(ch) then out[#out + 1] = ch end end
+      return out
+    end
     b:feature("chars", {
       summary = function()
-        local all, n = Q.Chars(A.DB.Get()), 0
-        for _, ch in ipairs(all) do if Q.IsIgnored(ch) then n = n + 1 end end
+        local all, n = shownChars(), 0
+        for _, ch in ipairs(all) do if Q.MarkedIgnored(ch) then n = n + 1 end end
         return L["%d characters, %d ignored"]:format(#all, n)
       end,
       top = function(o)
@@ -1867,12 +1876,12 @@ local function buildSections(add, page)
           fill = function(row, ch)
             row.cb:SetLabel(ch)
             row.cb.char = ch
-            row.cb:SetChecked(Q.IsIgnored(ch))
+            row.cb:SetChecked(Q.MarkedIgnored(ch))
           end })
         local charsNote = o:note("")
         page.charList = chars
         o:reg(function()
-          local all = Q.Chars(A.DB.Get())
+          local all = shownChars()
           chars:Set(all)
           charsNote:SetText(#all == 0 and L["No characters recorded yet."] or "")
         end)
