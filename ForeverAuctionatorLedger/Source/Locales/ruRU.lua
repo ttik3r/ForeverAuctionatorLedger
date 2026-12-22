@@ -314,6 +314,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Рейды открыты (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Рейды открыты"
+  L["Hardcore realms open"] = "Открытие миров Hardcore"
+  L["Hardcore opens"] = "Старт Hardcore"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
   L["Fewer herbs"] = "Меньше трав"
   L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"
