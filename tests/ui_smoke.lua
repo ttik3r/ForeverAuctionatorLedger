@@ -11627,8 +11627,8 @@ do
         tickSeconds(2) -- the last search's throttle settles
         click(panel.undercutScanBtn, "Undercut scan, a tied auction"); tickSeconds(1)
         local kt = panel.events[1] and panel.events[1].kindText or ""
-        check(plain(kt):find("Matched (2 others)", 1, true) and kt:find("|cffffd100", 1, true),
-          "an auction tied at the lowest price does not read Matched (2 others) in yellow: " .. plain(kt))
+        check(plain(kt):find("Matched: 2 more at your price", 1, true) and kt:find("|cffffd100", 1, true),
+          "an auction tied at the lowest price does not read Matched: 2 more at your price, in yellow: " .. plain(kt))
         check(plain(panel.rows[1].kind:GetText() or ""):find("Matched", 1, true), "the Matched row does not show Matched: "
           .. plain(panel.rows[1].kind:GetText() or ""))
         check(not panel.rows[1].skip:IsShown() and not panel.rows[1].detail:IsShown(), "a Matched row has no Leave it up or deposit line")

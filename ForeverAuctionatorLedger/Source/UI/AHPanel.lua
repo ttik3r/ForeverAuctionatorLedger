@@ -806,7 +806,7 @@ local function undercutEvents(f, db, now, char)
         if line then e.adviceLines[#e.adviceLines + 1] = line end
       end
     elseif r.status == "matched" then
-      local m = (r.tied == 1 and A.L["Matched (%d other)"] or A.L["Matched (%d others)"]):format(r.tied)
+      local m = A.L["Matched: %d more at your price"]:format(r.tied)
       e.kindText = YELLOW .. m .. "|r" .. qty
       e.kindFits = { YELLOW .. m .. "|r", YELLOW .. A.L["Matched"] .. "|r" }
     elseif r.status == "lowest" then
