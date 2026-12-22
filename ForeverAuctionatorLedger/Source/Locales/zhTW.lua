@@ -314,6 +314,10 @@ FAL.AddLocale({ "zhTW" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "團隊副本開放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "團隊副本開放"
+  L["Hotfix: flasks and elixirs take fewer herbs"] = "熱修正：精煉藥劑和藥劑所需草藥減少"
+  L["Fewer herbs"] = "草藥減少"
+  L["Hotfix: herb nodes give twice the herbs"] = "熱修正：草藥點產出加倍"
+  L["Herbs x2"] = "草藥 x2"
   -- Import/AuctionatorPosts.lua
   L["Auctionator posting history import done: %d postings added, %d already present, %d unusable."] = "Auctionator 上架歷史匯入完成：新增 %d 筆上架，%d 筆已存在，%d 筆無法使用。"
   L["Auctionator's posting history is not available. Enable Auctionator for this character and /reload."] = "無法取得 Auctionator 的上架歷史。為此角色啟用 Auctionator 並 /reload。"
@@ -1796,6 +1800,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["%d sessions    Net %s    %s"] = "%d 次    淨額 %s    %s"
   L["Gold per hour = (looted gold + items at market - repairs) / hours"] = "每小時金幣 = (拾取金幣 + 物品市場價 - 修理) / 小時"
   -- UI/PhasesPanel.lua
+  L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."] = "來自 Auctionator 的每日價格（每天的最低價）：你自己的掃描天數太少。"
+  L["* From Auctionator's daily prices: too few days of your own scans."] = "* 來自 Auctionator 的每日價格：你自己的掃描天數太少。"
   L["No watched items. Pin items on the Market page."] = "沒有關注的物品。在市場頁面釘選物品。"
   L["%d days before, %d days after; each side needs %d days with a recorded price."] = "之前 %d 天，之後 %d 天；每一側需要 %d 天有記錄的價格。"
   L["%d of %d days so far"] = "目前 %d / %d 天"

@@ -59,24 +59,45 @@ function P.Markers(settings)
   return out
 end
 
--- Your markers plus the computed event markers (Ledger/WorldEvents.lua, A.WorldEvents: Darkmoon Faire weeks, the raid unlock), oldest
--- first. An event marker on a day you already have a marker for is dropped. Event markers cannot be removed.
+-- Your markers plus the computed event markers (Ledger/WorldEvents.lua, A.WorldEvents: Darkmoon Faire weeks, the raid
+-- unlock, its hotfixes), oldest first. An event marker on a day you already have a marker for is dropped, yours kept as
+-- you made it. The raid marker migrated into your save (DB.LEGACY_MARKER, stored on the unlock's UTC day) stands for
+-- the raid unlock event in every time zone: in this list a copy of it takes the event's local day and instant (at), so
+-- it compares from the first full day after the unlock; your save keeps it as stored. Event markers cannot be removed.
 function P.All(settings, now)
   local out = P.Markers(settings)
+  local events = A.WorldEvents and A.WorldEvents.Markers(now) or {}
+  local legacy, raid = A.DB.LEGACY_MARKER, nil
+  for _, e in ipairs(events) do if e.id == "raid:unlock" then raid = e end end
+  for i, m in ipairs(out) do
+    if raid and m.label == legacy.label and date("%Y-%m-%d", m.t) == legacy.day then
+      local c = {}
+      for k, v in pairs(m) do c[k] = v end
+      c.t, c.at, out[i], raid.replaced = raid.t, raid.at, c, true
+      break
+    end
+  end
   local days = {}
   for _, m in ipairs(out) do days[date("%Y-%m-%d", m.t)] = true end
-  for _, m in ipairs(A.WorldEvents and A.WorldEvents.Markers(now) or {}) do
-    local day = date("%Y-%m-%d", m.t)
-    if not days[day] then out[#out + 1] = m end
+  for _, m in ipairs(events) do
+    if not m.replaced and not days[date("%Y-%m-%d", m.t)] then out[#out + 1] = m end
   end
   table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
   return out
 end
 
--- Days of the marker's after side that have begun by now (the marker day is the first), 0..P.DAYS; 0 for a marker
+-- The local midnight the marker's after side starts on: the marker day, or the day after it when the marker carries an
+-- instant (at) past its day's midnight, such as the raid unlock at 23:00 UTC (the afternoon or evening in the
+-- Americas). That part day belongs to neither side.
+function P.AfterStart(marker)
+  if marker.at and marker.at > marker.t then return A.Util.DayStart(marker.t, 1) end
+  return marker.t
+end
+
+-- Days of the marker's after side that have begun by now (P.AfterStart's day is the first), 0..P.DAYS; 0 for a marker
 -- in the future.
 function P.DaysIn(marker, now)
-  local n = A.Market.DayOf(now) - A.Market.DayOf(marker.t) + 1
+  local n = A.Market.DayOf(now) - A.Market.DayOf(P.AfterStart(marker)) + 1
   return math.max(0, math.min(P.DAYS, n))
 end
 
@@ -92,12 +113,12 @@ function P.Default(ms, now)
 end
 
 -- The days a compare around marker covers: { beforeFrom, beforeTo, afterFrom, afterTo } (local midnights), days (of the
--- after side begun, P.DaysIn) and startsIn (days until the marker day, 0 once it has begun).
+-- after side begun, P.DaysIn) and startsIn (days until the after side starts, 0 once it has begun).
 function P.Window(marker, now)
-  local U = A.Util
-  return { beforeFrom = U.DayStart(marker.t, -P.DAYS), beforeTo = U.DayStart(marker.t, -1), afterFrom = marker.t,
-    afterTo = U.DayStart(marker.t, P.DAYS - 1), days = P.DaysIn(marker, now),
-    startsIn = math.max(0, A.Market.DayOf(marker.t) - A.Market.DayOf(now)) }
+  local U, from = A.Util, P.AfterStart(marker)
+  return { beforeFrom = U.DayStart(marker.t, -P.DAYS), beforeTo = U.DayStart(marker.t, -1), afterFrom = from,
+    afterTo = U.DayStart(from, P.DAYS - 1), days = P.DaysIn(marker, now),
+    startsIn = math.max(0, A.Market.DayOf(from) - A.Market.DayOf(now)) }
 end
 
 -- Add a marker from "YYYY-MM-DD" and a label (short: its chart label, optional). Returns the marker, or nil and a
@@ -143,15 +164,15 @@ local function pct(before, after)
   return nil
 end
 
--- Median close and volume in the `days` days before the marker day versus the marker day and the
--- days after it. byDay = candles[key] ({[day] = {c, n, a}}); markerDay = Market day number.
+-- Median close and volume in the `days` days before the marker day versus afterDay (default: the marker day) and the
+-- days after it. byDay = candles[key] ({[day] = {c, n, a}}); markerDay, afterDay = Market day numbers.
 -- Volume per day is the listed quantity (a) only: the scan count (n) measures how often it was scanned, not what was
 -- listed. A side's volume is the median of its days with an a, and nil with fewer than MIN_DAYS such days, so
 -- volumePct is nil unless both sides have it.
 -- Returns { ok, reason, before = {days, close, volume}, after = {...}, closePct, volumePct }.
 -- weeks (optional) = weeks[key]: a day with no daily candle falls back to its week's bucket, counted
 -- once per week (its close; volume only from the week's a).
-function P.CompareDays(byDay, markerDay, days, weeks)
+function P.CompareDays(byDay, markerDay, days, weeks, afterDay)
   days = days or P.DAYS
   local function side(from, to)
     local closes, vols, seen = {}, {}, {}
@@ -168,7 +189,8 @@ function P.CompareDays(byDay, markerDay, days, weeks)
     end
     return { days = #closes, close = median(closes), volume = #vols >= P.MIN_DAYS and median(vols) or nil }
   end
-  local R = { before = side(markerDay - days, markerDay - 1), after = side(markerDay, markerDay + days - 1) }
+  afterDay = afterDay or markerDay
+  local R = { before = side(markerDay - days, markerDay - 1), after = side(afterDay, afterDay + days - 1) }
   if R.before.days < P.MIN_DAYS or R.after.days < P.MIN_DAYS then
     R.ok, R.reason = false, L["not enough data"]
     return R
@@ -179,11 +201,22 @@ function P.CompareDays(byDay, markerDay, days, weeks)
   return R
 end
 
--- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker.
+-- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker (the after side from
+-- P.AfterStart). When they have too few days, Auctionator's daily history of the item instead (each day's lowest price
+-- as the close, its listed quantity as the volume; R.source = "auctionator"), one source for both sides so the two
+-- measures never mix; when that is thin too, the candles' result.
 function P.Compare(key, marker, days, db, day0)
-  db = db or A.DB.Get()
-  return P.CompareDays((db.candles or {})[tostring(key)], A.Market.DayOf(marker.t, day0), days,
-    (db.weeks or {})[tostring(key)])
+  db, key = db or A.DB.Get(), tostring(key)
+  local M = A.Market
+  local markerDay, afterDay = M.DayOf(marker.t, day0), M.DayOf(P.AfterStart(marker), day0)
+  local R = P.CompareDays((db.candles or {})[key], markerDay, days, (db.weeks or {})[key], afterDay)
+  if R.ok then return R end
+  local byDay = {}
+  for _, h in ipairs(A.History.History(key, markerDay - (days or P.DAYS))) do byDay[h.day] = { c = h.low, a = h.available } end
+  local H = P.CompareDays(byDay, markerDay, days, nil, afterDay)
+  if not H.ok then return R end
+  H.source = "auctionator"
+  return H
 end
 
 -- The compare rows around marker for the watched items: the first P.MAX_ITEMS items of the Market watchlist (your

@@ -314,6 +314,10 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Bandas abiertas (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Bandas abiertas"
+  L["Hotfix: flasks and elixirs take fewer herbs"] = "Corrección: los frascos y elixires requieren menos hierbas"
+  L["Fewer herbs"] = "Menos hierbas"
+  L["Hotfix: herb nodes give twice the herbs"] = "Corrección: los nodos de hierbas dan el doble de hierbas"
+  L["Herbs x2"] = "Hierbas x2"
   -- Import/AuctionatorPosts.lua
   L["Auctionator posting history import done: %d postings added, %d already present, %d unusable."] = "Importación del historial de publicaciones de Auctionator hecha: %d publicaciones añadidas, %d ya existían, %d inservibles."
   L["Auctionator's posting history is not available. Enable Auctionator for this character and /reload."] = "El historial de publicaciones de Auctionator no está disponible. Activa Auctionator para este personaje y usa /reload."
@@ -1796,6 +1800,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["%d sessions    Net %s    %s"] = "%d sesiones    Neto %s    %s"
   L["Gold per hour = (looted gold + items at market - repairs) / hours"] = "Oro por hora = (oro saqueado + objetos a precio de mercado - reparaciones) / horas"
   -- UI/PhasesPanel.lua
+  L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."] = "De los precios diarios de Auctionator (el más bajo de cada día): tus escaneos tienen muy pocos días."
+  L["* From Auctionator's daily prices: too few days of your own scans."] = "* De los precios diarios de Auctionator: muy pocos días de tus escaneos."
   L["No watched items. Pin items on the Market page."] = "No hay objetos seguidos. Fija objetos en la página Mercado."
   L["%d days before, %d days after; each side needs %d days with a recorded price."] = "%d días antes, %d días después; cada lado necesita %d días con un precio registrado."
   L["%d of %d days so far"] = "%d de %d días hasta ahora"
