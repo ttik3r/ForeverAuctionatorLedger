@@ -314,6 +314,10 @@ FAL.AddLocale({ "zhTW" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "團隊副本開放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "團隊副本開放"
+  L["Hotfix: flasks and elixirs take fewer herbs"] = "熱修正：精煉藥劑和藥劑所需草藥減少"
+  L["Fewer herbs"] = "草藥減少"
+  L["Hotfix: herb nodes give twice the herbs"] = "熱修正：草藥點產出加倍"
+  L["Herbs x2"] = "草藥 x2"
   -- Import/AuctionatorPosts.lua
   L["Auctionator posting history import done: %d postings added, %d already present, %d unusable."] = "Auctionator 上架歷史匯入完成：新增 %d 筆上架，%d 筆已存在，%d 筆無法使用。"
   L["Auctionator's posting history is not available. Enable Auctionator for this character and /reload."] = "無法取得 Auctionator 的上架歷史。為此角色啟用 Auctionator 並 /reload。"

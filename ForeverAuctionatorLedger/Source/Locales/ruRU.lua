@@ -314,6 +314,10 @@ FAL.AddLocale({ "ruRU" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Рейды открыты (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Рейды открыты"
+  L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
+  L["Fewer herbs"] = "Меньше трав"
+  L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"
+  L["Herbs x2"] = "Травы x2"
   -- Import/AuctionatorPosts.lua
   L["Auctionator posting history import done: %d postings added, %d already present, %d unusable."] = "Импорт истории лотов Auctionator завершён: добавлено лотов %d, уже было %d, непригодных %d."
   L["Auctionator's posting history is not available. Enable Auctionator for this character and /reload."] = "История лотов Auctionator недоступна. Включите Auctionator для этого персонажа и выполните /reload."

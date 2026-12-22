@@ -104,12 +104,21 @@ function E.Next(now)
   return nil
 end
 
--- One computed marker per window from the launch to 45 days ahead, shaped like a Phases marker plus event = true.
+-- One computed marker per window from the launch to 45 days ahead, plus one per raid hotfix (RAID.HOTFIXES, on its
+-- day's local midnight) up to 45 days ahead, shaped like a Phases marker plus event = true, sorted by time. The raid
+-- unlock's carries its instant as at (Phases.AfterStart leaves the part day out of a compare).
 function E.Markers(now)
   local out = {}
   for _, w in ipairs(E.Windows(now, { from = E.Launch() })) do
-    out[#out + 1] = { id = w.id, t = w.open, label = w.label, short = w.short, event = true }
+    out[#out + 1] = { id = w.id, t = w.open, at = w.at, label = w.label, short = w.short, event = true }
   end
+  for _, h in ipairs(A.WorldEventData.RAID.HOTFIXES) do
+    local day, t = A.Phases.ParseDay(h.day)
+    if day and t <= now + E.AHEAD then
+      out[#out + 1] = { id = "hotfix:" .. day, t = t, label = h.label, short = h.short, event = true }
+    end
+  end
+  table.sort(out, function(p, q) if p.t ~= q.t then return p.t < q.t end return p.id < q.id end)
   return out
 end
 
