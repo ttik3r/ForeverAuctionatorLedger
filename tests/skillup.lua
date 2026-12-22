@@ -250,6 +250,35 @@ return function(A, eq, fresh, NOW)
   eq(changed, 1, "and tell nobody")
   A.Data.Changed = realChanged
 
+  -- a trainer answer is asked again at each callback (SkillUp 1.24): SkillUp says "trainer" for a recipe only the other
+  -- faction's trainers teach until it has read who they are (QuestieDB), then its recipe item
+  install()
+  fake.req[110] = { skill = 125, source = "trainer", trainerFee = 900 }
+  fake.req[111] = { skill = 90, source = "item", recipeItem = 7000 }
+  eq(SU.Requirement(110).source, "trainer", "a trainer answer"); SU.Requirement(111)
+  v, changed = SU.Version(), 0
+  A.Data.Changed = function() changed = changed + 1 end
+  fire()
+  eq(SU.Version(), v, "the same trainer answer at a callback: nothing moves")
+  eq(changed, 0, "and nobody is told")
+  fake.req[110] = { skill = 125, source = "item", recipeItem = 7001 }
+  fake.req[111] = { skill = 95, source = "item", recipeItem = 7000 }
+  local asked = calls.req
+  fire()
+  eq(calls.req, asked + 1, "a callback asks again only the trainer answers")
+  eq(SU.Version(), v + 1, "a trainer answer that turned into an item moves the version")
+  eq(changed, 1, "and tells the views")
+  local r2 = SU.Requirement(110)
+  eq(r2.source == "item" and r2.recipeItem == 7001 and r2.fee == nil, true, "the recipe item is the answer now")
+  eq(SU.Requirement(111).skill, 90, "an item answer is kept")
+  fake.req[112] = { skill = 10, source = "trainer" }
+  SU.Requirement(112)
+  fake.req[112] = nil
+  fire()
+  eq(SU.Requirement(112), nil, "a trainer answer SkillUp no longer gives is dropped")
+  eq(SU.Version(), v + 2, "and moves the version")
+  A.Data.Changed = realChanged
+
   -- an API that errors on Subscribe still answers, and is not retried on every read
   install({ Subscribe = function() calls.subscribe = calls.subscribe + 1; error("no") end })
   fake.req[100] = { skill = 12, source = "trainer" }
@@ -817,6 +846,40 @@ return function(A, eq, fresh, NOW)
   eq(SU.Available(), true, "Use SkillUp back on: available again")
   eq(SU.Requirement(2153) and SU.Requirement(2153).skill, 5, "Use SkillUp back on: the requirement is asked again")
   eq(calls.req, before + 1, "...once, then kept")
+
+  -- ## Live AH prices to SkillUp's routes (ObservePrices, SkillUp 1.24) ---------------------------------------------------
+  -- a commodity search's cheapest unit price, other sellers' units only, goes to SkillUp; items, own units and no SkillUp
+  -- ObservePrices send nothing
+  local realCAH = C_AuctionHouse
+  local rows, observed = {}, {}
+  C_AuctionHouse = {
+    GetNumCommoditySearchResults = function(id) return #(rows[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i) return rows[id][i] end,
+  }
+  install({ ObservePrices = function(caller, prices) observed[#observed + 1] = { caller = caller, prices = prices }; return true end })
+  rows[2589] = { { unitPrice = 90, quantity = 20, numOwnerItems = 20 }, { unitPrice = 0, quantity = 5 },
+    { unitPrice = 104, quantity = 50, numOwnerItems = 10 }, { unitPrice = 120, quantity = 500 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 1, "a commodity search's answer goes to SkillUp")
+  eq(observed[1].caller, "ForeverAuctionatorLedger", "under our name")
+  eq(observed[1].prices[2589], 104, "the cheapest unit other sellers list (own units and no price left out)")
+  local n = 0; for _ in pairs(observed[1].prices) do n = n + 1 end
+  eq(n, 1, "that item only")
+  rows[2590] = { { unitPrice = 50, quantity = 3, numOwnerItems = 3 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2590)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2591)
+  eq(#observed, 1, "only own units, or no listing: nothing sent")
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
+  eq(#observed, 1, "an item search (one price per variant) sends nothing")
+  s.useSkillUp = false
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 1, "Use SkillUp off: nothing sent")
+  s.useSkillUp = nil
+  install()
+  eq(pcall(A.Events.Dispatch, "COMMODITY_SEARCH_RESULTS_UPDATED", 2589), true, "a SkillUp without ObservePrices: no error")
+  install({ ObservePrices = function() error("boom") end })
+  eq(pcall(A.Events.Dispatch, "COMMODITY_SEARCH_RESULTS_UPDATED", 2589), true, "an ObservePrices that raises: no error")
+  C_AuctionHouse = realCAH
 
   SkillUpForever = saved
   SU.Reset()
