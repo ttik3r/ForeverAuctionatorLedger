@@ -17,7 +17,7 @@ A.BagBadges = BB
 
 BB.BATCH = 4 -- items priced per frame (pricing reads the item's records)
 BB.CORNERS = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
-BB.DEFAULT_CORNER = "TOPLEFT" -- the stack count sits bottom right
+BB.DEFAULT_CORNER = "TOPLEFT" -- the stack count sits bottom right, AuctionMaster's bag icons (12.1+) top right
 BB.CORNER_LABEL = { TOPLEFT = L["Top left"], TOPRIGHT = L["Top right"], BOTTOMLEFT = L["Bottom left"],
   BOTTOMRIGHT = L["Bottom right"] }
 
