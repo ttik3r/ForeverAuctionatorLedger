@@ -12,7 +12,8 @@ local SIDE = { Alliance = "A", Horde = "H" }
 
 -- The trainer row of prof (English name) that teaches the rank skill asks for, open to side ("Alliance" or "Horde"; a
 -- row for both sides serves any player), nearest the world spot x (north), y (west) on continent inst (UnitPosition's).
--- No spot, or none on the player's continent: the first such row (by npcID). nil when no known trainer teaches it.
+-- No spot, or none on the player's continent: the first such row (by npcID). Returns the row and true when it is the
+-- nearest (measured on the player's continent), false for that first row; nil when no known trainer teaches it.
 function T.Nearest(prof, skill, side, x, y, inst)
   local rows, rank = A.TrainerData[prof], T.RANK_AT[skill]
   if not (rows and rank) then return nil end
@@ -27,7 +28,9 @@ function T.Nearest(prof, skill, side, x, y, inst)
       end
     end
   end
-  return best or first
+  if best then return best, true end
+  if first then return first, false end
+  return nil
 end
 
 -- The player's world spot from UnitPosition: x (north), y (west), continent; nil when the client hides it (an
@@ -41,7 +44,7 @@ local function spot()
   end
 end
 
--- Nearest for the logged-in player: the client's faction and spot.
+-- Nearest for the logged-in player: the client's faction and spot. Returns the row and whether it is the nearest.
 function T.Find(prof, skill)
   local side = UnitFactionGroup and UnitFactionGroup("player")
   return T.Nearest(prof, skill, side, spot())

@@ -564,14 +564,14 @@ do
     pin:GetScript("OnEnter")(pin)
     check(tipText():find("train Expert at 150", 1, true), "Level up: the pin's tooltip should say what to train, got " .. tipText())
     pin:GetScript("OnLeave")(pin)
-    -- FAL-619: the pin names the nearest trainer that teaches Expert Tailoring, and a click sets a waypoint to it:
-    -- Polestar's arrow, else the client's map pin, else chat names the trainer
+    -- FAL-619: the pin names a trainer that teaches Expert Tailoring (the playground has no UnitPosition, so not "the
+    -- nearest"), and a click sets a waypoint to it: Polestar's arrow, else the client's map pin, else chat names it
     local trainer = A.Trainers.Find("Tailoring", 150)
     check(trainer and trainer[4] >= 3 and trainer[3] ~= "H", "Level up: an Alliance trainer of Expert Tailoring is known")
     if trainer then
       pin:GetScript("OnEnter")(pin)
-      check(tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
-        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name the nearest trainer, got " .. tipText())
+      check(tipText():find("A trainer", 1, true) and not tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
+        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
       pin:GetScript("OnLeave")(pin)
       local savedMap, savedPoint, savedST, savedP = C_Map, UiMapPoint, C_SuperTrack, Polestar
       local sent, pinned

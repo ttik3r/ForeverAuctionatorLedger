@@ -491,9 +491,9 @@ function UI.CreateLevelUpPage(parent, ctx)
       if not tip then return end
       tip:Title(LU.RANKS[self.skill] or tostring(self.skill))
       tip:Line(LU.TrainText(self.skill) .. ": " .. L["your cap stops you there until you do"], nil, true)
-      local r = A.Trainers.Find(self.en, self.skill)
+      local r, near = A.Trainers.Find(self.en, self.skill)
       if r then
-        tip:Data(L["Nearest trainer"], trainerAt(r))
+        tip:Data(near and L["Nearest trainer"] or L["A trainer"], trainerAt(r))
         tip:Line(L["Click to set a waypoint there."], "dim", true)
       else
         tip:Line(L["No trainer known for this rank yet."], "dim", true)

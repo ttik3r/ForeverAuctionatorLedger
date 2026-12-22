@@ -3738,6 +3738,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Skill-up chance"] = "Probabilidad de subir"
   -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
   L["Nearest trainer"] = "Entrenador más cercano"
+  L["A trainer"] = "Un entrenador"
   L["Click to set a waypoint there."] = "Haz clic para poner un punto de ruta allí."
   L["No trainer known for this rank yet."] = "Aún no se conoce un instructor que enseñe este rango."
   L["Waypoint: Polestar's arrow to %s."] = "Punto de ruta: la flecha de Polestar hacia %s."

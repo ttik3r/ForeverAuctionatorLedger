@@ -18,6 +18,11 @@ return function(A, eq, fresh, NOW)
   end
   eq(rows > 50, true, "the data knows trainers")
   eq(table.concat(bad, ", "), "", "every trainer row is well formed")
+  local onContinent = {}
+  for prof, list in pairs(A.TrainerData) do
+    for _, r in ipairs(list) do if r[8] == 1414 or r[8] == 1415 then onContinent[#onContinent + 1] = prof .. " " .. r[1] end end
+  end
+  eq(table.concat(onContinent, ", "), "", "every trainer's pin goes on a zone map, never on Kalimdor's or the Eastern Kingdoms' map")
   eq(T.RANK_AT[75] == 2 and T.RANK_AT[150] == 3 and T.RANK_AT[225] == 4, true, "75 trains Journeyman, 150 Expert, 225 Artisan")
 
   -- ## Nearest: rank, side, continent, distance
@@ -31,13 +36,16 @@ return function(A, eq, fresh, NOW)
   } }
   local function id(r) return r and r[1] end
   eq(id(T.Nearest("Alchemy", 75, "Alliance", 1, 1, 0)), 1, "the nearest Alliance trainer on the player's continent")
+  eq(select(2, T.Nearest("Alchemy", 75, "Alliance", 1, 1, 0)), true, "measured on the player's continent: called the nearest")
   eq(id(T.Nearest("Alchemy", 150, "Alliance", 1, 1, 0)), 2, "Expert: only a trainer that teaches Expert or higher")
   eq(id(T.Nearest("Alchemy", 75, "Horde", 900, 0, 0)), 3, "a Horde player gets the Horde trainer, never an Alliance one")
   eq(id(T.Nearest("Alchemy", 225, "Horde", 900, 0, 0)), 3, "an Artisan trainer teaches every rank below")
   eq(id(T.Nearest("Alchemy", 75, "Alliance", 1, 1, 1)), 5, "another continent: the nearest there")
   eq(id(T.Nearest("Alchemy", 75, "Horde", 4, 4, 1)), 4, "a trainer for both sides serves the Horde too")
   eq(id(T.Nearest("Alchemy", 75, "Alliance", nil, nil, nil)), 1, "no position: the first that teaches it")
+  eq(select(2, T.Nearest("Alchemy", 75, "Alliance", nil, nil, nil)), false, "no position: not called the nearest")
   eq(id(T.Nearest("Alchemy", 150, "Alliance", 0, 0, 1)), 2, "none on the player's continent: the first elsewhere")
+  eq(select(2, T.Nearest("Alchemy", 150, "Alliance", 0, 0, 1)), false, "none on the player's continent: not called the nearest")
   eq(T.Nearest("Alchemy", 225, "Alliance", 0, 0, 0), nil, "no Alliance trainer teaches Artisan: none")
   eq(T.Nearest("Alchemy", 300, "Alliance", 0, 0, 0), nil, "a skill no rank is trained at: none")
   eq(T.Nearest("Tailoring", 75, "Alliance", 0, 0, 0), nil, "a profession with no trainers: none")
