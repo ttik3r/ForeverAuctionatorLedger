@@ -1689,14 +1689,18 @@ f:SetScript("OnEvent", function(_, e, ...)
 end)
 
 -- Glyph widths for the headless layout check (FAL-192, playground/wow/render.lua). Measures every printable ASCII
--- glyph and the symbols the addon draws with FontString:GetStringWidth, in the font file the addon's fonts use, at the
--- sizes they come in (the bases, and the base size +-2 for the Settings > Look text sizes). Each glyph is measured as
--- 20 repeats between two "[", so spaces count and the width rounding is spread thin. Saved to FAL_PROBE.glyphs:
+-- glyph, the Latin-1 letters and signs (U+00A1..U+00FF: the Spanish text) and the symbols the addon draws with
+-- FontString:GetStringWidth, in the font file the addon's fonts use, at the sizes they come in (the bases, and the base
+-- size +-2 for the Settings > Look text sizes). Each glyph is measured as 20 repeats between two "[", so spaces count
+-- and the width rounding is spread thin; a glyph that measures 0 (not in the font) is left out, so the layout check
+-- keeps its estimate for it. Saved to FAL_PROBE.glyphs:
 -- { font, build, sizes = {..}, em = { [size] = { [byte or "symbol"] = width in 1/1000 em } } }. Convert with
 -- scripts/glyphs_from_probe.lua.
-local GLYPH_SYMBOLS = { "\194\183", "\226\128\147", "\226\128\148", "\226\128\166", "\195\151", "\226\150\178",
-  "\226\150\188", "\226\151\143", "\226\128\186", "\226\128\153", "\226\137\165", "\226\137\164",
-  "\226\134\146", "\226\137\136" } -- · – — … × ▲ ▼ ● › ’ ≥ ≤ → ≈
+local GLYPH_SYMBOLS = { "\226\128\147", "\226\128\148", "\226\128\166", "\226\150\178", "\226\150\188", "\226\151\143",
+  "\226\128\186", "\226\128\185", "\226\128\152", "\226\128\153", "\226\128\156", "\226\128\157", "\226\137\165",
+  "\226\137\164", "\226\134\146", "\226\134\144", "\226\137\136", "\226\132\150" } -- – — … ▲ ▼ ● › ‹ ‘ ’ “ ” ≥ ≤ → ← ≈ №
+for b = 0xA1, 0xBF do if b ~= 0xAD then GLYPH_SYMBOLS[#GLYPH_SYMBOLS + 1] = "\194" .. string.char(b) end end -- ¡..¿, no soft hyphen
+for b = 0x80, 0xBF do GLYPH_SYMBOLS[#GLYPH_SYMBOLS + 1] = "\195" .. string.char(b) end -- À..ÿ
 local GLYPH_BASES = { "GameFontHighlight", "GameFontHighlightSmall", "GameFontNormalSmall", "GameFontHighlightHuge",
   "GameFontHighlightLarge", "GameFontNormalLarge", "GameFontNormal", "GameFontDisable", "GameFontDisableSmall" }
 local function glyphProbe()
@@ -1707,7 +1711,7 @@ local function glyphProbe()
   local function add(sz) if sz and sz >= 8 and not seen[sz] then seen[sz] = true; sizes[#sizes + 1] = sz end end
   for _, n in ipairs(GLYPH_BASES) do
     local f = _G[n]
-    local _, sz = f and f.GetFont and f:GetFont()
+    local sz = f and f.GetFont and select(2, f:GetFont()) -- not `local _, sz = f and ... f:GetFont()`: `and` keeps one value
     if sz then add(sz); if n == "GameFontHighlight" or n == "GameFontHighlightSmall" then add(sz - 2); add(sz + 2) end end
   end
   table.sort(sizes)
@@ -1723,7 +1727,7 @@ local function glyphProbe()
     local function measure(key, ch)
       local unit = ch == "|" and "||" or ch -- "||" draws one bar
       local w = (width("[" .. unit:rep(REP) .. "[") - bars) / REP
-      row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10
+      if w > 0 then row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10 end
     end
     for b = 32, 126 do measure(b, string.char(b)) end
     for _, ch in ipairs(GLYPH_SYMBOLS) do measure(ch, ch) end
@@ -1750,6 +1754,10 @@ local topics = {
   glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
+-- Commands with free arguments, in the files after this one: ns.commands[name] = function(rest), rest = the text after
+-- the name as typed (an item link keeps its case and spaces). AuctionMaster.lua adds "am", Suffix.lua "suffix".
+ns.commands = {}
+ns.db = db
 local ALL = { "api", "rules", "zone", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
@@ -1765,6 +1773,9 @@ SlashCmdList.AHLPROBE = function(msg)
     for _, t in ipairs(ALL) do runTopic(t) end
   elseif topics[cmd] then
     runTopic(cmd)
+  elseif ns.commands[cmd] then
+    local ok, err = pcall(ns.commands[cmd], (msg or ""):match("^%s*%S*%s*(.-)%s*$"))
+    if not ok then log("probe_error", { topic = cmd, err = tostring(err) }); print("AHLP: " .. cmd .. " failed: " .. tostring(err)) end
   elseif cmd == "chat" then
     if arg == "on" or arg == "off" then
       db().chat = arg == "on"
@@ -1821,6 +1832,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().dumps = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | day | events | dump | clear | chat on|off | casts on|off")
+    print("/ahlprobe all | api | rules | zone | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | denext [off|epic] | am [tabs|panels|bags|posts|watch on|off] | suffix <itemID or link> | day | events | dump | clear | chat on|off | casts on|off")
   end
 end
