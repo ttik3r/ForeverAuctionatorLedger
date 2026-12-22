@@ -3736,4 +3736,17 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L[", %s chance"] = ", шанс %s"
   L["%d%% to %d%%"] = "от %d%% до %d%%"
   L["Skill-up chance"] = "Шанс повышения навыка"
+  -- UI/Nameplates.lua and the Settings page: mob worth on nameplates (FAL-495)
+  L["Above"] = "Сверху"
+  L["Below"] = "Снизу"
+  L["Left"] = "Слева"
+  L["Right"] = "Справа"
+  L["Mob worth on nameplates"] = "Ценность моба на индикаторах здоровья"
+  L["On the nameplate of a mob you looted: what a kill gave you on average, its drops at today's Auctionator price and its coin. Grey under %d kills."] = "На индикаторе здоровья моба, с которого вы собирали добычу: сколько в среднем давало одно убийство — добыча по сегодняшней цене Auctionator и монеты. Серым при менее чем %d убийствах."
+  L["Nameplate worth from"] = "Ценность на индикаторе от"
+  L["Place on the nameplate"] = "Место на индикаторе"
+  L["Nameplate text size"] = "Размер текста на индикаторе"
+  L["Nudge right"] = "Сдвиг вправо"
+  L["Nudge up"] = "Сдвиг вверх"
+  L["Pixels; a negative number goes the other way."] = "В пикселях; отрицательное число сдвигает в другую сторону."
 end)

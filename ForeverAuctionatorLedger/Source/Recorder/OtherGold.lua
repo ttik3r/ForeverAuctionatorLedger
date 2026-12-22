@@ -770,6 +770,9 @@ end
 
 -- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the
 -- restriction (a loot slot, or a chat line that comes after) is recorded before the reconcile leaves it out.
+-- OnRestricted(fn): fn(on) each time the restriction starts (true) or ends (false), after the gold above.
+local restrictedFns = {}
+function R.OnRestricted(fn) restrictedFns[#restrictedFns + 1] = fn end
 function R.SetRestricted(on)
   on = on and true or false
   if on == restricted then return end
@@ -790,6 +793,10 @@ function R.SetRestricted(on)
   restricted = on
   R.restricted = on
   if not on and not reconcileLater(O.LOOT_WINDOW + 0.5) then R.Reconcile() end
+  for _, fn in ipairs(restrictedFns) do
+    local ok, err = pcall(fn, on)
+    if not ok then A.LogError("OnRestricted", err) end
+  end
 end
 
 -- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask

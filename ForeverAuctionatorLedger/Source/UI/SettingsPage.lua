@@ -1638,6 +1638,29 @@ local function buildSections(add, page)
         function() return AL.DropMin(st()) end, function(v) st().alertDropMin = v end, A.Util.CoinsShort,
         function() return AL.Enabled(st(), "drop") end)
       o:help(L["A drop worth this much or more gets a card: its count at today's AH value after the cut, else its vendor price."])
+      -- mob worth on nameplates (UI/Nameplates.lua): each change redraws the plates shown, as does a reset
+      local NP = A.Nameplates
+      local function plateOn() return NP.Enabled(st()) end
+      local function set(key) return function(v) st()[key] = v; NP.Apply() end end
+      for _, key in ipairs({ "plateWorth", "plateWorthMin", "plateWorthAt", "plateWorthSize", "plateWorthX", "plateWorthY" }) do
+        page.onReset[key] = NP.Apply
+      end
+      o:key("plateWorth"):check(L["Mob worth on nameplates"], plateOn,
+        function(v) st().plateWorth = v and true or nil; NP.Apply() end, nil, true)
+      o:help(L["On the nameplate of a mob you looted: what a kill gave you on average, its drops at today's Auctionator price and its coin. Grey under %d kills."]:format(A.Farming.FEW_KILLS))
+      local function worthText(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end
+      o:key("plateWorthMin"):dropdown(L["Nameplate worth from"], choices(NP.MIN_WORTHS, worthText),
+        function() return NP.MinWorth(st()) end, set("plateWorthMin"), worthText, plateOn)
+      o:key("plateWorthAt"):dropdown(L["Place on the nameplate"], choices(NP.PLACES, function(p) return NP.PLACE_LABEL[p] end),
+        function() return NP.Place(st()) end, set("plateWorthAt"), function(p) return NP.PLACE_LABEL[p] or tostring(p) end, plateOn)
+      o:key("plateWorthSize"):dropdown(L["Nameplate text size"], choices(NP.SIZES, tostring),
+        function() return NP.Size(st()) end, set("plateWorthSize"), tostring, plateOn)
+      local function nudgeText(v) return (type(v) == "number" and v > 0) and ("+" .. v) or tostring(v) end
+      o:key("plateWorthX"):dropdown(L["Nudge right"], choices(NP.NUDGES, nudgeText),
+        function() return (NP.Nudge(st())) end, set("plateWorthX"), nudgeText, plateOn)
+      o:key("plateWorthY"):dropdown(L["Nudge up"], choices(NP.NUDGES, nudgeText),
+        function() return select(2, NP.Nudge(st())) end, set("plateWorthY"), nudgeText, plateOn)
+      o:help(L["Pixels; a negative number goes the other way."])
     end })
 
     b:feature("shopping")

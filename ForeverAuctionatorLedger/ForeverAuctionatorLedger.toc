@@ -196,6 +196,7 @@ Source/UI/Tooltip.lua
 Source/UI/TooltipEditor.lua
 Source/UI/MailToast.lua
 Source/UI/AlertCard.lua
+Source/UI/Nameplates.lua
 Source/UI/SettingsPage.lua
 Source/UI/SetupPage.lua
 Source/UI/HelpPage.lua

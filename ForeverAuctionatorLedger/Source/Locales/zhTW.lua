@@ -3736,4 +3736,17 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L[", %s chance"] = "，機率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升機率"
+  -- UI/Nameplates.lua and the Settings page: mob worth on nameplates (FAL-495)
+  L["Above"] = "上方"
+  L["Below"] = "下方"
+  L["Left"] = "左側"
+  L["Right"] = "右側"
+  L["Mob worth on nameplates"] = "名條上顯示怪物價值"
+  L["On the nameplate of a mob you looted: what a kill gave you on average, its drops at today's Auctionator price and its coin. Grey under %d kills."] = "在你拾取過的怪物的名條上：平均每次擊殺給你的收益，即其掉落按今天的 Auctionator 價格計算，加上金幣。少於 %d 次擊殺時顯示為灰色。"
+  L["Nameplate worth from"] = "名條價值下限"
+  L["Place on the nameplate"] = "名條上的位置"
+  L["Nameplate text size"] = "名條文字大小"
+  L["Nudge right"] = "向右微調"
+  L["Nudge up"] = "向上微調"
+  L["Pixels; a negative number goes the other way."] = "單位為像素；負數向相反方向移動。"
 end)

@@ -270,6 +270,8 @@ SE.WHERE = {
   mailRoutes = { "mail", "mailhelper" }, mailNoFallback = { "mail", "mailhelper" }, mailGold = { "mail", "mailhelper" },
   bagBadges = { "bags", "bags" }, bagBadgeCorner = { "bags", "bags" },
   alertDrop = { "bags", "farming" }, alertDropMin = { "bags", "farming" },
+  plateWorth = { "bags", "farming" }, plateWorthMin = { "bags", "farming" }, plateWorthAt = { "bags", "farming" },
+  plateWorthSize = { "bags", "farming" }, plateWorthX = { "bags", "farming" }, plateWorthY = { "bags", "farming" },
   tooltip = { "tooltips", "tooltip" },
   recordPrices = { "market", "history" }, recordAllPrices = { "market", "history" }, candleDays = { "market", "history" },
   candleWeeks = { "market", "history" },

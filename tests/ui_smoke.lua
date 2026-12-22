@@ -18336,6 +18336,38 @@ do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in 
   bagFrame:Hide(); sset.bagBadgeCorner = nil
   checkNoErrors("bag badges")
 end
+do -- FAL-495: mob worth on nameplates. Settings > Bags and loot > Farming turns it on; the nameplate of a mob you looted
+  -- then shows what a kill gave, the place picked moves it, and turning it off takes it away
+  local sp, sset, F = view.pages.settings, A.DB.Get().settings, A.Farming
+  local real = { C_NamePlate = C_NamePlate, UnitName = UnitName, UnitIsPlayer = UnitIsPlayer, OwnMob = F.OwnMob }
+  local plate = CreateFrame("Frame", "NamePlate1", UIParent)
+  plate:SetSize(120, 30); plate:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
+  C_NamePlate = { GetNamePlateForUnit = function(u) if u == "nameplate1" then return plate end end }
+  UnitName = function(u) if u == "nameplate1" then return "Mottled Boar" end return real.UnitName(u) end
+  UnitIsPlayer = function(u) if u == "nameplate1" then return false end return real.UnitIsPlayer and real.UnitIsPlayer(u) end
+  F.OwnMob = function(_, name) if name == "Mottled Boar" then return { name = name, kills = 30, perKill = 4321 } end end
+  local function worth() local fs = plate.falWorth; return fs and fs:IsVisible() and fs:GetText() or nil end
+  A.Events.Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  check(not sset.plateWorth and worth() == nil, "nameplates: off by default, no worth")
+  A.UI.OpenSettings("bags", "farming"); tickSeconds(0.3)
+  local sw = sp.keys.plateWorth and sp.keys.plateWorth.control
+  check(visible(sw), "nameplates: no switch on the Farming card")
+  if visible(sw) then click(reveal(sp, sw), "nameplate worth switch"); tickSeconds(0.3) end
+  check(sset.plateWorth == true and worth() == A.Util.CoinsUnit(4321),
+    "nameplates: the switch shows a kill's worth on the plate: " .. tostring(worth()))
+  local dd = sp.keys.plateWorthAt and sp.keys.plateWorthAt.control
+  check(visible(dd), "nameplates: the place shows on the open card")
+  if visible(dd) then pickFromDropdown(reveal(sp, dd), "Below") end
+  check(sset.plateWorthAt == "below" and plate.falWorth and plate.falWorth:GetPoint(1) == "TOP",
+    "nameplates: the picked place moves it under the plate")
+  sw = sp.keys.plateWorth and sp.keys.plateWorth.control
+  if visible(sw) then click(reveal(sp, sw), "nameplate worth switch off"); tickSeconds(0.3) end
+  check(not sset.plateWorth and worth() == nil, "nameplates: off takes the worth away")
+  A.Events.Dispatch("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+  plate:Hide(); sset.plateWorthAt = nil
+  C_NamePlate, UnitName, UnitIsPlayer, F.OwnMob = real.C_NamePlate, real.UnitName, real.UnitIsPlayer, real.OwnMob
+  checkNoErrors("nameplates")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
