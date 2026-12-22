@@ -627,7 +627,7 @@ function UI.CreateFarmingPage(parent, ctx)
       tip = S.TipOn(tip)
       if d.span then tip:Title(d.header or d.text or ""); return end
       tip:Title(d.classic and d.name or d.mob.name)
-      local z = d.classic and d.zone or d.mob.zone
+      local z = d.mob and d.mob.zone or d.zone -- a Classic row has no mob; some have no zone
       if z and z ~= "" then tip:Line(z) end
       if d.classic then tip:Line(L["(Classic data: not checked in Forever)"], "dim", true) end
     end,
