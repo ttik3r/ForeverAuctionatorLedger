@@ -243,7 +243,7 @@ end
 -- ## market: under True Value now -------------------------------------------------------------------------------------------
 -- Items whose floor is a quarter or more under True Value (20 samples or more): one unit bought at the floor and sold
 -- again at True Value after the cut.
-local market = {}
+local market, marketAll = {}, {} -- marketAll: every such item (Doable now reads it); market: the top rows, shown below
 do
   local cand = {}
   for id, w in pairs(AHNOW) do
@@ -251,10 +251,10 @@ do
     if t and t.samples >= 20 and w.floor <= t.tv * 0.75 and math.floor(t.tv * CUT) - w.floor >= 2000 then cand[#cand + 1] = id end
   end
   table.sort(cand, function(a, b) return (TV[a].tv * CUT - AHNOW[a].floor) > (TV[b].tv * CUT - AHNOW[b].floor) end)
-  for i = 1, math.min(#cand, top) do
-    local id = cand[i]
+  for i, id in ipairs(cand) do
     local tv, floor = TV[id].tv, AHNOW[id].floor
-    market[#market + 1] = { id = id, tv = tv, floor = floor, profit = math.floor(tv * CUT) - floor, sold = salesOf(id) }
+    marketAll[i] = { id = id, tv = tv, floor = floor, profit = math.floor(tv * CUT) - floor, sold = salesOf(id) }
+    if i <= top then market[i] = marketAll[i] end
   end
   table.sort(market, function(a, b) return a.profit > b.profit end)
 end
@@ -280,7 +280,9 @@ end
 
 -- ## FAL: the Sniper over real listings ---------------------------------------------------------------------------------------
 local Sn = A.Sniper
-local function sniper(title, list)
+local function sniper(title, list, quiet)
+  local say, row, head, finding = say, row, head, finding
+  if quiet then say, row, head, finding = function() end, function() end, function() end, function() end end -- the Plan's own scan
   head(title)
   if not AuctionHouseFrame or not AuctionHouseFrame:IsShown() then PG.ensureAH(); AuctionHouseFrame:Show(); PG.tick(0) end
   local ok, why = Sn.Start(list)
@@ -428,6 +430,408 @@ head(fmt("FAL vendor deals (VendorDeals.Compute: %d rows; %s stale, %s items wit
 row({ col("item", -30), col("kind", -5), col("price", 9), col("vendor", 9), col("profit", 9) })
 for i, r in ipairs(vdRows) do
   if i <= top then row({ col(nm(r.itemID), -30), col(r.kind, -5), col(g(r.price), 9), col(g(r.vendor), 9), col(g(r.profit), 9) }) end
+end
+
+-- ## the other Goblinomics tools ---------------------------------------------------------------------------------------------
+-- Each runs the real module on the saves with today's floors and shows its rows next to the snapshot's True Value and floor. A tool
+-- with nothing in the snapshot to compare says so in one line. A section that raises counts as a Lua error.
+local function section(name, fn)
+  local ok, err = pcall(fn)
+  drain(name)
+  if not ok then
+    luaErrors = luaErrors + 1
+    say("LUA ERROR [" .. name .. "] " .. (tostring(err):gsub("[\r\n]+", " "):sub(1, 400)))
+  end
+end
+local function tvSure(id) local t = TV[id]; return t and t.samples >= 20 and t.tv or nil end -- a True Value with 20 samples or more
+local function floorOf(id) local w = AHNOW[id]; return w and w.floor end
+local function off(a, b, limit) return a and b and b > 0 and math.abs(a / b - 1) >= limit end -- a is `limit` or more away from b
+local function plain(s) return (tostring(s):gsub("|T[^|]*|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+-- Items that sell in variants (per item level or random suffix): the client's gear class when it knows one (the mock has none), or an
+-- item Auctionator priced as a variant ("gr:<id>:<suffix>" keys of the saves' price database). The snapshot has one floor per item id.
+local gearSeen = {}
+for k in pairs(db) do
+  local id = type(k) == "string" and k:match("^gr:(%d+):")
+  if id then gearSeen[tonumber(id)] = true end
+end
+local function isGearItem(id)
+  local class = select(6, C_Item.GetItemInfoInstant(id))
+  return class == 2 or class == 4 or gearSeen[id] == true
+end
+-- The under-True-Value items to buy as one product: the ones that sell in variants are left out (their floor says nothing of one variant).
+local buyable = {}
+for _, m in ipairs(marketAll) do if not isGearItem(m.id) then buyable[#buyable + 1] = m end end
+
+-- Flips: FAL's medians at the faction AH and Blackwater. The snapshot is the faction AH only, so only that side is checked.
+section("flips", function()
+  local B = A.Blackwater
+  local todayC, newest = A.Market.DayOf(now), nil
+  for _, byDay in pairs(fdb.candlesBW or {}) do
+    for k in pairs(byDay) do
+      local d = tonumber(k)
+      if d and (not newest or d > newest) then newest = d end
+    end
+  end
+  if not newest then
+    head("FAL Flips between AHs (Blackwater.Flips)")
+    say("  no Blackwater prices in the saves: nothing to run")
+    return
+  end
+  local age = todayC - newest
+  local days = math.max(B.DAYS, age + B.DAYS)
+  local R = B.Flips(fdb, now, { days = days })
+  head(fmt("FAL Flips between AHs (Blackwater.Flips: %d rows of %d items), buy and sell are FAL's medians; the faction side is checked now", #R.rows, R.count or 0))
+  say(fmt("  the snapshot has no Blackwater prices; the saves' newest Blackwater price is %d day(s) old, so the %d-day window is widened to %d", age, B.DAYS, days))
+  say("  live profit: toBW = FAL's Blackwater after-cut price less today's floor; toHome = True Value after the cut less FAL's Blackwater buy")
+  row({ col("item", -30), col("dir", -6), col("FALbuy", 9), col("FALsell", 9), col("afterCut", 9), col("FALprof", 9), col("floor", 9), col("TV", 9), col("liveprof", 9), col("trust", -8) })
+  for i, r in ipairs(R.rows) do
+    local fl, tv = floorOf(r.itemID), tvSure(r.itemID)
+    local live
+    if r.dir == "toBW" then live = fl and (r.afterCut - fl) else live = tv and (math.floor(tv * CUT) - r.buy) end
+    if i <= top then
+      row({ col(nm(r.itemID), -30), col(r.dir, -6), col(g(r.buy), 9), col(g(r.sell), 9), col(g(r.afterCut), 9), col(g(r.profit), 9), col(g(fl), 9), col(g(tvOf(r.itemID)), 9),
+        col(g(live), 9), col(tostring(r.trust and r.trust.level or r.confidence), -8) })
+    end
+    if r.profit > 0 and live and live <= 0 then
+      finding("flip FAL lists, the faction side loses today", fmt("%s %s: FAL profit %s, with today's faction side %s (floor %s, True Value %s)",
+        nm(r.itemID), r.dir, g(r.profit), g(live), g(fl), g(tvOf(r.itemID))))
+    end
+  end
+end)
+
+-- Crates and Writs (Favor)
+section("favor", function()
+  local rows = A.Favor.Crates(fdb, now, { nameOf = function(id) return A.Market.NameOf(id) end })
+  local priced = {}
+  for _, r in ipairs(rows) do if r.perFavor and r.best then priced[#priced + 1] = r end end
+  head(fmt("FAL Crates (Favor.Crates: %d crates, %d with a priced fill): the cheapest bundle at today's prices, next to True Value", #rows, #priced))
+  say("  Merchant's Favor has no AH price, so only what a fill costs is checked (the snapshot's floor is one listing; a big bundle buys deeper)")
+  row({ col("crate", -30), col("bundle", -28), col("FALfill", 9), col("TVfill", 9), col("favor", 6), col("FAL/favor", 9), col("TV/favor", 9), col("TVbest", -24) })
+  for i, r in ipairs(priced) do
+    local b = r.best
+    local tvb = tvSure(b.itemID)
+    local tvFill = tvb and math.floor(tvb * b.qty)
+    local tvBest, tvBestCost -- the cheapest bundle at True Value
+    for _, e in ipairs(r.bundles or {}) do
+      local t = tvSure(e.itemID)
+      if t and (not tvBestCost or t * e.qty < tvBestCost) then tvBest, tvBestCost = e, math.floor(t * e.qty) end
+    end
+    local tvPer = tvFill and r.favor and r.favor > 0 and (tvFill + (r.cratePrice or 0)) / r.favor
+    if i <= top then
+      row({ col(nm(r.crateID), -30), col(fmt("%d %s", b.qty, nm(b.itemID)), -28), col(g(b.cost), 9), col(g(tvFill), 9), col(r.favor, 6), col(g(r.perFavor and math.floor(r.perFavor)), 9),
+        col(g(tvPer and math.floor(tvPer)), 9), col(tvBest and tvBest.itemID ~= b.itemID and nm(tvBest.itemID) or "same", -24) })
+    end
+    if tvFill and off(b.cost, tvFill, 0.25) then
+      finding("crate fill off True Value", fmt("%s: %d %s costs %s, True Value %s", nm(r.crateID), b.qty, nm(b.itemID), g(b.cost), g(tvFill)))
+    elseif tvFill and tvBest and tvBest.itemID ~= b.itemID and tvBestCost <= tvFill * 0.9 then
+      finding("crate: another bundle is cheaper at True Value", fmt("%s: FAL picks %d %s (%s, True Value %s), True Value picks %d %s (%s)",
+        nm(r.crateID), b.qty, nm(b.itemID), g(b.cost), g(tvFill), tvBest.qty, nm(tvBest.itemID), g(tvBestCost)))
+    end
+  end
+  local writs = A.Favor.Writs(fdb, now)
+  local wp = {}
+  for _, w in ipairs(writs) do if w.perRep then wp[#wp + 1] = w end end
+  head(fmt("FAL Writs (Favor.Writs: %d writs, %d priced): copper per reputation point, next to True Value", #writs, #wp))
+  say("  reputation has no AH price: only the writ item's price is checked")
+  row({ col("writ", -30), col("how", -6), col("FALunit", 9), col("TVunit", 9), col("qty", 4), col("rep", 5), col("FAL c/rep", 9), col("TV c/rep", 9) })
+  for i, w in ipairs(wp) do
+    local tv = w.itemID and tvSure(w.itemID)
+    local tvPer = tv and w.rep and w.rep > 0 and tv * (w.qty or 1) / w.rep
+    if i <= top then
+      row({ col(w.name, -30), col(w.how, -6), col(g(w.unit), 9), col(g(tv), 9), col(w.qty, 4), col(w.rep, 5), col(fmt("%.1f", w.perRep), 9), col(tvPer and fmt("%.1f", tvPer) or "-", 9) })
+    end
+    if tv and w.how == "buy" and off(w.unit, tv, 0.25) then
+      finding("writ item off True Value", fmt("%s: FAL buys at %s, True Value %s", w.name, g(w.unit), g(tv)))
+    elseif tv and w.how == "craft" and w.unit and tv < w.unit * 0.9 then
+      finding("writ: FAL crafts, buying at True Value is cheaper", fmt("%s: FAL craft %s a unit, True Value %s", w.name, g(w.unit), g(tv)))
+    end
+  end
+end)
+
+-- Plan: what the Plan page would list for 2000g, after a fresh Sniper scan (the Plan's buys are that scan's hits)
+section("plan", function()
+  sniper(nil, nil, true)
+  local ps = {}
+  for k, v in pairs(fdb.settings or {}) do ps[k] = v end
+  ps.planInvest, ps.planKindsOff, ps.planRisk, ps.planMinProfit = nil, nil, nil, nil -- the saves' own limits would cap the amount
+  local R = A.Plan.Refresh(fdb, now, {
+    char = A.Util.Char(), settings = ps, range = "30d", gold = 2000 * 10000,
+    crafts = function() return cst.priced end,
+    buys = function(h) return Sn.BuyList({ budget = math.huge, hours = h }).rows end,
+    picks = function() return (A.SniperPicks.Shown()) end,
+    searched = function() return Sn.Searched() end,
+    de = function() return (A.DEDeals.Compute({ plan = true })) end,
+    vendor = function() return (A.VendorDeals.Compute({})) end,
+  })
+  drain("plan")
+  local acts = R and R.actions or {}
+  local kinds = {}
+  for _, a in ipairs(acts) do kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
+  local kt = {}
+  for k, n in pairs(kinds) do kt[#kt + 1] = k .. " " .. n end
+  table.sort(kt)
+  head(fmt("FAL Plan (Plan.Refresh with 2000g to invest, synthetic listings: one at the floor): %d actions (%s); thin data %s, dropped %s", #acts, #kt > 0 and table.concat(kt, ", ") or "none", tostring(R and R.noData), tostring(R and R.dropped)))
+  row({ col("kind", -7), col("item", -30), col("qty", 4), col("cost", 9), col("profit", 9), col("net", 9), col("chance", 6), col("conf", -6), col("against the market", -34) })
+  for i, a in ipairs(acts) do
+    local id, check = a.itemID, "-"
+    local unit = a.qty and a.qty > 0 and a.cost and a.cost / a.qty
+    local tv = id and tvSure(id)
+    if a.kind == "buy" then
+      check = fmt("unit %s, TV %s (%s)", g(unit and math.floor(unit)), g(tv), pct(unit, tv))
+      if tv and unit and unit >= tv * 0.95 then
+        finding("plan buy at or over True Value", fmt("%s: %s a unit, True Value %s, plan profit %s (FAL value over the market)", nm(id), g(unit and math.floor(unit)), g(tv), g(a.profit)))
+      end
+    elseif a.kind == "craft" or a.kind == "cooldown" then
+      local x = a.target and bySpell[a.target.recipeID]
+      if x then
+        local tp = tvCraft(x.r.itemID, x.r.recipe.q, recReagents(x.r.recipe))
+        check = tp and ("TV profit " .. g(tp) .. " a craft") or "no True Value for a material"
+        if tp and tp <= 0 then finding("plan craft loses at True Value", fmt("%s: TV profit %s a craft, plan profit %s", nm(id), g(tp), g(a.profit))) end
+      end
+    end
+    if i <= top then
+      row({ col(a.kind, -7), col(a.itemName or (id and nm(id)) or "-", -30), col(a.qty, 4), col(g(a.cost and math.floor(a.cost)), 9), col(g(a.profit and math.floor(a.profit)), 9),
+        col(g(a.net and math.floor(a.net)), 9), col(a.chance and fmt("%.0f%%", a.chance * 100) or "-", 6), col(tostring(a.confidence), -6), col(check, -34) })
+    end
+  end
+end)
+
+-- Bags: SellAdvisor on the saved bags of the logged-in character
+section("bags", function()
+  local SA = A.SellAdvisor
+  SA.state.result = nil
+  head("FAL Bags sell advice (SellAdvisor.Scan on the saved bags): net a unit after the AH cut and the deposit, next to True Value after the cut")
+  if not SA.Scan() then say("  SellAdvisor.Scan did not run (nothing in the bags, or the module is off)"); return end
+  for _ = 1, 2000 do
+    if SA.state.result and not SA.state.running then break end
+    PG.tick(0.25)
+  end
+  local R = SA.state.result
+  if not R then say("  no result after the scan"); return end
+  local items = R.items or {}
+  say(fmt("  %d items", #items))
+  row({ col("item", -30), col("n", 4), col("best", -7), col("FALnet", 9), col("AHprice", 9), col("AHnet", 9), col("vendor", 9), col("floor", 9), col("TV", 9), col("TV-cut", 9) })
+  for i, it in ipairs(items) do
+    local v = it.verdict or {}
+    local o = v.options or {}
+    local ah, vend = o.ah, o.vendor
+    local tv, fl = tvOf(it.itemID), floorOf(it.itemID)
+    local tvNet = tvSure(it.itemID) and math.floor(tvSure(it.itemID) * CUT)
+    if i <= top then
+      row({ col(nm(it.itemID), -30), col(it.count, 4), col(tostring(v.best or "-"), -7), col(g(v.net and math.floor(v.net)), 9), col(g(ah and ah.price), 9), col(g(ah and ah.net and math.floor(ah.net)), 9),
+        col(g(vend and vend.net), 9), col(g(fl), 9), col(g(tv), 9), col(g(tvNet), 9) })
+    end
+    if ah and ah.price and tvSure(it.itemID) and ah.price >= tvSure(it.itemID) * 1.25 then
+      finding("bags: AH price over True Value", fmt("%s: FAL prices at %s, True Value %s, floor %s", nm(it.itemID), g(ah.price), g(tvSure(it.itemID)), g(fl)))
+    end
+    if v.best and v.best ~= "ah" and tvNet and v.net and tvNet >= v.net * 1.25 and tvNet - v.net >= 100 and (salesOf(it.itemID) or 0) >= 1 then
+      finding("bags: FAL advises the " .. v.best .. ", the AH at True Value pays more", fmt("%s: %s a unit, the AH at True Value after the cut %s", nm(it.itemID), g(math.floor(v.net)), g(tvNet)))
+    end
+    if v.best == "ah" and tvNet and vend and vend.net and vend.net > tvNet then
+      finding("bags: AH advised, the vendor pays more than True Value", fmt("%s: vendor %s, True Value after the cut %s", nm(it.itemID), g(vend.net), g(tvNet)))
+    end
+  end
+end)
+
+-- Level up: each saved profession from its skill to the next cap; characters are not named
+section("levelup", function()
+  local LU = A.LevelUp
+  head("FAL Level up (LevelUp.ForChar, each saved profession to its next cap): materials and resale at FAL's prices and at True Value")
+  say("  FAL counts the cost basis you paid for materials you hold; True Value prices every material fresh. Net = cost less resale: positive = the climb costs money")
+  row({ col("profession", -16), col("range", 9), col("crafts", 6), col("FALcost", 10), col("TVcost", 10), col("FALresale", 10), col("TVresale", 10), col("FALnet", 10), col("TVnet", 10) })
+  local opts = LU.PageOpts(fdb)
+  local n, shown = 0, 0
+  for _, c in ipairs(LU.Roster(fdb)) do
+    for _, p in ipairs(c.profs or {}) do
+      local target
+      for _, cap in ipairs(LU.CAPS) do if cap > p.cur then target = cap; break end end
+      if target and p.cur < (p.max or target) then
+        local res = LU.ForChar(fdb, target, p.key, now, p.en, false, c.char, opts)
+        n = n + 1
+        if res and res.steps and #res.steps > 0 then
+          local tvCost, tvCredit, missing = 0, 0, false
+          for _, st in ipairs(res.steps) do
+            local mats = 0
+            for _, e in ipairs(st.r or {}) do
+              local t = tvSure(e[1])
+              if t then mats = mats + t * e[2] else missing = true end
+            end
+            tvCost = tvCost + (st.crafts or 0) * math.floor(mats)
+            local pc = st.perCraft
+            local f = (pc and pc.market and pc.market > 0 and st.itemID and tvSure(st.itemID) and pc.cap ~= 0) and tvSure(st.itemID) / pc.market or 1
+            tvCredit = tvCredit + (st.credit or 0) * f
+          end
+          local range = fmt("%d-%d", p.cur, target)
+          local falNet, tvNet = res.net, math.floor(tvCost - tvCredit)
+          shown = shown + 1
+          if shown <= top then
+            row({ col(p.en or p.key, -16), col(range, 9), col(#res.steps, 6), col(g(res.gross), 10), col(missing and "-" or g(math.floor(tvCost)), 10), col(g(res.credit), 10),
+              col(missing and "-" or g(math.floor(tvCredit)), 10), col(g(falNet), 10), col(missing and "-" or g(tvNet), 10) })
+          end
+          if not missing and res.gross and res.gross > 0 then
+            local gap = math.abs(tvNet - falNet)
+            if (tvNet > 0) ~= (falNet > 0) and gap >= 10000 or gap >= res.gross * 0.25 and gap >= 10000 then
+              finding("level up plan changes at True Value", fmt("%s %s: FAL cost %s, net %s; at True Value cost %s, net %s", p.en or p.key, range, g(res.gross), g(falNet),
+                g(math.floor(tvCost)), g(tvNet)))
+            end
+          end
+        else
+          if shown < top then say(fmt("  %-16s %d-%d: %s", p.en or p.key, p.cur, target, plain(res and LU.SummaryText(res) or "no plan"))) end
+        end
+      end
+    end
+  end
+  if n == 0 then say("  no saved profession below its cap") end
+end)
+
+-- Services: what the saved enchants, conjures and portals cost in materials
+section("services", function()
+  local Sv = A.Services
+  head("FAL Services (Services.PriceList): materials at FAL's prices and at True Value")
+  say("  the charge adds your own average tip, from trades with players: the snapshot has nothing to compare it with, only the materials")
+  local chains = (A.Crafting.Chains(fdb))
+  local any = false
+  row({ col("service", -40), col("FALmats", 9), col("TVmats", 9), col("tip", 9), col("charge", 9) })
+  for _, page in ipairs(Sv.Pages(fdb, nil, now) or {}) do
+    if page ~= "overview" then
+      for _, r in ipairs(Sv.PriceList(fdb, nil, chains, now, page) or {}) do
+        any = true
+        local reg = r.spellID and ((fdb.enchants and fdb.enchants[r.spellID] and fdb.enchants[r.spellID].r) or (RS.StaticTrainer(r.spellID) or {}).reagents)
+        local tvMats, missing = 0, false
+        for _, e in ipairs(reg or {}) do
+          local t = tvSure(e[1])
+          if t then tvMats = tvMats + t * e[2] else missing = true end
+        end
+        local known = reg and #reg > 0 and not missing
+        row({ col(plain(r.name), -40), col(g(r.mats), 9), col(known and g(math.floor(tvMats)) or "-", 9), col(g(r.tip), 9), col(g(r.charge), 9) })
+        if known and r.mats and off(r.mats, tvMats, 0.25) and math.abs(r.mats - tvMats) >= 100 then
+          finding("service materials off True Value", fmt("%s: FAL %s, True Value %s", plain(r.name), g(r.mats), g(math.floor(tvMats))))
+        end
+      end
+    end
+  end
+  if not any then say("  no service the saved characters can offer") end
+end)
+
+-- Mass buy: the order is the player's (quantity and a price cap); FAL's own call is the days-of-sales warning
+section("massbuy", function()
+  local MB = A.MassBuy
+  head("FAL Mass buy (MassBuy.Start on the under-True-Value items, variant gear left out): 20 units, at most True Value after the cut")
+  say("  the order (quantity, minimum, maximum) is yours, so FAL makes no price call; checked: the cheapest listing is in range, and the days-of-sales warning")
+  row({ col("item", -30), col("floor", 9), col("max", 9), col("inRange", 7), col("next", -16), col("sold/d", 6), col("warn days", 9) })
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then PG.ensureAH(); AuctionHouseFrame:Show(); PG.tick(0) end
+  for i, m in ipairs(buyable) do
+    if i > math.min(top, 10) then break end
+    MB.Clear()
+    local max = math.floor(m.tv * CUT)
+    local ok, why = MB.Start({ itemID = m.id, link = "item:" .. m.id, qty = 20, max = max })
+    for _ = 1, 12 do PG.tick(0.25) end
+    local st = ok and MB.Status() or {}
+    local nx = st.next
+    local warn = Sn.BuyWarning(m.id, 20)
+    row({ col(nm(m.id), -30), col(g(m.floor), 9), col(g(max), 9), col(ok and tostring(st.inRange) or "-", 7), col(nx and fmt("%d at %s", nx.qty or 0, g(nx.unit)) or (ok and "none" or tostring(why)), -16),
+      col(m.sold and fmt("%.1f", m.sold) or "-", 6), col(warn and tostring(warn) or "-", 9) })
+    if not ok then
+      finding("mass buy cannot start on an under-True-Value item", fmt("%s: floor %s, max %s: %s", nm(m.id), g(m.floor), g(max), tostring(why)))
+    elseif m.floor <= max and (st.inRange or 0) == 0 then
+      finding("mass buy finds nothing in range", fmt("%s: floor %s is under the max %s, Status inRange %s", nm(m.id), g(m.floor), g(max), tostring(st.inRange)))
+    end
+    MB.Clear()
+  end
+  if #buyable == 0 then say("  no under-True-Value item to order") end
+  drain("massbuy")
+end)
+
+-- Undercut: the saved own auctions as if still up today (they expired since the save); one scan of the AH, nothing is cancelled
+section("undercut", function()
+  local US, PH = A.UndercutScan, A.PanelHints
+  head("FAL Undercut (UndercutScan, PanelHints.Undercuts): your saved auctions as if still up today, against today's floor")
+  say("  the snapshot has one floor per item id, not per item level or suffix: gear that sells in variants is left out. Advice is FAL's repost price")
+  local chars, queue = {}, {}
+  for char, snap in pairs(fdb.owned or {}) do
+    if type(snap) == "table" and snap.t then
+      local rows = PH.Undercuts(fdb, char, snap.t) or {}
+      local keep = {}
+      for _, r in ipairs(rows) do if r.itemID and r.ilvl and not isGearItem(r.itemID) then keep[#keep + 1] = r; queue[#queue + 1] = r end end
+      if #keep > 0 then chars[#chars + 1] = { char = char, t = snap.t } end
+    end
+  end
+  if #queue == 0 then say("  no saved auction of a commodity"); return end
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then PG.ensureAH(); AuctionHouseFrame:Show(); PG.tick(0) end
+  US.Clear()
+  for _ = 1, 3000 do
+    US.Press(queue)
+    for _ = 1, 3 do PG.tick(0.25) end
+    local st = US.Status()
+    if st and st.done then break end
+  end
+  drain("undercut")
+  row({ col("item", -30), col("qty", 4), col("own unit", 9), col("cheapest", 9), col("TV", 9), col("status", -9), col("advice", -30) })
+  local shown, n = 0, 0
+  for _, c in ipairs(chars) do
+    for _, r in ipairs(PH.Undercuts(fdb, c.char, c.t) or {}) do
+      if r.status and not isGearItem(r.itemID) then
+        n = n + 1
+        local tv = tvSure(r.itemID)
+        local adv = r.advice
+        local text = adv and fmt("%s; repost price %s (%s vs TV)", tostring(adv.action), g(adv.newUnit), pct(adv.newUnit, tv)) or "-"
+        shown = shown + 1
+        if shown <= top then
+          row({ col(nm(r.itemID), -30), col(r.qty, 4), col(g(r.unit), 9), col(g(r.cheapest), 9), col(g(tv), 9), col(r.status, -9), col(text, -30) })
+        end
+        if adv and adv.newUnit and tv and adv.newUnit < tv * 0.75 then
+          finding("undercut advice reposts far under True Value", fmt("%s: cheapest %s, repost %s, True Value %s", nm(r.itemID), g(r.cheapest), g(adv.newUnit), g(tv)))
+        end
+      end
+    end
+  end
+  say(fmt("  %d saved auction rows checked", n))
+end)
+
+-- ## doable now -----------------------------------------------------------------------------------------------------------------
+-- Actions whose edge stands on the market: the floor is far under a True Value with 20+ samples and FAL's own sales a day are
+-- 1 or more, or a known craft makes money at True Values. Never one whose only edge is FAL's own value.
+do
+  local function risk(id)
+    local q = A.DealMath.Quality(tostring(id), now, "faction")
+    local s = {}
+    if not q then s[#s + 1] = "unscanned"
+    else
+      if q.reason and q.reason ~= "volatile" then s[#s + 1] = "unscanned (" .. q.reason .. ")" end
+      if q.held then s[#s + 1] = "held" end
+      if q.flooded then s[#s + 1] = "flooded" end
+      if (q.sigma or 0) >= 0.5 then s[#s + 1] = fmt("volatile, sigma %.2f", q.sigma) end
+    end
+    return s
+  end
+  local acts = {}
+  for _, m in ipairs(buyable) do
+    if (m.sold or 0) >= 1 then
+      local flags = risk(m.id)
+      acts[#acts + 1] = { net = m.profit, text = fmt("buy %s at %s, sell at %s, net %s a unit", nm(m.id), g(m.floor), g(m.tv), g(m.profit)),
+        risk = fmt("one listing at the floor only, %d samples, %.1f sold a day%s", TV[m.id].samples, m.sold, #flags > 0 and ", " .. table.concat(flags, ", ") or "") }
+    end
+  end
+  local buys = #acts
+  for _, r in ipairs(cst.priced) do
+    local id = r.itemID
+    local tp, tc, ts = tvCraft(id, r.recipe.q, recReagents(r.recipe))
+    local sure = tp and tp > 0 and tvSure(id) and (salesOf(id) or 0) >= 1
+    for _, m in ipairs(sure and recReagents(r.recipe) or {}) do if not tvSure(m[1]) then sure = false end end
+    if sure then
+      local flags = risk(id)
+      acts[#acts + 1] = { net = tp, text = fmt("craft %s (materials %s at True Value), sell at %s, net %s a craft", nm(id), g(math.floor(tc)), g(ts), g(tp)),
+        risk = fmt("materials at True Value, not today's floors, %d samples, %.1f sold a day%s", TV[id].samples, salesOf(id), #flags > 0 and ", " .. table.concat(flags, ", ") or "") }
+    end
+  end
+  table.sort(acts, function(a, b) return a.net > b.net end)
+  head(fmt("Doable now (%d: %d buys, %d crafts): market data only, synthetic listings (one unit at the floor), ranked by net after the 5%% cut", #acts, buys, #acts - buys))
+  say("  listings are synthetic: one unit at the floor, not the real book. Sell price = True Value, an estimate; the first sale may land under it. Buys leave out gear that sells in variants")
+  for i, a in ipairs(acts) do
+    if i > top then break end
+    say(fmt("  %2d. %s; risk: %s", i, a.text, a.risk))
+  end
+  if #acts == 0 then say("  nothing today clears the bar (20+ samples, 1+ sold a day, under 75% of True Value or a True Value craft profit)") end
 end
 
 -- ## findings ----------------------------------------------------------------------------------------------------------------------

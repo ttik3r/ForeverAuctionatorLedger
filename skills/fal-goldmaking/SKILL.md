@@ -1,13 +1,14 @@
 ---
 name: fal-goldmaking
-description: Research loop for Forever Auctionator Ledger's gold-making tools on live auction house data - find what the market offers (deals, crafts, flips), compare it with what Sniper picks, the Sniper, Crafts, Disenchant and Vendor deals recommend, and turn each real gap into a task and a fix. Use when asked to find gold-making opportunities, test the deal or craft tools against the live AH, or improve how the add-on finds deals.
+description: Research loop for Forever Auctionator Ledger's gold-making tools on live auction house data - find what the market offers (deals, crafts, flips), check every call the add-on makes against it (Sniper picks, Sniper, Crafts, Disenchant and Vendor deals, Flips, Crates and Writs, Plan, Bags, Level up, Services, Mass buy, Undercut), and turn each wrong call into a rule to fix, with a test. Use when asked to find gold-making opportunities, test the deal or craft tools against the live AH, or improve how the add-on finds deals.
 ---
 
 # Gold making on live data
 
-The add-on's tools guess what a player should buy, craft and sell from Auctionator's scans. Live data says what the
-market offers now, so the two can be compared: every gap is either a missed opportunity or a false one, and each is a
-rule in the add-on to fix. Tools and their data: [playground/README.md](../../playground/README.md), "Live data".
+The add-on's tools guess what a player should buy, craft and sell from Auctionator's scans. This is a loop that checks
+those calls against what the market did and learns from it: every gap is either a missed opportunity or a false one, and
+each wrong call becomes a rule in the add-on to fix, with a test. Tools and their data:
+[playground/README.md](../../playground/README.md), "Live data".
 
 ## Run
 
@@ -15,6 +16,7 @@ rule in the add-on to fix. Tools and their data: [playground/README.md](../../pl
 scripts/fetch-live.sh                    # snapshot from ahprice.com (10 requests an hour free: one run uses 2)
 lua5.1 scripts/live_smoke.lua            # FAL's picks on it, next to the market's
 lua5.1 scripts/live_smoke.lua --item 13444,8831   # one item in detail
+lua5.1 scripts/live_smoke.lua --top 60           # more rows of every section
 lua5.1 scripts/raid_backtest.lua         # the raid checklist (RAID.ITEMS, keep = N) against the prices since the unlock
 lua5.1 scripts/calls_backtest.lua        # score FAL's past calls on what the market did next, with the rule behind each miss pattern
 ```
@@ -22,6 +24,13 @@ lua5.1 scripts/calls_backtest.lua        # score FAL's past calls on what the ma
 Saves come from `scripts/fetch-saves.sh`. The snapshot has each item's floor and True Value, not its listings or sales:
 sales a day are FAL's own estimate from the saves. A snapshot older than a few hours is stale: fetch again before
 judging a deal.
+
+## Doable now
+
+The section before Findings lists what a player could do today on market data alone (floor against True Value with 20+
+samples and 1+ sold a day, or a craft that pays at True Values), best net first, each with its risk. Its listings are
+synthetic (one unit at the floor): read the risk before calling one real, then compare the list with what FAL's picks and
+Plan offer.
 
 ## Check each finding
 
