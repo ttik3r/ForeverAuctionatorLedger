@@ -496,8 +496,11 @@ local function planCalls(day, now, pickRows, craftRows, craftSt, vdRows)
       local s = vdByID[a.itemID]
       if s and s.made then c.made, c.hit, c.reached, c.days = s.made, s.hit, s.reached, s.days end
     end
-    c.feats = { ["action"] = a.kind, ["confidence"] = a.confidence or "?",
-      ["expected return"] = bucket(a.ret or 0, { 0.2, 0.5 }, { "10-20%", "20-50%", "50%+" }) }
+    c.feats = { ["action"] = a.kind }
+    if a.kind == "buy" or a.kind == "craft" then -- vendor and disenchant actions are scored as their deals (still there), not as a resale
+      c.feats["confidence"] = a.confidence or "?"
+      c.feats["expected return"] = bucket(a.ret or 0, { 0.2, 0.5 }, { "10-20%", "20-50%", "50%+" })
+    end
     add(c)
   end
   return res
@@ -560,7 +563,8 @@ end
 say("  made money = a unit resells (at the floor that followed, FAL's resale price at most) for more than it cost, after the cut")
 say("  reached plan = the floor that followed got to the resale price FAL planned on (vendor: the floor was still under the vendor price)")
 say("  settled = the floor that followed stayed at the price paid: the dip was the new price")
-say("  vendor deals: made = what buying at the floor that followed would have made (0 when the deal was gone)")
+say("  vendor deals: made = what buying at the floor that followed would have made (0 when the deal was gone); the Plan's vendor")
+say("  and disenchant actions are scored the same way, so they count in its action bucket only, not its confidence or return")
 say("  TV ok = today's True Value (20 samples or more) agrees with the call: resale price at or under it, a craft that pays at it")
 if TOOLS.de and not (byTool.de and #byTool.de > 0) then
   say("  disenchant deals: none on any day: the saves and the snapshot hold no item class, level or slot, and DEDeals reads gear only through them")
@@ -613,13 +617,11 @@ local function z(base, r, n)
   return (base - r) / sd
 end
 local patterns = {}
-head("Hit rate per reason (made money, plan reached, settled; <- misses: the bucket makes money 15 points less often than its tool, <- settles: 15 points more settled)")
+head("Hit rate per reason (made money, plan reached, settled; <- misses: the bucket makes money 15 points less often than the tool's calls with that reason, <- settles: 15 points more settled)")
 for _, t in ipairs(ORDER) do
   local list = byTool[t]
   if list then
     local base = stats(list)
-    local rate = base.scored > 0 and base.hit / base.scored or 0
-    local settledRate = base.settledN > 0 and base.settled / base.settledN or 0
     say(fmt("  %s: %d scored, %s made money", LABEL[t], base.scored, pct(base.hit, base.scored)))
     local feats, order = {}, {}
     for _, c in ipairs(list) do
@@ -633,9 +635,12 @@ for _, t in ipairs(ORDER) do
     end
     table.sort(order)
     for _, f in ipairs(order) do
-      local bs = {}
-      for b in pairs(feats[f]) do bs[#bs + 1] = b end
+      local bs, all = {}, {}
+      for b, s in pairs(feats[f]) do bs[#bs + 1] = b; for _, c in ipairs(s) do all[#all + 1] = c end end
       table.sort(bs)
+      -- the baseline is the tool's calls that carry this reason (the Plan's confidence and return: its buys and crafts)
+      local fb = stats(all)
+      local rate, settledRate = fb.hit / fb.scored, fb.settledN > 0 and fb.settled / fb.settledN or 0
       for _, b in ipairs(bs) do
         local s = feats[f][b]
         local st = stats(s)
@@ -756,11 +761,11 @@ else
   end)
   for _, p in ipairs(patterns) do
     if p.kind == "miss" then
-      say(fmt("  %s / %s = %s: %d scored, %.0f%% made money against %.0f%% for the tool; the bucket made %s", LABEL[p.tool], p.feat, p.bucket, p.n,
-        p.rate * 100, p.base * 100, g(p.made)))
+      say(fmt("  %s / %s = %s: %d scored, %.0f%% made money against %.0f%% across its %s buckets; the bucket made %s", LABEL[p.tool], p.feat, p.bucket, p.n,
+        p.rate * 100, p.base * 100, p.feat, g(p.made)))
     else
-      say(fmt("  %s / %s = %s: %d scored, %.0f%% settled at the price paid against %.0f%% for the tool (the dip was the new price); the bucket made %s",
-        LABEL[p.tool], p.feat, p.bucket, p.n, p.rate * 100, p.base * 100, g(p.made)))
+      say(fmt("  %s / %s = %s: %d scored, %.0f%% settled at the price paid against %.0f%% across its %s buckets (the dip was the new price); the bucket made %s",
+        LABEL[p.tool], p.feat, p.bucket, p.n, p.rate * 100, p.base * 100, p.feat, g(p.made)))
     end
     local items, seen = {}, {}
     table.sort(p.list, function(a, b) if a.made ~= b.made then return a.made < b.made end; return a.key < b.key end)
