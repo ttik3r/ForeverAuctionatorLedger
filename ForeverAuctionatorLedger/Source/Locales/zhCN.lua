@@ -3738,6 +3738,14 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L[", %s chance"] = "，几率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升几率"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "最近的训练师"
+  L["A trainer"] = "训练师"
+  L["Click to set a waypoint there."] = "点击在那里设置路径点。"
+  L["No trainer known for this rank yet."] = "尚不知道哪位训练师教授这一等级。"
+  L["Waypoint: Polestar's arrow to %s."] = "路径点：Polestar 的箭头指向%s。"
+  L["Waypoint: map pin on %s."] = "路径点：地图标记在%s。"
+  L["Couldn't set a waypoint. The trainer is %s."] = "无法设置路径点。训练师是%s。"
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色无法在拍卖行购买，因此这里没有交易。"
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色无法在拍卖行出售，因此制造没有可显示的拍卖行利润。"

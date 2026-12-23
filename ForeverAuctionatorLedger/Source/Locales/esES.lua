@@ -3738,6 +3738,14 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L[", %s chance"] = ", %s de probabilidad"
   L["%d%% to %d%%"] = "del %d%% al %d%%"
   L["Skill-up chance"] = "Probabilidad de subir"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "Entrenador más cercano"
+  L["A trainer"] = "Un entrenador"
+  L["Click to set a waypoint there."] = "Haz clic para poner un punto de ruta allí."
+  L["No trainer known for this rank yet."] = "Aún no se conoce un instructor que enseñe este rango."
+  L["Waypoint: Polestar's arrow to %s."] = "Punto de ruta: la flecha de Polestar hacia %s."
+  L["Waypoint: map pin on %s."] = "Punto de ruta: marca en el mapa sobre %s."
+  L["Couldn't set a waypoint. The trainer is %s."] = "No se pudo poner un punto de ruta. El instructor es %s."
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."

@@ -3738,6 +3738,14 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L[", %s chance"] = ", шанс %s"
   L["%d%% to %d%%"] = "от %d%% до %d%%"
   L["Skill-up chance"] = "Шанс повышения навыка"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "Ближайший учитель"
+  L["A trainer"] = "Учитель"
+  L["Click to set a waypoint there."] = "Нажмите, чтобы поставить туда точку маршрута."
+  L["No trainer known for this rank yet."] = "Учитель этого ранга пока неизвестен."
+  L["Waypoint: Polestar's arrow to %s."] = "Точка маршрута: стрелка Polestar на %s."
+  L["Waypoint: map pin on %s."] = "Точка маршрута: метка на карте у %s."
+  L["Couldn't set a waypoint. The trainer is %s."] = "Не удалось поставить точку маршрута. Учитель: %s."
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."
