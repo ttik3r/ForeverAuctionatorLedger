@@ -111,7 +111,7 @@ function UI.CreateCanLearnList(parent, anchor)
     box.edit:HookScript("OnEnter", function(self)
       local tip = S.Tip(self, "ANCHOR_BOTTOM")
       if not tip then return end
-      tip:Title(title, "gold"):Line(text or L["A recipe with no known amount is hidden while this is set."], "white", true):Show()
+      tip:Title(title):Line(text or L["A recipe with no known amount is hidden while this is set."], "white", true):Show()
     end)
     box.edit:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
@@ -255,18 +255,16 @@ function UI.CreateCanLearnList(parent, anchor)
     menuExtra = function(root, r) if not r.childOf then UI.AddGuideEntry(root, r.itemID) end end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
+      tip:Gap()
       if r.childOf then -- the item row: the item's own tooltip (the list set it from r.link) and what one craft is worth
         local p = r.childOf
-        if p.productValue then tip:Line(L["Market value: %s each"]:format(U.Coins(p.productValue, true)), nil, true) end
-        if (p.productQty or 1) > 1 then tip:Line(L["One craft makes %d."]:format(p.productQty), "dim", true) end
+        if p.productValue then tip:Money(L["Market value"], p.productValue) end
+        if (p.productQty or 1) > 1 then tip:Data(L["Makes per craft"], tostring(p.productQty)) end
         return
       end
       tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
       local standing = RS.StandingText(r.rep, nil)
       if standing then tip:Line(standing, not r.rep.best and "dim" or (r.rep.met and "green" or "red"), true) end
-      if r.ah then tip:Line(L["On the AH: %s (Auctionator's last price)"]:format(U.Coins(r.ah, true)), nil, true) end
-      if r.favorGold then tip:Line(L["%d Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
       local need = (r.skillEst and "~" or "") .. r.skill
       if r.status == "can" then
         tip:Line(L["%s %s. Can learn: %s"]:format(r.prof, need, RS.Names(r.chars, nil, 99)), nil, true)
@@ -277,22 +275,30 @@ function UI.CreateCanLearnList(parent, anchor)
       else
         tip:Line(L["%s %s. None of your characters has %s."]:format(r.prof, need, r.prof), nil, true)
       end
+      tip:Gap()
+      if r.cost then tip:Money(L["Craft cost"], r.cost) end
+      if r.price then tip:Money(L["Recipe price"], r.price) end
+      if r.ah then tip:Money(L["On the AH"], r.ah) end
+      if r.favorGold then tip:Money(L["%d Favor at the cheapest crate fill"]:format(r.favor), r.favorGold) end
       if r.climbTo then
         local to = (r.skillEst and "~" or "") .. r.climbTo
         if r.climb then
-          tip:Line((r.climbEst and L["Climb from %d to %s: %s (estimate)"] or L["Climb from %d to %s: %s"]):format(r.climbFrom, to, U.Coins(r.climb, true)), nil, true)
-          if r.climbFee then tip:Line(L["The climb includes trainer fees: %s"]:format(U.Coins(r.climbFee, true)), "dim", true) end
-        elseif r.climbWhy == "no recipes" then
-          tip:Line(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to), "dim", true)
-        else
-          tip:Line(L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, to, r.climbStuck), "dim", true)
+          tip:Money(L["Climb from %d to %s"]:format(r.climbFrom, to), r.climb)
+          if r.climbFee then tip:Money(L["Trainer fees in the climb"], r.climbFee) end
         end
       end
-      if r.skillEst then tip:Line(L["The skill is an estimate: the game data has no trainer skill or price."], "dim", true) end
-      if r.cost then tip:Line(L["Craft cost: %s"]:format(U.Coins(r.cost, true))) end
-      if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
-      if r.price and r.climb then tip:Line(L["Recipe and climb: %s"]:format(U.Coins(r.price + r.climb, true))) end
-      if not r.profit then tip:Line(L["No profit: a price is missing, or it makes no item"], "dim", true) end
+      if r.price and r.climb then tip:Money(L["Recipe and climb"], r.price + r.climb) end
+      if r.climbTo and r.climb and r.climbEst then tip:Foot(L["The climb price is an estimate"]) end
+      if r.climbTo and not r.climb then
+        local to = (r.skillEst and "~" or "") .. r.climbTo
+        if r.climbWhy == "no recipes" then
+          tip:Foot(L["Climb from %d to %s: not priced, no recipe with skill-up colours and prices"]:format(r.climbFrom, to))
+        else
+          tip:Foot(L["Climb from %d to %s: not priced, no recipe gives skill-ups at %d"]:format(r.climbFrom, to, r.climbStuck))
+        end
+      end
+      if r.skillEst then tip:Foot(L["The skill is an estimate: the game data has no trainer skill or price."]) end
+      if not r.profit then tip:Foot(L["No profit: a price is missing, or it makes no item"]) end
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", filterBar, "BOTTOMLEFT", 0, -S.Compact("gap"))

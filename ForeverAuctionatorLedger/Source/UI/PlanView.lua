@@ -72,7 +72,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   S.FitWidth(quick, 110)
   quick:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Title(A.L["Quick"]):Line(A.L["Sells each item within 2 to 7 days, by how fast it sells."], nil, true):Show() end
+    if tip then tip:Title(A.L["Quick"]):Line(A.L["Sells each item within 2 to 7 days, by how fast it sells."], "white", true):Hint("click", A.L["plan for the quick horizon"]):Show() end
   end)
   quick:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   S.FitWidth(week, 110)
@@ -179,11 +179,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     onTooltip = function(a, tip)
       if a.divider then return end
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(a.why, nil, true)
+      tip:Gap()
+      tip:Line(a.why, "white", true)
       if a.slots ~= 0 then
-        tip:Line((a.slots == 1 and A.L["Needs %d free bag slot."] or A.L["Needs %d free bag slots."]):format(a.slots), "dim", true)
+        tip:Foot((a.slots == 1 and A.L["Needs %d free bag slot."] or A.L["Needs %d free bag slots."]):format(a.slots))
       end
+      tip:Hint("click", A.L["show the details"])
     end,
     emptyText = "" })
   view.list = list
@@ -593,7 +594,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
     -- summary and table
     local amount, T = res.amount, res.totals
-    local msg, listMsg
+    local msg, listMsg, listReason
     if not any then
       msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start."]
       listMsg = msg
@@ -610,14 +611,19 @@ function UI.CreatePlanView(parent, ctx, opts)
     elseif #res.steps == 0 and #res.rest == 0 and res.hidden > 0 then
       msg = A.L["Every action is hidden by the filters (%d). Reset the filters to see the plan."]:format(res.hidden)
       listMsg = msg
-    elseif #res.steps == 0 then
-      msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
-        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan the AH in Sniper for new buys."]:format(money(minP))
-        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan the AH in Sniper for new buys, or check Crafts."]:format(pct(P.MIN_RETURN))
-        or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
-        or A.L["Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts."]
+    elseif #res.steps == 0 and A.DEDeals.Pending() then
+      msg = A.L["Looking through Auctionator's prices for deals..."]
       listMsg = msg
-      if res.small > 0 and not A.DEDeals.Pending() then listMsg = msg .. "\n" .. A.L["Current min profit: %s"]:format(money(minP)) end
+    elseif #res.steps == 0 then
+      -- nothing pays: a quip in the list, under it what was left out, or where new buys come from, when the banner does
+      -- not show it already, and how to see smaller deals
+      msg, listMsg = A.L["Nothing to do right now"], S.Quip()
+      local lines = {}
+      if not banner:IsShown() then
+        lines[1] = #reasons > 0 and table.concat(reasons, " \194\183 ") or A.L["Scan the AH in Sniper to find buys"]
+      end
+      if res.small > 0 then lines[#lines + 1] = A.L["Lower Min profit to see smaller deals (now %s)."]:format(money(minP)) end
+      listReason = #lines > 0 and table.concat(lines, "\n") or nil
     end
     modulesLink:SetShown(not any)
     if msg then
@@ -640,7 +646,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData
     end
     fitNote()
-    list:SetEmptyText(listMsg or "")
+    list:SetEmptyText(listMsg or "", listReason)
     -- a cooldown's name ("<recipe> on <character>") is long: with one in the table the rows are two lines tall and the
     -- Item column wraps its names instead of cutting them (FAL-517)
     local tall = false

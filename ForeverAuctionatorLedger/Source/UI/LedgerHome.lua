@@ -47,6 +47,37 @@ local function money(v) return S.Signed(v, U.CoinsUnit) end
 local WINDOW_NAME = { [1] = L["24 hours"], [3] = L["3 days"], [7] = L["7 days"] }
 local WINDOW_SHORT = { [1] = L["24h"], [3] = L["72h"], [7] = L["7d"] }
 
+-- Capital tied up (the Stock line here, the Stock tile on the Ledger page): R is the Capital summary.
+function UI.CapitalTip(owner, R)
+  local tip = S.Tip(owner, "ANCHOR_RIGHT")
+  if not tip then return end
+  tip:Title(L["Capital tied up"])
+  tip:Money(L["Value after AH cut"], R.value)
+  tip:Money(L["At cost"], R.cost)
+  tip:Money(L["Unrealised P/L"], R.unrealised, true)
+  if R.underwater > 0 then tip:Data(L["Underwater"], L["%s items, %s at risk"]:format(R.underwater, U.CoinsShort(R.atRisk)), "red") end
+  if R.uncounted > 0 then
+    tip:Foot((R.uncounted == 1 and L["%s item not counted: no price or no known cost."] or L["%s items not counted: no price or no known cost."]):format(R.uncounted))
+  end
+  tip:Foot(L["Days to turn: held units over your own sale rate, weighted by gold."])
+  if A.Mode.Pro() and A.Modules.On("stats") then tip:Hint("click", L["open Stats > Capital"]) end
+  tip:Show()
+end
+
+-- Gold on hand (the footer here, the foot of Where gold came from on the Ledger page): d has since, held, unexplained, inMail.
+function UI.GoldOnHandTip(owner, d)
+  local tip = S.Tip(owner, "ANCHOR_LEFT")
+  if not tip then return end
+  tip:Title(L["Gold on hand"])
+  tip:Money(L["Change since %s"]:format(U.DateText(d.since, "%H:%M")), d.held, true)
+  tip:Money(L["Recorded, transfers included"], d.held - d.unexplained, true)
+  tip:Money(L["Not explained"], d.unexplained, true)
+  if d.inMail then tip:Money(L["In the mail"], d.inMail) end
+  tip:Foot(L["Gold with no record, like mail taken before the addon loaded or a character played without it."])
+  tip:Line(L["Counts from the start of the UTC day the range starts in; a character first seen later counts from the day after its first reading."], "dim", true)
+  tip:Show()
+end
+
 -- ## Wealth ----------------------------------------------------------------------
 -- The character rows that fit show; with more characters the wheel scrolls them (FAL-639), Total and Stock stay put.
 function UI.LedgerWealth(parent, ctx)
@@ -68,11 +99,11 @@ function UI.LedgerWealth(parent, ctx)
       if not d then return end
       local tip = S.Tip(self, "ANCHOR_RIGHT")
       if not tip then return end
-      tip:Title(self.title or d.char, "gold")
-      tip:Data(L["Net worth"], U.Coins(d.value, true))
-      tip:Data(L["Recorded"], U.SignedMoney(d.recorded))
-      tip:Data(L["Held stock change"] .. " · " .. WINDOW_NAME[W.deltaDays], U.SignedMoney(d.held))
-      tip:Line(L["Δ = records + stock value change"], "dim", true)
+      tip:Title(self.title or d.char)
+      tip:Money(L["Net worth"], d.value)
+      tip:Money(L["Recorded"], d.recorded, true)
+      tip:Money(L["Held stock change"] .. " (" .. WINDOW_NAME[W.deltaDays] .. ")", d.held, true)
+      tip:Gap():Line(L["Δ = records + stock value change"], "calc", true)
       tip:Show()
     end)
     return r
@@ -96,8 +127,8 @@ function UI.LedgerWealth(parent, ctx)
   stock.text:SetWordWrap(false)
   stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
-    if not (GameTooltip and self.summary) then return end
-    S.Tip(self, "ANCHOR_RIGHT"):Title(self.summary, nil):Show()
+    if not (GameTooltip and self.summary and self.R) then return end
+    UI.CapitalTip(self, self.R)
   end)
   W.stock = stock
   -- the held stock block
@@ -116,8 +147,8 @@ function UI.LedgerWealth(parent, ctx)
   held:EnableMouse(true)
   held:SetScript("OnEnter", function()
     if not GameTooltip then return end
-    S.Tip(held, "ANCHOR_RIGHT"):Title((held.title:GetText() or "") .. (held.title.chip:GetText() or ""), "gold"):Line(held.fullLine, "white", true)
-      :Line(held.fullFoot, "dim", true):Show()
+    S.Tip(held, "ANCHOR_RIGHT"):Title((held.title:GetText() or "") .. (held.title.chip:GetText() or "")):Line(held.fullLine, "white", true)
+      :Foot(held.fullFoot):Show()
   end)
   held:SetScript("OnLeave", tipOff)
   held.lose = S.Text(held, S.FONT_SMALL, "LEFT", C.red); held.lose:SetText(L["Top losers"])
@@ -138,7 +169,7 @@ function UI.LedgerWealth(parent, ctx)
     it:SetScript("OnEnter", function(self)
       self.hover:Show()
       if not GameTooltip then return end
-      S.Tip(self, "ANCHOR_RIGHT"):Title(self.name:GetText()):Line(self.v:GetText(), "white"):Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(self.name:GetText()):Money(L["Held stock change"], self.change, true):Show()
     end)
     it:SetScript("OnLeave", function(self) self.hover:Hide(); tipOff() end)
     held.items[i] = it
@@ -267,6 +298,7 @@ function UI.LedgerWealth(parent, ctx)
       if d then
         it.name:SetText(S.ItemName(A.Market.NameOf(d.itemID) or ("#" .. d.itemID), d.itemID))
         it.v:SetText(money(d.change))
+        it.change = d.change
       end
     end
     self:Layout()
@@ -293,20 +325,8 @@ function UI.LedgerFlow(parent, ctx)
   foot.text:SetPoint("BOTTOMRIGHT", foot, "BOTTOMRIGHT", -SP.s, 0)
   foot.text:SetWordWrap(true)
   foot:SetScript("OnEnter", function(self)
-    local tip = S.Tip(self, "ANCHOR_LEFT")
-    if not tip then return end
-    tip:Title(L["Recorded · Gold on hand · Not explained"], "gold")
     local R = self.data
-    if R.since then
-      tip:Data(L["Change since %s"]:format(date("%Y-%m-%d %H:%M", R.since)), U.SignedMoney(R.held))
-      tip:Data(L["Recorded, transfers included"], U.SignedMoney(R.held - R.unexplained))
-      tip:Data(L["Not explained"], U.SignedMoney(R.unexplained))
-      if R.inMail then tip:Data(L["In the mail"], U.Money(R.inMail)) end
-      tip:Help({ sections = { { rows = {
-        L["Gold with no record, like mail taken before the addon loaded or a character played without it."] } } },
-        foot = L["Counts from the start of the UTC day the range starts in; a character first seen later counts from the day after its first reading."] })
-    end
-    tip:Show()
+    if R and R.since then UI.GoldOnHandTip(self, R) end
   end)
   foot:SetScript("OnLeave", tipOff)
   F.foot = foot
@@ -345,12 +365,13 @@ function UI.LedgerFlow(parent, ctx)
       if F.chart then F.chart:Highlight(keysOf(d)) end
       local tip = S.Tip(self, "ANCHOR_LEFT")
       if not tip then return end
-      tip:Title(self.label:GetText() or "", "gold")
-      tip:Data(L["In"], U.Coins(d.inn, true))
-      tip:Data(L["Out"], U.Coins(d.out, true))
-      tip:Data(L["Net"], U.SignedMoney(d.net))
+      tip:Title(self.label:GetText() or "")
+      tip:Money(L["In"], d.inn)
+      tip:Money(L["Out"], d.out)
+      tip:Money(L["Net"], d.net, true)
       if d.fold then
-        for _, r in ipairs(d.rows) do tip:Data(r.label, U.SignedMoney(r.net)) end
+        tip:Gap()
+        for _, r in ipairs(d.rows) do tip:Money(r.label, r.net, true) end
       end
       if d.fold or d.kids then tip:Hint("click", L["open or close it"])
       elseif A.Modules.On("stats") then tip:Hint("click", L["open Stats > Gold flow"]) end
@@ -555,9 +576,9 @@ function UI.LedgerRibbon(parent, ctx)
     b:SetScript("OnEnter", function(self)
       local l = self.line
       if not (l and GameTooltip) then return end
-      local tip = S.Tip(self, "ANCHOR_BOTTOM"):Title(l.label, "gold")
+      local tip = S.Tip(self, "ANCHOR_BOTTOM"):Title(l.label)
       if l.text then tip:Line(l.text, "white", true) end
-      if self.full and self.full ~= "" then tip:Line(self.full, "white") end
+      if self.full and self.full ~= "" then tip:Line(self.full, "white", true) end
       tip:Show()
     end)
     b:SetScript("OnLeave", tipOff)

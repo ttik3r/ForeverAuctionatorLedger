@@ -14,7 +14,7 @@ return {
     local U = A.Util
     local L = A.L
     local BREASTPLATE, PAID, PRICE = 6731, 50000, 10000 -- a vendor pays 62s; the player paid 5g and posts at 1g
-    local function coins(c) return P.Ids.plain(U.Money(c)) end
+    local function coins(c) return P.Ids.plain(U.Coins(c, true)) end
 
     P.game("the player bought an Ironforge Breastplate on the AH an hour ago for 5g", function()
       local db = A.DB.Get()
@@ -59,12 +59,12 @@ return {
     if not P.expect(overlay and overlay:IsShown() and overlay.res, "Post is covered") then return end
     P.eq(overlay.res.kind, "paid", "what the player paid is the floor, not the vendor")
     P.see(L["Below what you paid"], "the line above Post says the post is below what was paid")
-    P.expect((overlay.text:GetText() or "") == L["Below what you paid: post at %s or more"]:format(U.Money(overlay.res.breakEven)),
+    P.expect((overlay.text:GetText() or "") == L["Below what you paid: post at %s or more"]:format(U.Coins(overlay.res.breakEven, true)),
       "and names the price that covers it", overlay.text:GetText())
     P.expect(overlay.res.breakEven > PAID, "that price is over 5g: the cut and the deposit come on top")
     local tip = P.hover(overlay)
     P.expect(tip and tip:find(L["Below what you paid"], 1, true), "the tooltip says the post is below what was paid", tip)
-    P.expect(tip and tip:find(coins(PAID) .. " each (" .. L["purchases"] .. ")", 1, true), "it names the 5g paid and that it comes from purchases", tip)
+    P.expect(tip and tip:find(L["You paid each"] .. "  " .. coins(PAID), 1, true) and tip:find(L["Source"] .. "  " .. L["purchases"], 1, true), "it names the 5g paid and that it comes from purchases", tip)
     P.expect(tip and tip:find(L["post anyway"], 1, true), "and says Alt-click posts anyway", tip)
     P.look("Post covered below what was paid", { overlay })
     P.unhover()

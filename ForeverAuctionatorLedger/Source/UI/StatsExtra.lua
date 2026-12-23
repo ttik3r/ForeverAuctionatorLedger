@@ -44,8 +44,15 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local function tip(owner, title, lines)
     if not GameTooltip then return end
     local t = S.Tip(owner, "ANCHOR_RIGHT"):Title(title)
+    -- lines: text rows (the first white, the rest grey), { foot = text } a dim side note, { key, action } a hint
+    local first = true
     for _, l in ipairs(lines or {}) do
-      if l ~= "" then t:Line(l, "white", true) end
+      if type(l) == "table" then
+        if l.foot then t:Foot(l.foot) else t:Hint(l[1], l[2]) end
+      elseif l ~= "" then
+        t:Line(l, first and "white" or "grey", true)
+        first = false
+      end
     end
     t:Show()
   end
@@ -189,8 +196,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end, function(o)
           local a = o.activeListings or {}
           return A.L["On the AH now"], { A.L["%s in %s"]:format(plural(a.qty or 0, A.L["unit"], A.L["units"]), plural(a.count or 0, A.L["listing"], A.L["listings"])),
-            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), A.L["Open now, any range."],
-            A.L["Click to open the Ledger, which lists them."] }
+            A.L["%s ending soon, %s overdue"]:format(a.soon or 0, a.overdue or 0), { foot = A.L["Open now, any range."] },
+            { "click", A.L["open the Ledger"] } }
         end, go = function() ctx.Go("ledger") end },
     } },
     { title = A.L["Patterns"], cells = {
@@ -656,8 +663,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { id = "stats.sessions", minFlex = 150, sortKey = "none", rowH = 26,
     onTooltip = function(r, t)
       S.TipOn(t):Title(r.name)
-        :Line(A.L["%s sold, %s expired, %s cancelled"]:format(plural(r.soldQty, A.L["unit"], A.L["units"]), r.expiredQty, r.cancelledQty), "white")
-        :Line(A.L["AH cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
+        :Data(A.L["Sold"], plural(r.soldQty, A.L["unit"], A.L["units"])):Data(A.L["Expired"], tostring(r.expiredQty)):Data(A.L["Cancelled"], tostring(r.cancelledQty))
+        :Gap():Money(A.L["AH cut"], r.cut):Money(A.L["Deposits lost"], r.depositLost):Money(A.L["Spent"], r.spent)
     end,
     onClick = function(r)
       if r.isClass then
@@ -709,9 +716,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     onTooltip = function(r, t)
       t = S.TipOn(t)
       t:Title(r.char)
-      t:Line(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))), "white")
-      if (r.mail or 0) > 0 then t:Data(A.L["Gold in the mailbox"], U.Coins(r.mail, true)) end
-      if not r.parts then t:Line(A.L["Shown after next login"], "white", true) end
+      if (r.mail or 0) > 0 then t:Money(A.L["Gold in the mailbox"], r.mail) end
+      if not r.parts then t:Foot(A.L["Shown after next login"]) end
+      t:Foot(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - r.t))))
       t:Hint("click", UI.state.char == r.char and A.L["show all characters"] or A.L["show only this character"])
     end,
     emptyText = A.L["No net worth recorded yet: log in and open your bags"] })
@@ -736,8 +743,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
     onTooltip = function(r, t)
       S.TipOn(t):Title(r.name)
-        :Line(plural(r.soldCount, A.L["sale"], A.L["sales"]) .. ", " .. plural(r.soldQty, A.L["unit"], A.L["units"]), "white")
-        :Line(A.L["AH cut %s, deposits lost %s, spent %s"]:format(U.CoinsShort(r.cut), U.CoinsShort(r.depositLost), U.CoinsShort(r.spent)), "white")
+        :Data(A.L["Sales"], tostring(r.soldCount)):Data(A.L["Units sold"], tostring(r.soldQty))
+        :Gap():Money(A.L["AH cut"], r.cut):Money(A.L["Deposits lost"], r.depositLost):Money(A.L["Spent"], r.spent)
     end,
     emptyText = A.L["No AH activity in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })
   chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)

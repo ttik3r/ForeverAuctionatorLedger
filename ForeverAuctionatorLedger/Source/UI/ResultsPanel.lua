@@ -35,10 +35,11 @@ local function changeRow(parent, onClick)
     if not d then return end
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if not tip then return end
-    tip:Title(d.label .. ": " .. (d.itemName or "?"), "gold")
-    tip:Line(d.reason, "white", true)
-    tip:Line(d.perWeek and L["Impact: gold lost per week (last 30 days)"]
-      or L["Impact: aging stock value"], "dim", true)
+    tip:Title(d.itemName or "?")
+    tip:Line(d.label, "white")
+    tip:Line(d.reason, "grey", true)
+    tip:Foot(d.perWeek and L["Impact: gold lost per week (last 30 days)"]
+      or L["Impact: aging stock value"])
     tip:Show()
   end)
   r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -93,14 +94,14 @@ function UI.BuildResults(page, ctx, section, H)
     emptyText = L["No item to stop posting in the last 30 days"], emptyHint = function() return UI.FilterHint() end, emptyAction = UI.ShowAllAction(),
     onTooltip = function(r, t)
       t = S.TipOn(t)
-      t:Line(" ")
-      t:Line(r.label, "gold")
+      t:Gap()
+      t:Heading(r.label)
       t:Line(r.reason, "white", true)
-      t:Data(L["Deposits lost"], U.CoinsShort(r.depositLost))
-      if r.fees > 0 then t:Data(L["Cancel fees"], U.CoinsShort(r.fees)) end
+      t:Money(L["Deposits lost"], r.depositLost)
+      if r.fees > 0 then t:Money(L["Cancel fees"], r.fees) end
       t:Data(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0))
       if r.verdict and r.verdict.noData then
-        t:Data(L["Sell chance"], A.SellChance.NO_DATA, "muted")
+        t:Data(L["Sell chance"], A.SellChance.NO_DATA, "dim")
       elseif r.verdict then
         t:Data(L["Sell chance"], L["%d%% in %dh"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours))
       end
@@ -217,14 +218,15 @@ function UI.BuildResults(page, ctx, section, H)
       local ag = data().drains.aging
       local tip = S.Tip(self, "ANCHOR_RIGHT")
       if not tip then return end
-      tip:Title(L["Aging stock"], "gold")
+      tip:Title(L["Aging stock"])
       tip:Line(L["Flips and held stock older than %sd.\nHeld units age from your last craft or loot."]:format(A.Results.AGE_DAYS), "white", true)
+      tip:Gap()
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
-        tip:Data(L["%s x%d (%dd)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
-          math.floor(r2.age / 86400)), U.CoinsShort(r2.value or r2.cost))
+        tip:Money(L["%s x%d (%dd)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
+          math.floor(r2.age / 86400)), r2.value or r2.cost)
       end
-      if ag.unknownQty > 0 then tip:Line(L["%s held units have no recorded date"]:format(ag.unknownQty), "dim") end
+      if ag.unknownQty > 0 then tip:Foot(L["%s held units have no recorded date"]:format(ag.unknownQty)) end
       tip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

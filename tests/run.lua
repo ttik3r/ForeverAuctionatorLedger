@@ -445,7 +445,7 @@ eq(#Q.FilterKinds(all, nil), 6, "q kind filter nil keeps all")
 eq(#Q.Activity(AHLEDGER_DB, "all", "Hero-Realm", NOW), 5, "q events char")
 local buy = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", "Hero-Realm", NOW), { bought = true })
 eq(#buy, 1, "q purchases"); eq(buy[1].out, 500, "q purchase out"); eq(buy[1].seller, "Bob", "q seller")
-eq(A.Util.SignedMoney(-150), "-" .. A.Util.Money(150), "signed money")
+eq(A.Util.SignedMoney(-150), "-" .. A.Util.Coins(150, true), "signed money")
 -- Cash flow: In = gross + deposits refunded; Out = cut + deposits paid + purchases.
 -- Deposits lost (expired/cancelled) are informational and never added to Out.
 local function post(id, name, dep, state, t, char, house)

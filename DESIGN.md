@@ -317,8 +317,9 @@ An empty list shows `Skin.Empty`, centred with 12 px side insets: a dim glyph, t
 
 ### Tooltips
 `Skin.Tip(owner, anchor)` builds every tooltip from line kinds; no view sets a tooltip colour itself. GameTooltip is the client's frame and looks the same in every skin, so the colours are one fixed palette (`Skin.TIP`), not theme tokens.
-- **Title:** white, or gold for a heading. **Line:** grey (0.8), wrapped; `"dim"` for a side note. **Data:** a grey label with a white value on the right.
-- **Good:** green. **Warn:** orange. A loss is a red line.
+- **Title:** gold. **Line:** grey (0.8), wrapped. **Data:** a grey label with a white value on the right. **Money:** a Data row with coin icons (`U.Coins`); signed, it has a "+" or "-" and is green for a gain, red for a loss. Never a sum spelled out as text.
+- **Gap:** one blank line between groups (the item and the rows under it, details and totals, figures and notes); never at the top or twice. **Heading:** blue, after a gap. **Foot:** a dim side note (a source, a caveat), after a gap, before the hints.
+- **Good:** green. **Warn:** orange. A loss is a red line. A chart's part leads its label with `Skin.TipSwatch(colour)`, its bar colour.
 - **Hint:** `<Key> action`, the key in gold and the action in dim (0.55), for example "Click open it in Activity". Keys are the `Skin.KEY` labels: Click, Shift-click, Ctrl-click, Alt-click, Right-click, Drag, Press. Hints come last, after one blank line, one per line; the action has no trailing period.
 - **Show** ends the chain. List `onTooltip` callbacks get the open GameTooltip and wrap it with `Skin.TipOn`.
 - **Help** (`Tip:Help(spec, status)`, the bar's (?) and the other help tooltips): top to bottom a gold title, the orange status (what is going on now, only while there is any), a white intro, then per section a blank line, a blue heading and its rows, and last a dim foot. A row is a formula (light green, on its own line), a term (a gold "Term:" and grey text), a mouse or key name from `Skin.KEY` (Clicks sections) or a grey sentence. Every line is wrapped here to `Skin.HELP_WIDTH` (300 px) and never wider; a formula breaks only at a space. How to word them: [docs/tooltip-style.md](docs/tooltip-style.md).
