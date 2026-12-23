@@ -3740,4 +3740,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "Обычная цена AuctionMaster и его минимальный лот, только где у Auctionator нет цены или она старше %d дн."
   L["lowest %s"] = "мин. %s"
   L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "Необязателен. Его обычная цена в подсказке предмета, где цены Auctionator нет или она старая: включите его строку в Редакторе подсказок."
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."
 end)

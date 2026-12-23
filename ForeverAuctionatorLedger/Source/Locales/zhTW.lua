@@ -3740,4 +3740,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "AuctionMaster 的常見價格和最低掛單，僅當 Auctionator 無價格或價格超過 %d 天時顯示。"
   L["lowest %s"] = "最低 %s"
   L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "可選。Auctionator 無價格或價格過舊時，在物品提示中顯示它的常見價格：在提示編輯器中開啟它的那一行。"
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色無法在拍賣場購買，因此這裡沒有交易。"
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色無法在拍賣場出售，因此製造沒有可顯示的拍賣場利潤。"
 end)

@@ -1735,11 +1735,15 @@ function UI.CreateSniperPage(parent, ctx)
     d.list, d.listTotal = list, listTotal
     return d
   end
+  -- A Self-Found character cannot sell on the AH (FAL-656): the Crafts list, the Ledger tiles and the shopping list get
+  -- no rows, so no AH profit shows. Plan's own craft rows (page:PlanCrafts) stay.
   function page:CraftRows()
+    if U.SelfFound() then return {}, 0, 0 end
     local d = craftData()
     return d.rows, d.total, d.noData
   end
   function page:CraftListRows()
+    if U.SelfFound() then return {}, 0, 0 end
     local d = craftList(craftData())
     return d.list, d.listTotal, d.noData
   end
@@ -1912,7 +1916,8 @@ function UI.CreateSniperPage(parent, ctx)
       minProfit:SetSelected(min > 0)
       -- recipes that make money under Min profit: say so, not that nothing makes money
       local under = (self.craftTotal or 0) > 0 and min > 0
-      clist:SetEmptyText(A.Crafting.Count(A.DB.Get()) == 0 and L["No recipes cached yet: open each profession window once"]
+      clist:SetEmptyText(U.SelfFound() and L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."]
+        or A.Crafting.Count(A.DB.Get()) == 0 and L["No recipes cached yet: open each profession window once"]
         or (under and L["%d recipes make money, none %s+ per craft. Lower %s to see them."]:format(self.craftTotal, U.CoinsShort(min),
           deal and L["Min profit in Settings > Prices and deals"] or L["Min profit"])
         or L["No cached recipe makes money at today's prices"])

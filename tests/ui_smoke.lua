@@ -26,10 +26,10 @@ A.Mode.Set(false) -- cover the Ledger pages before switching to the trading work
 
 -- Text without colour codes: a tooltip as the player reads it (a hint reads "Click open it in Activity").
 local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-local function tipText()
-  local lines = {}
-  for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
-  return plain(table.concat(lines, "\n"))
+local function tipText(lines)
+  local out = {}
+  for _, l in ipairs(lines or GameTooltip._lines or {}) do out[#out + 1] = (l.text or "") .. " " .. (l.right or "") end
+  return plain(table.concat(out, "\n"))
 end
 
 -- FAL-583: the Owned block of a tooltip as the player reads it, one string per row ("    Aldric [bags]4 [bank]2 | 6"): the
@@ -126,6 +126,35 @@ local function checkNoErrors(stage)
   end
 end
 local function tickSeconds(n) for _ = 1, n * 4 do PG.tick(0.25) end end
+-- A hover as the game runs it: the tooltip is cleared first (OnTooltipCleared, which the playground does not fire), then
+-- target fills it: a frame (its OnEnter) or a function. Without the clear the add-on takes its item block as added already
+-- and leaves it off. secs: time for the hover's deferred work.
+local function hover(target, secs)
+  PG.fire(GameTooltip, "OnTooltipCleared")
+  if type(target) == "function" then target() else PG.fire(target, "OnEnter") end
+  if secs then tickSeconds(secs) end
+end
+-- The item post call as the client runs it on GameTooltip: SetHyperlink fills the tooltip, then the post call runs. Its
+-- OnUpdate cannot be hooked here (no deferred block in the playground: the block goes on in the post call); its other
+-- scripts can, so the add-on follows OnTooltipCleared and OnHide. Returns the undo.
+local function itemPostCall()
+  local saveTDP, saveEnum, setLink, hookScript = TooltipDataProcessor, Enum, GameTooltip.SetHyperlink, GameTooltip.HookScript
+  local post
+  TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
+  Enum = { TooltipDataType = { Item = 0 } }
+  A.Tooltip.Install()
+  TooltipDataProcessor, Enum = saveTDP, saveEnum
+  rawset(GameTooltip, "HookScript", function(self, script, fn)
+    if script == "OnUpdate" then error("no OnUpdate hook in the playground") end
+    return hookScript(self, script, fn)
+  end)
+  GameTooltip.SetHyperlink = function(self, link, ...)
+    local ok = setLink(self, link, ...)
+    if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
+    return ok
+  end
+  return function() GameTooltip.SetHyperlink = setLink; rawset(GameTooltip, "HookScript", nil) end
+end
 -- The DE and vendor walks run in wall-clock slices per frame, so a slow machine needs more frames: tick in small steps
 -- until no page waits on a walk (bounded), then once more for the pages to repaint.
 local function tickWalks()
@@ -520,14 +549,14 @@ do
   check(visible(lp.skillBar) and math.abs(lp.skillBar:GetWidth() - lp.rungs.items[1]:GetWidth()) < 1,
     "Level up: the skill bar should be as wide as the route's rows")
   check(visible(seg1), "Level up: the skill bar shows the step")
-  seg1:GetScript("OnEnter")(seg1)
+  hover(seg1)
   check(tipText():find("Smoke Bolt", 1, true), "Level up: hovering a bar part should name its step, got " .. tipText())
   seg1:GetScript("OnLeave")(seg1)
   -- FAL-661: a step's row and tooltip give its skill-up chance (an orange recipe: always)
   local rung1 = lp.rungs.items[1]
   check(plain(rung1.sub:GetText()):find("100% chance", 1, true), "Level up: the step row should give its chance, got "
     .. plain(rung1.sub:GetText()))
-  rung1:GetScript("OnEnter")(rung1)
+  hover(rung1)
   check(tipText():find("Skill-up chance", 1, true) and tipText():find("100%", 1, true),
     "Level up: the step's tooltip should give its chance, got " .. tipText())
   rung1:GetScript("OnLeave")(rung1)
@@ -561,7 +590,7 @@ do
   check(texts:find("150 = your cap", 1, true) and texts:find("Expert", 1, true) and texts:find("train Expert at 150", 1, true)
     and texts:find("Train at 150 on the way", 1, true), "Level up: the bar, the step and the note should say to train Expert at 150")
   if pin then
-    pin:GetScript("OnEnter")(pin)
+    hover(pin)
     check(tipText():find("train Expert at 150", 1, true), "Level up: the pin's tooltip should say what to train, got " .. tipText())
     pin:GetScript("OnLeave")(pin)
   end
@@ -599,7 +628,7 @@ do
     check(visible(lrow) and (where:find("Taught by a profession trainer", 1, true) or where:find("Sold by ", 1, true)),
       "Level up: the To learn list should say where to learn the recipe, got " .. where)
     if lrow then
-      lrow:GetScript("OnEnter")(lrow)
+      hover(lrow)
       local how = ({ trainer = "Learn it at a trainer, once", vendor = "Buy the recipe from a vendor, once",
         ah = "Buy the recipe on the AH, once" })[lrow.lr.how]
       check(how and tipText():find(how, 1, true), "Level up: a To learn row's tooltip should say how, got " .. tipText())
@@ -769,7 +798,7 @@ do
       if crow then
         local d = crow._pgData
         check(d.conf == "high" or d.conf == "medium" or d.conf == "low", "a row's confidence is a level: " .. tostring(d.conf))
-        crow:GetScript("OnEnter")(crow)
+        hover(crow)
         local tip = tipText(); GameTooltip:Hide()
         check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true) and tip:find("a day", 1, true),
           "a What to gather row's tooltip lists the reasons: " .. tip)
@@ -803,7 +832,7 @@ do
         check(lo.trend:find("-12%", 1, true), "the 7d cell shows the trend with its sign: " .. lo.trend)
         check(hi.trend:find("+5%", 1, true) and hi.trend:sub(1, #dim) ~= dim, "a high-confidence trend keeps its colour: " .. hi.trend)
         check(hi.item:sub(1, #dim) ~= dim and hi.price:sub(1, #dim) ~= dim, "a high-confidence row is not dimmed")
-        lowRow:GetScript("OnEnter")(lowRow)
+        hover(lowRow)
         local tip = tipText(); GameTooltip:Hide()
         check(tip:find("2 of the last 30 days have a price", 1, true) and tip:find("Volatile price", 1, true) and tip:find("dimmed", 1, true),
           "the low row's tooltip gives the reasons and says it is dimmed: " .. tip)
@@ -870,7 +899,7 @@ do
     check(srow, "an open zone lists a subzone row")
     if srow then
       local p = srow._pgData.place
-      srow:GetScript("OnEnter")(srow)
+      hover(srow)
       check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
     end
@@ -1115,7 +1144,7 @@ do
       local crow = rowWhere(function(d) return d.itemID ~= nil and d.conf ~= nil end)
       check(crow, "a material row is shown")
       if crow then
-        crow:GetScript("OnEnter")(crow)
+        hover(crow)
         local tip = tipText(); GameTooltip:Hide()
         check(tip:find("Confidence", 1, true) and tip:find("days have a price", 1, true), "a Materials row's tooltip lists the reasons: " .. tip)
       end
@@ -1496,7 +1525,7 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
     check(visibleTexts():find("MAIL", 1, true), "net worth panel lacks the column MAIL")
     row = worthRow(c)
     check(row.cells[6]:GetText():find("25", 1, true) and row.cells[7]:IsShown(), "net worth row lacks its MAIL gold: " .. tostring(row.cells[6]:GetText()))
-    row:GetScript("OnEnter")(row)
+    hover(row)
     check(tipText():find("Gold in the mailbox", 1, true), "the net worth row's tooltip should name the mailbox gold")
     GameTooltip:Hide()
     A.Inventory.SetMailGold(db, c, 0, time()); win:SetSize(w1, h1); A.Data.Changed(); tickSeconds(0.25)
@@ -1750,7 +1779,7 @@ do -- the recent list reaches the page bottom and shows rows
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
   -- the row's tooltip names it and where a click goes
   local r1 = lp.recentRows[1]
-  r1:GetScript("OnEnter")(r1)
+  hover(r1)
   local tip = tipText(); r1:GetScript("OnLeave")(r1)
   check(tip:find(plain(r1.name:GetText()), 1, true) and tip:find("Click open it in Activity", 1, true), "a recent row's tooltip should name it and say a click opens Activity: " .. tip)
 end
@@ -1801,7 +1830,7 @@ do -- FAL-426: the recent list scrolls with the wheel and its scroll bar, in Sim
       for _, r in ipairs(lp.recentRows) do if visible(r) and r.e == data:GetEntryAtIndex(hi2) then row = r end end
       check(row, layoutName .. ": the oldest recent row is not on screen")
       if row then
-        row:GetScript("OnEnter")(row)
+        hover(row)
         local tip = tipText(); row:GetScript("OnLeave")(row)
         check(tip:find(plain(row.name:GetText()), 1, true), layoutName .. ": a scrolled row's tooltip should name it: " .. tip)
       end
@@ -2025,7 +2054,7 @@ do
     local top = lp.change.changes[1] or lp.change.aged[1] -- Results.Top: a weekly leak, else aged stock
     check(top and sub:GetText():find(top.itemName, 1, true) and fits(sub),
       "Ledger: the change tile should show its item whole (" .. (pro and "Goblinomics" or "Ledger") .. ")")
-    lp.change:GetScript("OnEnter")(lp.change); local tt = tipText(); GameTooltip:Hide()
+    hover(lp.change); local tt = tipText(); GameTooltip:Hide()
     check((not lp.change.changes[1] or tt:find("What to change, last 30 days", 1, true))
       and (not lp.change.aged[1] or tt:find("Aged stock to sell, held now", 1, true)) and not tt:find("Next move ·", 1, true),
       "Ledger: the change tile's tooltip should head each list like Results and name no range")
@@ -2610,7 +2639,7 @@ do
     end
   end
   do -- FAL-634: Stats says what its figures and marks are
-    local function hoverTip(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
+    local function hoverTip(row) hover(row); local t = tipText(); GameTooltip:Hide(); return t end
     check(hoverTip(sp.rows.money):find("Net gold in this range", 1, true), "a Stats list row's tooltip glosses its figure")
     do -- every row that shows a figure says what it is: its tooltip carries a line besides the title
       for _, d in ipairs(A.Stats.SECTIONS) do
@@ -2754,7 +2783,7 @@ do
       check(shown:find("+50%*", 1, true) and shown:find("+100%*", 1, true), "an Auctionator row's figures do not end in a *")
       check(shown:find("* From Auctionator's daily prices: too few days of your own scans.", 1, true), "no legend for the * of Auctionator rows")
       if row then
-        row:GetScript("OnEnter")(row)
+        hover(row)
         local tip = tipText(); GameTooltip:Hide()
         check(tip:find("From Auctionator's daily prices (each day's lowest)", 1, true), "an Auctionator row's tooltip does not say where its prices come from: " .. tip)
       end
@@ -2969,7 +2998,7 @@ do -- FAL-482: the Ledger Shopping list button's count badge and the pop on an a
   end
   Sh.Clear(db); tickSeconds(0.3)
   check(not badge:IsShown() and badge.count == 0, "an empty shopping list shows no badge")
-  shop:GetScript("OnEnter")(shop)
+  hover(shop)
   check(tipText():find("The list is empty", 1, true), "the Ledger Shopping List button's tooltip should say the list is empty: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   check(not badge.pop:IsPlaying(), "no pop without an add")
@@ -2984,7 +3013,7 @@ do -- FAL-482: the Ledger Shopping list button's count badge and the pop on an a
     check(up._toAlpha == 0.55 and up:GetDuration() == 0.06 and down._toAlpha == 0 and down:GetDuration() == 0.24 and down:GetOrder() == 2, "the glow flashes 0.55 in 0.06 s and fades in 0.24 s")
     check(badge.pop:GetLooping() == "NONE" and badge.flash:GetLooping() == "NONE", "the pop does not loop")
   end
-  shop:GetScript("OnEnter")(shop)
+  hover(shop)
   check(tipText():find("1 item on the list", 1, true), "the tooltip should count the list: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   tickSeconds(0.5)
@@ -2995,7 +3024,7 @@ do -- FAL-482: the Ledger Shopping list button's count badge and the pop on an a
   tickSeconds(0.5)
   Sh.SetQty(db, 900000, 5); PG.tick(0.05)
   check(badgeText() == "6" and not badge.pop:IsPlaying(), "a quantity edit moves the badge to the total quantity (5 + 1) without a pop, got " .. tostring(badgeText()))
-  shop:GetScript("OnEnter")(shop)
+  hover(shop)
   check(tipText():find("2 items on the list", 1, true) and tipText():find("6 to buy in all", 1, true), "the tooltip gives the items and the total: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   -- a page switch and a re-show do not pop
@@ -3014,7 +3043,7 @@ do -- FAL-482: the Ledger Shopping list button's count badge and the pop on an a
   check(Sh.Count(db) == 100 and badgeText() == "99+", "100 items read 99+, got " .. tostring(badgeText()))
   Sh.SetQty(db, 900050, 9999); tickSeconds(0.3)
   check(badgeText() == "99+", "a huge total reads 99+, got " .. tostring(badgeText()))
-  shop:GetScript("OnEnter")(shop)
+  hover(shop)
   check(tipText():find("100 items on the list", 1, true) and tipText():find("10102 to buy in all", 1, true), "the tooltip has the exact total: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   Sh.SetQty(db, 900050, 1)
@@ -3248,7 +3277,7 @@ end
 do -- the tooltip splits it into cash, items and the gold waiting in the mailbox (only when there is some)
   local db = A.DB.Get()
   local c = next(db.gold)
-  local function tip() view.gold:GetScript("OnEnter")(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
+  local function tip() hover(view.gold); local t = tipText(); view.gold:GetScript("OnLeave")(view.gold); return t end
   local t = tip()
   check(t:find("Net worth", 1, true) and t:find("Cash", 1, true) and t:find("Items and postings", 1, true) and not t:find("in the mailbox", 1, true) and not t:find("cut", 1, true),
     "the title bar tooltip should split the net worth, with no mailbox line without mailbox gold and no after-the-cut note: " .. t)
@@ -3259,7 +3288,8 @@ do -- the tooltip splits it into cash, items and the gold waiting in the mailbox
   check(titleWorthNow() == before + 123456 and view.gold.text:GetText() == A.Util.CoinsShort(before + 123456),
     "the title bar number should count the mailbox gold")
   A.Inventory.SetMailGold(db, c, 0, time()); view:Refresh()
-  check(not tip():find("in the mailbox", 1, true) and view.gold.text:GetText() == A.Util.CoinsShort(before),
+  t = tip()
+  check(t:find("Net worth", 1, true) and not t:find("in the mailbox", 1, true) and view.gold.text:GetText() == A.Util.CoinsShort(before),
     "an emptied mailbox should leave the tooltip line and the number")
 end
 click(view.gold, "title bar net worth")
@@ -3645,45 +3675,31 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
   check(not A.Mode.Pro() and not visibleButton("Flips") and not ap.flipChip:IsVisible(), "Ledger mode shows the Flips chip")
   check(flipHeader() and not flipHeader():IsVisible() and ap.feed.w[7] == 0, "Ledger mode shows the Flip column")
   for _, e in ipairs(ap:Events()) do check(e.flip == nil and e.flipNet == nil, "Ledger mode computed a flip") end
-  local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
+  local function tipOf(row) hover(row); local t = tipText(); GameTooltip:Hide(); return t end
   local soldRow = rowWhere(function(d) return d.kind == "sold" end)
-  check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
+  check(soldRow and tipOf(soldRow):find(soldRow._pgData.itemName or "?", 1, true) and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip lacks the item or has a Flip line")
   do -- FAL-493: a list row's item tooltip gets the Ledger block unless Settings > Tooltips > Tooltip Editor turns it off
-    local saveTDP, saveEnum = TooltipDataProcessor, Enum
-    local post
-    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
-    Enum = { TooltipDataType = { Item = 0 } }
-    A.Tooltip.Install()
-    TooltipDataProcessor, Enum = saveTDP, saveEnum
-    rawset(GameTooltip, "HookScript", false) -- no deferred OnUpdate in the playground: the block goes on in the post call
-    local setLink = GameTooltip.SetHyperlink
-    GameTooltip.SetHyperlink = function(self, link, ...)
-      local ok = setLink(self, link, ...)
-      rawset(self, "GetItem", function() return nil, link end)
-      if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
-      return ok
-    end
+    local undoPost = itemPostCall()
     local linkRow = rowWhere(function(d) return d.kind == "sold" and d.link ~= nil end)
     check(linkRow, "no sold row with an item link to hover")
     if linkRow then
       local cfg = A.Tooltip.Config()
       local function hoverLines()
-        PG.fire(GameTooltip, "OnTooltipCleared") -- the game clears the tooltip before it fills it again; the add-on's block follows that
-        linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
+        hover(linkRow, 0.3)
         local lines = {}
         for i, l in ipairs(GameTooltip._lines or {}) do lines[i] = l end
         GameTooltip:Hide()
         return lines
       end
-      local function hover() linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
-        local t = tipText(); GameTooltip:Hide(); return t end
+      local function rowTip() return tipText(hoverLines()) end
       cfg.listRows, cfg.lines.sold, cfg.lines.sellThrough = true, "always", "always"
-      local on = hover()
+      local on = rowTip()
       check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
       check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row with its line on: " .. on)
       check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
       cfg.lines.sellThrough = "off"
-      check(not hover():find("Your postings", 1, true), "Your postings stays with its line off")
+      local off = rowTip()
+      check(off:find("Ledger", 1, true) and not off:find("Your postings", 1, true), "Your postings stays with its line off, or the block is gone: " .. off)
       cfg.lines.sellThrough = "always"
       do -- FAL-583: the Owned block, with the line On: a row for each character holding the item, an icon and count for each place with units
         local id = tonumber(tostring(linkRow._pgData.link):match("item:(%d+)"))
@@ -3692,7 +3708,8 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
         linkRow = rowWhere(function(d) return d.kind == "sold" and tostring(d.link):find("item:" .. id .. ":", 1, true) ~= nil end) or linkRow
         local me = A.Util.Char()
         cfg.lines.owned = "off"; A.ItemStats.Invalidate()
-        check(#ownedRows(hoverLines()) == 0, "the Owned line is Off but its rows show")
+        local offLines = hoverLines()
+        check(tipText(offLines):find("Ledger", 1, true) and #ownedRows(offLines) == 0, "the Owned line is Off but its rows show, or the block is gone: " .. tipText(offLines))
         cfg.lines.owned = "always"; A.ItemStats.Invalidate()
         local rows = ownedRows(hoverLines())
         check(tonumber(tostring(rows[1]):match("^Owned | (%d+)$") or 0) >= 1009, "the Owned header does not carry the total, 1009 and more: " .. tostring(rows[1]))
@@ -3710,25 +3727,31 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
         undo()
         cfg.lines.owned = "off"; A.ItemStats.Invalidate()
       end
+      check(rowTip():find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on")
       cfg.listRows = false
-      check(not hover():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
-      -- holding Shift re-runs the post call outside the row's call: still no block while the row's tooltip is shown
-      cfg.listRows = false
+      check(not rowTip():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
+      -- holding Shift re-runs the post call outside the row's call (RefreshData clears the tooltip and fills it again, as the
+      -- client's does): the block stays with the setting on, and stays off with it off
       local lastLink
       local wrapped = GameTooltip.SetHyperlink
       GameTooltip.SetHyperlink = function(self, link, ...) lastLink = link; return wrapped(self, link, ...) end
-      rawset(GameTooltip, "RefreshData", function(self) post(self, { id = tonumber(tostring(lastLink):match("item:(%d+)")) }) end)
-      linkRow:GetScript("OnEnter")(linkRow); tickSeconds(0.3)
-      A.Tooltip.OnModifier(nil, "LSHIFT")
-      local held = tipText()
-      GameTooltip:Hide()
+      rawset(GameTooltip, "RefreshData", function(self) PG.fire(self, "OnTooltipCleared"); wrapped(self, lastLink) end)
+      local function shiftTip()
+        hover(linkRow, 0.3)
+        A.Tooltip.OnModifier(nil, "LSHIFT")
+        local t = tipText(); GameTooltip:Hide(); return t
+      end
+      cfg.listRows = true
+      local kept = shiftTip()
+      cfg.listRows = false
+      local held = shiftTip()
       GameTooltip.SetHyperlink = wrapped
       rawset(GameTooltip, "RefreshData", nil)
+      check(kept:find("Ledger", 1, true), "holding Shift over a list row with the setting on took the Ledger block off: " .. kept)
       check(not held:find("Ledger", 1, true), "holding Shift over a list row brought the Ledger block back: " .. held)
       cfg.listRows = true; cfg.lines.sold = "shift"
     end
-    GameTooltip.SetHyperlink = setLink
-    rawset(GameTooltip, "GetItem", nil); rawset(GameTooltip, "HookScript", nil)
+    undoPost()
   end
   A.Mode.Set(true); tickSeconds(0.3); A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity in Goblinomics")
   check(view.page == "activity" and visibleButton("Flips") and flipHeader():IsVisible() and ap.feed.w[7] > 0, "Goblinomics lacks the Flips chip or the Flip column")
@@ -3994,7 +4017,7 @@ do
     end)
     check(frow, "no folded row for the three coins")
     if frow then
-      frow:GetScript("OnEnter")(frow)
+      hover(frow)
       local tip = tipText(); GameTooltip:Hide()
       for _, mob in ipairs({ "Fold Boar", "Fold Wolf", "Fold Crab" }) do
         check(tip:find(mob, 1, true), "the folded row's tooltip should list " .. mob .. ": " .. tip)
@@ -4016,7 +4039,7 @@ do
     for _, r in ipairs(lp.recentRows) do if visible(r) and (r.name:GetText() or "") == "Looted \195\151 3" then seen = r end end
     check(seen, "Recent activity should show the folded Looted × 3 row")
     if seen then
-      seen:GetScript("OnEnter")(seen)
+      hover(seen)
       local tip = tipText(); GameTooltip:Hide()
       for _, mob in ipairs({ "Fold Boar", "Fold Wolf", "Fold Crab" }) do
         check(tip:find(mob, 1, true), "the Recent folded row's tooltip should list " .. mob .. ": " .. tip)
@@ -5265,7 +5288,7 @@ do
     local high = dp.calibCells[1]
     check(high and visible(high) and high.fs:GetText():find("High", 1, true), "High bucket not drawn")
     if high then
-      high:GetScript("OnEnter")(high)
+      hover(high)
       local lines = {}
       for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = l.text end
       check(table.concat(lines, "\n"):find("Test Deal Herb", 1, true), "bucket tooltip lacks its top items")
@@ -5363,7 +5386,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
     end
     check(hrow, "no row frame for the first hit")
     if hrow then
-      hrow:GetScript("OnEnter")(hrow)
+      hover(hrow)
       local txt = {}
       for _, l in ipairs(GameTooltip._lines or {}) do txt[#txt + 1] = l.text end
       txt = table.concat(txt, "\n")
@@ -5755,7 +5778,7 @@ do
     end)
     check(arow, "the dummy recipes have a craft priced from Auctionator alone")
     if arow then
-      arow:GetScript("OnEnter")(arow); local tip = tipText(); GameTooltip:Hide()
+      hover(arow); local tip = tipText(); GameTooltip:Hide()
       -- the trust lines may say "Prices from today."; the Prices from line names sources
       check(tip:find("per craft", 1, true) and not tip:gsub("Prices from today", ""):find("Prices from", 1, true),
         "an all-Auctionator craft's tooltip should have no Prices from line: " .. tip)
@@ -5768,7 +5791,7 @@ do
       local crow2 = rowWhere(function(d) return d.recipe == rec end)
       check(crow2, "the craft with a material at your cost should still be a row")
       if crow2 then
-        crow2:GetScript("OnEnter")(crow2); tip = tipText(); GameTooltip:Hide()
+        hover(crow2); tip = tipText(); GameTooltip:Hide()
         check(tip:find("\nPrices from your cost", 1, true) and not tip:find("Auctionator", 1, true) and not tip:find("realistic", 1, true),
           "a craft with a material at your cost should list only that source: " .. tip)
       end
@@ -5829,7 +5852,7 @@ do
   do -- FAL-504: a held row's tooltip names the SkillUp route that holds the units
     dp:CloseCraft(); tickSeconds(0.1)
     local held = { itemID = 2589, count = 5, total = 500, held = true, holdWhy = "SkillUp route: Tailoring to 150", verdict = { best = "ah", net = 100 } }
-    A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false)
+    hover(function() A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", held, "Sword", false) end)
     check(tipText():find("SkillUp route: Tailoring to 150 x5", 1, true), "a route-held row's tooltip should name the route: " .. tipText())
     GameTooltip:Hide()
     checkNoErrors("held tooltip")
@@ -7529,7 +7552,8 @@ do
   dp:SetInfo({ title = "Tool", intro = "First sentence.", status = { "7 need a scan" } })
   check(helpTipOf(dp):find("First sentence.", 1, true) and helpTipOf(dp):find("7 need a scan", 1, true), "the (?) tooltip should show the status after the help: " .. helpTipOf(dp))
   dp:SetInfo({ title = "Tool", intro = "First sentence.", status = {} })
-  check(not helpTipOf(dp):find("need a scan", 1, true), "the (?) tooltip should drop the status with the counts")
+  local noStatus = helpTipOf(dp)
+  check(noStatus:find("First sentence.", 1, true) and not noStatus:find("need a scan", 1, true), "the (?) tooltip should keep the help and drop the status with the counts: " .. noStatus)
   dp:SetInfo("")
   dp:Refresh(); tickSeconds(0.2)
 end
@@ -7598,7 +7622,7 @@ do
     check(not (win.modePill and win.modePill:IsShown()), skin .. ": no pill in Ledger mode")
   end
   Sk.SetTheme("stone"); Sk.ApplyTextSize(0); win:SetSize(w, h)
-  view.gob:GetScript("OnEnter")(view.gob)
+  hover(view.gob)
   local tip = tipText()
   check(tip:find("Your records stay the same", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip says records stay the same, not a Goblinomics-only Bags tab")
   view.gob:GetScript("OnLeave")(view.gob)
@@ -7732,7 +7756,7 @@ do
   local srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
   check(srow, "no row frame for the green weapon")
   if srow then
-    srow:GetScript("OnEnter")(srow)
+    hover(srow)
     local lines = {}
     for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
     local tt = table.concat(lines, "\n")
@@ -9526,7 +9550,8 @@ do
     local arrow, n = arrowsAt(ctl)
     check(n >= 1 and not arrow, "a row at its default should have a hidden reset arrow")
     local tip, at = labelTip(sp, label)
-    check(not tip:find("Right-click to reset.", 1, true), "an unchanged label's tooltip should not offer a reset, got: " .. tip)
+    -- a row with no help and nothing to reset has no tooltip (SettingsPage cellTip); the label must be under the mouse
+    check(at and not tip:find("Right-click to reset.", 1, true), "an unchanged label's hover should not offer a reset, got: " .. tostring(at and tip))
     click(reveal(sp, ctl), "fade check"); tickSeconds(0.2)
     arrow = arrowsAt(ctl)
     check(sp.isChanged("fadeMoving") and arrow, "the reset arrow should show once the key is changed")
@@ -10056,32 +10081,19 @@ do
       -- an item hover: the Ledger block goes with the switch
       local sale = A.DB.Get().sales[1]
       check(sale and sale.itemID, "no seeded sale to hover")
-      local saveTDP, saveEnum, setLink = TooltipDataProcessor, Enum, GameTooltip.SetHyperlink
-      local post
-      TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end, AddLinePreCall = function() end }
-      Enum = { TooltipDataType = { Item = 0 } }
-      T.Install()
-      TooltipDataProcessor, Enum = saveTDP, saveEnum
-      rawset(GameTooltip, "HookScript", false) -- no deferred OnUpdate in the playground: the block goes on in the post call
-      GameTooltip.SetHyperlink = function(self, link, ...)
-        local ok = setLink(self, link, ...)
-        rawset(self, "GetItem", function() return nil, link end)
-        if post and ok ~= false then post(self, { id = tonumber(tostring(link):match("item:(%d+)")) }) end
-        return ok
-      end
-      local function hover()
-        PG.fire(GameTooltip, "OnTooltipCleared") -- the playground does not clear the tooltip between two fills
-        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(sale and sale.itemID or 0, sale and sale.itemName or "Item")); tickSeconds(0.3)
+      local undoPost = itemPostCall()
+      local function itemTip()
+        hover(function() GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(sale and sale.itemID or 0, sale and sale.itemName or "Item")) end, 0.3)
         local t = tipText(); GameTooltip:Hide(); return t
       end
       local cfg = T.Config()
       local soldMode = cfg.lines.sold
       cfg.lines.sold = "always"
-      local first = hover()
+      local first = itemTip()
       check(first:find("Ledger", 1, true), "an item hover lacks the Ledger block with the switch on: " .. first)
       click(reveal(sp, master), "Item tooltip lines switch")
       check(not Mod.On("tooltip") and not master:GetChecked(), "the switch did not turn the Item tooltip lines module off")
-      check(not hover():find("Ledger", 1, true), "the Ledger block stays on an item hover with the switch off")
+      check(not itemTip():find("Ledger", 1, true), "the Ledger block stays on an item hover with the switch off")
       local listRows = checkBox("Ledger rows in the item tooltips of Ledger's own lists")
       check(listRows and not listRows:IsEnabled(), "the rows under the switch stay live with the switch off")
       check(sp.tipEditorBtn:IsEnabled(), "the editor's button should stay live with the switch off")
@@ -10091,10 +10103,9 @@ do
       check(not sp.cards.tooltip.switch:GetChecked(), "the switch is not off when the card is opened again")
       Mod.Set("tooltip", true); tickSeconds(0.3) -- turned on from elsewhere (a command, a profile)
       check(sp.cards.tooltip.switch:GetChecked() and checkBox("Ledger rows in the item tooltips of Ledger's own lists"):IsEnabled(), "the switch and the rows do not follow the module")
-      check(hover():find("Ledger", 1, true), "the Ledger block is not back on an item hover with the module on")
+      check(itemTip():find("Ledger", 1, true), "the Ledger block is not back on an item hover with the module on")
       cfg.lines.sold = soldMode
-      GameTooltip.SetHyperlink = setLink
-      rawset(GameTooltip, "GetItem", nil); rawset(GameTooltip, "HookScript", nil)
+      undoPost()
       checkNoErrors("tooltip master switch")
     end
     A.Modules.Set("mailhelper", false); open("mail", "mailhelper")
@@ -10437,11 +10448,11 @@ do
         end
       end
       check(rows == 2 and waits == 1, "Bags should mark only the vendor row worth waiting for (rows " .. rows .. ", marked " .. waits .. ")")
-      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[1], "Sword", false)
+      hover(function() A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[1], "Sword", false) end)
       check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
       GameTooltip:Hide()
-      A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false)
-      check(not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should not say it")
+      hover(function() A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false) end)
+      check(tipText():find(" x1: ", 1, true) and not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should give its verdict and not say it: " .. tipText())
       GameTooltip:Hide()
       checkNoErrors("wait mark")
       SA.Scan, SA.state.result = realScan, realRes
@@ -10541,7 +10552,7 @@ do -- the Minimap button module: off hides the only icon live, on shows it again
   A.Modules.Set("minimap", true); check(mm and mm:IsShown(), "module on shows it again")
 end
 do -- the tooltip names the AH figure Net, as the Ledger page does
-  mm:GetScript("OnEnter")(mm)
+  hover(mm)
   local t = tipText(); GameTooltip:Hide()
   check(t:find("Today net", 1, true) and not t:find("profit", 1, true), "minimap tooltip says Net, not profit: " .. t)
 end
@@ -11570,7 +11581,7 @@ do
       check(panel.undercutScanBtn:IsShown() and panel.undercutScanBtn:IsEnabled() and panel.toolBar:IsShown(), "Undercut scan not shown")
       check(panel.cancelBtn:IsShown() and not panel.cancelBtn:IsEnabled(), "Cancel undercut enabled before a scan")
       check(panel.cancelBtn:GetRight() <= panel:GetRight() and panel.undercutScanBtn:GetLeft() >= panel:GetLeft(), "Undercut buttons wider than the panel")
-      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      hover(panel.cancelBtn)
       check(tipText():find("Scan first", 1, true), "Cancel undercut tooltip before a scan: " .. tipText())
       GameTooltip:Hide()
       tickSeconds(2) -- earlier AH searches settle
@@ -11598,21 +11609,21 @@ do
           "Leave it up sits inside the row, right of the deposit line")
         check(panel.rows[1]:GetHeight() > 34 and R.name:GetBottom() >= R.kind:GetTop() - 1 and R.kind:GetBottom() >= R.detail:GetTop() - 1,
           "the three lines of the undercut row overlap")
-        R:GetScript("OnEnter")(R)
+        hover(R)
         check(tipText():find("A cancel loses the 1", 1, true) and tipText():find("Cancel & repost at", 1, true),
           "undercut row tooltip names the deposit and the advice: " .. tipText())
         GameTooltip:Hide()
         underPosting.deposit = 50000000 -- a deposit no repost earns back: the advice flips
         A.Data.Changed(); tickSeconds(0.5)
         check(dtext(1):find("Leave it up", 1, true) and not dtext(1):find("Cancel & repost", 1, true), "a big deposit reads Leave it up: " .. dtext(1))
-        R:GetScript("OnEnter")(R)
+        hover(R)
         check(tipText():find("Leave it up: reposting at", 1, true), "tooltip reasons the Leave it up: " .. tipText())
         GameTooltip:Hide()
         check(panel.cancelBtn:IsEnabled(), "off by default: the advice does not stop Cancel undercut")
         local st = A.DB.Get().settings
         st.cancelSkipsLeave = true; A.UI.RefreshAHPanel(); tickSeconds(0.3)
         check(not panel.cancelBtn:IsEnabled(), "with the setting on, Cancel undercut passes over the one better left up")
-        panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+        hover(panel.cancelBtn)
         check(tipText():find("Only auctions left up remain", 1, true), "Cancel undercut tooltip with only left-up rows: " .. tipText())
         GameTooltip:Hide()
         -- FAL-564: no deposit known (no posting deposit, none to estimate): the tooltip still says there is no advice
@@ -11620,7 +11631,7 @@ do
         underPosting.deposit = nil
         A.Verdict.Deposit, A.Util.GameDeposit = function() return nil end, function() return nil end
         A.Data.Changed(); tickSeconds(0.5)
-        R:GetScript("OnEnter")(R)
+        hover(R)
         check(tipText():find("No advice yet", 1, true) and not tipText():find("A cancel loses", 1, true),
           "a row with no deposit known still shows the advice line in its tooltip: " .. tipText())
         GameTooltip:Hide()
@@ -11636,12 +11647,12 @@ do
           "a second press puts it back: " .. dtext(1))
         check(#cancels == 0, "an auction was cancelled by Leave it up")
       end
-      panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
+      hover(panel.rows[1])
       check(tipText():find("%d+ cheaper from other sellers"), "undercut row tooltip: " .. tipText())
       GameTooltip:Hide()
       check(#cancels == 0, "an auction was cancelled without a press")
       check(panel.cancelBtn:IsEnabled(), "Cancel undercut disabled with a confirmed undercut")
-      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      hover(panel.cancelBtn)
       check(tipText():find("Deposit lost", 1, true), "Cancel undercut tooltip: " .. tipText())
       GameTooltip:Hide()
       click(panel.cancelBtn, "Cancel undercut"); tickSeconds(0.5)
@@ -11649,7 +11660,7 @@ do
       check(not panel.cancelBtn:IsEnabled(), "Cancel undercut still enabled with nothing left to cancel")
       click(panel.cancelBtn, "Cancel undercut again"); tickSeconds(0.5)
       check(#cancels == 1, "a second press cancelled again: " .. #cancels)
-      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      hover(panel.cancelBtn)
       check(tipText():find("Nothing undercut", 1, true), "Cancel undercut tooltip with none left: " .. tipText())
       GameTooltip:Hide()
       do -- FAL-659: nobody cheaper but two other sellers at the very same price: the row reads Matched in yellow
@@ -11677,7 +11688,7 @@ do
           .. plain(panel.rows[1].kind:GetText() or ""))
         check(not panel.rows[1].skip:IsShown() and not panel.rows[1].detail:IsShown(), "a Matched row has no Leave it up or deposit line")
         check(not panel.cancelBtn:IsEnabled(), "Cancel undercut is ready for a Matched auction")
-        panel.rows[1]:GetScript("OnEnter")(panel.rows[1])
+        hover(panel.rows[1])
         check(tipText():find("other sellers list 2 at your price", 1, true), "Matched row tooltip: " .. tipText())
         GameTooltip:Hide()
         AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo, AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo =
@@ -11706,7 +11717,7 @@ do
         local xl, xb, xw, xh = panel.CloseButton:GetRect()
         check(math.abs(rl - (pl + pw)) < 1 and rl >= xl + xw - 0.5 and rb < xb + xh and rb + rh > xb and rw < 32,
           mode .. ": the shopping ribbon should hang off the panel's edge right of the X, smaller than the side tabs")
-        rib:GetScript("OnEnter")(rib)
+        hover(rib)
         check(tipText():find("Ledger Shopping List", 1, true) and tipText():find("click again to go back", 1, true), mode .. ": shopping ribbon tooltip")
         GameTooltip:Hide()
         click(rib, mode .. " shopping ribbon")
@@ -11863,7 +11874,7 @@ do
         "sell guard: no 'Below what you paid' cover at the vendor's break-even under what you paid")
       if o:IsShown() then
         check(PG.clickFrame(post) == o and posts == 1, "sell guard: a plain click got past the paid cover")
-        o:GetScript("OnEnter")(o); local t = tipText(); GameTooltip:Hide()
+        hover(o); local t = tipText(); GameTooltip:Hide()
         check(t:find("Below what you paid", 1, true) and t:find("(manual)", 1, true) and t:find(plain(A.Util.Money(cv * 10)), 1, true),
           "sell guard: the paid cover's tooltip does not name your cost and its source: " .. t)
         local pbe = o.res.breakEven
@@ -12050,7 +12061,7 @@ do
         "the first suggestion for 'linen' is not Linen Cloth with its price and icon: " .. tostring(sg.hits[1] and sg.hits[1].name) .. " / " .. tostring(first.price:GetText()))
       check(#sg.hits <= A.UI.SUGGEST_ROWS and sg.hits[2] and sg.rows[2]:IsVisible() and not (sg.rows[#sg.hits + 1] and sg.rows[#sg.hits + 1]:IsVisible()), "the list holds the wrong number of rows")
       check(m.itemBox:GetText() == "linen", "listing names changed what was typed")
-      sg.rows[2]:GetScript("OnEnter")(sg.rows[2]) -- the mouse rests on a row: it lights up, Enter does not take it
+      hover(sg.rows[2]) -- the mouse rests on a row: it lights up, Enter does not take it
       check(sg.selected == 2 and sg.arrowed == nil, "hovering a row counted as choosing it with the keys")
       PG.key("Enter")
       check(m.itemBox:GetText() == "linen" and not m.itemBox:HasFocus(), "Enter with no row chosen picked an item or kept the focus")
@@ -12319,7 +12330,7 @@ do
       end
       check(header and prow, "the panel's list should show the Keep group and the item Polestar needs")
       if prow then
-        prow:GetScript("OnEnter")(prow)
+        hover(prow)
         check(tipText():find("Needed by Polestar x3", 1, true), "its hover should say Polestar needs it, got: " .. tipText())
         GameTooltip:Hide()
       end
@@ -12373,7 +12384,7 @@ do
       local row = bagRow()
       check(row and linen and linen.bag == 0 and linen.slot == 1, "the Linen Cloth bag row is missing")
       if row then
-        row:GetScript("OnEnter")(row)
+        hover(row)
         local tip = tipText()
         check(tip:find("Click post it", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
         -- every hint reads "<Key> action" and comes last, after one blank line
@@ -12453,11 +12464,11 @@ do
       press({ itemID = 12345, kind = "expired", itemName = "Not In Bags" })
       check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
       r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
-      r1:GetScript("OnEnter")(r1)
+      hover(r1)
       check(tipText():find("Click put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click search the AH", 1, true), "a sell-side row hover lacks its click lines")
       GameTooltip:Hide()
       r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
-      r1:GetScript("OnEnter")(r1)
+      hover(r1)
       check(tipText():find("Click search the AH", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
       GameTooltip:Hide()
       click(panel.tabs[3], "AH panel Undercut tab")
@@ -12547,7 +12558,7 @@ do
       findLinen()
       check(linenRow, "the Bags page lacks the Linen Cloth row")
       if linenRow then
-        linenRow:GetScript("OnEnter")(linenRow)
+        hover(linenRow)
         GameTooltip:Hide()
         -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
         -- ignoring (Settings, /fal unignore) brings it back with the next bag pass
@@ -12772,7 +12783,7 @@ do
           "a soulbound row is worth its vendor price: " .. tostring(necklace and necklace.amount:GetText()))
         check(necklace and plain(necklace.pct:GetText()) == "vendor" and necklace.pct:GetStringWidth() <= bc.pctW,
           "a soulbound row says vendor in the % column, within its width: " .. tostring(necklace and necklace.pct:GetText()))
-        necklace:GetScript("OnEnter")(necklace)
+        hover(necklace)
         check(tipText():find("Soulbound", 1, true) and tipText():find("vendor", 1, true), "the soulbound row's tooltip says so: " .. tipText())
         GameTooltip:Hide()
         -- a soulbound row without a vendor price is unpriced: its tooltip never falls back to the AH price
@@ -12787,7 +12798,7 @@ do
         check(tot:find("^Stash%s*%d") and not tot:find("cut", 1, true) and tot:find("%-%d") and tot:find("7d", 1, true), "the Stash headline: the value and the change, no after-the-cut note (every amount is after it): " .. tot)
         check(cols[2].rows[1].e.note and plain(cols[2].rows[1].e.note):find("Not read yet: " .. ALT, 1, true), "All characters says which banks were not read")
         check(plain(bc.note:GetText()):find("2 characters", 1, true), "the Stash footer counts the characters: " .. plain(bc.note:GetText()))
-        linen:GetScript("OnEnter")(linen)
+        hover(linen)
         local tip = tipText()
         check(tip:find("Price now", 1, true) and tip:find("24h ago", 1, true) and tip:find("72h ago", 1, true) and tip:find("7d ago", 1, true)
           and tip:find(MY, 1, true) and tip:find(ALT, 1, true), "the Stash row tooltip: " .. tip)
@@ -12819,7 +12830,7 @@ do
           return n
         end
         check(bc.pctButton:IsShown() and bc.pctButton.selected and bc:Pct(), "the % chip should be on by default")
-        bc.pctButton:GetScript("OnEnter")(bc.pctButton)
+        hover(bc.pctButton)
         check(tipText():find("Change in percent", 1, true), "the % chip has a tooltip: " .. tipText())
         GameTooltip:Hide()
         local nameW = linen and linen.name:GetWidth() or 0
@@ -12835,7 +12846,7 @@ do
         check(not tot:find("%%") and tot:find("%-%d") and tot:find("24h", 1, true), "the headline keeps the gold change without the %: " .. tot)
         A.DB.MigrateSettings(A.UI.Settings())
         check(A.UI.Settings().bagsNoPct == true, "the hidden % survives the settings pass of a /reload")
-        linen:GetScript("OnEnter")(linen)
+        hover(linen)
         local tipOff = tipText()
         GameTooltip:Hide()
         check(tipOff:find("24h ago", 1, true) and tipOff:find("%-%d") and not tipOff:find("%%"), "the Stash row tooltip keeps the gold change without the %: " .. tipOff)
@@ -12855,7 +12866,7 @@ do
         -- the person chip (FAL-438): hides the holder part of the tags, keeps the count, gives the names the room, is
         -- saved, and the hover still lists the holders
         check(bc.namesButton:IsShown() and bc.namesButton.selected and bc:Names() and bc.namesButton.icon:IsShown(), "the person chip should be on by default in Stash")
-        bc.namesButton:GetScript("OnEnter")(bc.namesButton)
+        hover(bc.namesButton)
         check(tipText():find("Character names", 1, true) and tipText():find("who holds each item", 1, true), "the person chip has a tooltip: " .. tipText())
         GameTooltip:Hide()
         bc:SetChar(""); tickSeconds(0.3)
@@ -12878,16 +12889,16 @@ do
         check(wool.name:GetWidth() > nameW2, "the name takes the freed width: " .. nameW2 .. " -> " .. tostring(wool.name:GetWidth()))
         A.DB.MigrateSettings(A.UI.Settings())
         check(A.UI.Settings().bagsNoNames == true, "the hidden names survive the settings pass of a /reload")
-        wool:GetScript("OnEnter")(wool)
+        hover(wool)
         check(tipText():find(MY, 1, true), "the hover still names the holder: " .. tipText())
         GameTooltip:Hide()
-        linen:GetScript("OnEnter")(linen)
+        hover(linen)
         check(tipText():find(MY, 1, true) and tipText():find(ALT, 1, true), "the hover still lists both holders: " .. tipText())
         GameTooltip:Hide()
         bc:SetChar(alt); tickSeconds(0.3)
         linen = rowOf(cols[1], 2589)
-        linen:GetScript("OnEnter")(linen)
-        check(not tipText():find(ALT, 1, true), "a picked character is not named again in the hover: " .. tipText())
+        hover(linen)
+        check(tipText():find((C_Item.GetItemInfo(2589)), 1, true) and not tipText():find(ALT, 1, true), "a picked character's row hover names the item, not the character again: " .. tipText())
         GameTooltip:Hide()
         bc:SetChar(""); tickSeconds(0.3)
         click(bc.viewButtons.sell, "Bags Sell action switch, person chip"); tickSeconds(0.3)
@@ -13079,7 +13090,7 @@ do
   local brow = rowWhere(function(d) return d.itemID == ID and d.bound end)
   check(brow, "suffix stock: no Capital row frame for the bound Owl")
   if brow then
-    brow:GetScript("OnEnter")(brow)
+    hover(brow)
     local tip = tipText(); brow:GetScript("OnLeave")(brow)
     check(tip:find("Soulbound", 1, true) and tip:find("Vendor price", 1, true) and not tip:find("Latest price", 1, true),
       "suffix stock: the bound row's tooltip says Soulbound and its vendor price, no AH price: " .. tip)
@@ -14461,7 +14472,7 @@ do
     if sw0 then sw0:Hide() end
     check(visible(shop) and tostring(shop.icon:GetTexture()):find("Tracking\\Auctioneer", 1, true), "Goblinomics should show the Ledger Shopping List button with the auctioneer icon")
     if shop then
-      shop:GetScript("OnEnter")(shop)
+      hover(shop)
       check(tipText():find("Ledger Shopping List", 1, true) and tipText():find("/fal shopping", 1, true), "the Ledger Shopping List button's tooltip should name it: " .. tipText())
       shop:GetScript("OnLeave")(shop)
     end
@@ -14786,7 +14797,7 @@ do
     local function tipOf(id)
       local r = groupRow(id)
       if not r then return "" end
-      r:GetScript("OnEnter")(r); tickSeconds(0.1)
+      hover(r); tickSeconds(0.1)
       local t = visible(GameTooltip) and tipText() or ""
       r:GetScript("OnLeave")(r); GameTooltip:Hide()
       return t
@@ -15245,7 +15256,7 @@ do
         end
       end
     end
-    local chTip = (function() res.header.buttons.change:GetScript("OnEnter")(res.header.buttons.change); local t = tipText(); GameTooltip:Hide(); return t end)()
+    local chTip = (function() hover(res.header.buttons.change); local t = tipText(); GameTooltip:Hide(); return t end)()
     check(chTip:find(A.L["Price change over the range: green up, red down"], 1, true), "the Change header tooltip should say what it means: " .. chTip)
     -- + green, - red, 0 neutral
     local up, down
@@ -16363,7 +16374,7 @@ do
   -- a repaint under the mouse: the row's tooltip follows its new item, and goes when the row empties
   do
     local row = win.rows[1]
-    row:GetScript("OnEnter")(row)
+    hover(row)
     check(GameTooltip:IsShown() and GameTooltip:GetOwner() == row and tipText():find("Helper Item 20", 1, true), "a list row's tooltip does not name its item")
     A.Kept.Set(db, 20, true); UIx.RefreshDisenchant()
     check(GameTooltip:IsShown() and GameTooltip:GetOwner() == row and tipText():find("Helper Item 10", 1, true) and not tipText():find("Helper Item 20", 1, true),
@@ -16703,7 +16714,7 @@ do
       check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
       check(math.abs((fs:GetLeft() - line:GetLeft()) - (line:GetRight() - fs:GetRight())) < 0.5, "Mail helper label is not centred: " .. line:GetText())
     end
-    PG.fire(first, "OnEnter")
+    hover(first)
     check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
     GameTooltip:Hide()
     -- dragged away: the spot is saved and comes back the next time
@@ -16730,7 +16741,7 @@ do
     uses = 0
     box:SetText("Someone")
     check(first.to:IsEnabled() and not panel.lines[2].to:IsEnabled(), "Mail helper paper planes: only the route with an alt is enabled")
-    PG.fire(first.to, "OnEnter")
+    hover(first.to)
     check(tipText():find("To: Goldbank", 1, true), "Mail helper paper plane tooltip does not name the alt: " .. tipText())
     GameTooltip:Hide()
     click(first.to, "Mail helper AH paper plane"); tickSeconds(0.2)
@@ -16811,7 +16822,7 @@ do
     check(b:GetText() == "Take gold (1)", "Take gold button label: " .. tostring(b:GetText()))
     local fs = b:GetFontString()
     check(fs:GetLeft() >= b:GetLeft() and fs:GetRight() <= b:GetRight(), "Take gold label overflows its button")
-    PG.fire(b, "OnEnter")
+    hover(b)
     check(tipText():find("stay in your inbox", 1, true), "Take gold tooltip does not say what stays")
     GameTooltip:Hide()
     win:Hide()
@@ -17105,7 +17116,7 @@ do
   local b = U_.MailGoldButton()
   check(b and b:IsShown() and b:IsEnabled() and b:GetText() == "Take gold (1)", "gold e2e: the button before the press: " .. tostring(b and b:GetText()))
   if b then
-    PG.fire(b, "OnEnter") -- keep hovering through the entire sweep
+    hover(b) -- keep hovering through the entire sweep
     click(b, "Take gold button (e2e)")
     check(b:GetText() == "Stop" and b:IsEnabled() and MH.GoldRunning(), "gold e2e: the button while taking: " .. tostring(b:GetText()))
     check(#takes == 0, "gold e2e: the unread sale's gold was taken in the press, before its invoice could load")
@@ -17123,7 +17134,7 @@ do
     GameTooltip:Hide()
     -- the pointer leaves for another frame: a refresh of the button must not take over that frame's tooltip
     PG.fire(b, "OnLeave")
-    GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show()
+    hover(function() GameTooltip:SetOwner(mf, "ANCHOR_RIGHT"); GameTooltip:SetText("Another frame's tip"); GameTooltip:Show() end)
     PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(0.5)
     U_.RefreshMailGold()
     check(GameTooltip:IsShown() and tipText():find("Another frame's tip", 1, true) and not tipText():find("Take gold", 1, true),
@@ -17147,7 +17158,7 @@ do
       shown = table.concat(shown, " ")
       check(shown:find("Copper Ore", 1, true), "gold e2e: Activity row lacks the item name: " .. shown)
       check(not shown:lower():find("estimated", 1, true), "gold e2e: the row reads as estimated: " .. shown)
-      PG.fire(row, "OnEnter")
+      hover(row)
       local tip = tipText()
       check(tip:find("Buyer: Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
         "gold e2e: the row's tooltip lacks buyer or cut: " .. tip)
@@ -18345,6 +18356,57 @@ do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in 
   check(not sset.bagBadges and left == 0, "bag badges: off takes every badge away")
   bagFrame:Hide(); sset.bagBadgeCorner = nil
   checkNoErrors("bag badges")
+end
+do -- FAL-656: a Self-Found Hardcore character cannot use the AH, so the Disenchant and Vendor tabs list no deals that buy
+  -- there and the Crafts tab shows no AH profit; each says why. The playground's character (another ruleset) keeps them.
+  local U = A.Util
+  local realRules, realEnum, realPI = C_GameRules, Enum, C_PlayerInfo
+  local function selfFound(on)
+    C_GameRules = on and { IsGameRuleActive = function(id) return id == 3 end } or realRules
+    Enum = on and setmetatable({ GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }, { __index = realEnum }) or realEnum
+    C_PlayerInfo = on and { IsSelfFoundActive = function() return true end } or realPI
+    U.ResetCharCache(); A.Data.Changed()
+    U.RefreshSelfFound("UNIT_AURA", "player")
+  end
+  local function tab(label)
+    goTo("Goblinomics", "goldmaking")
+    click(visibleButton(label), label .. " tab (Self-Found check)")
+    tickSeconds(0.4); tickWalks(); checkNoErrors(label .. " tab (Self-Found check)")
+  end
+  local function counts()
+    tab("Crafts"); local c = #dp.rows
+    tab("Disenchant"); local d = #dp.de.rows
+    tab("Vendor"); local v = #dp.vd.rows
+    return c, d, v
+  end
+  local DEALS = A.L["Self-Found: this character cannot buy on the AH, so there are no deals here."]
+  local CRAFTS = A.L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."]
+  local c, d, v = counts()
+  check(c > 0 and d > 0 and v > 0, ("Self-Found check: the playground character should have craft, disenchant and vendor rows (%d, %d, %d)"):format(c, d, v))
+  check(not visibleTexts():find(DEALS, 1, true), "another ruleset: no Self-Found note on the Vendor tab")
+  selfFound(true)
+  check(U.SelfFound(), "Self-Found check: the character should read as Self-Found")
+  tab("Crafts")
+  check(#dp.rows == 0 and visible(dp.clist.frame) and dp.clist.empty:GetText() == CRAFTS,
+    "Self-Found: the Crafts list shows no AH profit and says why: " .. tostring(dp.clist.empty:GetText()))
+  check(visibleTexts():find(CRAFTS, 1, true), "Self-Found: the Crafts note is on screen")
+  tab("Disenchant")
+  check(#dp.de.rows == 0 and dp.de.list.empty:GetText() == DEALS,
+    "Self-Found: the Disenchant tab lists no deals and says why: " .. tostring(dp.de.list.empty:GetText()))
+  check(visibleTexts():find(DEALS, 1, true), "Self-Found: the Disenchant note is on screen")
+  tab("Vendor")
+  check(#dp.vd.rows == 0 and dp.vd.list.empty:GetText() == DEALS,
+    "Self-Found: the Vendor tab lists no deals and says why: " .. tostring(dp.vd.list.empty:GetText()))
+  check(visibleTexts():find(DEALS, 1, true), "Self-Found: the Vendor note is on screen")
+  dp.vd:SetSection("craft"); dp:Refresh(); tickSeconds(0.4)
+  check(#dp.vd.craftRows == 0 and dp.vd.craftList.empty:GetText() == DEALS,
+    "Self-Found: Craft for vendor lists nothing to buy and says why: " .. tostring(dp.vd.craftList.empty:GetText()))
+  dp.vd:SetSection(nil)
+  checkNoErrors("Self-Found tabs")
+  selfFound(false)
+  local c2, d2, v2 = counts()
+  check(c2 == c and d2 == d and v2 == v, ("Self-Found off: the rows come back (%d, %d, %d)"):format(c2, d2, v2))
+  checkNoErrors("Self-Found tabs off")
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else

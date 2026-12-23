@@ -669,6 +669,7 @@ DD.FRAME_MS = 8 -- profiler ms per frame the walks may take together (a frame at
 DD.MAX_FAILS = 3 -- consecutive failed walks of one tool with the same o.hard before it stops starting walks (state.fails)
 DD.FAILED = L["Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again."] -- st.failed, no rows
 DD.STALE = L["Couldn't refresh the deals, these are from the last look."] -- st.failed, last rows shown
+DD.SELF_FOUND = L["Self-Found: this character cannot buy on the AH, so there are no deals here."] -- st.selfFound
 local listeners = {}
 
 -- fn(name) after every finished walk ("de" or "vendor"), and o.ttl after an Auctionator update a walk waits for.
@@ -953,6 +954,11 @@ end
 function DD.Compute(opts)
   opts = opts or {}
   if not A.Modules.On("disenchant") then return {}, newDESt() end
+  if U.SelfFound() then -- a Self-Found character cannot buy on the AH (FAL-656): no deals, no walk
+    local st = newDESt()
+    st.selfFound = true
+    return {}, st
+  end
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local measuredAll
