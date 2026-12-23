@@ -18,11 +18,19 @@ BI.OFFSET = { TOPLEFT = { 2, -2 }, TOPRIGHT = { -2, -2 }, BOTTOMLEFT = { 2, 2 },
 BI.BAGANATOR_CORNER = { TOPLEFT = "top_left", TOPRIGHT = "top_right", BOTTOMLEFT = "bottom_left",
   BOTTOMRIGHT = "bottom_right" }
 BI.BAGANATOR_ID = "fal_sell_badge"
+-- The badge font (FAL-699): its template's face at BI.FONT_SCALE of the template's size, thick-outlined so it reads bold.
+BI.FONT_SCALE = 0.8
+BI.FONT_FLAGS = "THICKOUTLINE"
 
 local hooked = {}                                  -- what is hooked: hook names, and frames by themselves
 local marked = setmetatable({}, { __mode = "k" }) -- buttons that have a badge font string
 
 local function settings() return A.DB.Get().settings end
+
+local function styleBadge(fs)
+  local face, size = fs:GetFont()
+  if face then fs:SetFont(face, size * BI.FONT_SCALE, BI.FONT_FLAGS) end
+end
 
 -- The link in a bag slot and whether that copy is bound (nil when the old container API cannot say).
 local function slotLink(bag, slot)
@@ -50,6 +58,7 @@ local function draw(btn, way)
   if not fs then
     if type(btn.CreateFontString) ~= "function" then return end
     fs = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    styleBadge(fs)
     btn.falBadge = fs
     marked[btn] = true
   end
@@ -225,6 +234,7 @@ local function registerBaganator()
     return true
   end, function(itemButton)
     local fs = itemButton:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    styleBadge(fs)
     fs.sizeFont = true
     return fs
   end, { corner = corner, priority = 1 })
