@@ -2,12 +2,15 @@
 -- shown next to what the snapshot shows by itself (the "market" tables: plain arithmetic on live floors, listings,
 -- sales and ahprice.com's True Value), and Findings lists where the two disagree. See playground/README.md, "Live data",
 -- and skills/fal-goldmaking/SKILL.md for the research loop this feeds.
---   scripts/fetch-live.sh                                # the snapshot, into playground/data/live (or $FAL_LIVE)
---   lua5.1 scripts/live_smoke.lua [saves dir] [--gap] [--offline] [--top N] [--item id,id]
--- Today is now: the snapshot is written into Auctionator's price database as today's scan, and the Sniper's searches
--- get the item's real listings. The days between the saves' last scan and today are filled from the item's hourly
--- history for every item the report looks at; --gap leaves them empty, as after a player's own days without a scan.
--- Per-item listings, history and sales are asked for once and kept in the snapshot folder (--offline: only those).
+--   scripts/fetch-live.sh [--wowauctions]               # the snapshot, into playground/data/live (or $FAL_LIVE)
+--   lua5.1 scripts/live_smoke.lua [saves dir] [--gap] [--offline] [--top N] [--max-requests N] [--item id,id]
+-- Today is now: the snapshot is written into Auctionator's price database as today's scan. From ahprice.com alone that
+-- is each item's latest floor, and the Sniper's searches find one listing at it. A snapshot taken with --wowauctions
+-- (wowauctions.net's private API, unsanctioned: see scripts/fetch-live.sh) adds the units listed, item facts and the
+-- crafts that sell, and per item the real listings, the sales a day and the hourly history that fills the days between
+-- the saves' last scan and today for the items the report shows; --gap leaves them empty, as after a player's own days
+-- without a scan. Those per-item requests are kept in the snapshot folder and capped at --max-requests a run (default
+-- 300; --offline: none).
 -- Exits 1 on a Lua error in the add-on, else 0; without saves it prints a note and exits 0, without a snapshot 2.
 -- The output names items and prices only, but the saves are personal: do not paste whole runs into issues or PRs.
 local say, fmt = print, string.format
@@ -17,17 +20,25 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local gap, offline, top, savesDir, detail = false, false, 25, nil, nil
+local gap, offline, top, savesDir, detail, maxAsk = false, false, 25, nil, nil, 300
 do
   local i, args = 1, arg or {}
+  local function value(a)
+    i = i + 1
+    local v = args[i]
+    if not v or v:find("^%-%-") then say("live_smoke: " .. a .. " needs a value"); os.exit(2) end
+    return v
+  end
   while args[i] do
     local a = args[i]
     if a == "--gap" then gap = true
     elseif a == "--offline" then offline = true
-    elseif a == "--top" then i = i + 1; top = tonumber(args[i]) or top
+    elseif a == "--top" then top = tonumber(value(a)) or top
+    elseif a == "--max-requests" then maxAsk = tonumber(value(a)) or maxAsk
     elseif a == "--item" then -- only these items, in detail: their days, listings, sales and what DealMath makes of them
-      i = i + 1; detail = {}
-      for id in tostring(args[i]):gmatch("%d+") do detail[#detail + 1] = tonumber(id) end
+      detail = {}
+      for id in value(a):gmatch("%d+") do detail[#detail + 1] = tonumber(id) end
+      if #detail == 0 then say("live_smoke: --item needs item ids (--item 2589,2592)"); os.exit(2) end
     else savesDir = a end
     i = i + 1
   end
@@ -48,13 +59,14 @@ end
 local function exists(path) local f = io.open(path, "r"); if f then f:close() end; return f ~= nil end
 
 -- ## the snapshot ----------------------------------------------------------------------------------------------------
-if not exists(LIVE .. "browse.jsonl") then
+if not exists(LIVE .. "ahprice.csv") then
   say("live_smoke: no snapshot in " .. LIVE .. ": run scripts/fetch-live.sh first")
   os.exit(2)
 end
 local META = {}
 for l in lines(LIVE .. "meta.tsv") do local k, v = l:match("^(%w+)\t(.*)$"); if k then META[k] = v end end
-local WA = {} -- [id] = { name, quality, class, sub, floor, avg, qty }: the AH now
+local WAON = META.wowauctions == "1" -- the snapshot has wowauctions.net's data: per-item requests go there too
+local WA = {} -- [id] = { name, quality, class, sub, floor, avg, qty }: the AH now (qty nil: not known)
 for l in lines(LIVE .. "browse.jsonl") do
   local id = tonumber(l:match('"item_id":(%d+)'))
   if id then
@@ -64,6 +76,7 @@ for l in lines(LIVE .. "browse.jsonl") do
       qty = tonumber(l:match('"quantity":(%d+)')) or 0 }
   end
 end
+local fromBrowse = next(WA) ~= nil
 local TV = {} -- [id] = { tv, avg, samples }: ahprice.com, the reference price
 for l in lines(LIVE .. "ahprice.csv") do
   -- item_id,name,market_avg_copper,latest_floor_copper,samples,last_seen_at,true_value_copper (a name may be quoted)
@@ -71,8 +84,12 @@ for l in lines(LIVE .. "ahprice.csv") do
   if id then
     local name = rest:match('^"(.-)",') or rest:match("^([^,]*),")
     rest = rest:find('^"') and rest:gsub('^".-",', "", 1) or rest:gsub("^[^,]*,", "", 1)
-    local avg, _, samples, _, tv = rest:match("^([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)$")
+    local avg, floor, samples, seen, tv = rest:match("^([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)$")
     if tonumber(tv) then TV[tonumber(id)] = { name = name, tv = tonumber(tv), avg = tonumber(avg), samples = tonumber(samples) or 0 } end
+    -- without wowauctions.net's browse: the AH now is ahprice.com's latest floor of the items it saw in the last day
+    if not fromBrowse and tonumber(floor) and seen and seen >= os.date("!%Y-%m-%dT%H:%M:%S", os.time() - 86400) then
+      WA[tonumber(id)] = { name = name, floor = tonumber(floor), avg = tonumber(avg) }
+    end
   end
 end
 local FACTS = {} -- [id] = { quality, ilvl, minLevel, class, sub, sell }: item facts (wowauctions.net)
@@ -101,14 +118,19 @@ for l in lines(LIVE .. "ahprice_crafts.tsv") do
     cost = tonumber(cost), sale = tonumber(sale), profit = tonumber(profit) } end
 end
 
--- Per item, asked for when the report first looks at it, then kept in the snapshot folder.
+-- Per item, asked for when the report first looks at it (wowauctions.net snapshots only, at most maxAsk a run), then
+-- kept in the snapshot folder. A failed or empty answer is not kept.
 local WAAPI = "https://api.wowauctions.net/v2/ah/" .. (META.realm or "pvp-forever-us") .. "/" .. (META.faction or "alliance")
-local asked = 0
+local asked, capped = 0, 0
+local function sq(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
 local function cached(kind, id, url, jq)
   local path = LIVE .. kind .. "/" .. id .. ".txt"
-  if not exists(path) and not offline then
-    os.execute("mkdir -p " .. LIVE .. kind)
-    os.execute(fmt("curl -sfL -A 'ForeverAuctionatorLedger live_smoke' '%s' | jq -r '%s' > %s.tmp && mv %s.tmp %s; sleep 0.3", url, jq, path, path, path))
+  if WAON and not offline and not exists(path) then
+    if asked >= maxAsk then capped = capped + 1; return path end
+    os.execute("mkdir -p " .. sq(LIVE .. kind))
+    local tmp = path .. ".tmp"
+    os.execute(fmt("curl -sfL -A 'ForeverAuctionatorLedger live_smoke' --max-time 30 %s | jq -r %s > %s && [ -s %s ] && mv %s %s; rm -f %s; sleep 0.3",
+      sq(url), sq(jq), sq(tmp), sq(tmp), sq(tmp), sq(path), sq(tmp)))
     asked = asked + 1
   end
   return path
@@ -122,6 +144,8 @@ local function listingsOf(id) -- the item's listings now, cheapest first: { unit
     local u, q, a, v = l:match("^(%d+) (%d+) (%d+) (%d+)")
     if u and tonumber(u) > 0 then out[#out + 1] = { unit = tonumber(u), qty = tonumber(q), id = tonumber(a), variant = tonumber(v) } end
   end
+  -- no listings known: one at the floor (ahprice.com's snapshot, or a request over the cap)
+  if #out == 0 and WA[id] and WA[id].floor then out[1] = { unit = WA[id].floor, qty = 1, id = id, variant = 0, floorOnly = true } end
   table.sort(out, function(a, b) return a.unit < b.unit end)
   listCache[id] = out
   return out
@@ -185,7 +209,7 @@ for id, w in pairs(WA) do
     e.m, e.h[d], e.l[d], e.a[d] = w.floor, w.floor, w.floor, w.qty
   end
   local f = FACTS[id]
-  if not names[id] then names[id] = { id = id, name = w.name, quality = f and f.quality or w.quality } end
+  if not names[id] then names[id] = { id = id, name = w.name, quality = f and f.quality or w.quality or 1 } end
 end
 for id, t in pairs(TV) do -- items off the AH now: ahprice.com's name
   if not names[id] and t.name and t.name ~= "" then names[id] = { id = id, name = t.name, quality = FACTS[id] and FACTS[id].quality or 1 } end
@@ -217,7 +241,7 @@ end
 -- The Sniper's searches: the item's real listings (gear by its item id: the snapshot has no item levels per listing).
 do
   local AH = C_AuctionHouse
-  local function isGear(id) local w = WA[id]; return w and (w.class == 2 or w.class == 4) end
+  local function isGear(id) local w, f = WA[id], FACTS[id]; local c = w and w.class or f and f.class; return c == 2 or c == 4 end
   local function rowsOf(id)
     local out, _, link = {}, C_Item.GetItemInfo(id)
     link = link or ("|cffffffff|Hitem:" .. id .. "::::::::|h[Item " .. id .. "]|h|r")
@@ -247,6 +271,7 @@ local function fill(id)
   filled[id] = true
   local e = db[tostring(id)]
   if not e then return end
+  local got = false
   local from = os.date("!%Y-%m-%dT00:00:00Z", DAY0 + (lastSaved + 1) * 86400)
   local path = cached("history", id, WAAPI .. "/items/" .. id .. "/history?bucket=hour&from=" .. from,
     '.points | group_by(.time[0:10]) | .[] | "\\(.[0].time[0:10]) \\(map(.min_buyout) | min) \\(map(.min_buyout) | max) \\(map(.quantity) | max)"')
@@ -257,10 +282,11 @@ local function fill(id)
       if day > lastSaved and day < today then
         local k = tostring(day)
         e.l[k], e.h[k], e.a[k] = tonumber(lo), tonumber(hi), tonumber(q)
+        got = true
       end
     end
   end
-  nFilled = nFilled + 1
+  if got then nFilled = nFilled + 1 end
 end
 local function changed() A.Data.Changed(); D.fireScan(); for _ = 1, 8 do PG.tick(0.25) end; drain("scan") end
 changed()
@@ -293,11 +319,12 @@ local function qualityText(id)
   if (q.volume or 0) < 5 then s[#s + 1] = fmt("volume %s", tostring(q.volume)) end
   return #s > 0 and table.concat(s, ", ") or fmt("ok, value %s", g(A.Market.FairPrice(id, now, "faction")))
 end
-say(fmt("live_smoke: snapshot %s %s, scanned %s (%d items, %d True Values, %d item facts, %d market crafts); saves' last scan %d day(s) ago%s",
+say(fmt("live_smoke: snapshot %s %s, scanned %s (%d items, %d True Values, %d item facts, %d market crafts; %s); saves' last scan %d day(s) ago%s",
   tostring(META.realm), tostring(META.faction), tostring(META.scanned), (function() local n = 0; for _ in pairs(WA) do n = n + 1 end; return n end)(),
   (function() local n = 0; for _ in pairs(TV) do n = n + 1 end; return n end)(),
-  (function() local n = 0; for _ in pairs(FACTS) do n = n + 1 end; return n end)(), #CRAFTS, today - lastSaved,
-  gap and " (--gap: left empty)" or ", filled from history per item looked at"))
+  (function() local n = 0; for _ in pairs(FACTS) do n = n + 1 end; return n end)(), #CRAFTS,
+  WAON and "with wowauctions.net" or "ahprice.com only: floors, one listing at each, no gap fill",
+  today - lastSaved, gap and " (--gap: left empty)" or WAON and ", filled from history per item shown" or ""))
 
 if detail then
   for _, id in ipairs(detail) do fill(id) end
@@ -332,7 +359,7 @@ if detail then
     say(fmt("  FAL value %s", g(A.Market.FairPrice(id, now, "faction"))))
   end
   drain("item")
-  say(fmt("\nlive_smoke: %d per-item requests, %d Lua error(s)", asked, luaErrors))
+  say(fmt("\nlive_smoke: %d per-item requests (%d over the cap of %d), %d Lua error(s)", asked, capped, maxAsk, luaErrors))
   os.exit(luaErrors > 0 and 1 or 0)
 end
 
@@ -347,7 +374,7 @@ do
     if t and t.samples >= 20 and w.floor and w.floor <= t.tv * 0.75 and math.floor(t.tv * CUT) - w.floor >= 2000 then cand[#cand + 1] = id end
   end
   table.sort(cand, function(a, b) return (TV[a].tv * CUT - WA[a].floor) > (TV[b].tv * CUT - WA[b].floor) end)
-  for i = 1, math.min(#cand, top * 2) do
+  for i = 1, math.min(#cand, top) do
     local id = cand[i]
     local tv = TV[id].tv
     local sold = soldPerDay(id)
@@ -372,7 +399,7 @@ do
     if f and f.sell and f.sell > 0 and w.floor and w.floor < f.sell then cand[#cand + 1] = id end
   end
   table.sort(cand, function(a, b) return (FACTS[a].sell - WA[a].floor) > (FACTS[b].sell - WA[b].floor) end)
-  for i = 1, math.min(#cand, top * 2) do
+  for i = 1, math.min(#cand, top) do
     local id = cand[i]
     local sell, units, profit = FACTS[id].sell, 0, 0
     for _, l in ipairs(listingsOf(id)) do
@@ -385,8 +412,13 @@ do
 end
 
 -- ## fill the gap for what the report looks at, then FAL's picks until they settle ---------------------------------------------
-for _, m in ipairs(market) do fill(m.id) end
-for _, c in ipairs(CRAFTS) do fill(c.out); for _, r in ipairs(c.reagents) do fill(r[1]) end end
+for i, m in ipairs(market) do if i <= top then fill(m.id) end end
+do -- the crafts the report shows: the best-paying ones that sell
+  local list = {}
+  for _, c in ipairs(CRAFTS) do if c.sold >= 1 and c.profit >= 5000 then list[#list + 1] = c end end
+  table.sort(list, function(a, b) return a.profit > b.profit end)
+  for i = 1, math.min(#list, top) do fill(list[i].out); for _, r in ipairs(list[i].reagents) do fill(r[1]) end end
+end
 local picks, pst
 for round = 1, 3 do
   if nFilled > 0 or round == 1 then changed() end
@@ -444,7 +476,7 @@ local function sniper(title, list)
   end
   return by
 end
-sniper("FAL Sniper scan (Sniper.Start: your snipe list and the picks), real listings")
+sniper("FAL Sniper scan (Sniper.Start: your snipe list and the picks), " .. (WAON and "real listings" or "one listing at the floor"))
 
 -- ## market deals and what FAL says about each ---------------------------------------------------------------------------------
 local marketIDs = {}
@@ -598,5 +630,5 @@ for _, k in ipairs(order) do
   say(fmt("  %s (%d):", k, #byKind[k]))
   for i, t in ipairs(byKind[k]) do if i <= top then say("    " .. t) end end
 end
-say(fmt("\nlive_smoke: %d per-item requests, %d items' missing days filled, %d Lua error(s)", asked, nFilled, luaErrors))
+say(fmt("\nlive_smoke: %d per-item requests (%d over the cap of %d), %d items' missing days filled, %d Lua error(s)", asked, capped, maxAsk, nFilled, luaErrors))
 os.exit(luaErrors > 0 and 1 or 0)

@@ -12,13 +12,16 @@ rule in the add-on to fix. Tools and their data: [playground/README.md](../../pl
 ## Run
 
 ```sh
-scripts/fetch-live.sh                    # snapshot (keep ahprice.com to 10 requests an hour: one run uses 2)
-lua5.1 scripts/live_smoke.lua            # gaps filled from history: what FAL picks with daily scans
-lua5.1 scripts/live_smoke.lua --gap      # gaps left empty: what FAL picks after days without a scan
+scripts/fetch-live.sh                    # snapshot from ahprice.com (10 requests an hour free: one run uses 2)
+lua5.1 scripts/live_smoke.lua            # FAL's picks on it, next to the market's
+lua5.1 scripts/live_smoke.lua --gap      # wowauctions snapshot: gaps left empty, as after days without a scan
 lua5.1 scripts/live_smoke.lua --offline --item 13444,8831   # one item in detail, from the snapshot alone
 ```
 
-Saves come from `scripts/fetch-saves.sh`. A snapshot older than a few hours is stale: fetch again before judging a deal.
+Saves come from `scripts/fetch-saves.sh`. `scripts/fetch-live.sh --wowauctions` adds real listings, sales a day, the
+crafts that sell and the gap fill (the days since the saves' last scan, from hourly history), from a private,
+unsanctioned API: only with the maintainer's OK ([playground/README.md](../../playground/README.md)). A snapshot older
+than a few hours is stale: fetch again before judging a deal.
 
 ## Check each finding
 
