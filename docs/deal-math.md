@@ -236,6 +236,14 @@ days before them, not the whole window, fired 6× as often and was worse (0.462 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
 
+**Min listed a day** (FAL-678, `SniperPicks.DEFAULT_MIN_VOLUME` 5 to 3): `scripts/calls_backtest.lua --sweep` on 16
+replayed days, each pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. At 3:
+older half 250 picks, 78% made money, 148g (109g at 5, 74%), return on gold paid 9% (7%); newer half 277, 81%, 258g
+(187g, 82%), 19% (17%). At 10 both halves made less. The 52 picks it adds (with FAL-670's unscanned rule) made money in
+84%, 105g at a 29% return, mostly thin recipes, patterns and gear; one recipe made 61g of it, and without the three best
+the rest still made 23g. The 11 it pushes past the 50 a day made 0.14g. At 1 and 5 scanned days ahead the same: 247g
+against 176g and 283g against 230g, made money 71% and 82% against 70% and 80%. 4 was no better than 5 at 1 day ahead.
+
 **Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several

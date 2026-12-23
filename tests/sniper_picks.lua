@@ -62,6 +62,9 @@ return function(A, eq, fresh, NOW)
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
   eq(by[1] == nil, true, "picks: profit 350 fails a 351 minimum")
+  -- the default min listed a day (FAL-678: 3, backtested in docs/deal-math.md) takes a thin item listed 4 a day
+  _, by = run({ minVolume = P.MinVolume({}) })
+  eq(by[6] ~= nil and by[7] == nil, true, "picks: 4 listed a day passes the default min listed; unknown volume does not")
 
   -- ## Shown (FAL-531): the deals the Deals list, the Plan, the chime and the Ledger card may show. Low-trust deals are
   -- left out unless Show low-trust is on (settings.sniperShowRisky) and counted; each shown row carries its trust.
@@ -131,7 +134,7 @@ return function(A, eq, fresh, NOW)
   eq(P.Held(50, db, NOW), 11, "held: an ignored character is left out")
 
   -- ## Settings defaults and bounds
-  eq(P.MinVolume({}), 5, "settings: min volume default")
+  eq(P.MinVolume({}), 3, "settings: min volume default")
   eq(P.MinProfit({}), 10000, "settings: min profit default 1g")
   eq(P.ScanTop({ sniperScanTop = 0 }), 50, "settings: scan top below 1 falls back to the default")
   eq(P.MinProfit({ sniperMinProfit = 0 }), 0, "settings: Min profit 0 means any profit")
