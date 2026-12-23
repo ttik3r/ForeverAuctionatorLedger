@@ -16,6 +16,7 @@ scripts/fetch-live.sh                    # snapshot from ahprice.com (10 request
 lua5.1 scripts/live_smoke.lua            # FAL's picks on it, next to the market's
 lua5.1 scripts/live_smoke.lua --item 13444,8831   # one item in detail
 lua5.1 scripts/raid_backtest.lua         # the raid checklist (RAID.ITEMS, keep = N) against the prices since the unlock
+lua5.1 scripts/calls_backtest.lua        # score FAL's past calls on what the market did next, with the rule behind each miss pattern
 ```
 
 Saves come from `scripts/fetch-saves.sh`. The snapshot has each item's floor and True Value, not its listings or sales:
