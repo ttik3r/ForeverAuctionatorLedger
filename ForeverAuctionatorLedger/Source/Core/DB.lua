@@ -25,7 +25,7 @@ local function defaults()
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
-    scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units}, ... } last scans, see Recorder/ScanDiff
+    scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units, listings, units by time-left band x4}, ... } last scans, see Recorder/ScanDiff
     scanRows = {},     -- [house][scan family] = row counts of the last scans, to spot a cut-short scan (Recorder/ScanDiff)
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp

@@ -94,7 +94,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.rows) or nil
-    list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
+    list:SetEmptyText(st.selfFound and DD.SELF_FOUND or st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local ah = (U.AH() or "faction")
     local filters, status = {}, {}
     local min = A.Market.MinDealProfit()
