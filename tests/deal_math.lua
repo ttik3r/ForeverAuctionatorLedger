@@ -74,6 +74,10 @@ return function(A, eq, fresh, NOW)
   q = DM.QualityOf(hist(cat(rep(1000, 13), { 600 }), cat(rep(20, 13), { 100 })), nil, 600, 0, NOW)
   eq(q.flooded, true, "supply: today's listings 5x the usual is a flood")
   eq(DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW).flooded, false, "supply: a cheap day at the usual depth is no flood")
+  eq(DM.QualityOf(hist(cat(rep(1000, 13), { 600 }), cat(rep(4, 13), { 8 })), nil, 600, 0, NOW).flooded, false,
+    "supply: a thin item listed 4 more than its usual 4 is no flood (a few listings, not a wave)")
+  eq(DM.QualityOf(hist(cat(rep(1000, 13), { 600 }), cat(rep(4, 13), { 9 })), nil, 600, 0, NOW).flooded, true,
+    "supply: 5 more than its usual 4 is a flood")
   -- a fresh dip: yesterday's low was near the usual price; a low that held for 2 scans is the new price
   q = DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW)
   eq(q.prev, 1000, "fresh: the previous day's low"); eq(q.held, false, "fresh: yesterday's low at the usual price: the dip is new")

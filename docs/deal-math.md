@@ -69,8 +69,8 @@ out"), so an empty list says why it is empty.
   about N days of sales.", `BUY_DAYS_WARN = 3`) when the rounded figure is above 3: units you buy beyond what the
   market takes in a few days sit in your bags or on your postings. It is a warning only: the quantity is never changed
   and the buy is never blocked. No known `D` means no warning.
-- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
-  not a dip, so it is no buy.
+- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual and `FLOOD_MIN = 5` or more over it. A dip in a wave
+  of new listings is the new price, not a dip, so it is no buy; on a thin item a few more listings are no wave.
 - **Units sold** of `n` you list within `t` days, listed `L` competing:
 
   `Sold(n) = n × (1 − e^(−D t / (n + QUEUE_SHARE × L)))`, `QUEUE_SHARE = 0.05`
@@ -235,6 +235,15 @@ days before them, not the whole window, fired 6× as often and was worse (0.462 
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
+
+**Flood minimum** (FAL-683, `DealMath.FLOOD_MIN` = 5): with `FLOOD` alone an item usually listed 4 a day was flooded at
+7. `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each Sniper pick resold at the floor of the next 3
+scanned days (FAL's resale price at most) after the cut: 476 picks made 296g, 78% made money, before; 491 made 327g,
+79%, after; more on both halves (109g to 122g, 187g to 205g, return 7% to 8% and 17% to 18%). At 1 and 5 scanned days
+ahead the same. With the Sniper's min listed a day at 3 (FAL-678) the thin items it lets in gain most: older half 148g
+to 210g, newer 258g to 356g. The picks it adds are thin gear and recipes; on items listed 10 to 24 a day they made
+nothing. 3 was no better than without it; 10 made more with a resale promised further over what it made. The Plan
+was unchanged.
 
 **Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1

@@ -11,11 +11,11 @@
 --       sigma (robust log volatility: 1.4826 x the median absolute deviation of the log daily lows), safe (price x
 --       exp(-RISK_Z x sigma)), current, age, volume (median units listed a day), listed (units listed on the newest
 --       day), demand (units the market cleared a day: mean drop of the listed units between consecutive days; nil
---       under MIN_PAIRS pairs), pairs, flooded (today's listed units over FLOOD x the median of the days before: a
---       wave of new listings, after which a dip stays low), prev (the low of the newest day before the newest priced
---       day; nil when there is none), held (the previous low was already under FRESH x the usual price: a low that
---       held for 2 scans is the new price, so today's cheap price is no new dip), ok (enough data to trust),
---       reason (nil | "noPrice" | "stale" | "thin" | "volatile") }
+--       under MIN_PAIRS pairs), pairs, flooded (today's listed units over FLOOD x the median of the days before and
+--       FLOOD_MIN or more over it: a wave of new listings, after which a dip stays low), prev (the low of the newest
+--       day before the newest priced day; nil when there is none), held (the previous low was already under FRESH x
+--       the usual price: a low that held for 2 scans is the new price, so today's cheap price is no new dip), ok
+--       (enough data to trust), reason (nil | "noPrice" | "stale" | "thin" | "volatile") }
 --   Quality(key, now, ah) -> q   the same from the game's data at an AH ("blackwater": our Blackwater candles and
 --       Auctionator's current price only while it is the neutral one), cached a minute per History.Stamp
 --   KeyAge(key, now)   days since Auctionator last priced the key: an item id key History.AuctionAge, any other key
@@ -59,6 +59,7 @@ DM.MARKET_SHARE = 0.4 -- share of the market's listing drops read as sales (drop
 DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
 DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
+DM.FLOOD_MIN = 5     -- and this many units over the usual: on a thin item a few more listings are noise, not a wave
 DM.FRESH = 0.85      -- a previous low under this x the usual price: the dip is not new (it held for 2 scans)
 DM.BUY_DAYS_WARN = 3  -- a purchase of more days of the market's sales than this shows a warning
 DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
@@ -128,7 +129,8 @@ function DM.QualityOf(history, candles, current, age, now, day0)
   local usual = median(before)
   local q = { days = #vals, current = current, age = age, volume = median(avails), listed = listed, pairs = pairs_,
     demand = pairs_ >= DM.MIN_PAIRS and sum / pairs_ or nil,
-    prev = prev, flooded = listedDay == today and usual and usual > 0 and listed > DM.FLOOD * usual or false }
+    prev = prev, flooded = listedDay == today and usual and usual > 0 and listed > DM.FLOOD * usual
+      and listed - usual >= DM.FLOOD_MIN or false }
   if q.age == nil and newest then q.age = today - newest end
   if #vals > 0 then
     q.median = median({ unpack(vals) })
