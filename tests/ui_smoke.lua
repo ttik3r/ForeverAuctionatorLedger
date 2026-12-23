@@ -2197,12 +2197,15 @@ do
   check(mp:Group() == "all", "Market: the page should open on All watched (group " .. tostring(mp:Group()) .. ")")
   local first = rowWhere(function(d) return d.kind == "item" and d.pinned == true end)
   check(first, "Market: All watched should list a watched item")
-  local starred
-  for _, e in ipairs(PG.frameOrder()) do
-    local f = e.f
-    if f._pgData and f._pgData.kind == "item" and f.star and f.star:IsVisible() then starred = f._pgData.key end
+  local function starredKey()
+    local starred
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f._pgData and f._pgData.kind == "item" and f.star and f.star:IsVisible() then starred = f._pgData.key end
+    end
+    return starred
   end
-  check(starred == nil, "Market: a watch group's rows should have no star (" .. tostring(starred) .. ")")
+  check(starredKey() == nil, "Market: All watched's rows should have no star (" .. tostring(starredKey()) .. ")")
   if first then
     local key, name = first.data.key, first.data.displayName or first.data.name or ""
     local q = name:sub(1, 6)
@@ -2214,6 +2217,16 @@ do
     click(mp.searchBox.edit, "Market search box (clear star search)")
     for _ = 1, #q do PG.key("Backspace") end
     tickSeconds(0.3)
+    check(starredKey() == nil, "Market: back on All watched after a search, the rows should have no star (" .. tostring(starredKey()) .. ")")
+  end
+  local grow = rowWhere(function(d) return d.id ~= nil and not d.header and d.id ~= "all" and d.id ~= "ungrouped" and (d.count or 0) > 0 end)
+  check(grow, "Market: the groups pane should list a watch group")
+  if grow then
+    click(grow, "Market watch group row"); tickSeconds(0.3)
+    check(mp:Group() == grow._pgData.id, "Market: a group row click should show that group")
+    check(rowWhere(function(d) return d.kind == "item" end) and starredKey() == nil,
+      "Market: a watch group's rows should have no star (" .. tostring(starredKey()) .. ")")
+    mp:SetGroup("all"); tickSeconds(0.3)
   end
   goTo("Ledger", "ledger")
   checkNoErrors("watched star")
