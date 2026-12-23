@@ -682,6 +682,24 @@ function M.CurrentAt(key, ah)
   return neutral and cur or nil
 end
 
+-- The high of the newest day an item key has a price on at an AH, nil without one: Auctionator's (History.LastDay) at the
+-- faction AH, our newest Blackwater candle's at Blackwater (ah = "blackwater"). The sell verdict's price today never stays
+-- above it (Verdict.Compute, FAL-701).
+function M.LastHighAt(key, ah, db)
+  key = tostring(key)
+  if ah ~= "blackwater" then
+    local H = A.History
+    if not (H and H.LastDay) then return nil end
+    local _, high = H.LastDay(key)
+    return high
+  end
+  local last, c
+  for day, x in pairs(((db or A.DB.Get()).candlesBW or {})[key] or {}) do
+    if type(day) == "number" and type(x) == "table" and (not last or day > last) then last, c = day, x end
+  end
+  return c and (c.h or c.c) or nil
+end
+
 -- ValueOf's results: valid while the db and Auctionator's data and our candles (History.Stamp) stay, each for a
 -- minute of `now`. Records do not change a value.
 local valueCache, valueDB, valueStamp = {}, nil, nil

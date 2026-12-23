@@ -143,6 +143,19 @@ return function(A, eq, fresh, NOW)
   eq(r.best, "ah", "Earthroot: V 87, C 87, vendor 20: AH")
   r = V.Compute({ market = 87, current = 1, mad = 8, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
   eq(r.best, "ah", "Earthroot dumped to 1c: still AH"); eq(r.options.ah.price, 79, "priced at V - MAD")
+  -- day high (FAL-701): one dump under a day that priced higher stays at V - MAD; a crash the whole day's scans show is
+  -- the price, so Peacebloom that every scan has at 16c is no longer priced at its old 60c
+  r = V.Compute({ market = 87, current = 1, mad = 8, dayHigh = 85, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true })
+  eq(r.options.ah.price, 79, "one dump at 1c, the day's high 85c: still V - MAD")
+  local crash = { market = 68, current = 16, mad = 8, dayHigh = 16, vendor = 5, deposit = 0, chance = 1, cut = 0.05, margin = 0.25, priceNow = true }
+  eq(V.Compute(crash).options.ah.price, 16, "the whole day at 16c: priced at 16c")
+  crash.dayHigh = 30
+  eq(V.Compute(crash).options.ah.price, 30, "today's 16c under a day that reached 30c: the day's high")
+  crash.dayHigh, crash.current = 16, 70
+  eq(V.Compute(crash).options.ah.price, 68, "a current price over the value: the value, whatever the day's high")
+  crash.current, crash.vendor = 16, 13
+  eq(V.Compute(crash).best .. "/" .. tostring(V.Compute(crash).ahHeld and V.Compute(crash).ahHeld.why), "vendor/margin",
+    "crashed to 16c against a 13c vendor: held by the margin, where the old 60c said AH")
 
   -- ## Relist (FAL-603): with a chance from real data, the deposit of every failed post until it sells
   local rl = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, relist = true }

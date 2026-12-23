@@ -3618,7 +3618,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Disenchant needs the same margin"] = "Распыление требует того же порога"
   L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."] = "Распыление тоже должно превзойти торговца на этот процент. Выкл.: оно выигрывает, если платит больше."
   L["Price the AH at today's listings"] = "Оценивать аукцион по сегодняшним лотам"
-  L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings. Off: always the usual price."] = "Продажа по обычной цене, но ниже, если сегодняшняя цена Auctionator ниже неё, не больше чем на обычный разброс этой цены. Выкл.: всегда обычная цена."
+  L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings unless the whole day's scans were lower. Off: always the usual price."] = "Продажа по обычной цене, но ниже, если сегодняшняя цена Auctionator ниже неё, не больше чем на обычный разброс этой цены, если только все сканы за день не были ниже. Выкл.: всегда обычная цена."
   L["Count relisting for items that rarely sell"] = "Учитывать перевыставление редких товаров"
   L["When your sales or AH scans show an item sells rarely, the lost deposit counts every repost until it sells (never more than the item is worth). Off: one posting's deposit."] = "Если ваши продажи или сканирования аукциона показывают, что вещь продаётся редко, потерянный залог считается за каждое перевыставление до продажи (но не больше цены вещи). Выкл.: залог одного выставления."
   L["Grey items and white gear you never sold say vendor"] = "Серые вещи и белая экипировка, которую вы не продавали, — торговцу"
