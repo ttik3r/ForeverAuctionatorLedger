@@ -347,6 +347,15 @@ function UI.CreateFarmingPage(parent, ctx)
       if go then root:CreateButton(L["Guide me there (Polestar)"], go) end
     end)
   end
+  -- A row's item name for the rows on screen only: the client's, else asked for once (the load event redraws the page).
+  local function rowName(d)
+    local n = d.itemName
+    if not n and d.itemID then
+      n = A.Market.NameOf(d.itemID)
+      if n then d.itemName = n else A.Market.RequestName(d.itemID); page.namesPending = true end
+    end
+    return n
+  end
   -- The name alone (the tooltip names the zone and subzone whole); the "few" flag sits in the Gathers column.
   local function whereText(d)
     local name = d.sub and ("   " .. subName(d.place.subzone)) or zoneName(d.place.zone)
@@ -367,7 +376,7 @@ function UI.CreateFarmingPage(parent, ctx)
       return n == 1 and L["1 source"] or L["%d sources"]:format(n)
     end },
     { key = "what", title = L["What"], weight = 40, kind = "item", firstAsc = true,
-      text = function(d) return d.itemID and S.ItemName(d.itemName or "?", d.itemID) or S.Color("-", "dim") end },
+      text = function(d) return d.itemID and S.ItemName(rowName(d) or "?", d.itemID) or S.Color("-", "dim") end },
     { key = "gathers", title = L["Gathers"], width = 56, align = "RIGHT", text = function(d)
       return (d.place.few and (S.Color(L["few"], "orange") .. " ") or "") .. tostring(d.place.gathers)
     end },
@@ -411,7 +420,8 @@ function UI.CreateFarmingPage(parent, ctx)
     return extra
   end
   local itemsList = UI.CreateList(right, {
-    { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true },
+    { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true,
+      text = function(d) return S.ItemName(rowName(d), d.itemID) end },
     { key = "qty", title = L["Qty"], width = 44, align = "RIGHT", text = function(d) return tostring(d.qty) end },
     { key = "each", title = L["Each"], width = 60, align = "RIGHT", text = function(d) return money(d.each) end },
     { key = "value", title = L["Worth now"], width = 70, align = "RIGHT", text = function(d) return money(d.value) end },
@@ -666,19 +676,10 @@ function UI.CreateFarmingPage(parent, ctx)
   matNote:SetPoint("TOPLEFT", matBar, "TOPLEFT", 4, -5)
   page.materialNote = matNote
 
-  -- A row's item name for the rows on screen only: the client's, else asked for once (the load event redraws the list).
-  local function matName(d)
-    local n = d.itemName
-    if not n then
-      n = A.Market.NameOf(d.itemID)
-      if n then d.itemName = n else A.Market.RequestName(d.itemID); page.mLoading = true end
-    end
-    return n
-  end
   local function plain(v, fmt, d) return v and fade(d, string.format(fmt, v)) or S.Color("-", "dim") end
   local matCols = {
     { key = "item", title = L["Item"], weight = 40, kind = "item", firstAsc = true,
-      text = function(d) return d.conf == "low" and S.Color(matName(d) or "?", "dim") or S.ItemName(matName(d) or "?", d.itemID) end },
+      text = function(d) return d.conf == "low" and S.Color(rowName(d) or "?", "dim") or S.ItemName(rowName(d) or "?", d.itemID) end },
     { key = "kind", title = L["Type"], width = 84, firstAsc = true, drop = 4,
       text = function(d) return S.Color(MATERIAL_LABEL[d.kind] or "", "muted") end },
     { key = "price", title = L["Price"], width = 66, align = "RIGHT", text = function(d) return fade(d, money(d.price)) end },
@@ -921,7 +922,7 @@ function UI.CreateFarmingPage(parent, ctx)
     head:SetFigures({
       { L["Gathers"], tostring(sc.gathers) }, { L["Time"], minutes(sc.secs) }, { L["Gold/hour"], money(sc.gph) },
       { L["Value got"], money(sc.value) },
-      s.sub and { L["Item"], sc.top and (nameOf(sc.top) or "?") or "-" } or { L["Best source"], sc.best and subName(sc.best) or "-" },
+      s.sub and { L["Item"], sc.top and (rowName({ itemID = sc.top }) or "?") or "-" } or { L["Best source"], sc.best and subName(sc.best) or "-" },
       { L["Last visit"], sc.last and U.Ago(D.now - sc.last) or "-" },
     })
     local list = detailLists[self.tab]
@@ -1296,7 +1297,6 @@ function UI.CreateFarmingPage(parent, ctx)
     matNote:SetText(not c and L["Reading the item list..."] or m and m.text or L["%d items, %d you looted"]:format(#rows, looted))
     watchBtn:SetShown(market)
     watchBtn:SetEnabled(#rows > 0)
-    self.mLoading = false
     matList:SetRows(rows)
   end
 
@@ -1315,14 +1315,17 @@ function UI.CreateFarmingPage(parent, ctx)
     self:Layout() -- the note can take a second line
   end
 
-  -- Item names arrive after a request: one redraw a moment after the first, while the list shows names it waits for.
+  -- Item names arrive after a request: one redraw a moment after the first, while a list shows names it waits for.
   local infoPending = false
   local function onItemInfo()
-    if infoPending or not page.mLoading or page.view ~= "materials" or not f:IsVisible() then return end
+    if infoPending or not page.namesPending or not f:IsVisible() then return end
     infoPending = true
     local function go()
       infoPending = false
-      if f:IsVisible() and page.view == "materials" then page:RefreshMaterials() end
+      if not f:IsVisible() then return end
+      page.namesPending = false -- set again by a redrawn row whose name is still loading
+      if page.view == "materials" then page:RefreshMaterials()
+      elseif page.view == "gathering" then page:RefreshPlaces(); page:RefreshDetail() end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
   end

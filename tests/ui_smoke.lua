@@ -1032,6 +1032,33 @@ do
     win:SetSize(w0, h0); Sk.ApplyTextSize(0); tickSeconds(0.3)
     fp:RefreshPlaces(); tickSeconds(0.25)
   end
+  -- A place's item the client has not loaded yet: "?" in What while it loads, its name once it arrives, with no click
+  do
+    local row = rowWhere(function(d) return d.place ~= nil and not d.sub and d.itemID ~= nil end)
+    check(row, "Farming: a place row with an item")
+    if row then
+      local id = row._pgData.itemID
+      local name = C_Item.GetItemNameByID(id)
+      local col
+      for i, c in ipairs(fp.places.columns) do if c.key == "what" then col = i end end
+      local function whatText()
+        local out
+        fp.places.scrollBox:ForEachFrame(function(r)
+          if not out and r:IsVisible() and r.data and not r.data.sub and r.data.itemID == id then out = r.cells[col].fs:GetText() end
+        end)
+        return out or ""
+      end
+      local realName, realOf = C_Item.GetItemNameByID, A.Market.NameOf
+      C_Item.GetItemNameByID = function(x, ...) if x == id then return nil end return realName(x, ...) end
+      A.Market.NameOf = function(x, ...) if x == id then return nil end return realOf(x, ...) end
+      fp:RefreshPlaces(); tickSeconds(0.2)
+      check(whatText():find("?", 1, true) and not whatText():find(name, 1, true), "Farming: an item still loading shows ? in What: " .. whatText())
+      C_Item.GetItemNameByID, A.Market.NameOf = realName, realOf
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", id, true); tickSeconds(0.75)
+      check(name and whatText():find(name, 1, true), "Farming: the place row should show the item's name once it arrives: " .. whatText())
+    end
+    checkNoErrors("farming item names")
+  end
   click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.2)
   check(fp.kind == "ore", "the Mining chip picks ore")
   for _, p in ipairs(fp:Data().G.places) do check(p.kinds.ore == p.gathers, "Mining shows only ore gathers, " .. p.zone) end
