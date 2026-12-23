@@ -316,6 +316,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Raids open"] = "團隊副本開放"
   L["Hardcore realms open"] = "硬核伺服器開放"
   L["Hardcore opens"] = "硬核開放"
+  L["Hardcore levelling"] = "硬核升級"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "訓練假人能在硬核角色升級時吸引怪物。硬核拍賣場開放時是空的：貨源來自製造者。"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "熱修正：精煉藥劑和藥劑所需草藥減少"
   L["Fewer herbs"] = "草藥減少"
   L["Hotfix: herb nodes give twice the herbs"] = "熱修正：草藥點產出加倍"

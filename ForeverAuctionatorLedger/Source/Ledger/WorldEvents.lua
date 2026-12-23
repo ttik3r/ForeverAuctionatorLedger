@@ -140,3 +140,20 @@ function E.TurnIns(level)
 end
 
 function E.RaidItems() return A.WorldEventData.RAID.ITEMS end
+
+-- The watch groups a game event brings (FAL-664): the Market page lists them under Game events, never saved in the
+-- account's watch groups. Hardcore levelling (HARDCORE.WATCH) on a Hardcore character that can use the AH only: none on
+-- another ruleset or on a Self-Found character. { { id, name, note, items = { item key, ... } } }, a new table each call.
+E.HARDCORE_GROUP = "event:hardcore"
+function E.WatchGroups()
+  if not onHardcore() or A.Util.SelfFound() then return {} end
+  local w = A.WorldEventData.HARDCORE.WATCH
+  local items = {}
+  for i, id in ipairs(w.items) do items[i] = tostring(id) end
+  return { { id = E.HARDCORE_GROUP, name = w.name, note = w.note, items = items } }
+end
+
+-- The event watch group of that id, or nil (also when this character does not get it).
+function E.WatchGroup(id)
+  for _, g in ipairs(E.WatchGroups()) do if g.id == id then return g end end
+end

@@ -111,8 +111,11 @@ StaticPopupDialogs["FAL_MARKET_RANGE"] = {
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
+-- A saved group's name, or an event group's (WorldEvents.WatchGroup: Hardcore levelling on a Hardcore character).
 local function groupName(id)
   for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
+  local eg = A.WorldEvents.WatchGroup(id)
+  return eg and eg.name or nil
 end
 
 function UI.CreateMarketView(parent, ctx)
@@ -211,7 +214,9 @@ function UI.CreateMarketView(parent, ctx)
         else
           tip:Line(L["No item of the group has two priced days to compare."], "white", true)
         end
-        tip:Line(L["Range: %s"]:format(UI.RANGE_NAME[UI.Range()] or UI.Range())):Show()
+        tip:Line(L["Range: %s"]:format(UI.RANGE_NAME[UI.Range()] or UI.Range()))
+        if d.note then tip:Line(d.note, "white", true) end
+        tip:Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
@@ -460,6 +465,12 @@ function UI.CreateMarketView(parent, ctx)
         for _, row in ipairs(sect[2]) do rows[#rows + 1] = row end
       end
     end
+    -- the groups a game event brings (FAL-664), never saved: they cannot be renamed, deleted or pinned to
+    local events = A.WorldEvents.WatchGroups()
+    if #events > 0 then rows[#rows + 1] = { header = true, name = L["Game events"] } end
+    for _, g in ipairs(events) do
+      rows[#rows + 1] = { id = g.id, name = g.name, note = g.note, count = #g.items, change = M.SumChange(g.items, changeOf) }
+    end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     if self.pane == "filters" then
       local trows = { { all = true, name = L["All Categories"], level = 0 } }
@@ -494,10 +505,10 @@ function UI.CreateMarketView(parent, ctx)
     return "all"
   end
 
-  -- Id of the open group when it can be renamed or deleted (not All watched, not Ungrouped).
+  -- Id of the open group when it can be renamed or deleted (not All watched, not Ungrouped, not an event's group).
   function mv:EditableGroup()
     local id = self:Group()
-    if id == "all" or id == W.UNGROUPED then return nil end
+    if id == "all" or id == W.UNGROUPED or A.WorldEvents.WatchGroup(id) then return nil end
     return id
   end
 
@@ -675,7 +686,10 @@ function UI.CreateMarketView(parent, ctx)
         local s = settings()
         local keys
         if d.id == "all" then keys = M.Watchlist(s, A.DB.Get(), time())
-        else keys = W.Items(s, d.id) end
+        else
+          local eg = A.WorldEvents.WatchGroup(d.id)
+          keys = eg and eg.items or W.Items(s, d.id)
+        end
         UI.SendToShoppingList(d.name, keys)
       end)
       if not can and b and b.SetEnabled then b:SetEnabled(false) end

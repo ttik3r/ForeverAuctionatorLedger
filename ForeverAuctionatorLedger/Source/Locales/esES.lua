@@ -316,6 +316,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Raids open"] = "Bandas abiertas"
   L["Hardcore realms open"] = "Se abren los reinos Hardcore"
   L["Hardcore opens"] = "Abre Hardcore"
+  L["Hardcore levelling"] = "Subida de nivel Hardcore"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "Los muñecos de entrenamiento distraen a los enemigos mientras los personajes Hardcore suben de nivel. La casa de subastas Hardcore abre vacía: las existencias vienen de los artesanos."
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Corrección: los frascos y elixires requieren menos hierbas"
   L["Fewer herbs"] = "Menos hierbas"
   L["Hotfix: herb nodes give twice the herbs"] = "Corrección: los nodos de hierbas dan el doble de hierbas"
