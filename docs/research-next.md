@@ -94,7 +94,7 @@ Gaps, logged on Kaneo (2026-12-01):
 | Per-suffix gear prices ("of the Monkey") | Auctionator may fall back to the cheapest suffix | AHL-72 |
 | AH Vendors (listings under vendor price); commenters want gear near vendor price | none | AHL-74 |
 
-Not matching, by decision: its own AH window, gathering routes and minimap guidance, shared community drop rates and hourly server prices (these need a server or app; see Not building), controller support, Simple view, vendor-sell and mail automation.
+Not matching, by decision: its own AH window, gathering routes and minimap guidance, shared community drop rates and hourly server prices (these need a server or app; see Not building), controller support, Simple view, vendor-sell and mail automation, and its gear and character progression features. Our scope is gold making and the ledger; profession tools stay because they make gold.
 
 User comments (26 threads, 23 Nov to 1 Dec, read via `curseforge.com/api/v1/mods/1819930/comments?page=N`):
 

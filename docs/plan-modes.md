@@ -83,6 +83,8 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 | Desktop app, server prices, public DB | out | hard rule: works without a client; AHL-94 is a separate opt-in study |
 | Mailing / vendoring / destroy automation | out | automation of protected or mass actions; "Not building" |
 | Gathering routes, minimap guidance, controller | out | no fit for a ledger; no demand |
+| Gear, upgrades, talents, character levelling (Profiteer) | out | scope is gold making and the ledger; professions stay because they make gold |
+| Hardcore and Self-Found support | later | backlog (FAL-649, 656, 658, 664); 0.1.8's Hardcore work reverted in #664 |
 
 ## 4. Build slices (in order)
 
