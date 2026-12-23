@@ -87,15 +87,18 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
   local shown = GameTooltip.SetItemByID and A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, it.itemID)
   if not shown then shown = A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, "item:" .. it.itemID) end
   if not shown then tip:Title(name or "?") end
-  tip:Line(L["%s x%d: %s"]:format(LOC_LABEL[it.loc], it.count, it.total > 0 and U.CoinsShort(it.total) or "-"), "gold")
+  tip:Gap()
+  tip:Data(LOC_LABEL[it.loc], "x" .. it.count)
+  tip:Data(L["Value"], it.total > 0 and U.CoinsShort(it.total) or "–")
   if it.bound then tip:Line(L["Soulbound"], "dim") end
+  tip:Gap()
   -- bound units: their vendor price, now and at every window (Inventory.Storage); none without one, never the AH's
   local unit = it.bound and it.total > 0 and it.total / it.count or nil
   local now, showPct = unit or not it.bound and prices.priceOf(it.itemID) or nil, not UI.Settings().bagsNoPct
-  tip:Data(L["Price now"], now and U.CoinsShort(now) .. (it.vendor and GREY .. " " .. L["vendor"] .. "|r" or "") or "-")
+  tip:Data(L["Price now"], now and U.CoinsShort(now) .. (it.vendor and GREY .. " " .. L["vendor"] .. "|r" or "") or "–")
   for _, d in ipairs(WINDOWS) do
     local was, w = unit or not it.bound and prices.thenOf(it.itemID, d) or nil, it.wins and it.wins[d]
-    local right = was and U.CoinsShort(was) or it.bound and "-" or S.Color(L["no old price"], "dim")
+    local right = was and U.CoinsShort(was) or it.bound and "–" or S.Color(L["no old price"], "dim")
     if w and w.before > 0 then
       local diff = w.now - w.before
       right = right .. "  " .. S.Color((diff > 0 and "+" or "") .. U.CoinsShort(diff) .. (showPct and " " .. A.Market.PctText(pctOf(w)) or ""),
@@ -110,6 +113,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     local list = {}
     for c in pairs(it.chars) do list[#list + 1] = c end
     table.sort(list)
+    tip:Gap()
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
   tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
@@ -158,7 +162,7 @@ function UI.CreateBagsColumns(parent)
   bc.pctButton:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(L["Change in percent"], "gold")
+    tip:Title(L["Change in percent"])
     tip:Line(L["The gold change in the headline stays."], nil, true)
     tip:Hint("click", L["show or hide it beside the amounts"]):Show()
   end)
@@ -173,7 +177,7 @@ function UI.CreateBagsColumns(parent)
   bc.namesButton.icon:SetPoint("CENTER", bc.namesButton, "CENTER", 0, 0)
   bc.namesButton:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Title(L["Character names"], "gold"):Hint("click", L["show or hide who holds each item"]):Show() end
+    if tip then tip:Title(L["Character names"]):Hint("click", L["show or hide who holds each item"]):Show() end
   end)
   bc.namesButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   bc.de = S.Button(row2, L["Disenchant (%d)"]:format(0), 110, nil, function() UI.OpenDisenchant() end)
@@ -306,7 +310,7 @@ function UI.CreateBagsColumns(parent)
       head:SetScript("OnEnter", function(self)
         if bc:View() ~= "sell" then return end
         local tip = S.Tip(self, "ANCHOR_BOTTOM")
-        if tip then tip:Title(L["Disenchant helper"], "gold"):Hint("click", L["open the Disenchant helper"]):Show() end
+        if tip then tip:Title(L["Disenchant helper"]):Hint("click", L["open the Disenchant helper"]):Show() end
       end)
       head:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end

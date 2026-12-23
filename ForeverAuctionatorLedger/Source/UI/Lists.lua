@@ -316,10 +316,10 @@ local function showTooltip(list, row)
   if not d or not GameTooltip then return end
   local custom = list.opts.onTooltip
   if not d.itemName and not custom then return end
-  S.Tip(row, "ANCHOR_RIGHT")
+  local tip = S.Tip(row, "ANCHOR_RIGHT")
   if d.itemName then
     local shown = d.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, d.link)
-    if not shown then GameTooltip:SetText(d.itemName) end
+    if not shown then tip:Title(d.itemName) end
   end
   if custom then custom(d, GameTooltip) end
   GameTooltip:Show()
@@ -1114,15 +1114,18 @@ function UI.CreateList(parent, columns, opts)
     local minFlex = flex and math.floor(flexMin(self) * textScale() + 0.5) or 0
     return n + minFlex + math.max(0, (self.frame:GetWidth() or 0) - (self.content:GetWidth() or 0))
   end
-  -- The empty state: the base line, the reason from opts.emptyHint() (what hides the rows, UI.FilterHint) when it gives
-  -- one, and with a reason the button of opts.emptyAction.
+  -- The empty state: the base line, under it the page's reason (SetEmptyText) and the one from opts.emptyHint() (what
+  -- hides the rows, UI.FilterHint), and with a hint the button of opts.emptyAction.
   function list:ShowEmptyText()
     local hint = self.opts.emptyHint and self.opts.emptyHint()
     local act = hint and self.opts.emptyAction
-    self.empty:SetText(self.emptyBase, hint)
+    local reason = self.emptyReason
+    if hint then reason = reason and (reason .. "\n" .. hint) or hint end
+    self.empty:SetText(self.emptyBase, reason)
     self.empty:SetAction(act and act.text, act and act.run)
   end
-  function list:SetEmptyText(t) self.emptyBase = t; self:ShowEmptyText() end
+  -- t: the line; reason: the smaller line under it (why the list is empty, what to change), or nil.
+  function list:SetEmptyText(t, reason) self.emptyBase, self.emptyReason = t, reason; self:ShowEmptyText() end
   -- Row and header heights and column widths for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()
     local rowH, headerH = rowHeight(self), S.Metric("headerH")

@@ -48,17 +48,19 @@ function UI.CreateCratesList(parent, anchor)
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["Fill it with any one bundle:"], "gold")
+      tip:Gap()
+      tip:Heading(L["Fill it with any one bundle"])
       for _, b in ipairs(r.bundles) do
         local name = (b.itemID and nameOf(b.itemID)) or b.name
         tip:Data(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or L["no price"])
       end
+      tip:Gap()
       if r.favor then
-        tip:Line(r.favorSource == "learned" and L["A sealed crate gave you %d Favor"]:format(r.favor)
-          or L["About %d Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), nil, true)
+        tip:Data(L["Favor"], tostring(r.favor))
+        tip:Foot(r.favorSource == "learned" and L["From a sealed crate you turned in"]
+          or L["From guides; turn one in to learn the real amount"])
       else
-        tip:Line(L["Favor not known yet: turn one in and it is learned"], nil, true)
+        tip:Foot(L["Favor not known yet: turn one in and it is learned"])
       end
       tip:Hint("shift", UI.ShiftHint(L["put the crate and its cheapest bundle on the Auctionator List \"%s\""]:format(F.CRATE_LIST)))
     end,
@@ -82,13 +84,13 @@ function UI.CreateCratesList(parent, anchor)
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["%s writ: deliver %s %s"]:format(r.prof, r.qtyKnown and tostring(r.qty) or L["usually 1"], r.itemName), "gold", true)
-      if r.how then
-        tip:Line(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), nil, true)
-      end
-      if r.rep then tip:Line(L["About %d reputation (from Blizzard's hotfix notes)"]:format(r.rep), nil, true) end
-      if not r.qtyKnown then tip:Line(L["The quantity is read from your quest log once you take the writ"], "dim", true) end
+      tip:Gap()
+      tip:Data(L["Profession"], r.prof)
+      tip:Data(L["Deliver"], r.qtyKnown and tostring(r.qty) or L["usually 1"])
+      if r.how then tip:Money(r.how == "craft" and L["Craft each"] or L["Buy each"], r.unit) end
+      if r.rep then tip:Data(L["Reputation"], "~" .. r.rep) end
+      if r.rep then tip:Foot(L["Reputation is from Blizzard's hotfix notes"]) end
+      if not r.qtyKnown then tip:Foot(L["The quantity is read from your quest log once you take the writ"]) end
       tip:Hint("shift", UI.ShiftHint(L["put it on the Auctionator List \"%s\""]:format(F.WRIT_LIST)))
     end,
     emptyText = WRIT_EMPTY })

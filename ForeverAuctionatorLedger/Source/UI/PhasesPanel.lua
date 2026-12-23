@@ -157,13 +157,16 @@ function UI.BuildPhases(page, ctx, section, H)
     emptyText = L["Add a date to compare around."],
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
+      tip:Gap()
       if r.R.ok then
-        tip:Line(L["Median price: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), "white")
+        tip:Data(L["Median price before"], U.Coins(r.R.before.close, true))
+        tip:Data(L["Median price after"], U.Coins(r.R.after.close, true))
         if r.R.before.volume and r.R.after.volume then
-          tip:Line(L["Median listed: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), "white")
+          tip:Data(L["Median listed before"], string.format("%.0f", r.R.before.volume))
+          tip:Data(L["Median listed after"], string.format("%.0f", r.R.after.volume))
         end
         if r.R.source == "auctionator" then
-          tip:Line(L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."], "dim", true)
+          tip:Foot(L["From Auctionator's daily prices (each day's lowest): your own scans have too few days."])
         end
       else
         tip:Line(L["%d days before, %d days after; each side needs %d days with a recorded price."]:format(

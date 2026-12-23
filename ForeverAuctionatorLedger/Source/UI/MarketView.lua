@@ -204,14 +204,14 @@ function UI.CreateMarketView(parent, ctx)
       row:SetScript("OnEnter", function(self)
         local d = self.data
         if not (d and not d.header and GameTooltip) then return end
-        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.name, "gold")
+        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.name)
         local c = d.change
         if c then
           tip:Line(L["Price change of the group's items, summed: %s to %s."]:format(U.CoinsShort(c.first), U.CoinsShort(c.last)), "white", true)
         else
           tip:Line(L["No item of the group has two priced days to compare."], "white", true)
         end
-        tip:Line(L["Range: %s"]:format(UI.RANGE_NAME[UI.Range()] or UI.Range())):Show()
+        tip:Data(L["Range"], UI.RANGE_NAME[UI.Range()] or UI.Range()):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self, button)
@@ -341,7 +341,7 @@ function UI.CreateMarketView(parent, ctx)
   local function hintOn(b, title, text)
     b:HookScript("OnEnter", function(self)
       if not GameTooltip then return end
-      S.Tip(self, "ANCHOR_RIGHT"):Title(title, "gold"):Line(text, "white", true):Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(title):Line(text, "white", true):Show()
     end)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end

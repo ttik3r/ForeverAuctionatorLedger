@@ -125,7 +125,6 @@ function C.Create(parent, opts)
       local spec = chart.spec
       if self.point and spec.tooltip and GameTooltip then
         UI.Skin.Tip(self, "ANCHOR_RIGHT")
-        GameTooltip:ClearLines()
         spec.tooltip(self.point, GameTooltip)
         GameTooltip:Show()
       end
@@ -557,15 +556,17 @@ function C.GoldSpec(db, startT, now, other)
     formatX = function(day) return date(hourly and "%H:00" or "%m/%d", day * step + day0) end,
     tooltip = function(p, tip)
       tip = S.TipOn(tip)
-      tip:Title(date(hourly and "%Y-%m-%d %H:00" or "%Y-%m-%d", p.t))
-      tip:Line(L["In: %s"]:format(U.Coins(p.inn, true)), "green")
-      tip:Line(L["Out: %s"]:format(U.Coins(p.out, true)), "red")
+      tip:Title(U.DateText(p.t, hourly and "%H:00" or nil))
+      tip:Money(L["In"], p.inn)
+      tip:Money(L["Out"], p.out)
       if other then
-        tip:Line(L["AH: %s"]:format(U.SignedMoney(p.ah)))
-        tip:Line(L["Other gold: %s"]:format(U.SignedMoney(p.other)))
+        tip:Gap()
+        tip:Money(L["AH"], p.ah, true)
+        tip:Money(L["Other gold"], p.other, true)
       end
-      tip:Line((hourly and L["Hour net: %s"] or L["Day net: %s"]):format(U.SignedMoney(p.net)), "white")
-      tip:Line(L["Total: %s"]:format(U.SignedMoney(p.cum)), "gold")
+      tip:Gap()
+      tip:Money(hourly and L["Hour net"] or L["Day net"], p.net, true)
+      tip:Money(L["Total"], p.cum, true)
     end }
   if #series == 0 then
     spec.message = L["No ledger records in this range"]
@@ -606,22 +607,27 @@ function C.WalletSpec(db, char, startT, now, worth, realm)
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,
     tooltip = function(p, tip)
       tip = S.TipOn(tip)
-      tip:Title(date("%Y-%m-%d", p.t))
-      tip:Line((worth and L["Net worth: %s"] or L["Gold: %s"]):format(U.Coins(p.value, true)), "gold")
+      tip:Title(U.DateText(p.t))
       if worth then
-        tip:Line(L["Gold: %s"]:format(U.Coins(p.gold or 0, true)))
-        tip:Line(L["Items and postings: %s"]:format(U.Coins(p.items or 0, true)))
-        if (p.mail or 0) > 0 then tip:Line(L["Mailbox: %s"]:format(U.Coins(p.mail, true))) end
+        tip:Money(L["Net worth"], p.value)
+        tip:Gap()
+        tip:Money(L["Cash"], p.gold or 0)
+        tip:Money(L["Items and postings"], p.items or 0)
+        if (p.mail or 0) > 0 then tip:Money(L["Gold in the mailbox"], p.mail) end
+      else
+        tip:Money(L["Gold"], p.value)
       end
       if p.change then
-        tip:Line(L["Day change: %s"]:format(U.SignedMoney(p.change)), p.change >= 0 and "green" or "red")
+        tip:Gap()
+        tip:Money(L["Day change"], p.change, true)
       end
       if p.chars and not char then
         local names = {}
         for c in pairs(p.chars) do names[#names + 1] = c end
         table.sort(names)
-        for _, c in ipairs(names) do tip:Line(c .. ": " .. U.Coins(p.chars[c], true)) end
-        if p.more then tip:Line(L["+%s more"]:format(p.more) .. ": " .. U.Coins(p.moreValue, true), "dim") end
+        tip:Gap()
+        for _, c in ipairs(names) do tip:Money(c, p.chars[c]) end
+        if p.more then tip:Money(L["+%s more"]:format(p.more), p.moreValue) end
       end
     end }
   if #series == 0 then

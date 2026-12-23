@@ -64,31 +64,35 @@ function UI.CreateCooldownsList(parent, anchor)
     tip = S.TipOn(tip)
     if r.childOf then -- the item row: the item's own tooltip (the list set it from r.link) and its price
       local p = r.childOf
-      tip:Line(" ")
-      if p.value then tip:Line(L["Market value: %s each"]:format(U.Coins(p.value, true)), nil, true) end
-      if (p.units or 1) > 1 then tip:Line(L["One craft makes %d."]:format(p.units), "dim", true) end
+      tip:Gap()
+      if p.value then tip:Money(L["Market value"], p.value) end
+      if (p.units or 1) > 1 then tip:Data(L["Makes per craft"], tostring(p.units)) end
       return
     end
-    tip:Line(r.name, "white")
-    if r.char then tip:Line(r.char) end
+    if tip.gt:NumLines() == 0 then tip:Title(r.name) end
+    tip:Gap()
+    if r.char then tip:Data(L["Character"], r.char) end
     if r.chars and #r.chars > 0 then tip:Line(L["Known by"] .. ": " .. A.RecipeSources.Names(r.chars, nil, 99), nil, true) end
-    if r.others and r.others > 0 then tip:Line(L["Recipes sharing this cooldown: %d (the best is shown)"]:format(r.others + 1), nil, true) end
-    if r.len then
-      tip:Line(L["Cooldown: %s"]:format(CD.Left(r.len)) .. (r.est and (" " .. L["(a guess from the time left when first seen)"]) or ""), nil, true)
-    end
-    if r.cost and r.net then
-      tip:Line(L["Materials %s, the product sells for %s"]:format(U.Coins(r.cost, true), U.Coins(r.net, true)), nil, true)
-    end
+    if r.len then tip:Data(L["Cooldown"], CD.Left(r.len)) end
+    if r.others and r.others > 0 then tip:Data(L["Recipes sharing it"], tostring(r.others + 1)) end
     if r.kind == "unlearned" then
       tip:Line(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
-      if r.price then tip:Line(L["Recipe costs %s"]:format(U.Coins(r.price, true))) end
-      if r.favorGold then tip:Line(L["%d Favor: about %s at the cheapest crate fill"]:format(r.favor, U.Coins(r.favorGold, true)), nil, true) end
       if r.sibling then tip:Line(L["Shares its cooldown with %s, so only the gain over it counts"]:format(r.sibling), nil, true) end
+    end
+    if (r.cost and r.net) or (r.kind == "unlearned" and (r.price or r.favorGold)) then tip:Gap() end
+    if r.cost and r.net then
+      tip:Money(L["Materials"], r.cost)
+      tip:Money(L["Product sells for"], r.net)
+    end
+    if r.kind == "unlearned" then
+      if r.price then tip:Money(L["Recipe price"], r.price) end
+      if r.favorGold then tip:Money(L["%d Favor at the cheapest crate fill"]:format(r.favor), r.favorGold) end
       if r.payback then
         tip:Good(L["Pays for itself after %s days of cooldown profit, then every cooldown is profit"]:format(r.payback), true)
       end
     end
-    if not r.profit then tip:Line(r.reason or L["No profit: a price is missing, or it makes no item"], "dim", true) end
+    if r.est then tip:Foot(L["(a guess from the time left when first seen)"]) end
+    if not r.profit then tip:Foot(r.reason or L["No profit: a price is missing, or it makes no item"]) end
   end
   local box = CreateFrame("Frame", nil, parent)
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
