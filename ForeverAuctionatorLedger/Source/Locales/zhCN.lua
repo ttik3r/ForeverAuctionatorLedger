@@ -314,8 +314,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "团队副本开放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "团队副本开放"
-  L["Hardcore realms open"] = "硬核服务器开放"
-  L["Hardcore opens"] = "硬核开放"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "热修复：合剂和药剂所需草药减少"
   L["Fewer herbs"] = "草药减少"
   L["Hotfix: herb nodes give twice the herbs"] = "热修复：草药点产出翻倍"

@@ -165,27 +165,4 @@ return function(A, eq, fresh, NOW)
   for i, h in ipairs(A.WorldEventData.RAID.HOTFIXES) do
     eq(P.ParseDay(h.day) ~= nil and h.label ~= "" and h.short ~= "", true, "raid hotfix " .. i .. " has a day, a label and a short label")
   end
-
-  -- ## FAL-649: the Hardcore launch, on a Hardcore character only
-  local hcNow = mid(2027, 1, 20)
-  local function hcWindows()
-    local out = {}
-    for _, w in ipairs(E.Windows(hcNow)) do if w.kind == "hardcore" then out[#out + 1] = w end end
-    return out
-  end
-  local function hcMarker()
-    for _, m in ipairs(E.Markers(hcNow)) do if m.id == "hardcore:launch" then return m end end
-  end
-  eq(#hcWindows(), 0, "another ruleset: no Hardcore launch window")
-  eq(hcMarker(), nil, "another ruleset: no Hardcore launch marker")
-  local oRuleset = AHLEDGER_DB.lastRuleset
-  AHLEDGER_DB.lastRuleset = "Hardcore"
-  local hw = hcWindows()
-  eq(#hw, 1, "Hardcore: the launch window")
-  eq(hw[1] and hw[1].at, 1801782000, "Hardcore launch is 4 Feb 2027 23:00 UTC")
-  eq(hw[1] and day(hw[1].open), hw[1] and day(hw[1].at), "Hardcore launch opens on the instant's local day")
-  eq(hw[1] and hw[1].short, "Hardcore opens", "Hardcore launch short label")
-  local hm = hcMarker()
-  eq(hm and hm.at, 1801782000, "Hardcore: the launch marker keeps the instant")
-  AHLEDGER_DB.lastRuleset = oRuleset
 end

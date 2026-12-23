@@ -1,9 +1,8 @@
--- Events: the Darkmoon Faire, the raid unlock and (on a Hardcore character) the Hardcore launch as dated windows and
--- chart markers. Pure Lua; data in Data/WorldEvents.lua. The Faire follows a rule (setup the first Friday, open the
--- Monday after through Sunday, Elwynn Forest in odd months, Mulgore in even), from the realms' launch on; a calendar
--- list (opts.calendar, from the in-game calendar) replaces the rule's window for the same month. Markers are computed,
--- never stored in settings.
---   window = { kind = "faire"|"raid"|"hardcore", id, label, short, where, setup, open, close }  (local midnights; close exclusive)
+-- Events: the Darkmoon Faire and the raid unlock as dated windows and chart markers. Pure Lua; data in
+-- Data/WorldEvents.lua. The Faire follows a rule (setup the first Friday, open the Monday after through Sunday, Elwynn
+-- Forest in odd months, Mulgore in even), from the realms' launch on; a calendar list (opts.calendar, from the in-game
+-- calendar) replaces the rule's window for the same month. Markers are computed, never stored in settings.
+--   window = { kind = "faire"|"raid", id, label, short, where, setup, open, close }  (local midnights; close exclusive)
 local A = FAL
 local E = {}
 A.WorldEvents = E
@@ -40,18 +39,15 @@ local function utcInstant(text)
   return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60
 end
 
--- A dated event (RAID.UNLOCK, HARDCORE.LAUNCH): open on the local day its instant falls on (9 Dec in the Americas,
--- 10 Dec in Europe for the raids), closed the local midnight after.
-local function dayWindow(kind, id, u)
+-- The raid unlock: open on the local day the unlock instant falls on (9 Dec in the Americas, 10 Dec in Europe).
+local function raidWindow()
+  local u = A.WorldEventData.RAID.UNLOCK
   local at = utcInstant(u.utc)
   if not at then return nil end
   local l = date("*t", at)
   local t = mid(l.year, l.month, l.day)
-  return { kind = kind, id = id, label = u.label, short = u.short, at = at, open = t, close = mid(l.year, l.month, l.day + 1) }
+  return { kind = "raid", id = "raid:unlock", label = u.label, short = u.short, at = at, open = t, close = mid(l.year, l.month, l.day + 1) }
 end
-
--- Hardcore is a world apart (FAL-649): its launch shows on a Hardcore character only.
-local function onHardcore() return A.Util.Ruleset() == "Hardcore" end
 
 -- Local midnight of the realms' launch day; no Faire ran before it.
 function E.Launch()
@@ -85,11 +81,8 @@ function E.Windows(now, opts)
     m = m + 1
     if m > 12 then y, m = y + 1, 1 end
   end
-  local dated = { dayWindow("raid", "raid:unlock", A.WorldEventData.RAID.UNLOCK) }
-  if onHardcore() then dated[#dated + 1] = dayWindow("hardcore", "hardcore:launch", A.WorldEventData.HARDCORE.LAUNCH) end
-  for _, r in ipairs(dated) do
-    if r.open >= lo and r.open <= hi then out[#out + 1] = r end
-  end
+  local r = raidWindow()
+  if r and r.open >= lo and r.open <= hi then out[#out + 1] = r end
   table.sort(out, function(p, q) if p.open ~= q.open then return p.open < q.open end return p.id < q.id end)
   return out
 end
@@ -112,9 +105,8 @@ function E.Next(now)
 end
 
 -- One computed marker per window from the launch to 45 days ahead, plus one per raid hotfix (RAID.HOTFIXES, on its
--- day's local midnight) up to 45 days ahead, shaped like a Phases marker plus event = true, sorted by time. A dated
--- event's (the raid unlock, the Hardcore launch) carries its instant as at (Phases.AfterStart leaves the part day out
--- of a compare).
+-- day's local midnight) up to 45 days ahead, shaped like a Phases marker plus event = true, sorted by time. The raid
+-- unlock's carries its instant as at (Phases.AfterStart leaves the part day out of a compare).
 function E.Markers(now)
   local out = {}
   for _, w in ipairs(E.Windows(now, { from = E.Launch() })) do

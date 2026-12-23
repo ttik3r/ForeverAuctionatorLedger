@@ -28,8 +28,6 @@
 -- The Natural flasks (274273-274276, need Death Lotus) are in the client data but in no Blizzard post: left out.
 -- HOTFIXES = { { day, label, short }, ... }: hotfixes that moved raid prices, on the day Blizzard dates them. No time of
 -- day is published, so each is a marker at the local midnight of its day.
--- HARDCORE (FAL-649): the Hardcore realms open 4 Feb 2027, 3pm PST = 23:00 UTC
--- (https://worldofwarcraft.blizzard.com/en-us/news/24319210, checked 2026-12-22). Shown on a Hardcore character only.
 local A = FAL
 local L = A.L
 A.WorldEventData = {
@@ -97,8 +95,5 @@ A.WorldEventData = {
       { day = "2026-12-11", label = L["Hotfix: flasks and elixirs take fewer herbs"], short = L["Fewer herbs"] },
       { day = "2026-12-17", label = L["Hotfix: herb nodes give twice the herbs"], short = L["Herbs x2"] },
     },
-  },
-  HARDCORE = {
-    LAUNCH = { utc = "2027-02-04 23:00", label = L["Hardcore realms open"], short = L["Hardcore opens"] },
   },
 }
