@@ -143,10 +143,10 @@ local function relistAction(r, v, ctx, hours)
     if mail and mail >= r.qty then
       return L["%d in the mail · post at %s · the market takes %s a day"]:format(mail, U.CoinsShort(price), demand)
     elseif mail then
-      return L["Past its %s selling window · %d in the mail · post at %s · the market takes %s a day"]:format(
+      return L["Held over %s · %d in the mail · post at %s · the market takes %s a day"]:format(
         P.WindowLabel(hours, L), mail, U.CoinsShort(price), demand)
     end
-    return L["Past its %s selling window · post at %s · the market takes %s a day"]:format(P.WindowLabel(hours, L),
+    return L["Held over %s · post at %s · the market takes %s a day"]:format(P.WindowLabel(hours, L),
       U.CoinsShort(price), demand)
   end
   local labelEn = r.back and "Relist" or "List"
