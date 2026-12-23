@@ -3490,7 +3490,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Consumable"] = "消耗品"
   L["Hold-key hint"] = "按键提示"
   L["Category headers"] = "分类标题"
-  L["A header for each category: Ledger Advice, Ledger Market and so on"] = "每个分类一个标题：Ledger 建议、Ledger 市场等"
+  L["A header for each category: Ledger Market, Ledger Values and so on"] = "每个分类一个标题：Ledger 市场、Ledger 价值等"
   L["Off puts every line under the one Ledger header."] = "关闭时，所有行都放在同一个 Ledger 标题下。"
   L["The tooltip with no key held."] = "不按任何键时的提示。"
   L["The tooltip with %s held. Holding the key while the editor is open shows it too."] = "按住%s时的提示。编辑器打开时按住该键也会显示。"

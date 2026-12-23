@@ -9072,7 +9072,7 @@ do
     -- around the block: the game's sell price line goes Off and On
     local ex = TE.Extras()
     check(ex.lastTrades and ex.hint and ex.groupHeads and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
-    -- FAL-682: the preview has topic headers ("Ledger Advice", "Ledger Market") On (the default), the one "Ledger" header Off
+    -- FAL-682: the preview has topic headers ("Ledger Market", "Ledger Values") On (the default), the one "Ledger" header Off
     local function headers()
       local out = {}
       for _, l in ipairs(TE.Tooltip()._lines or {}) do

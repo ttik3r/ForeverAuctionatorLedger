@@ -3490,7 +3490,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Consumable"] = "Consumible"
   L["Hold-key hint"] = "Aviso de tecla"
   L["Category headers"] = "Encabezados por categoría"
-  L["A header for each category: Ledger Advice, Ledger Market and so on"] = "Un encabezado por categoría: Ledger Consejo, Ledger Mercado, etc."
+  L["A header for each category: Ledger Market, Ledger Values and so on"] = "Un encabezado por categoría: Ledger Mercado, Ledger Valores, etc."
   L["Off puts every line under the one Ledger header."] = "Desactivado, todas las líneas van bajo el único encabezado Ledger."
   L["The tooltip with no key held."] = "El tooltip sin ninguna tecla pulsada."
   L["The tooltip with %s held. Holding the key while the editor is open shows it too."] = "El tooltip con %s pulsada. También se ve al mantener la tecla con el editor abierto."

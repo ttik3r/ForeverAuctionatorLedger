@@ -3490,7 +3490,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Consumable"] = "Расходуемое"
   L["Hold-key hint"] = "Подсказка о клавише"
   L["Category headers"] = "Заголовки категорий"
-  L["A header for each category: Ledger Advice, Ledger Market and so on"] = "Свой заголовок для каждой категории: Ledger Совет, Ledger Рынок и так далее"
+  L["A header for each category: Ledger Market, Ledger Values and so on"] = "Свой заголовок для каждой категории: Ledger Рынок, Ledger Стоимость и так далее"
   L["Off puts every line under the one Ledger header."] = "Если выключено, все строки идут под одним заголовком Ledger."
   L["The tooltip with no key held."] = "Подсказка без зажатых клавиш."
   L["The tooltip with %s held. Holding the key while the editor is open shows it too."] = "Подсказка с зажатой клавишей %s. Её также видно, если удерживать клавишу при открытом редакторе."

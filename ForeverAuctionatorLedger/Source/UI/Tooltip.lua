@@ -19,9 +19,10 @@ A.Tooltip = T
 -- is the line's topic, the heading it sits under in Settings; help what the (?) beside it says: what it shows, in one line.
 -- def = the mode with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and
 -- volume), so one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
--- head: the topic's short name on its "Ledger <head>" header in the tooltip (settings.tooltip.groupHeads, FAL-682).
+-- head: the topic's short name on its "Ledger <head>" header in the tooltip (settings.tooltip.groupHeads, FAL-682); the
+-- advice topic, first, has none: its header reads "Ledger" (the verdict, disenchant and convert lines fit no one name).
 T.GROUPS = {
-  { key = "advice", label = L["Advice"], head = L["Advice"] },
+  { key = "advice", label = L["Advice"] },
   { key = "market", label = L["Market"], head = L["Market"] },
   { key = "trades", label = L["Your trades"], head = L["Trades"] },
   { key = "values", label = L["Values"], head = L["Values"] },
@@ -1306,10 +1307,11 @@ function T.Sample(now)
   return S, Mk
 end
 
--- The text of a block header: "Ledger <topic>" for group g (a node tooltip's mob lines say Nodes), "Ledger" without one.
+-- The text of a block header: "Ledger <topic>" for group g (a node tooltip's mob lines say Nodes), "Ledger" without one
+-- or for a topic without a head.
 function T.HeadText(g, unit)
-  if not g then return C_BRAND .. "Ledger" .. C_END end
-  return C_BRAND .. "Ledger " .. (unit == "node" and L["Nodes"] or T.GROUP[g].head) .. C_END
+  local head = g and (unit == "node" and L["Nodes"] or T.GROUP[g].head)
+  return C_BRAND .. (head and "Ledger " .. head or "Ledger") .. C_END
 end
 T.HEAD_INDENT = "  " -- a row under a topic header (a sub-row's T.DE_INDENT comes after it)
 
@@ -1319,8 +1321,8 @@ T.HEAD_INDENT = "  " -- a row under a topic header (a sub-row's T.DE_INDENT come
 -- verdict on it), each topic header without it (key "groupHeads") and each row but the hint (the editor's preview). opts: as
 -- T.BuildLines; with opts.all the dimmed rows are drawn grey, and each row's mark also has mode, group, first, dim and more,
 -- the hint row included (key "hint").
--- With cfg.groupHeads (FAL-682) each topic's rows (T.GROUPS) come under a "Ledger <topic>" header of their own, indented;
--- the verdict on the header sits on the Advice one, and the hint (no topic) follows the last, not indented. A block of the
+-- With cfg.groupHeads (FAL-682) each topic's rows (T.GROUPS) come under a header of their own (T.HeadText), indented;
+-- the verdict on the header sits on the advice one, and the hint (no topic) follows the last, not indented. A block of the
 -- hint alone gets the one "Ledger" header. In the edit view a topic header whose rows are all dimmed is drawn grey too.
 -- Without groupHeads one "Ledger" header sits over every row.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
