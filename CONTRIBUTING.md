@@ -18,7 +18,7 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 
 | Branch | What it is | Pull requests |
 | --- | --- | --- |
-| `main` | The live release, the code on CurseForge. Moves only when the maintainer releases | Never |
+| `main` | The live release, the code on CurseForge. Moves only when the maintainer releases | Only the maintainer's release or hotfix branch |
 | `next` | Default branch: the next release in progress. Clone and branch from here | Every pull request goes here |
 | `release/<version>` | A release being tested, cut from next | Only when the maintainer asks |
 | `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
