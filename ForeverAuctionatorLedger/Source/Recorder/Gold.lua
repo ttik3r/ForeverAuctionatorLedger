@@ -42,26 +42,6 @@ function G.RecordClass()
   if first then G.MergeKeys(db, char) end
 end
 
--- A Hardcore character seen dead (PLAYER_DEAD, or entering the world dead or a ghost): db.hcDead[char] keeps the first
--- time, the evidence DB.MergeCharKeys needs to follow it to another ruleset after a Hardcore Character Transfer (FAL-649).
--- A Hardcore character cannot come back to life, so one seen alive under that key is a new character of the same name
--- (the dead one deleted): its mark goes, and the key is no longer followed anywhere. Never on another ruleset.
-function G.RecordDeath()
-  if not (A.DB.ready and A.Util.IsHardcore()) then return end
-  if type(UnitIsDeadOrGhost) ~= "function" then return end
-  local ok, dead = pcall(UnitIsDeadOrGhost, "player")
-  if not (ok and A.Util.Readable(dead)) then return end
-  local char = A.Util.Char()
-  if char:find("^Unknown%-") then return end
-  local db = A.DB.Get()
-  if not dead then
-    if type(db.hcDead) == "table" then db.hcDead[char] = nil end
-    return
-  end
-  if type(db.hcDead) ~= "table" then db.hcDead = {} end
-  db.hcDead[char] = db.hcDead[char] or time()
-end
-
 -- PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi; PLAYER_LOGIN carries no payload): a fresh login starts a new
 -- session, /reload keeps it, a loading screen within the session changes nothing.
 function G.OnEnterWorld(_, isInitialLogin, isReloadingUi)
@@ -69,10 +49,7 @@ function G.OnEnterWorld(_, isInitialLogin, isReloadingUi)
   if isInitialLogin or isReloadingUi then A.DeskData.StartSession(A.DB.Get(), time(), isReloadingUi) end
   G.Snapshot()
   G.RecordClass()
-  G.RecordDeath()
 end
-
-A.Events.Register("PLAYER_DEAD", G.RecordDeath)
 
 A.Events.Register("PLAYER_ENTERING_WORLD", G.OnEnterWorld)
 A.Events.Register("PLAYER_MONEY", function() G.Snapshot(true) end)

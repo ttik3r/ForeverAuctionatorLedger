@@ -190,10 +190,8 @@ function P.Filters(s)
 end
 
 -- True when the tool of a kind is available: its module is on, and the module of another tool it reads (KINDS' needs).
--- A kind that buys on the AH is off for a Self-Found character (it cannot use the AH, FAL-649).
 function P.KindOn(k)
   local d = P.KINDS[k]
-  if d.buys and A.Util.SelfFound() then return false end
   return A.Modules.On(d.module) and (not d.needs or A.Modules.On(d.needs))
 end
 
@@ -1195,8 +1193,8 @@ function P.Refresh(db, now, opts)
   inp.picks = A.Modules.On("sniper") and opts.picks and opts.picks() or nil
   inp.searched = inp.picks and opts.searched and opts.searched() or nil
   inp.seenOf = P.SeenOf(db, ah, now)
-  inp.de = P.KindOn("de") and opts.de and opts.de() or nil
-  inp.vendor = P.KindOn("vendor") and opts.vendor and opts.vendor() or nil
+  inp.de = A.Modules.On("disenchant") and opts.de and opts.de() or nil
+  inp.vendor = A.Modules.On("vendor") and opts.vendor and opts.vendor() or nil
   inp.favorHeld = inp.crates and P.FavorHeld() or nil
   local R = P.Finish(base.slow, inp)
   R.inputs, R.amount, R.horizon = inp, inp.amount, horizon

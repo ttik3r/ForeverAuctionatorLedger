@@ -3731,7 +3731,6 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["learn"] = "aprender"
   L["learn %s"] = "aprender %s"
   L["skill %d · %s"] = "nivel %d · %s"
-  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "Desactivado: este personaje es Autosuficiente (Self-Found) y no puede usar la casa de subastas, el correo ni el comercio."
   -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
   L[", %s chance"] = ", %s de probabilidad"
   L["%d%% to %d%%"] = "del %d%% al %d%%"

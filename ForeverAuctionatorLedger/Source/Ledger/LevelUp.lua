@@ -1090,7 +1090,7 @@ function LU.ForChar(db, target, prof, now, en, replan, char, opts)
   if not p and prof and not char then
     for c in pairs(type(db.profSkill) == "table" and db.profSkill or {}) do
       local cp, ce = LU.Skill(db, c, prof)
-      if cp and c ~= me and not A.Util.Unreachable(c) then
+      if cp and c ~= me then
         local cur, top = skillNum(ce.cur), e and skillNum(e.cur)
         if not e or cur > top or (cur == top and c < who) then p, e, who = cp, ce, c end
       end
