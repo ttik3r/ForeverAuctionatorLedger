@@ -2190,6 +2190,35 @@ do
   checkNoErrors("FAL-355 long item name")
 end
 
+-- The watched star: a watch group's own rows are all watched, so they have none; search results star the watched ones
+do
+  goTo("Market", "market")
+  local mp = view.pages.market
+  check(mp:Group() == "all", "Market: the page should open on All watched (group " .. tostring(mp:Group()) .. ")")
+  local first = rowWhere(function(d) return d.kind == "item" and d.pinned == true end)
+  check(first, "Market: All watched should list a watched item")
+  local starred
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f._pgData and f._pgData.kind == "item" and f.star and f.star:IsVisible() then starred = f._pgData.key end
+  end
+  check(starred == nil, "Market: a watch group's rows should have no star (" .. tostring(starred) .. ")")
+  if first then
+    local key, name = first.data.key, first.data.displayName or first.data.name or ""
+    local q = name:sub(1, 6)
+    click(mp.searchBox.edit, "Market search box (watched star)")
+    for c in q:gmatch(".") do PG.char(c) end
+    PG.key("Enter"); tickSeconds(0.5)
+    local hit = rowWhere(function(d) return d.kind == "item" and d.key == key end)
+    check(hit and hit.star:IsVisible(), "Market: a watched item in the search results should have its star")
+    click(mp.searchBox.edit, "Market search box (clear star search)")
+    for _ = 1, #q do PG.key("Backspace") end
+    tickSeconds(0.3)
+  end
+  goTo("Ledger", "ledger")
+  checkNoErrors("watched star")
+end
+
 -- FAL-475: an item Auctionator has no price for shows its vendor price in the Market detail header, "no price" without one
 do
   local H = A.History
