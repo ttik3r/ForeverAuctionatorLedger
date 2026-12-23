@@ -1052,7 +1052,7 @@ do
       C_Item.GetItemNameByID = function(x, ...) if x == id then return nil end return realName(x, ...) end
       A.Market.NameOf = function(x, ...) if x == id then return nil end return realOf(x, ...) end
       fp:RefreshPlaces(); tickSeconds(0.2)
-      check(whatText():find("?", 1, true) and not whatText():find(name, 1, true), "Farming: an item still loading shows ? in What: " .. whatText())
+      check(name and whatText():find("?", 1, true) and not whatText():find(name, 1, true), "Farming: an item still loading shows ? in What: " .. whatText())
       C_Item.GetItemNameByID, A.Market.NameOf = realName, realOf
       PG.fireEvent("GET_ITEM_INFO_RECEIVED", id, true); tickSeconds(0.75)
       check(name and whatText():find(name, 1, true), "Farming: the place row should show the item's name once it arrives: " .. whatText())

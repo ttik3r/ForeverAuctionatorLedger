@@ -440,7 +440,8 @@ function UI.CreateFarmingPage(parent, ctx)
     { key = "item", title = L["Item"], weight = 40, kind = "item", nosort = true,
       text = function(d)
         if d.span then return S.Color(L["Worth gathering elsewhere"]:upper(), "label") end
-        return d.conf == "low" and S.Color(d.itemName or "?", "dim") or S.ItemName(d.itemName, d.itemID, d.link)
+        local n = rowName(d)
+        return d.conf == "low" and S.Color(n or "?", "dim") or S.ItemName(n, d.itemID, d.link)
       end },
     { key = "price", title = L["Price"], width = 62, align = "RIGHT", nosort = true, text = function(d) return not d.span and fade(d, money(d.price)) or "" end },
     { key = "perDay", title = L["Sold/day"], width = 58, align = "RIGHT", nosort = true, drop = 1,
