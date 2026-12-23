@@ -14,22 +14,20 @@ rule in the add-on to fix. Tools and their data: [playground/README.md](../../pl
 ```sh
 scripts/fetch-live.sh                    # snapshot from ahprice.com (10 requests an hour free: one run uses 2)
 lua5.1 scripts/live_smoke.lua            # FAL's picks on it, next to the market's
-lua5.1 scripts/live_smoke.lua --gap      # wowauctions snapshot: gaps left empty, as after days without a scan
-lua5.1 scripts/live_smoke.lua --offline --item 13444,8831   # one item in detail, from the snapshot alone
+lua5.1 scripts/live_smoke.lua --item 13444,8831   # one item in detail
 ```
 
-Saves come from `scripts/fetch-saves.sh`. `scripts/fetch-live.sh --wowauctions` adds real listings, sales a day, the
-crafts that sell and the gap fill (the days since the saves' last scan, from hourly history), from a private,
-unsanctioned API: only with the maintainer's OK ([playground/README.md](../../playground/README.md)). A snapshot older
-than a few hours is stale: fetch again before judging a deal.
+Saves come from `scripts/fetch-saves.sh`. The snapshot has each item's floor and True Value, not its listings or sales:
+sales a day are FAL's own estimate from the saves. A snapshot older than a few hours is stale: fetch again before
+judging a deal.
 
 ## Check each finding
 
 The Findings list is where FAL and the market disagree. True Value is an estimate, not the truth; settle each one:
 
-1. `--item <id>` shows the item's days, listings, sales a day, DealMath's verdict and FAL's value.
-2. Real gap in FAL: the market's numbers hold up (enough sales a day to resell the units, True Value from enough
-   samples, the price held for days in the hourly history). Name the rule that made FAL wrong (file and function).
+1. `--item <id>` shows the item's days, floor, True Value, FAL's sales a day, DealMath's verdict and FAL's value.
+2. Real gap in FAL: the market's numbers hold up (enough sales a day to resell, True Value from enough samples, a
+   floor that held for days). Name the rule that made FAL wrong (file and function).
 3. FAL right, the market's arithmetic wrong: thin sales, a flooded item, one cheap listing, a price that just moved.
    Note it, and if the tool itself misleads, fix `scripts/live_smoke.lua`.
 

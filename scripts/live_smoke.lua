@@ -1,16 +1,12 @@
--- Gold making on live data (FAL-672): your saves with a live auction house snapshot. Each gold-making tool's picks are
--- shown next to what the snapshot shows by itself (the "market" tables: plain arithmetic on live floors, listings,
--- sales and ahprice.com's True Value), and Findings lists where the two disagree. See playground/README.md, "Live data",
--- and skills/fal-goldmaking/SKILL.md for the research loop this feeds.
---   scripts/fetch-live.sh [--wowauctions]               # the snapshot, into playground/data/live (or $FAL_LIVE)
---   lua5.1 scripts/live_smoke.lua [saves dir] [--gap] [--offline] [--top N] [--max-requests N] [--item id,id]
--- Today is now: the snapshot is written into Auctionator's price database as today's scan. From ahprice.com alone that
--- is each item's latest floor, and the Sniper's searches find one listing at it. A snapshot taken with --wowauctions
--- (wowauctions.net's private API, unsanctioned: see scripts/fetch-live.sh) adds the units listed, item facts and the
--- crafts that sell, and per item the real listings, the sales a day and the hourly history that fills the days between
--- the saves' last scan and today for the items the report shows; --gap leaves them empty, as after a player's own days
--- without a scan. Those per-item requests are kept in the snapshot folder and capped at --max-requests a run (default
--- 300; --offline: none).
+-- Gold making on live data (FAL-672): your saves with a live auction house snapshot from ahprice.com. Each gold-making
+-- tool's picks are shown next to what the snapshot shows by itself (the "market" tables: plain arithmetic on live
+-- floors and ahprice.com's True Value), and Findings lists where the two disagree. See playground/README.md, "Live
+-- data", and skills/fal-goldmaking/SKILL.md for the research loop this feeds.
+--   scripts/fetch-live.sh                                # the snapshot, into playground/data/live (or $FAL_LIVE)
+--   lua5.1 scripts/live_smoke.lua [saves dir] [--top N] [--item id,id]
+-- Today is now: each item's latest floor in the snapshot is written into Auctionator's price database as today's scan,
+-- and the Sniper's searches find one listing at it. The days between the saves' last scan and today stay empty, as
+-- after a player's own days without a scan. No network: everything comes from the snapshot and the saves.
 -- Exits 1 on a Lua error in the add-on, else 0; without saves it prints a note and exits 0, without a snapshot 2.
 -- The output names items and prices only, but the saves are personal: do not paste whole runs into issues or PRs.
 local say, fmt = print, string.format
@@ -20,7 +16,7 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local gap, offline, top, savesDir, detail, maxAsk = false, false, 25, nil, nil, 300
+local top, savesDir, detail = 25, nil, nil
 do
   local i, args = 1, arg or {}
   local function value(a)
@@ -31,11 +27,8 @@ do
   end
   while args[i] do
     local a = args[i]
-    if a == "--gap" then gap = true
-    elseif a == "--offline" then offline = true
-    elseif a == "--top" then top = tonumber(value(a)) or top
-    elseif a == "--max-requests" then maxAsk = tonumber(value(a)) or maxAsk
-    elseif a == "--item" then -- only these items, in detail: their days, listings, sales and what DealMath makes of them
+    if a == "--top" then top = tonumber(value(a)) or top
+    elseif a == "--item" then -- only these items, in detail: their days, floor and what DealMath makes of them
       detail = {}
       for id in value(a):gmatch("%d+") do detail[#detail + 1] = tonumber(id) end
       if #detail == 0 then say("live_smoke: --item needs item ids (--item 2589,2592)"); os.exit(2) end
@@ -65,51 +58,29 @@ if not exists(LIVE .. "ahprice.csv") then
 end
 local META = {}
 for l in lines(LIVE .. "meta.tsv") do local k, v = l:match("^(%w+)\t(.*)$"); if k then META[k] = v end end
-local WAON = META.wowauctions == "1" -- the snapshot has wowauctions.net's data: per-item requests go there too
-local WA = {} -- [id] = { name, quality, class, sub, floor, avg, qty }: the AH now (qty nil: not known)
-for l in lines(LIVE .. "browse.jsonl") do
-  local id = tonumber(l:match('"item_id":(%d+)'))
-  if id then
-    WA[id] = { name = (l:match('"name":"(.-)","quality"') or ""):gsub('\\"', '"'), quality = tonumber(l:match('"quality":(%d+)')),
-      class = tonumber(l:match('"class_id":(%d+)')), sub = tonumber(l:match('"subclass_id":(%d+)')),
-      floor = tonumber(l:match('"min_buyout":(%d+)')), avg = tonumber(l:match('"avg_price":(%d+)')),
-      qty = tonumber(l:match('"quantity":(%d+)')) or 0 }
-  end
-end
-local fromBrowse = next(WA) ~= nil
+local AHNOW = {} -- [id] = { name, floor }: the AH now, ahprice.com's latest floor of the items it saw in its last day
 local TV = {} -- [id] = { tv, avg, samples }: ahprice.com, the reference price
-for l in lines(LIVE .. "ahprice.csv") do
-  -- item_id,name,market_avg_copper,latest_floor_copper,samples,last_seen_at,true_value_copper (a name may be quoted)
-  local id, rest = l:match("^(%d+),(.*)$")
-  if id then
-    local name = rest:match('^"(.-)",') or rest:match("^([^,]*),")
-    rest = rest:find('^"') and rest:gsub('^".-",', "", 1) or rest:gsub("^[^,]*,", "", 1)
-    local avg, floor, samples, seen, tv = rest:match("^([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)$")
-    if tonumber(tv) then TV[tonumber(id)] = { name = name, tv = tonumber(tv), avg = tonumber(avg), samples = tonumber(samples) or 0 } end
-    -- without wowauctions.net's browse: the AH now is ahprice.com's latest floor of the items it saw in the last day
-    if not fromBrowse and tonumber(floor) and seen and seen >= os.date("!%Y-%m-%dT%H:%M:%S", os.time() - 86400) then
-      WA[tonumber(id)] = { name = name, floor = tonumber(floor), avg = tonumber(avg) }
+do
+  local rows, newest = {}, ""
+  for l in lines(LIVE .. "ahprice.csv") do
+    -- item_id,name,market_avg_copper,latest_floor_copper,samples,last_seen_at,true_value_copper (a name may be quoted)
+    local id, rest = l:match("^(%d+),(.*)$")
+    if id then
+      local name = rest:match('^"(.-)",') or rest:match("^([^,]*),")
+      rest = rest:find('^"') and rest:gsub('^".-",', "", 1) or rest:gsub("^[^,]*,", "", 1)
+      local avg, floor, samples, seen, tv = rest:match("^([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)$")
+      id = tonumber(id)
+      if tonumber(tv) then TV[id] = { name = name, tv = tonumber(tv), avg = tonumber(avg), samples = tonumber(samples) or 0 } end
+      if tonumber(floor) and seen then
+        rows[#rows + 1] = { id = id, name = name, floor = tonumber(floor), seen = seen }
+        if seen > newest then newest = seen end
+      end
     end
   end
-end
-local FACTS = {} -- [id] = { quality, ilvl, minLevel, class, sub, sell }: item facts (wowauctions.net)
-for l in lines(LIVE .. "items.tsv") do
-  local f = {}
-  for v in (l .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = tonumber(v) end
-  if f[1] then FACTS[f[1]] = { quality = f[2], ilvl = f[3], minLevel = f[4], class = f[5], sub = f[6], sell = f[7] } end
-end
-local function reagentsOf(s)
-  local out = {}
-  for id, n in (s or ""):gmatch("(%d+):(%d+)") do out[#out + 1] = { tonumber(id), tonumber(n) } end
-  return out
-end
-local CRAFTS = {} -- wowauctions.net's profitable, selling crafts
-for l in lines(LIVE .. "crafts.tsv") do
-  local spell, prof, name, out, count, value, cost, profit, sold, reag = l:match("^(%d+)\t([^\t]*)\t([^\t]*)\t(%d+)\t(%d+)\t(%d+)\t(%d+)\t(%-?%d+)\t([%d.]+)\t(.*)$")
-  if spell then
-    CRAFTS[#CRAFTS + 1] = { spell = tonumber(spell), prof = prof, name = name, out = tonumber(out), count = tonumber(count),
-      value = tonumber(value), cost = tonumber(cost), profit = tonumber(profit), sold = tonumber(sold), reagents = reagentsOf(reag) }
-  end
+  local y, mo, d, h, mi, s = newest:match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+  local from = y and os.date("%Y-%m-%dT%H:%M:%S", os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d),
+    hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) }) - 86400) or ""
+  for _, r in ipairs(rows) do if r.seen >= from then AHNOW[r.id] = { name = r.name, floor = r.floor } end end
 end
 local APCRAFTS = {} -- ahprice.com's top trusted crafts
 for l in lines(LIVE .. "ahprice_crafts.tsv") do
@@ -118,47 +89,10 @@ for l in lines(LIVE .. "ahprice_crafts.tsv") do
     cost = tonumber(cost), sale = tonumber(sale), profit = tonumber(profit) } end
 end
 
--- Per item, asked for when the report first looks at it (wowauctions.net snapshots only, at most maxAsk a run), then
--- kept in the snapshot folder. A failed or empty answer is not kept.
-local WAAPI = "https://api.wowauctions.net/v2/ah/" .. (META.realm or "pvp-forever-us") .. "/" .. (META.faction or "alliance")
-local asked, capped = 0, 0
-local function sq(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function cached(kind, id, url, jq)
-  local path = LIVE .. kind .. "/" .. id .. ".txt"
-  if WAON and not offline and not exists(path) then
-    if asked >= maxAsk then capped = capped + 1; return path end
-    os.execute("mkdir -p " .. sq(LIVE .. kind))
-    local tmp = path .. ".tmp"
-    os.execute(fmt("curl -sfL -A 'ForeverAuctionatorLedger live_smoke' --max-time 30 %s | jq -r %s > %s && [ -s %s ] && mv %s %s; rm -f %s; sleep 0.3",
-      sq(url), sq(jq), sq(tmp), sq(tmp), sq(tmp), sq(path), sq(tmp)))
-    asked = asked + 1
-  end
-  return path
-end
-local listCache = {}
-local function listingsOf(id) -- the item's listings now, cheapest first: { unit, qty, id, variant }
-  if listCache[id] then return listCache[id] end
-  local out = {}
-  for l in lines(cached("listings", id, WAAPI .. "/items/" .. id .. "/listings?variant=0",
-      '.listings[] | "\\(.unit_buyout) \\(.quantity) \\(.auction_id) \\(.variant)"')) do
-    local u, q, a, v = l:match("^(%d+) (%d+) (%d+) (%d+)")
-    if u and tonumber(u) > 0 then out[#out + 1] = { unit = tonumber(u), qty = tonumber(q), id = tonumber(a), variant = tonumber(v) } end
-  end
-  -- no listings known: one at the floor (ahprice.com's snapshot, or a request over the cap)
-  if #out == 0 and WA[id] and WA[id].floor then out[1] = { unit = WA[id].floor, qty = 1, id = id, variant = 0, floorOnly = true } end
-  table.sort(out, function(a, b) return a.unit < b.unit end)
-  listCache[id] = out
-  return out
-end
-local salesCache = {}
-local function soldPerDay(id) -- units sold a day, wowauctions.net's estimate from its scans (nil: unknown)
-  if salesCache[id] == nil then
-    salesCache[id] = false
-    for l in lines(cached("sales", id, WAAPI .. "/items/" .. id .. "/sellability?days=7&variant=0", ".points[-1].sold_per_day // empty")) do
-      salesCache[id] = tonumber(l) or false
-    end
-  end
-  return salesCache[id] or nil
+-- The item's listings now: one at its floor (the snapshot has floors only).
+local function listingsOf(id)
+  local w = AHNOW[id]
+  return w and { { unit = w.floor, qty = 1, id = id } } or {}
 end
 
 -- ## boot on the saves ------------------------------------------------------------------------------------------------
@@ -199,55 +133,31 @@ for _, e in pairs(db) do
   for k in pairs(e.h or {}) do local d = tonumber(k); if d and d < today and d > lastSaved then lastSaved = d end end
 end
 local names = PG.itemNames
-for id, w in pairs(WA) do
+for id, w in pairs(AHNOW) do
   if w.floor and w.floor > 0 then
     local k = tostring(id)
     local e = db[k]
     if not e then e = {}; db[k] = e end
     e.h, e.l, e.a = e.h or {}, e.l or {}, e.a or {}
     local d = tostring(today)
-    e.m, e.h[d], e.l[d], e.a[d] = w.floor, w.floor, w.floor, w.qty
+    e.m, e.h[d], e.l[d], e.a[d] = w.floor, w.floor, w.floor, nil
   end
-  local f = FACTS[id]
-  if not names[id] then names[id] = { id = id, name = w.name, quality = f and f.quality or w.quality or 1 } end
+  if not names[id] then names[id] = { id = id, name = w.name, quality = 1 } end
 end
 for id, t in pairs(TV) do -- items off the AH now: ahprice.com's name
-  if not names[id] and t.name and t.name ~= "" then names[id] = { id = id, name = t.name, quality = FACTS[id] and FACTS[id].quality or 1 } end
+  if not names[id] and t.name and t.name ~= "" then names[id] = { id = id, name = t.name, quality = 1 } end
 end
 
--- Item info from the facts: what the client answers once an item is cached (real mode alone knows names only, and its
--- vendor price is Auctionator's cache of what merchants charge). No equip slot: the facts have none.
-do
-  local baseInfo, baseInstant = C_Item.GetItemInfo, C_Item.GetItemInfoInstant
-  local function idOf(x) return type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)") or x) end
-  local function linkOf(id, n, q)
-    local hex = ITEM_QUALITY_COLORS[q] and ITEM_QUALITY_COLORS[q].hex or "|cffffffff"
-    return hex .. "|Hitem:" .. id .. "::::::::|h[" .. n .. "]|h|r"
-  end
-  C_Item.GetItemInfo = function(x)
-    local id = idOf(x)
-    local f, n = id and FACTS[id], id and names[id]
-    if not (f and n) then return baseInfo(x) end
-    return n.name, linkOf(id, n.name, f.quality), f.quality, f.ilvl, f.minLevel, nil, nil, nil, nil, 134400, f.sell, f.class, f.sub
-  end
-  C_Item.GetItemInfoInstant = function(x)
-    local id = idOf(x)
-    local f = id and FACTS[id]
-    if not f then return baseInstant(x) end
-    return id, nil, nil, nil, 134400, f.class, f.sub
-  end
-end
-
--- The Sniper's searches: the item's real listings (gear by its item id: the snapshot has no item levels per listing).
+-- The Sniper's searches: one listing at the item's floor (gear by its item id).
 do
   local AH = C_AuctionHouse
-  local function isGear(id) local w, f = WA[id], FACTS[id]; local c = w and w.class or f and f.class; return c == 2 or c == 4 end
+  local function isGear(id) local c = select(6, C_Item.GetItemInfoInstant(id)); return c == 2 or c == 4 end
   local function rowsOf(id)
     local out, _, link = {}, C_Item.GetItemInfo(id)
     link = link or ("|cffffffff|Hitem:" .. id .. "::::::::|h[Item " .. id .. "]|h|r")
     for i, l in ipairs(listingsOf(id)) do
       out[i] = { auctionID = l.id, quantity = l.qty, unitPrice = l.unit, buyoutAmount = l.unit * l.qty, itemLink = link,
-        itemKey = isGear(id) and AH.MakeItemKey(id, 0, l.variant) or nil }
+        itemKey = isGear(id) and AH.MakeItemKey(id, 0, 0) or nil }
     end
     return out
   end
@@ -263,31 +173,6 @@ do
   AH.StartCommoditiesPurchase, AH.ConfirmCommoditiesPurchase, AH.PlaceBid = never, never, never
 end
 
--- The days without a scan, from the item's hourly history: per day its lowest and highest floor and most units listed.
-local filled = {}
-local nFilled = 0
-local function fill(id)
-  if gap or filled[id] or lastSaved >= today - 1 then return end
-  filled[id] = true
-  local e = db[tostring(id)]
-  if not e then return end
-  local got = false
-  local from = os.date("!%Y-%m-%dT00:00:00Z", DAY0 + (lastSaved + 1) * 86400)
-  local path = cached("history", id, WAAPI .. "/items/" .. id .. "/history?bucket=hour&from=" .. from,
-    '.points | group_by(.time[0:10]) | .[] | "\\(.[0].time[0:10]) \\(map(.min_buyout) | min) \\(map(.min_buyout) | max) \\(map(.quantity) | max)"')
-  for l in lines(path) do
-    local y, mo, dd, lo, hi, q = l:match("^(%d+)-(%d+)-(%d+) (%d+) (%d+) (%d+)")
-    if y then
-      local day = math.floor((os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(dd), hour = 12 }) - DAY0) / 86400)
-      if day > lastSaved and day < today then
-        local k = tostring(day)
-        e.l[k], e.h[k], e.a[k] = tonumber(lo), tonumber(hi), tonumber(q)
-        got = true
-      end
-    end
-  end
-  if got then nFilled = nFilled + 1 end
-end
 local function changed() A.Data.Changed(); D.fireScan(); for _ = 1, 8 do PG.tick(0.25) end; drain("scan") end
 changed()
 
@@ -319,25 +204,17 @@ local function qualityText(id)
   if (q.volume or 0) < 5 then s[#s + 1] = fmt("volume %s", tostring(q.volume)) end
   return #s > 0 and table.concat(s, ", ") or fmt("ok, value %s", g(A.Market.FairPrice(id, now, "faction")))
 end
-say(fmt("live_smoke: snapshot %s %s, scanned %s (%d items, %d True Values, %d item facts, %d market crafts; %s); saves' last scan %d day(s) ago%s",
-  tostring(META.realm), tostring(META.faction), tostring(META.scanned), (function() local n = 0; for _ in pairs(WA) do n = n + 1 end; return n end)(),
-  (function() local n = 0; for _ in pairs(TV) do n = n + 1 end; return n end)(),
-  (function() local n = 0; for _ in pairs(FACTS) do n = n + 1 end; return n end)(), #CRAFTS,
-  WAON and "with wowauctions.net" or "ahprice.com only: floors, one listing at each, no gap fill",
-  today - lastSaved, gap and " (--gap: left empty)" or WAON and ", filled from history per item shown" or ""))
+say(fmt("live_smoke: snapshot %s %s, scanned %s (%d items on the AH, %d True Values); saves' last scan %d day(s) ago",
+  tostring(META.realm), tostring(META.faction), tostring(META.scanned), (function() local n = 0; for _ in pairs(AHNOW) do n = n + 1 end; return n end)(),
+  (function() local n = 0; for _ in pairs(TV) do n = n + 1 end; return n end)(), today - lastSaved))
+local function salesOf(id) return A.DealMath.SalesPerDay(id, now, "faction") end -- FAL's own estimate, from the saves
 
 if detail then
-  for _, id in ipairs(detail) do fill(id) end
-  changed()
   for _, id in ipairs(detail) do
-    local w, f, t = WA[id], FACTS[id], TV[id]
+    local w, t = AHNOW[id], TV[id]
     head(fmt("%s (%d)", nm(id), id))
-    say(fmt("  now: floor %s, %s listed; True Value %s (%s samples, market avg %s); sold a day %s; vendor sell %s; ilvl %s, class %s.%s",
-      g(w and w.floor), tostring(w and w.qty), g(t and t.tv), tostring(t and t.samples), g(t and t.avg), tostring(soldPerDay(id)),
-      g(f and f.sell), tostring(f and f.ilvl), tostring(f and f.class), tostring(f and f.sub)))
-    local ls, s = listingsOf(id), {}
-    for i = 1, math.min(#ls, 12) do s[i] = g(ls[i].unit) .. "x" .. ls[i].qty end
-    say(fmt("  listings (%d): %s", #ls, table.concat(s, " ")))
+    say(fmt("  now: floor %s; True Value %s (%s samples, market avg %s); FAL's sales a day %s",
+      g(w and w.floor), g(t and t.tv), tostring(t and t.samples), g(t and t.avg), tostring(salesOf(id))))
     local e, days = db[tostring(id)], {}
     if e then
       for d in pairs(e.h or {}) do days[#days + 1] = tonumber(d) end
@@ -345,9 +222,9 @@ if detail then
       local s2 = {}
       for i = math.max(1, #days - 13), #days do
         local k = tostring(days[i])
-        s2[#s2 + 1] = fmt("%s%s:%s-%s/%s", days[i] - today, (days[i] > lastSaved and days[i] < today) and "*" or "", g(e.l[k]), g(e.h[k]), tostring(e.a[k]))
+        s2[#s2 + 1] = fmt("%s:%s-%s/%s", days[i] - today, g(e.l[k]), g(e.h[k]), tostring(e.a[k]))
       end
-      say("  days (from today; * filled from history; low-high/listed): " .. table.concat(s2, " "))
+      say("  days (from today; low-high/listed): " .. table.concat(s2, " "))
     end
     local q = A.DealMath.Quality(tostring(id), now, "faction")
     if q then
@@ -359,75 +236,32 @@ if detail then
     say(fmt("  FAL value %s", g(A.Market.FairPrice(id, now, "faction"))))
   end
   drain("item")
-  say(fmt("\nlive_smoke: %d per-item requests (%d over the cap of %d), %d Lua error(s)", asked, capped, maxAsk, luaErrors))
+  say(fmt("\nlive_smoke: %d Lua error(s)", luaErrors))
   os.exit(luaErrors > 0 and 1 or 0)
 end
 
 -- ## market: under True Value now -------------------------------------------------------------------------------------------
--- Items whose floor is a quarter or more under True Value (20 samples or more): the units under 85% of it, bought and
--- sold again at True Value after the cut, at most three days of the item's sales.
+-- Items whose floor is a quarter or more under True Value (20 samples or more): one unit bought at the floor and sold
+-- again at True Value after the cut.
 local market = {}
 do
   local cand = {}
-  for id, w in pairs(WA) do
+  for id, w in pairs(AHNOW) do
     local t = TV[id]
-    if t and t.samples >= 20 and w.floor and w.floor <= t.tv * 0.75 and math.floor(t.tv * CUT) - w.floor >= 2000 then cand[#cand + 1] = id end
+    if t and t.samples >= 20 and w.floor <= t.tv * 0.75 and math.floor(t.tv * CUT) - w.floor >= 2000 then cand[#cand + 1] = id end
   end
-  table.sort(cand, function(a, b) return (TV[a].tv * CUT - WA[a].floor) > (TV[b].tv * CUT - WA[b].floor) end)
+  table.sort(cand, function(a, b) return (TV[a].tv * CUT - AHNOW[a].floor) > (TV[b].tv * CUT - AHNOW[b].floor) end)
   for i = 1, math.min(#cand, top) do
     local id = cand[i]
-    local tv = TV[id].tv
-    local sold = soldPerDay(id)
-    local cap = math.max(1, math.floor((sold or 0) * 3))
-    local units, profit, spend = 0, 0, 0
-    for _, l in ipairs(listingsOf(id)) do
-      if l.unit > tv * 0.85 or units >= cap then break end
-      local n = math.min(l.qty, cap - units)
-      units, spend, profit = units + n, spend + n * l.unit, profit + n * (math.floor(tv * CUT) - l.unit)
-    end
-    if profit >= 10000 then market[#market + 1] = { id = id, tv = tv, floor = WA[id].floor, units = units, spend = spend, profit = profit, sold = sold } end
+    local tv, floor = TV[id].tv, AHNOW[id].floor
+    market[#market + 1] = { id = id, tv = tv, floor = floor, profit = math.floor(tv * CUT) - floor, sold = salesOf(id) }
   end
   table.sort(market, function(a, b) return a.profit > b.profit end)
 end
 
--- ## market: under vendor now ------------------------------------------------------------------------------------------------
-local vendorMarket = {}
-do
-  local cand = {}
-  for id, w in pairs(WA) do
-    local f = FACTS[id]
-    if f and f.sell and f.sell > 0 and w.floor and w.floor < f.sell then cand[#cand + 1] = id end
-  end
-  table.sort(cand, function(a, b) return (FACTS[a].sell - WA[a].floor) > (FACTS[b].sell - WA[b].floor) end)
-  for i = 1, math.min(#cand, top) do
-    local id = cand[i]
-    local sell, units, profit = FACTS[id].sell, 0, 0
-    for _, l in ipairs(listingsOf(id)) do
-      if l.unit >= sell then break end
-      units, profit = units + l.qty, profit + l.qty * (sell - l.unit)
-    end
-    if profit >= 100 then vendorMarket[#vendorMarket + 1] = { id = id, sell = sell, floor = WA[id].floor, units = units, profit = profit } end
-  end
-  table.sort(vendorMarket, function(a, b) return a.profit > b.profit end)
-end
-
--- ## fill the gap for what the report looks at, then FAL's picks until they settle ---------------------------------------------
-for i, m in ipairs(market) do if i <= top then fill(m.id) end end
-do -- the crafts the report shows: the best-paying ones that sell
-  local list = {}
-  for _, c in ipairs(CRAFTS) do if c.sold >= 1 and c.profit >= 5000 then list[#list + 1] = c end end
-  table.sort(list, function(a, b) return a.profit > b.profit end)
-  for i = 1, math.min(#list, top) do fill(list[i].out); for _, r in ipairs(list[i].reagents) do fill(r[1]) end end
-end
-local picks, pst
-for round = 1, 3 do
-  if nFilled > 0 or round == 1 then changed() end
-  picks, pst = A.SniperPicks.Compute({ limit = 60 })
-  drain("picks")
-  local before = nFilled
-  for _, r in ipairs(picks) do fill(r.itemID) end
-  if nFilled == before then break end
-end
+-- ## FAL's picks --------------------------------------------------------------------------------------------------------------
+local picks, pst = A.SniperPicks.Compute({ limit = 60 })
+drain("picks")
 
 -- ## FAL: Sniper picks --------------------------------------------------------------------------------------------------------
 head("FAL Sniper picks (SniperPicks.Compute), next to True Value")
@@ -476,23 +310,23 @@ local function sniper(title, list)
   end
   return by
 end
-sniper("FAL Sniper scan (Sniper.Start: your snipe list and the picks), " .. (WAON and "real listings" or "one listing at the floor"))
+sniper("FAL Sniper scan (Sniper.Start: your snipe list and the picks), one listing at the floor")
 
 -- ## market deals and what FAL says about each ---------------------------------------------------------------------------------
 local marketIDs = {}
 for _, m in ipairs(market) do marketIDs[#marketIDs + 1] = m.id end
 local hits = #marketIDs > 0 and sniper("FAL Sniper on the market's under-True-Value items (below)", marketIDs) or {}
-head("Market: under True Value now (floor <= 75% of it, units under 85% resold at it after the cut, at most 3 days of sales)")
+head("Market: under True Value now (floor <= 75% of it, one unit resold at it after the cut)")
 do
   local picked = {}
   for _, r in ipairs(picks) do picked[r.itemID] = true end
-  row({ col("item", -30), col("floor", 9), col("TV", 9), col("units", 5), col("sold/d", 6), col("spend", 9), col("profit", 9), col("FAL", -40) })
+  row({ col("item", -30), col("floor", 9), col("TV", 9), col("profit", 9), col("sold/d", 6), col("FAL", -40) })
   for i, m in ipairs(market) do
     local h = hits[m.id]
     local fal = picked[m.id] and "pick" or h and fmt("Sniper hit, value %s", g(h.value)) or qualityText(m.id)
-    if i <= top then row({ col(nm(m.id), -30), col(g(m.floor), 9), col(g(m.tv), 9), col(m.units, 5), col(m.sold and fmt("%.1f", m.sold) or "?", 6), col(g(m.spend), 9), col(g(m.profit), 9), col(fal, -40) }) end
-    -- a finding only where the market's arithmetic stands: the units sell within the three days
-    if not (picked[m.id] or h) and (m.sold or 0) >= 1 then finding("market deal FAL skips", fmt("%s: %d under %s (True Value %s), %s profit, %.1f sold a day; FAL: %s", nm(m.id), m.units, g(math.floor(m.tv * 0.85)), g(m.tv), g(m.profit), m.sold, fal)) end
+    if i <= top then row({ col(nm(m.id), -30), col(g(m.floor), 9), col(g(m.tv), 9), col(g(m.profit), 9), col(m.sold and fmt("%.1f", m.sold) or "?", 6), col(fal, -40) }) end
+    -- a finding only where the item sells: FAL's own sales a day from the saves, at least one
+    if not (picked[m.id] or h) and (m.sold or 0) >= 1 then finding("market deal FAL skips", fmt("%s: floor %s, True Value %s, %s profit a unit, %.1f sold a day; FAL: %s", nm(m.id), g(m.floor), g(m.tv), g(m.profit), m.sold, fal)) end
   end
 end
 
@@ -567,23 +401,9 @@ for _, list in ipairs({ craftRows, cst.unlearned }) do
     if tp and r.profit and r.profit >= 1 and tp < 0 then finding("craft FAL lists, True Value loses", fmt("%s: FAL %s, True Value %s", tostring(r.itemName), g(r.profit), g(tp))) end
   end
 end
-head("Market: crafts that sell (wowauctions.net: at least 1 a day, 50s profit at the floor), and what FAL says")
-do
-  local list = {}
-  for _, c in ipairs(CRAFTS) do if c.sold >= 1 and c.profit >= 5000 then c.tvp = tvCraft(c.out, c.count, c.reagents); list[#list + 1] = c end end
-  table.sort(list, function(a, b) return (a.tvp or a.profit) > (b.tvp or b.profit) end)
-  row({ col("craft", -28), col("prof", -14), col("floorProf", 9), col("TVprof", 9), col("sold/d", 6), col("FAL", -50) })
-  for i, c in ipairs(list) do
-    local text, listed = falCraft(c.spell, c.out)
-    if i <= top then row({ col(c.name, -28), col(c.prof, -14), col(g(c.profit), 9), col(g(c.tvp), 9), col(fmt("%.1f", c.sold), 6), col(text, -50) }) end
-    if not listed and c.tvp and c.tvp >= 5000 then finding("selling craft FAL does not list", fmt("%s (%s): %s at True Value, %.1f sold a day; FAL: %s", c.name, c.prof, g(c.tvp), c.sold, text)) end
-  end
-end
 head("ahprice.com top crafts, and what FAL says")
 for _, c in ipairs(APCRAFTS) do
-  local out
-  for _, x in ipairs(CRAFTS) do if x.spell == c.spell then out = x.out end end
-  local text = falCraft(c.spell, out)
+  local text = falCraft(c.spell, nil)
   row({ col(c.name, -28), col(c.prof, -14), col(c.skill, 4), col(g(c.profit), 9), col(text, -60) })
 end
 
@@ -606,16 +426,8 @@ local vdRows, vst = A.VendorDeals.Compute({ now = now, limit = 200 })
 drain("vendor")
 head(fmt("FAL vendor deals (VendorDeals.Compute: %d rows; %s stale, %s items without facts count as loading)", #vdRows, tostring(vst and vst.stale), tostring(vst and vst.loading)))
 row({ col("item", -30), col("kind", -5), col("price", 9), col("vendor", 9), col("profit", 9) })
-local inVD = {}
 for i, r in ipairs(vdRows) do
-  inVD[r.itemID] = true
   if i <= top then row({ col(nm(r.itemID), -30), col(r.kind, -5), col(g(r.price), 9), col(g(r.vendor), 9), col(g(r.profit), 9) }) end
-end
-head("Market: under vendor now (every listing under the vendor's price, bought and sold to a vendor)")
-row({ col("item", -30), col("floor", 9), col("vendor", 9), col("units", 5), col("profit", 9), col("FAL", -8) })
-for i, m in ipairs(vendorMarket) do
-  if i <= top then row({ col(nm(m.id), -30), col(g(m.floor), 9), col(g(m.sell), 9), col(m.units, 5), col(g(m.profit), 9), col(inVD[m.id] and "row" or "no row", -8) }) end
-  if not inVD[m.id] and m.profit >= 1000 then finding("vendor deal FAL skips", fmt("%s: %d under %s, %s profit", nm(m.id), m.units, g(m.sell), g(m.profit))) end
 end
 
 -- ## findings ----------------------------------------------------------------------------------------------------------------------
@@ -630,5 +442,5 @@ for _, k in ipairs(order) do
   say(fmt("  %s (%d):", k, #byKind[k]))
   for i, t in ipairs(byKind[k]) do if i <= top then say("    " .. t) end end
 end
-say(fmt("\nlive_smoke: %d per-item requests (%d over the cap of %d), %d items' missing days filled, %d Lua error(s)", asked, capped, maxAsk, nFilled, luaErrors))
+say(fmt("\nlive_smoke: %d Lua error(s)", luaErrors))
 os.exit(luaErrors > 0 and 1 or 0)
