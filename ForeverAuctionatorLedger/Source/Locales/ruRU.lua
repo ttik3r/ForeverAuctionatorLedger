@@ -316,6 +316,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Raids open"] = "Рейды открыты"
   L["Hardcore realms open"] = "Открытие миров Hardcore"
   L["Hardcore opens"] = "Старт Hardcore"
+  L["Hardcore levelling"] = "Прокачка Hardcore"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "Учебные манекены отвлекают противников, пока персонажи Hardcore качаются. Аукцион Hardcore открывается пустым: запасы дают ремесленники."
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
   L["Fewer herbs"] = "Меньше трав"
   L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"
@@ -3750,6 +3752,14 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Nudge up"] = "Сдвиг вверх"
   L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."] = "В пикселях; отрицательное число сдвигает в другую сторону. С индикаторами Plater или ElvUI текст ставится по индикатору самой игры, который они скрывают: сдвиньте его, чтобы он совпал с их индикатором."
   L["%s/kill"] = "%s/убийство"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "Ближайший учитель"
+  L["A trainer"] = "Учитель"
+  L["Click to set a waypoint there."] = "Нажмите, чтобы поставить туда точку маршрута."
+  L["No trainer known for this rank yet."] = "Учитель этого ранга пока неизвестен."
+  L["Waypoint: Polestar's arrow to %s."] = "Точка маршрута: стрелка Polestar на %s."
+  L["Waypoint: map pin on %s."] = "Точка маршрута: метка на карте у %s."
+  L["Couldn't set a waypoint. The trainer is %s."] = "Не удалось поставить точку маршрута. Учитель: %s."
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."

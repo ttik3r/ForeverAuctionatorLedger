@@ -316,6 +316,8 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Raids open"] = "团队副本开放"
   L["Hardcore realms open"] = "硬核服务器开放"
   L["Hardcore opens"] = "硬核开放"
+  L["Hardcore levelling"] = "硬核升级"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "训练假人能在硬核角色升级时吸引怪物。硬核拍卖行开放时是空的：货源来自制造者。"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "热修复：合剂和药剂所需草药减少"
   L["Fewer herbs"] = "草药减少"
   L["Hotfix: herb nodes give twice the herbs"] = "热修复：草药点产出翻倍"
@@ -3750,6 +3752,14 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Nudge up"] = "向上微调"
   L["Pixels; a negative number goes the other way. With Plater or ElvUI nameplates the text is placed by the game's own plate, which they hide: nudge it to line up with theirs."] = "单位为像素；负数向相反方向移动。使用 Plater 或 ElvUI 姓名板时，文字按游戏自带的姓名板定位，而它们会隐藏该姓名板：请微调使其与它们的姓名板对齐。"
   L["%s/kill"] = "%s/次击杀"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "最近的训练师"
+  L["A trainer"] = "训练师"
+  L["Click to set a waypoint there."] = "点击在那里设置路径点。"
+  L["No trainer known for this rank yet."] = "尚不知道哪位训练师教授这一等级。"
+  L["Waypoint: Polestar's arrow to %s."] = "路径点：Polestar 的箭头指向%s。"
+  L["Waypoint: map pin on %s."] = "路径点：地图标记在%s。"
+  L["Couldn't set a waypoint. The trainer is %s."] = "无法设置路径点。训练师是%s。"
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色无法在拍卖行购买，因此这里没有交易。"
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色无法在拍卖行出售，因此制造没有可显示的拍卖行利润。"

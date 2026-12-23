@@ -465,9 +465,14 @@ function UI.CreateLevelUpPage(parent, ctx)
   end)
   obj.skillSegs = segs
   local ticks = pool(function() return S.Text(route, S.FONT_SMALL, "CENTER", C.muted) end)
-  -- a train pin: a line through the bar under a square head with a dark rim, over the step parts; hover says why
+  -- a train pin: a line through the bar under a square head with a dark rim, over the step parts; hover says why and
+  -- names the nearest trainer that teaches the rank, a click sets a waypoint to it (FAL-619)
+  local function trainerAt(r)
+    local zone = A.Trainers.ZoneName(r[8])
+    return zone and r[2] .. ", " .. zone or r[2]
+  end
   local pins = pool(function()
-    local p = CreateFrame("Frame", nil, bar)
+    local p = CreateFrame("Button", nil, bar)
     p:SetFrameLevel(bar:GetFrameLevel() + 5)
     p:SetSize(PIN_HEAD + 4, BAR_H + PIN_HEAD + 3)
     p.line = p:CreateTexture(nil, "ARTWORK")
@@ -486,9 +491,24 @@ function UI.CreateLevelUpPage(parent, ctx)
       if not tip then return end
       tip:Title(LU.RANKS[self.skill] or tostring(self.skill))
       tip:Line(LU.TrainText(self.skill) .. ": " .. L["your cap stops you there until you do"], nil, true)
+      local r, near = A.Trainers.Find(self.en, self.skill)
+      if r then
+        tip:Data(near and L["Nearest trainer"] or L["A trainer"], trainerAt(r))
+        tip:Line(L["Click to set a waypoint there."], "dim", true)
+      else
+        tip:Line(L["No trainer known for this rank yet."], "dim", true)
+      end
       tip:Show()
     end)
     p:SetScript("OnLeave", hideTip)
+    p:SetScript("OnClick", function(self)
+      local how, r = A.Trainers.Guide(self.en, self.skill)
+      if not how then A.Print(L["No trainer known for this rank yet."]); return end
+      local where = trainerAt(r)
+      if how == "arrow" then A.Print(L["Waypoint: Polestar's arrow to %s."]:format(where))
+      elseif how == "pin" then A.Print(L["Waypoint: map pin on %s."]:format(where))
+      else A.Print(L["Couldn't set a waypoint. The trainer is %s."]:format(where)) end
+    end)
     return p
   end)
   obj.trainPins = pins
@@ -528,6 +548,7 @@ function UI.CreateLevelUpPage(parent, ctx)
     r.sub = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
     r.sub:SetPoint("TOPLEFT", r.icon, "BOTTOMLEFT", 0, -3)
     r.sub:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r.sub:SetWordWrap(true) -- a long where (a vendor's name and zone) takes a second line: paintLearn grows the row
     r:SetScript("OnEnter", function(self)
       local lr = self.lr
       local tip = lr and S.Tip(self, "ANCHOR_RIGHT")
@@ -566,7 +587,12 @@ function UI.CreateLevelUpPage(parent, ctx)
       r.name:SetText(lr.name or "")
       r.cost:SetText(lr.cost and coins(lr.cost) or S.Color("?", "dim"))
       r.sub:SetText(L["skill %d · %s"]:format(lr.at, whereOf(lr)))
-      y = y + rh + 1
+      local h = rh
+      if (r.sub:GetUnboundedStringWidth() or 0) > (r.sub:GetWidth() or 0) then
+        h = fh + math.ceil(r.sub:GetStringHeight() or fs) + 14
+        r:SetHeight(h)
+      end
+      y = y + h + 1
     end
     loc:SetHeight(math.max(1, y))
   end
@@ -1172,7 +1198,7 @@ function UI.CreateLevelUpPage(parent, ctx)
       trainAt[s] = true
       local mine = s == res.cap and not res.fromOne -- a plan from 1 has no cap yet
       local p = pins:Get()
-      p.skill = s
+      p.skill, p.en = s, obj.sel and obj.sel.en
       p:SetPoint("BOTTOM", bar, "BOTTOMLEFT", px(s), -1)
       S.SetColor(p.line, mine and C.red or C.gold, 1)
       S.SetColor(p.head, mine and C.red or C.gold, 1)

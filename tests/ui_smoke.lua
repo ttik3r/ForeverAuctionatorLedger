@@ -593,6 +593,39 @@ do
     hover(pin)
     check(tipText():find("train Expert at 150", 1, true), "Level up: the pin's tooltip should say what to train, got " .. tipText())
     pin:GetScript("OnLeave")(pin)
+    -- FAL-619: the pin names a trainer that teaches Expert Tailoring (the playground has no UnitPosition, so not "the
+    -- nearest"), and a click sets a waypoint to it: Polestar's arrow, else the client's map pin, else chat names it
+    local trainer = A.Trainers.Find("Tailoring", 150)
+    check(trainer and trainer[4] >= 3 and trainer[3] ~= "H", "Level up: an Alliance trainer of Expert Tailoring is known")
+    if trainer then
+      pin:GetScript("OnEnter")(pin)
+      check(tipText():find("A trainer", 1, true) and not tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
+        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
+      pin:GetScript("OnLeave")(pin)
+      local savedMap, savedPoint, savedST, savedP = C_Map, UiMapPoint, C_SuperTrack, Polestar
+      local sent, pinned
+      Polestar = { API = { version = 1 }, Nav = { API = { version = 1, Navigate = function(...) sent = { ... }; return true end } } }
+      local n = #PG.chat
+      click(pin, "Level up: the train pin (Polestar)"); PG.tick(0.05); checkNoErrors("Level up train pin arrow")
+      check(sent and sent[2] == trainer[8] and sent[3] == trainer[9] and sent[4] == trainer[10] and sent[5] == trainer[2],
+        "Level up: a click on the pin should set Polestar's arrow on the trainer")
+      check(chatFrom(n):find("Waypoint: Polestar's arrow to " .. trainer[2], 1, true), "Level up: chat should say where the arrow points, got " .. chatFrom(n))
+      Polestar = nil
+      UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { uiMapID = m, x = x, y = y } end }
+      C_Map = setmetatable({ SetUserWaypoint = function(p) pinned = p end, CanSetUserWaypointOnMap = function() return true end,
+        GetMapInfo = function(m) return m == trainer[8] and { name = "Smoke City" } or nil end }, { __index = savedMap })
+      C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+      n = #PG.chat
+      click(pin, "Level up: the train pin (map pin)"); PG.tick(0.05); checkNoErrors("Level up train pin map pin")
+      check(pinned and pinned.uiMapID == trainer[8] and pinned.x == trainer[9], "Level up: without Polestar a click should set the map pin on the trainer")
+      check(chatFrom(n):find("Waypoint: map pin on " .. trainer[2] .. ", Smoke City", 1, true), "Level up: chat should name the trainer and zone, got " .. chatFrom(n))
+      C_Map = setmetatable({ GetMapInfo = function() return { name = "Smoke City" } end }, { __index = function() return nil end })
+      n = #PG.chat
+      click(pin, "Level up: the train pin (no waypoint)"); PG.tick(0.05); checkNoErrors("Level up train pin none")
+      check(chatFrom(n):find("Couldn't set a waypoint. The trainer is " .. trainer[2] .. ", Smoke City", 1, true),
+        "Level up: with neither, chat should name the trainer and zone, got " .. chatFrom(n))
+      C_Map, UiMapPoint, C_SuperTrack, Polestar = savedMap, savedPoint, savedST, savedP
+    end
   end
   local pastCaps = {}
   for _, b in ipairs(lp.capButtons) do if visible(b) then pastCaps[#pastCaps + 1] = plain(b:GetText()) end end
@@ -633,6 +666,29 @@ do
         ah = "Buy the recipe on the AH, once" })[lrow.lr.how]
       check(how and tipText():find(how, 1, true), "Level up: a To learn row's tooltip should say how, got " .. tipText())
       lrow:GetScript("OnLeave")(lrow)
+    end
+    -- FAL-555: a where too long for one line (a long vendor name, 840x498) wraps to a second line
+    -- and its row grows to hold it, rather than cutting it
+    do
+      local RS, lr1 = A.RecipeSources, lp.res and lp.res.learn and lp.res.learn[1]
+      check(lr1, "Level up: no To learn row to lengthen")
+      if lr1 then
+        local realGet, realText, how, item = RS.Get, RS.SourceText, lr1.how, lr1.recipeItem
+        RS.Get = function() return {} end
+        RS.SourceText = function() return "Sold by Archmage Ansirem Runeweaver's Apprentice, Kirin Tor Quartermaster (Alterac Mountains, Dalaran ruins) for 5s, +2 more" end
+        lr1.how, lr1.recipeItem = "vendor", item or 2589
+        win:SetSize(840, 498); PG.tick(0.05)
+        lp:Paint(); PG.tick(0.05); checkNoErrors("Level up long where")
+        local r1, r2 = lp.learnRows.items[1], lp.learnRows.items[2]
+        local sub = r1.sub
+        local lay = visible(sub) and PG.textLayout(sub, sub:GetWidth())
+        check(lay and not lay.cut and #lay.lines >= 2 and lay.h <= sub:GetHeight() + 0.5 and sub:GetBottom() >= r1:GetBottom() - 0.5,
+          "Level up: a long where should wrap whole inside its To learn row, got " .. tostring(lay and #lay.lines) .. " lines, cut "
+          .. tostring(lay and lay.cut))
+        check(not visible(r2) or r2:GetTop() <= r1:GetBottom() + 0.5, "Level up: the next To learn row should start below the grown one")
+        RS.Get, RS.SourceText, lr1.how, lr1.recipeItem = realGet, realText, how, item
+        win:SetSize(960, 588); PG.tick(0.05); lp:Paint(); PG.tick(0.05)
+      end
     end
     -- the Recipes switch: known only, then the trainer's back
     click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Only recipes I know"), "Level up: Only recipes I know")
@@ -1035,6 +1091,12 @@ do
     check(seen, "the mob we came from drops it")
     check(fp.mobHead.stats[1].label:GetText() == "LOOTED" and visibleTexts():find("BEST PER KILL", 1, true), "the item's figures show")
     local drow = rowWhere(function(d) return d.mob ~= nil and d.n ~= nil and d.mob.name == want.name end)
+    -- FAL-555: a Dropped by row names its mob whole on hover (a long name is cut in the narrow list)
+    if drow then
+      drow:GetScript("OnEnter")(drow)
+      local tip = tipText(); GameTooltip:Hide()
+      check(tip:find(want.name, 1, true), "a Dropped by row's tooltip should name the mob: " .. tip)
+    end
     click(drow, "mob row in the item's detail"); tickSeconds(0.2)
     check(fp.pick.kind == "mob" and fp.pick.name == want.name and fp.mobLoot.frame:IsShown(), "a mob row of an item picks the mob")
     -- Find loot: a search keeps the looted items whose name holds it
@@ -1082,6 +1144,14 @@ do
     local zoned = false
     for _, r in ipairs(fp.itemDrops.rows) do if r.classic and r.zone == "Stranglethorn Vale" then zoned = true end end
     check(zoned, "the Classic row carries its zone for a wide enough list")
+    local brow = rowWhere(function(d) return d.classic == true and d.name == "Crystal Spine Basilisk" end)
+    check(brow, "no Classic Dropped by row for Crystal Spine Basilisk")
+    if brow then
+      brow:GetScript("OnEnter")(brow)
+      local tip = tipText(); GameTooltip:Hide()
+      check(tip:find("Crystal Spine Basilisk", 1, true) and tip:find("Stranglethorn Vale", 1, true) and tip:find("Classic data", 1, true),
+        "a Classic Dropped by row's tooltip should name the mob, its zone and the source: " .. tip)
+    end
     -- a search that matches an item you looted lists it once, with your numbers, not under the Classic header
     fp.searchBox:SetText(q); tickSeconds(0.3)
     local dup = 0
@@ -2721,6 +2791,28 @@ do
       click(menuEntry(openMenu(ph.picker.frame, "date picker again"), entryText(event)), "pick a game event"); tickSeconds(0.2)
       check(sp.phasesMarker == event.id, "picking a game event does not compare around it")
       check(not ph.remove:IsEnabled(), "Remove is on for a game event")
+      -- FAL-555: an entry too long for the picker (the smallest window at the largest text) shows the date and its short
+      -- label; the menu keeps the whole entry, and it is back whole where it fits
+      local long
+      for _, m in ipairs(A.Phases.All(sset_, time())) do if m.short and (not long or #m.label > #long.label) then long = m end end
+      check(long, "Before & after: no date with a short label")
+      if long then
+        local pw, phh = win:GetSize()
+        local face = ph.picker.frame
+        local function fits() return (face.fs:GetUnboundedStringWidth() or 0) <= face.fs:GetWidth() + 0.5 end
+        local shortText = date("%Y-%m-%d", long.t) .. "  ·  " .. long.short
+        click(menuEntry(openMenu(face, "date picker (long entry)"), entryText(long)), "pick the long entry"); tickSeconds(0.2)
+        win:SetSize(1400, 900); tickSeconds(0.2)
+        check(face:GetText() == entryText(long) and fits(), "the picker should show a whole entry where it fits, got " .. tostring(face:GetText()))
+        win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(4); tickSeconds(0.3)
+        check(face:GetText() == shortText and fits(), "a long entry in the smallest window at the largest text should show its short label, got "
+          .. tostring(face:GetText()))
+        check(menuEntry(openMenu(face, "date picker (narrow)"), entryText(long)), "the menu should keep the whole entry")
+        PG.closeMenu(); tickSeconds(0.1)
+        A.UI.Skin.ApplyTextSize(0); win:SetSize(1400, 900); tickSeconds(0.3)
+        check(face:GetText() == entryText(long), "the whole entry should come back where it fits, got " .. tostring(face:GetText()))
+        win:SetSize(pw, phh); tickSeconds(0.2)
+      end
     end
     -- Add date...: a mistake keeps the text and says what to fix; a good entry adds the date and picks it
     click(visibleButton("Add date..."), "Add date..."); tickSeconds(0.1)
@@ -17517,6 +17609,25 @@ do
     check(got[kind], "layout scan misses " .. kind)
   end
   bad:Hide()
+  -- FAL-555: a row may cut an item's name when its tooltip names the item, with its quantity as Bags writes it ("x3")
+  -- or as the lists do ("× 3") and with a random suffix; a frame without a tooltip may not
+  local names = { ["Elder's Boots of the Channeler"] = true }
+  local function cuts(host)
+    local n = 0
+    for _, f in ipairs(Scan.findings(PG, { host }, names, false)) do if f[1] == "truncated" then n = n + 1 end end
+    return n
+  end
+  local tipRow = CreateFrame("Button", nil, UIParent)
+  tipRow:SetSize(400, 100); tipRow:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -20)
+  tipRow:SetScript("OnEnter", function() end)
+  text(tipRow, "Elder's Boots of the Channeler x3", 10, 10, 60)
+  text(tipRow, "Elder's Boots of the Channeler \195\151 3", 10, 40, 60)
+  check(cuts(tipRow) == 0, "layout scan: an item name cut in a row with a tooltip is a finding")
+  tipRow:Hide()
+  local noTip = frame(400, 100, 20, 20)
+  text(noTip, "Elder's Boots of the Channeler x3", 10, 10, 60)
+  check(cuts(noTip) == 1, "layout scan: an item name cut where no tooltip names it is not a finding")
+  noTip:Hide()
   checkNoErrors("layout scan self-test")
 end
 
@@ -18266,6 +18377,61 @@ do -- a wrapped tooltip line takes all its lines' height: the line under it star
     ("wrapped tooltip: the next line overlaps the wrapped one (top %.1f, wrapped bottom %.1f)"):format(under:GetTop(), long:GetBottom()))
   check(GameTooltip:GetBottom() <= math.min(long:GetBottom(), under:GetBottom()), "wrapped tooltip: a line hangs below the tooltip")
   GameTooltip:Hide()
+end
+do -- FAL-664: on a Hardcore character that can use the AH, the Market groups list Hardcore levelling under Game events:
+  -- the three target dummies, never saved, never renamed or deleted. Another ruleset and a Self-Found character have none.
+  local U, L, Wt = A.Util, A.L, A.Watch
+  local realRules, realEnum, realPI = C_GameRules, Enum, C_PlayerInfo
+  local function ruleset(hc, sf)
+    C_GameRules = hc and { IsGameRuleActive = function(id) return id == 3 end } or realRules
+    Enum = hc and setmetatable({ GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }, { __index = realEnum }) or realEnum
+    C_PlayerInfo = hc and { IsSelfFoundActive = function() return sf == true end } or realPI
+    U.ResetCharCache(); A.Data.Changed()
+    U.RefreshSelfFound("UNIT_AURA", "player")
+  end
+  local wasShown = win:IsShown()
+  win:Show(); goTo("Market", "market")
+  local mv, sset = view.pages.market, A.DB.Get().settings
+  local res = mv.results
+  -- the page as a player opens it: no search, no filters (earlier blocks leave theirs)
+  mv.searchBox:SetText(""); mv.query = ""; sset.marketQuery = nil
+  mv.cat, mv.sub, mv.fOwned, mv.fSold, mv.fQuality, mv.fReqMin, mv.fReqMax, mv.fIlvlMin, mv.fIlvlMax, mv.fUsable, mv.fExact =
+    nil, nil, false, false, nil, nil, nil, nil, nil, false, false
+  mv:SetGroup("all"); tickSeconds(0.2)
+  local NAME, NOTE = L["Hardcore levelling"], L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."]
+  local function hcRow() return rowWhere(function(d) return not d.header and d.name == NAME end) end
+  local function eventsHead() return rowWhere(function(d) return d.header and d.name == L["Game events"] end) end
+  local savedGroups = #sset.watchGroups
+  check(hcRow() == nil and eventsHead() == nil and not visibleTexts():find(NAME, 1, true), "another ruleset: no Hardcore levelling group")
+
+  ruleset(true, false); mv:Refresh(); tickSeconds(0.2)
+  check(U.IsHardcore() and not U.SelfFound(), "Hardcore check: the character should read as Hardcore, not Self-Found")
+  local row = hcRow()
+  check(eventsHead() and row and row._pgData.count == 3, "Hardcore: Game events lists Hardcore levelling with its 3 items")
+  if row then
+    local hx, hy = row:GetCenter()
+    PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
+    local tip = visible(GameTooltip) and tipText() or ""
+    GameTooltip:Hide()
+    check(tip:find(NOTE, 1, true), "Hardcore: the group's tooltip says why it is watched: " .. tip)
+    click(row, "Hardcore levelling group row"); tickSeconds(0.3)
+  end
+  check(mv:Group() == A.WorldEvents.HARDCORE_GROUP, "Hardcore: a click opens the Hardcore levelling group")
+  local got = {}
+  for _, r in ipairs(res.rows or {}) do if r.kind == "item" then got[#got + 1] = tostring(r.itemID) end end
+  table.sort(got)
+  check(table.concat(got, ",") == "16023,4366,4392", "Hardcore: the group lists the three target dummies: " .. table.concat(got, ","))
+  check(visibleTexts():find(NAME, 1, true), "Hardcore: the results pane is headed by the group's name")
+  check(not mv.buttons.rename:IsEnabled() and not mv.buttons.delete:IsEnabled(), "Hardcore: the event group cannot be renamed or deleted")
+  check(#sset.watchGroups == savedGroups and Wt.Find(sset, NAME) == nil, "Hardcore: the group is not saved with the account's watch groups")
+  checkNoErrors("Hardcore levelling group")
+
+  ruleset(true, true); mv:Refresh(); tickSeconds(0.3)
+  check(hcRow() == nil and eventsHead() == nil and mv:Group() == "all", "Self-Found: no Hardcore levelling group, the page falls back to All watched")
+  ruleset(false); mv:Refresh(); tickSeconds(0.3)
+  check(hcRow() == nil and eventsHead() == nil and mv:Group() == "all", "back on another ruleset: no Hardcore levelling group")
+  checkNoErrors("Hardcore levelling group off")
+  if not wasShown then win:Hide(); tickSeconds(0.2) end
 end
 do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in the game's open bag then shows the
   -- code of the way the Bags page sells it, a game redraw keeps it, the corner picked under the cog moves it, and

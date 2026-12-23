@@ -1490,10 +1490,12 @@ end
 -- text colour; gold on a native button) takes at the right edge (FAL-476). So the text sits where it would without the
 -- chevron and a long label truncates before it, on both sides. The chevron is inset from the edge by CHEV_PAD, more than
 -- the skin's bevel: the native button's rounded red cap takes about 4 px, the bronze bevel 2 and the flat line 1 (FAL-617).
--- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value), fit (true: the button grows to its
+-- opts: width, items() -> { { value, text, short }, ... }, get() -> current value, set(value), fit (true: the button grows to its
 -- widest choice and the chevron, never under width, so no label truncates in a longer locale or a bigger text size). An item
--- { title = text } is a heading in the menu, not a choice. dd.frame is the button (dd.frame.chev the chevron) and
--- dd.Update() redraws its label (call it when the value or the choices changed elsewhere).
+-- { title = text } is a heading in the menu, not a choice. An item's short (optional) is its label on the button while its
+-- text does not fit there (measured again when the button's size or the text size changes); the menu keeps the text.
+-- dd.frame is the button (dd.frame.chev the chevron) and dd.Update() redraws its label (call it when the value or the
+-- choices changed elsewhere).
 local CHEV_PAD = { native = 7, raised = 4, flat = 4 } -- by button mode (b.mode); the label's room is the same on every skin
 local CHEV_SIDE = 16
 function S.Dropdown(parent, opts)
@@ -1530,17 +1532,28 @@ function S.Dropdown(parent, opts)
     self.chev:SetVertexColor(c[1], c[2], c[3])
   end
   b:Restyle()
+  local faceText, faceShort -- the picked item's text and short
+  local function showFace()
+    b:SetText(faceText)
+    if not faceShort then return end
+    local fs = b.fs
+    local w = fs:GetWidth() or 0
+    local tw = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()) or 0
+    if w > 0 and tw > w then b:SetText(faceShort) end
+  end
+  local function refit() if faceShort then showFace() end end -- a caller's own SetText stays without a short
   function dd.Update()
-    local cur, label, widest = opts.get(), "", 0
+    local cur, label, short, widest = opts.get(), "", nil, 0
     for _, it in ipairs(opts.items()) do
-      if it.value ~= nil and it.value == cur then label = it.text end
+      if it.value ~= nil and it.value == cur then label, short = it.text, it.short end
       if opts.fit and it.text then
         b.fs:SetText(it.text)
         widest = math.max(widest, (b.fs.GetUnboundedStringWidth and b.fs:GetUnboundedStringWidth() or b.fs:GetStringWidth()) or 0)
       end
     end
     if opts.fit then b:SetWidth(math.max(opts.width or 0, math.ceil(widest) + 2 * b.padSide)) end
-    b:SetText(label)
+    faceText, faceShort = label, short
+    showFace()
   end
   if opts.fit then
     S.OnTextSize(function()
@@ -1548,7 +1561,13 @@ function S.Dropdown(parent, opts)
       if C_Timer and C_Timer.After then C_Timer.After(0, dd.Update) end -- the font may measure short until it is ready
     end)
     b:HookScript("OnShow", dd.Update)
+  else
+    S.OnTextSize(function()
+      refit()
+      if C_Timer and C_Timer.After then C_Timer.After(0, refit) end -- the font may measure short until it is ready
+    end)
   end
+  b:HookScript("OnSizeChanged", refit)
   dd.Update()
   return dd
 end
