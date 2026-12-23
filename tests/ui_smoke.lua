@@ -7118,7 +7118,7 @@ do
     M.Set("sniper", true)
     -- every shown tool off and nothing hidden by it: the empty plan names the filters
     local minKept = db.settings.planMinProfit
-    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, crates = true }
+    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, merchant = true, crates = true }
     db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
     check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
     check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
@@ -7407,6 +7407,60 @@ do
     db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = kept.invest, kept.minP, kept.off, kept.risk
     for k, v in pairs(modKept) do M.Set(k, v) end
     A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds done")
+  end
+  -- FAL-689: a merchant opened is recorded; what it sells under the AH value is a Plan action naming the merchant,
+  -- with its own chip under the Vendor tool
+  do
+    local DMq = A.DealMath
+    local kept = { quality = DMq.Quality, invest = db.settings.planInvest, minP = db.settings.planMinProfit, off = db.settings.planKindsOff,
+      risk = db.settings.planRisk, vendor = M.On("vendor"), items = db.merchantItems }
+    local names = { "UnitGUID", "UnitName", "GetRealZoneText", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemInfo", "C_MerchantFrame" }
+    local g = {}
+    for _, k in ipairs(names) do g[k] = _G[k] end
+    M.Set("vendor", true)
+    db.merchantItems = {}
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0, demand = 1 / A.DealMath.MARKET_SHARE }
+    DMq.Quality = function(key, ...) if tonumber(key) == 9501 then return steady end return kept.quality(key, ...) end
+    local unitName = UnitName
+    UnitGUID = function(u) if u == "npc" then return "Creature-0-1-0-1-77501-0000ABCDEF" end return g.UnitGUID and g.UnitGUID(u) end
+    UnitName = function(u) if u == "npc" then return "Made-up Vendor" end return unitName(u) end
+    GetRealZoneText = function() return "Made-up Town" end
+    GetMerchantNumItems = function() return 2 end
+    GetMerchantItemID = function(i) return i == 1 and 9501 or 9502 end
+    C_MerchantFrame = nil
+    -- 9501: 2g each; 9502: sold for another currency
+    GetMerchantItemInfo = function(i) if i == 1 then return "Made-up Vial", nil, 20000, 1, -1, true, true, false end return "Made-up Tabard", nil, 0, 1, -1, true, true, true end
+    A.Events.Dispatch("MERCHANT_SHOW"); checkNoErrors("merchant opened")
+    check(db.merchantItems.Alliance and db.merchantItems.Alliance[9501] and db.merchantItems.Alliance[9501][77501] ~= nil,
+      "merchant: opening a merchant should record what it sells")
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = 1e9, 0, nil, nil
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan merchant")
+    local function of() for _, a in ipairs(pv.result.actions) do if a.kind == "merchant" then return a end end end
+    local a = of()
+    check(a ~= nil and a.itemID == 9501 and a.merchant == "Made-up Vendor", "merchant: the plan should buy the item from the merchant it names")
+    check(not (function() for _, x in ipairs(pv.result.actions) do if x.itemID == 9502 then return true end end end)(),
+      "merchant: an item sold for another currency gives no action")
+    local label = A.Plan.KINDS.merchant.chip .. " 1"
+    check(pv.chips.merchant:IsVisible() and visibleButton(label), "merchant: the Merchant chip should show its count: " .. label)
+    local row = rowWhere(function(d) return d.kind == "merchant" end)
+    check(row ~= nil, "merchant: the row should be drawn")
+    if row then
+      click(row, "merchant row"); tickSeconds(0.3)
+      check(plain(pv.why:GetText()):find("Made-up Vendor (Made-up Town) sells it at", 1, true), "merchant: the detail should name the merchant: " .. plain(pv.why:GetText()))
+      check(not pv.go:IsEnabled(), "merchant: nothing to open, the merchant is in the world")
+      checkDetail("merchant", { "Merchant price", "Made-up Vendor (Made-up Town)", "Market value", "Buy ", "from Made-up Vendor", "The merchant sells it at a set price" })
+    end
+    click(visibleButton(label), "merchant chip off"); tickSeconds(0.3)
+    check(db.settings.planKindsOff and db.settings.planKindsOff.merchant and not of() and pv.result.kinds.merchant == 1,
+      "merchant: the Merchant chip off hides the action and keeps its count")
+    click(visibleButton(label), "merchant chip on"); tickSeconds(0.3)
+    M.Set("vendor", false); dp:RefreshPlan(); tickSeconds(0.2)
+    check(not pv.chips.merchant:IsShown() and not of(), "merchant: Vendor off: no Merchant chip, no action")
+    for _, k in ipairs(names) do _G[k] = g[k] end
+    DMq.Quality, db.merchantItems = kept.quality, kept.items
+    db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = kept.invest, kept.minP, kept.off, kept.risk
+    M.Set("vendor", kept.vendor)
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan merchant done")
   end
   -- empty states
   local getMoney = GetMoney

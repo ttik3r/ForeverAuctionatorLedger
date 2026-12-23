@@ -17,7 +17,7 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for k in pairs(P.KINDS) do kinds[#kinds + 1] = k end
   table.sort(kinds)
-  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,flips,vendor", "buy, flips, craft, cooldown, crates, disenchant and vendor are the plan kinds")
+  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,flips,merchant,vendor", "buy, flips, craft, cooldown, crates, disenchant, vendor and merchant are the plan kinds")
   for k, d in pairs(P.KINDS) do eq(P.KIND_NAME[k] ~= nil and d.module ~= nil and d.tool ~= nil, true, k .. " has its CSV name, module and tool") end
 
   -- A market as DealMath.Market makes it: demand (units a day), listed, sell (what you hold or craft sells for, before the

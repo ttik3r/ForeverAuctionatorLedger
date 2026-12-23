@@ -112,6 +112,7 @@ Source/Ledger/Favor.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
+Source/Ledger/MerchantItems.lua
 Source/Ledger/Services.lua
 Source/Data/DropSources.lua
 Source/Ledger/DropSources.lua
@@ -124,6 +125,7 @@ Source/Recorder/Prices.lua
 Source/Recorder/ScanDiff.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
+Source/Recorder/Merchant.lua
 Source/Recorder/Recipes.lua
 Source/Import/Log.lua
 Source/Import/Journalator.lua
