@@ -316,6 +316,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Raids open"] = "Bandas abiertas"
   L["Hardcore realms open"] = "Se abren los reinos Hardcore"
   L["Hardcore opens"] = "Abre Hardcore"
+  L["Hardcore levelling"] = "Subida de nivel Hardcore"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "Los muñecos de entrenamiento distraen a los enemigos mientras los personajes Hardcore suben de nivel. La casa de subastas Hardcore abre vacía: las existencias vienen de los artesanos."
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Corrección: los frascos y elixires requieren menos hierbas"
   L["Fewer herbs"] = "Menos hierbas"
   L["Hotfix: herb nodes give twice the herbs"] = "Corrección: los nodos de hierbas dan el doble de hierbas"
@@ -3736,11 +3738,20 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L[", %s chance"] = ", %s de probabilidad"
   L["%d%% to %d%%"] = "del %d%% al %d%%"
   L["Skill-up chance"] = "Probabilidad de subir"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "Entrenador más cercano"
+  L["A trainer"] = "Un entrenador"
+  L["Click to set a waypoint there."] = "Haz clic para poner un punto de ruta allí."
+  L["No trainer known for this rank yet."] = "Aún no se conoce un instructor que enseñe este rango."
+  L["Waypoint: Polestar's arrow to %s."] = "Punto de ruta: la flecha de Polestar hacia %s."
+  L["Waypoint: map pin on %s."] = "Punto de ruta: marca en el mapa sobre %s."
+  L["Couldn't set a waypoint. The trainer is %s."] = "No se pudo poner un punto de ruta. El instructor es %s."
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."
+  -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "Precio de AuctionMaster donde el precio de la SC falta o es antiguo"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "El precio habitual de AuctionMaster y su anuncio más bajo, solo donde Auctionator no tiene precio o tiene uno de más de %d días."
   L["lowest %s"] = "más bajo %s"
   L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "Opcional. Su precio habitual en el tooltip del objeto donde el de Auctionator falta o es antiguo: activa su línea en el Editor de tooltips."
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."
 end)

@@ -120,6 +120,29 @@ return function(A, eq, fresh, NOW)
     H.VendorPrice, Mk.ValueOf = realVP, realValue
   end
 
+  -- ## The Hardcore levelling watch group (FAL-664): the target dummies, on a Hardcore character that can use the AH
+  do
+    fresh()
+    local E = A.WorldEvents
+    local function items(g) return g and table.concat(g.items, ",") or "none" end
+    login("Bob Jones", false, false)
+    eq(#E.WatchGroups(), 0, "PvP: no event watch group")
+    eq(E.WatchGroup("event:hardcore"), nil, "PvP: the Hardcore group cannot be opened by its id")
+    login("Anna Smith", true, false)
+    local gs = E.WatchGroups()
+    eq(#gs, 1, "Hardcore: one event watch group")
+    eq(gs[1] and gs[1].id, "event:hardcore", "Hardcore: its id")
+    eq(items(gs[1]), "4366,4392,16023", "Hardcore: Target Dummy, Advanced and Masterwork Target Dummy, as item keys")
+    eq(gs[1] and gs[1].name, "Hardcore levelling", "Hardcore: its name")
+    eq(type(gs[1] and gs[1].note), "string", "Hardcore: a note says why it is watched")
+    eq(items(E.WatchGroup("event:hardcore")), "4366,4392,16023", "Hardcore: found by its id")
+    gs[1].items[1] = "1"
+    eq(items(E.WatchGroup("event:hardcore")), "4366,4392,16023", "a caller's change does not reach the data")
+    eq(#(DB.Get().settings.watchGroups or {}) <= 1, true, "nothing is saved in the account's watch groups")
+    login("Dan Solo", true, true)
+    eq(#E.WatchGroups(), 0, "Self-Found: no event watch group (no AH)")
+  end
+
   -- ## Self-Found: no deals that buy on the AH, in the Disenchant and Vendor tabs either (FAL-656)
   do
     fresh()

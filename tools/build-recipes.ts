@@ -26,9 +26,8 @@
 // Licence texts: THIRD_PARTY_NOTICES.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, fetchAll, lua } from "./pf-data";
+import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, WAGO_BUILD, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, wagoUrl, fetchAll, lua, csv } from "./pf-data";
 
-const WAGO_BUILD = "1.60.1.71542";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
 // Classic data lacks are Season of Discovery or later leftovers in the client's tables: left out.
 const FOREVER_MIN_ID = 248000;
@@ -58,7 +57,7 @@ const NO_DISENCHANT_FLAG = 0x8000;
 const EXTRA_NO_DE = [11290];
 
 const urls: Record<string, string> = {};
-for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = `https://wago.tools/db2/${t}/csv?build=${WAGO_BUILD}`;
+for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = wagoUrl(t);
 urls["nexus/data.json"] = nexusUrl;
 for (const f of PF_FILES) urls[`pf/${f}`] = pfUrl(f);
 urls["eg/index.json"] = egUrl("index.json");
@@ -71,24 +70,6 @@ const local = (key: string) => localPath(pinOf(key), key);
 
 
 const text = (key: string) => Bun.file(local(key)).text();
-
-// ## CSV (quoted fields, "" escapes) ---------------------------------------------------------------------------
-function csv(src: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [], f = "", q = false;
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (q) {
-      if (c === '"') { if (src[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(f); f = ""; }
-    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
-    else if (c !== "\r") f += c;
-  }
-  if (f !== "" || row.length) { row.push(f); rows.push(row); }
-  const head = rows[0];
-  return rows.slice(1).filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]])));
-}
 
 // The shapes of the pfQuest and nexus files this reads (only the fields used). The files are pinned by commit, so
 // their layout is known: the parsed values are cast to these shapes, not validated.

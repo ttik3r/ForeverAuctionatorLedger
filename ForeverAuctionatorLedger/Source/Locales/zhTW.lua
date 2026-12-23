@@ -316,6 +316,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Raids open"] = "團隊副本開放"
   L["Hardcore realms open"] = "硬核伺服器開放"
   L["Hardcore opens"] = "硬核開放"
+  L["Hardcore levelling"] = "硬核升級"
+  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "訓練假人能在硬核角色升級時吸引怪物。硬核拍賣場開放時是空的：貨源來自製造者。"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "熱修正：精煉藥劑和藥劑所需草藥減少"
   L["Fewer herbs"] = "草藥減少"
   L["Hotfix: herb nodes give twice the herbs"] = "熱修正：草藥點產出加倍"
@@ -3736,11 +3738,20 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L[", %s chance"] = "，機率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
   L["Skill-up chance"] = "技能提升機率"
+  -- UI/LevelUpPage.lua: the nearest trainer of a train pin, a click sets a waypoint (FAL-619)
+  L["Nearest trainer"] = "最近的訓練師"
+  L["A trainer"] = "訓練師"
+  L["Click to set a waypoint there."] = "點擊在那裡設定路徑點。"
+  L["No trainer known for this rank yet."] = "尚不知道哪位訓練師教授這一等級。"
+  L["Waypoint: Polestar's arrow to %s."] = "路徑點：Polestar 的箭頭指向%s。"
+  L["Waypoint: map pin on %s."] = "路徑點：地圖標記在%s。"
+  L["Couldn't set a waypoint. The trainer is %s."] = "無法設定路徑點。訓練師是%s。"
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色無法在拍賣場購買，因此這裡沒有交易。"
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色無法在拍賣場出售，因此製造沒有可顯示的拍賣場利潤。"
+  -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "拍賣場價格缺失或過舊時顯示 AuctionMaster 價格"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "AuctionMaster 的常見價格和最低掛單，僅當 Auctionator 無價格或價格超過 %d 天時顯示。"
   L["lowest %s"] = "最低 %s"
   L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "可選。Auctionator 無價格或價格過舊時，在物品提示中顯示它的常見價格：在提示編輯器中開啟它的那一行。"
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色無法在拍賣場購買，因此這裡沒有交易。"
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色無法在拍賣場出售，因此製造沒有可顯示的拍賣場利潤。"
 end)
