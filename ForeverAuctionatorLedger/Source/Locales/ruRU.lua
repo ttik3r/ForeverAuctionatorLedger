@@ -3758,9 +3758,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "Точка маршрута: стрелка Polestar на %s."
   L["Waypoint: map pin on %s."] = "Точка маршрута: метка на карте у %s."
   L["Couldn't set a waypoint. The trainer is %s."] = "Не удалось поставить точку маршрута. Учитель: %s."
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."
   -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "Цена AuctionMaster, где цены аукциона нет или она старая"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "Обычная цена AuctionMaster и его минимальный лот, только где у Auctionator нет цены или она старше %d дн."

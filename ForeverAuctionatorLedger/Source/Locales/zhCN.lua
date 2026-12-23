@@ -3758,9 +3758,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "路径点：Polestar 的箭头指向%s。"
   L["Waypoint: map pin on %s."] = "路径点：地图标记在%s。"
   L["Couldn't set a waypoint. The trainer is %s."] = "无法设置路径点。训练师是%s。"
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色无法在拍卖行购买，因此这里没有交易。"
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色无法在拍卖行出售，因此制造没有可显示的拍卖行利润。"
   -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "拍卖行价格缺失或过旧时显示 AuctionMaster 价格"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "AuctionMaster 的常见价格和最低挂单，仅当 Auctionator 无价格或价格超过 %d 天时显示。"

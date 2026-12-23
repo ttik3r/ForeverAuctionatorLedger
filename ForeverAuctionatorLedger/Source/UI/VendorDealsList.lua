@@ -256,7 +256,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self:Sort()
     fillBoxes()
     self.footerStats = not st.pending and UI.ToolFooterStats(self.rows, "profit", st.under + st.use) or nil
-    list:SetEmptyText(st.selfFound and A.DEDeals.SELF_FOUND or st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
+    list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or EMPTY .. minHint())
     local filters, status = {}, {}
     if VD.GearOn() then
       filters[#filters + 1] = L["Also armor and weapons up to %.0f%% over it, to use then vendor (a loss): %d."]:format(VD.Margin() * 100, st.use)
@@ -303,7 +303,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     self:SortCraft()
     fillBoxes()
     self.footerStats = UI.ToolFooterStats(self.craftRows, "profit", st.seen)
-    clist:SetEmptyText(st.selfFound and A.DEDeals.SELF_FOUND or (st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
+    clist:SetEmptyText((st.loading or 0) > 0 and L["Loading item info (%d left)..."]:format(st.loading) or CRAFT_EMPTY .. minHint())
     local filters, status = {}, {}
     if own then filters[1] = L["Recipes under %s profit per craft are hidden (%s)."]:format(U.CoinsShort(min), L["Min profit"])
     elseif min > 0 then filters[1] = L["Recipes under %s profit per craft are hidden (Min profit in Settings > Prices and deals)."]:format(U.CoinsShort(min)) end
