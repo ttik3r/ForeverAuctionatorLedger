@@ -1,9 +1,10 @@
 name: PR base
 
-# Every pull request goes to `next`. `main` is never a base: it moves only when a release is made. The
+# Every pull request goes to `next`. `main` takes one pull request per release: the maintainer's
+# `release/<version>` or `hotfix/<version>` branch of this repository (docs/RELEASING.md, step 6). The
 # maintainer's `release/<version>` (a release being tested, cut from next), `hotfix/<version>` (an urgent
 # fix, cut from the live release's tag) and `feature/<name>` (a large feature not ready for next yet) are
-# bases too. See CONTRIBUTING.md, "Branches", and docs/RELEASING.md.
+# bases too. See CONTRIBUTING.md, "Branches".
 #
 # This runs on pull_request: GitHub blocks pull_request_target on public repositories by default, and the
 # checks need no write access. A pull request from a fork gets a read-only token, which is enough to read
@@ -31,6 +32,8 @@ jobs:
       pull-requests: read
     env:
       BASE: ${{ github.event.pull_request.base.ref }}
+      # A release into main: a release or hotfix branch of this repository, never a fork's branch of that name.
+      RELEASE: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.event.pull_request.head.ref, 'release/') || startsWith(github.event.pull_request.head.ref, 'hotfix/')) }}
     steps:
       # The maintainer's commits carry a GitHub noreply address (<id>+<login>@users.noreply.github.com, or
       # noreply@github.com for a commit GitHub makes on the website): a pushed commit's email is public for
@@ -79,9 +82,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Not main
-        if: github.event.pull_request.base.ref == 'main'
+        if: github.event.pull_request.base.ref == 'main' && env.RELEASE != 'true'
         run: |
-          msg="Pull requests never go to main, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
+          msg="Pull requests never go to main, which takes only a release or hotfix branch when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
           echo "::error::$msg"
           {
             echo '## Base branch: main'
@@ -102,8 +105,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
-      - name: Next, a release, hotfix or feature branch
-        if: github.event.pull_request.base.ref == 'next' || startsWith(github.event.pull_request.base.ref, 'release/') || startsWith(github.event.pull_request.base.ref, 'hotfix/') || startsWith(github.event.pull_request.base.ref, 'feature/')
+      - name: Next, a release, hotfix or feature branch, or a release into main
+        if: env.RELEASE == 'true' || github.event.pull_request.base.ref == 'next' || startsWith(github.event.pull_request.base.ref, 'release/') || startsWith(github.event.pull_request.base.ref, 'hotfix/') || startsWith(github.event.pull_request.base.ref, 'feature/')
         run: |
           {
             echo "## Base branch: $BASE"
