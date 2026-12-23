@@ -9,10 +9,12 @@
 -- --limit N    rows taken from each tool a day, best first (50: what Scan searches by default)
 -- --top N      worst misses listed per tool (8)
 -- --tools      sniper,crafts,de,vendor,plan (all)
--- --gold G     the amount the Plan spends, in gold (500)
+-- --gold G     the amount the Plan spends, in gold (500); the saves' Invest and Min profit are set aside, so the Plan
+--              spends G with the default Min profit for it
 -- --no-relax   skip the runs that ask the Sniper again with one rule off at a time (what each rule leaves out)
 -- --sweep      ask the Sniper again with each deal-math constant nudged (one at a time) and score each variant on the
---              older and the newer half of the replayed days: a variant better on both is evidence for a new value
+--              older and the newer half of the replayed days: a variant better on both is evidence for a new value;
+--              with the Plan, also plan 5s, 50s, 5g and 50g under each bankroll curve (Plan.BANKROLL, FAL-687)
 -- --item       every call on these items, day by day
 -- The replay: for a day D the clock is D at noon, every Auctionator day after D is taken out of the price database
 -- (its per-day lows, highs and listed counts) and its current price is the last scan on or before D, then the tools
@@ -508,11 +510,18 @@ local function vendorCalls(day, now)
 end
 
 -- ## the Plan over those rows ------------------------------------------------------------------------------------------------
-local function planCalls(day, now, pickRows, craftRows, craftSt, vdRows)
+-- The Plan reads the saves' settings without their Invest and Min profit: the amount is --gold and the floor the default.
+local function planSettings()
+  local s = {}
+  for k, v in pairs(A.DB.Get().settings or {}) do s[k] = v end
+  s.planInvest, s.planMinProfit = nil, nil
+  return s
+end
+-- The Plan of gold (gold) over the day's rows ({ picks, craftSt, de, vendor }); out(c) takes each funded step's call.
+local function planCalls(day, now, rows, gold, out)
   local fdb = A.DB.Get()
-  local dePlan = deCalls(day, now, true)
-  local res = A.Plan.Refresh(fdb, now, { gold = GOLD * 10000, key = "bt" .. day, crafts = function() return craftSt.priced end,
-    picks = function() return pickRows end, de = function() return dePlan end, vendor = function() return vdRows end })
+  local res = A.Plan.Refresh(fdb, now, { gold = gold * 10000, settings = planSettings(), key = "bt" .. day, crafts = function() return rows.craftSt.priced end,
+    picks = function() return rows.picks end, de = function() return rows.de end, vendor = function() return rows.vendor end })
   drain("plan")
   local deByID = {}
   for _, c in ipairs(calls) do if c.tool == "de" and c.day == day then deByID[c.id] = c end end
@@ -543,9 +552,42 @@ local function planCalls(day, now, pickRows, craftRows, craftSt, vdRows)
       c.feats["confidence"] = a.confidence or "?"
       c.feats["expected return"] = bucket(a.ret or 0, { 0.2, 0.5 }, { "10-20%", "20-50%", "50%+" })
     end
-    add(c)
+    out(c)
   end
   return res
+end
+
+-- --sweep with the Plan (FAL-687): the plan of each small amount (PLAN_GOLDS) under each bankroll curve, scored as the
+-- Plan's own calls. A variant sets Plan.BANKROLL (0: no scaling, the full limits at every amount) or swaps Plan.Limits
+-- for the square-root curve at that threshold. Both come back after each run.
+local PLAN_GOLDS = { 0.05, 0.5, 5, 50 }
+local PLAN_VARIANTS = { { name = "no scaling", bankroll = 0 } }
+for _, v in ipairs({ 25, 50, 100, 200, 500 }) do PLAN_VARIANTS[#PLAN_VARIANTS + 1] = { name = "BANKROLL=" .. v .. "g", bankroll = v * 10000 } end
+for _, v in ipairs({ 100, 500 }) do PLAN_VARIANTS[#PLAN_VARIANTS + 1] = { name = "sqrt BANKROLL=" .. v .. "g", bankroll = v * 10000, sqrt = true } end
+local function sqrtLimits(amount)
+  local P = A.Plan
+  local f = (amount and amount < P.BANKROLL) and math.sqrt(math.max(0, amount) / P.BANKROLL) or 1
+  local function scale(v) return f < 1 and math.max(1, math.floor(v * f + 0.5)) or v end
+  return { trade = scale(P.TRADE_COST), minCost = scale(P.MIN_COST), minProfit = scale(P.DEFAULT_MIN_PROFIT) }
+end
+local planSwept = {} -- the variants' scored steps
+local function withVariant(v, fn)
+  local P = A.Plan
+  local bankroll, limits = P.BANKROLL, P.Limits
+  P.BANKROLL = v.bankroll
+  if v.sqrt then P.Limits = sqrtLimits end
+  local ok, err = pcall(fn)
+  P.BANKROLL, P.Limits = bankroll, limits
+  if not ok then error(err, 0) end
+end
+local function planSweep(day, now, rows)
+  for _, v in ipairs(PLAN_VARIANTS) do
+    withVariant(v, function()
+      for _, gold in ipairs(PLAN_GOLDS) do
+        planCalls(day, now, rows, gold, function(c) c.variant, c.gold = v.name, gold; planSwept[#planSwept + 1] = c end)
+      end
+    end)
+  end
 end
 
 -- ## replay -------------------------------------------------------------------------------------------------------------------------
@@ -559,11 +601,15 @@ for _, day in ipairs(replay) do
   local now = time()
   local picks, craftRows, craftSt, vdRows
   if TOOLS.sniper or TOOLS.plan then picks = sniperCalls(day, now) end
-  if SWEEP then sweepCalls(day, now) end
+  if SWEEP and TOOLS.sniper then sweepCalls(day, now) end
   if TOOLS.crafts or TOOLS.plan then craftRows, craftSt = craftCalls(day, now) end
   if TOOLS.de or TOOLS.plan then deCalls(day, now) end
   if TOOLS.vendor or TOOLS.plan then vdRows = vendorCalls(day, now) end
-  if TOOLS.plan then planCalls(day, now, picks, craftRows, craftSt, vdRows); planRuns = planRuns + 1 end
+  if TOOLS.plan then
+    local rows = { picks = picks, craftSt = craftSt, de = deCalls(day, now, true), vendor = vdRows }
+    planCalls(day, now, rows, GOLD, add); planRuns = planRuns + 1
+    if SWEEP then planSweep(day, now, rows) end
+  end
 end
 restore()
 changed()
@@ -833,7 +879,21 @@ if ITEMS then
   end
 end
 
-if SWEEP then
+local mid = replay[math.ceil(#replay / 2)]
+local function sum(list)
+  local st, paid = stats(list), 0
+  for _, c in ipairs(list) do if c.made then paid = paid + c.paid end end
+  st.ret = paid > 0 and st.made / paid or 0
+  return st
+end
+local function halves(list)
+  local a, b = {}, {}
+  for _, c in ipairs(list) do if c.day < mid then a[#a + 1] = c else b[#b + 1] = c end end
+  return sum(a), sum(b)
+end
+local function cell(s) return col(s.scored, 5) .. col(s.scored > 0 and pct(s.hit, s.scored) or "-", 6) .. col(g(s.made), 10) .. col(fmt("%.0f%%", s.ret * 100), 7) end
+
+if SWEEP and TOOLS.sniper then
   head("Sweep: the Sniper's picks with one constant nudged at a time (older and newer half of the replayed days)")
   say("  made = one unit a pick, resold at the floor that followed (FAL's resale price at most) after the cut; return = made")
   say("  over the gold paid. A loosened rule adds picks that mostly pay, so made alone favours it: a variant is marked when it")
@@ -842,19 +902,6 @@ if SWEEP then
   local s = A.DB.Get().settings or {}
   say(fmt("  as shipped: RISK_Z %s, MAX_SIGMA %s, FLOOD %s, FRESH %s, HALF_LIFE %s, MIN_DAYS %s; the saves' Sniper settings: minVolume %s, pct %s, minProfit %s",
     DM.RISK_Z, DM.MAX_SIGMA, DM.FLOOD, DM.FRESH, DM.HALF_LIFE, DM.MIN_DAYS, A.SniperPicks.MinVolume(s), A.Sniper.DefaultPct(), A.SniperPicks.MinProfit(s)))
-  local mid = replay[math.ceil(#replay / 2)]
-  local function sum(list)
-    local st, paid = stats(list), 0
-    for _, c in ipairs(list) do if c.made then paid = paid + c.paid end end
-    st.ret = paid > 0 and st.made / paid or 0
-    return st
-  end
-  local function halves(list)
-    local a, b = {}, {}
-    for _, c in ipairs(list) do if c.day < mid then a[#a + 1] = c else b[#b + 1] = c end end
-    return sum(a), sum(b)
-  end
-  local function cell(s) return col(s.scored, 5) .. col(s.scored > 0 and pct(s.hit, s.scored) or "-", 6) .. col(g(s.made), 10) .. col(fmt("%.0f%%", s.ret * 100), 7) end
   local baseA, baseB = halves(byTool.sniper or {})
   say("  " .. col("variant", -26) .. col("older: picks", 13) .. col("made $", 8) .. col("made", 8) .. col("return", 7) .. col("newer: picks", 15) .. col("made $", 8) .. col("made", 8) .. col("return", 7))
   say("  " .. col("as shipped", -26) .. col("", 8) .. cell(baseA) .. col("", 10) .. cell(baseB))
@@ -868,6 +915,33 @@ if SWEEP then
     local worse = sa.made < baseA.made and sb.made < baseB.made
     say("  " .. col((v.name:gsub("^opts%.", "Sniper ")), -26) .. col("", 8) .. cell(sa) .. col("", 10) .. cell(sb)
       .. (better and "  <- better on both" or worse and "  (worse on both)" or ""))
+  end
+end
+
+if SWEEP and TOOLS.plan then
+  head("Sweep: the Plan of a small amount under each bankroll curve (older and newer half of the replayed days)")
+  say("  steps = actions funded over those days; scored, made $, made and return as the Plan's own calls (one unit, one action")
+  say("  each; vendor and disenchant actions scored as their deals). limits = trade cost / minimum cost / default Min profit")
+  say("  at that amount; sqrt scales them by the square root of amount / BANKROLL in place of the amount itself")
+  local P = A.Plan
+  say(fmt("  as shipped: BANKROLL %s, TRADE_COST %s, MIN_COST %s, DEFAULT_MIN_PROFIT %s", g(P.BANKROLL), g(P.TRADE_COST), g(P.MIN_COST), g(P.DEFAULT_MIN_PROFIT)))
+  local byVar = {}
+  for _, c in ipairs(planSwept) do
+    local k = c.variant .. "|" .. c.gold
+    byVar[k] = byVar[k] or {}
+    table.insert(byVar[k], c)
+  end
+  for _, gold in ipairs(PLAN_GOLDS) do
+    say(fmt("  amount %s", g(gold * 10000)))
+    say("    " .. col("variant", -20) .. col("limits", -26) .. col("older: steps", 12) .. col("scored", 7) .. col("made $", 6) .. col("made", 10) .. col("return", 7)
+      .. col("newer: steps", 14) .. col("scored", 7) .. col("made $", 6) .. col("made", 10) .. col("return", 7))
+    for _, v in ipairs(PLAN_VARIANTS) do
+      local lim
+      withVariant(v, function() lim = P.Limits(gold * 10000) end)
+      local sa, sb = halves(byVar[v.name .. "|" .. gold] or {})
+      say("    " .. col(v.name, -20) .. col(g(lim.trade) .. " / " .. g(lim.minCost) .. " / " .. g(lim.minProfit), -26)
+        .. col(sa.calls, 12) .. col("", 2) .. cell(sa) .. col(sb.calls, 14) .. col("", 2) .. cell(sb))
+    end
   end
 end
 

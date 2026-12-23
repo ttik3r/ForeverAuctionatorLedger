@@ -152,6 +152,12 @@ The deep advisor: what to do with an amount of gold.
   return of thousands of percent and earns nothing; counted in the banner as "costing under 50s"), then
   `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor), both after the trade. Below
   that is price noise or pennies.
+- **Small amounts** (FAL-687): under `BANKROLL = 100g` the trade cost, the minimum cost and the default Min profit
+  scale with the amount (Invest, else the gold on hand): each is multiplied by `amount / BANKROLL`, rounded, at least
+  1c (`Plan.Limits`). A trade costs a starting player's time in proportion to what he has, so 5s plans with a 3c trade,
+  a 3c minimum and a 5c Min profit, 50s with 25c, 25c and 50c, 5g with 2.5s, 2.5s and 5s. A Min profit the player
+  typed stays as typed. At or over 100g, and with no amount known, the limits are the constants and the plan is the
+  same as without scaling. The summary note and the (?) name the scaled limits.
 - **Rank**: actions that need no gold first, then by `net`, the expected gain of one trade after its cost, ties by
   `ret`. Not `net / gold / day`: that puts a near-zero price first whatever it earns, because a return per gold
   is a ratio, and a trade costs a click however small it is. The return stays a floor (`MIN_RETURN`).
@@ -240,6 +246,15 @@ with 29% losers and 0.50×, after.
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
 days, a loss on some; the new one funded 3 buys.
+
+**Plan bankroll** (FAL-687), `calls_backtest.lua --sweep --tools plan` over 16 replayed days, each plan judged on the next
+3 scanned days, the saves' Invest and Min profit set aside: with the full limits a 5s or 50s amount funded nothing on any
+day and 5g funded 5 actions in all. Linear scaling to 25g, 50g, 100g, 200g and 500g, and a square-root curve to 100g and
+500g, were compared at 5s, 50s, 5g and 50g. The square root keeps the minimum cost over a silver at 5s and funds nothing
+there; 25g and 50g leave 50g amounts unchanged. 100g linear has the best or near-best share of actions that made money
+at each amount, about 3 to 6 actions a day, and keeps every plan from 100g up identical. Before and after, at 5s: 0 and
+46 actions (91% made money, 78.6s made); 50s: 0 and 67 (91%, 5.31g); 5g: 5 (60%, 2.90g) and 97 (79%, 29.5g); 50g: 38
+(74%, 55.7g) and 72 (76%, 86.4g); 100g and 500g: the same output.
 
 **Plan ranking** (FAL-547), on a 25g amount from a real scan, offline: ranked by return per gold per day, the plan funded 21
 buys for 8.8g expected, 7 of them costing 10s or less (the first at 5 copper, a 24,975% return), each a search, a buy
