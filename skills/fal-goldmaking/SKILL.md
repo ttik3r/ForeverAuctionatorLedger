@@ -30,6 +30,12 @@ samples and 1+ sold a day, or a craft that pays at True Values), best net first,
 synthetic (one unit at the floor): read the risk before calling one real, then compare the list with what FAL's picks and
 Plan offer.
 
+## Past calls
+
+Every run keeps its calls (`calls.tsv` beside the snapshot) and scores the earlier ones on the new snapshot: fetch and
+run at least once a day, and read "Past calls" first. A group that loses (FAL's picks, a risk flag, or the skips that
+would have paid) is a rule to check, as below.
+
 ## Check each finding
 
 The Findings list is where FAL and the market disagree. True Value is an estimate, not the truth; settle each one:
