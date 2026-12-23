@@ -2241,7 +2241,10 @@ local function buildSections(add, page)
         L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."])
       use("usePolestar", L["Use Polestar"])
       -- key, title, folder name, what we use it for, where its settings live
+      local tipEditor = { L["Tooltip Editor"], "tooltips", "tooltip", "tooltip" }
       for _, a in ipairs({
+        { "auctionmaster", "AuctionMaster", "AuctionMaster",
+          L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."], { tipEditor } },
         { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
         { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
         { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."], { mail } },

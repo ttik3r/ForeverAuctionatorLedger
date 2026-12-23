@@ -1,4 +1,4 @@
--- AHL-178: Auctionator (and, AHL-233, EllesmereUI; FAL-499, Polestar; FAL-497, SkillUpForever) is reached only from Source/Integration, and every wrapper degrades
+-- AHL-178: Auctionator (and, AHL-233, EllesmereUI; FAL-499, Polestar; FAL-497, SkillUpForever; FAL-326, AuctionMaster) is reached only from Source/Integration, and every wrapper degrades
 -- when the internal it reads is missing.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -39,7 +39,7 @@ return function(A, eq, fresh, NOW)
     return table.concat(out), strs
   end
 
-  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") or id:find("^Polestar") or id:find("^SkillUpForever") end
+  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") or id:find("^Polestar") or id:find("^SkillUpForever") or id:find("^AuctionMaster") end
   local function violations(src)
     local code, strs = codeOf(src)
     local found = {}
@@ -72,6 +72,8 @@ return function(A, eq, fresh, NOW)
   eq(#violations('A.SkillUp.Levels(1) local SU = A.SkillUp -- SkillUpForever.API\nlocal s = "SkillUpForever"'), 0, "rule: our adapter's name, comments and strings ignored")
   eq(#violations("if Polestar and Polestar.API then end"), 2, "rule: Polestar caught")
   eq(#violations('A.Polestar.Needed(1) IsAddOnLoaded("Polestar")'), 0, "rule: our adapter and the addon name ignored")
+  eq(#violations('if AuctionMaster and AuctionMaster.API then end local d = AuctionMasterDB'), 3, "rule: AuctionMaster and its saved variable caught")
+  eq(#violations('A.AuctionMaster.Prices(1) IsAddOnLoaded("AuctionMaster")'), 0, "rule: our AuctionMaster adapter and the addon name ignored")
 
   local files = {}
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' | sort")
@@ -87,7 +89,7 @@ return function(A, eq, fresh, NOW)
       if #v > 0 then bad[#bad + 1] = f .. " (" .. table.concat(v, ", ") .. ")" end
     end
   end
-  eq(table.concat(bad, "; "), "", "rule: Auctionator, EllesmereUI, Polestar or SkillUpForever named outside Source/Integration")
+  eq(table.concat(bad, "; "), "", "rule: Auctionator, EllesmereUI, Polestar, SkillUpForever or AuctionMaster named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
   local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,

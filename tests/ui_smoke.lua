@@ -8612,7 +8612,7 @@ do
   openCard(sp, "yours", "integrations")
   do
     local t3 = visibleTexts()
-    for _, w in ipairs({ "Auctionator", "SkillUp Forever", "Polestar", "Baganator", "BetterBags", "Bagnon", "EllesmereUI",
+    for _, w in ipairs({ "Auctionator", "SkillUp Forever", "Polestar", "AuctionMaster", "Baganator", "BetterBags", "Bagnon", "EllesmereUI",
       "Find one-time imports" }) do
       check(t3:find(w, 1, true), "Integrations is missing " .. w)
     end
@@ -8646,6 +8646,16 @@ do
     click(reveal(sp, lookLink), "EllesmereUI > Look"); tickSeconds(0.2)
     check(sp.section == "everyday" and sp.cards.look.frame:IsVisible() and sp.keys.skin.control:IsVisible(), "EllesmereUI's Look link should open Everyday > Look")
     openCard(sp, "yours", "integrations")
+    -- AuctionMaster (FAL-326): not installed here; its link opens the Tooltip Editor card, where its line is turned on
+    check(state("auctionmaster") == "Not installed", "a missing AuctionMaster should read Not installed, got " .. tostring(state("auctionmaster")))
+    local tipLink = sp.addons.auctionmaster and sp.addons.auctionmaster[3]
+    check(tipLink and tipLink:IsShown() == MO.On("tooltip"), "AuctionMaster's Tooltip Editor link should follow the tooltip module")
+    if tipLink and tipLink:IsShown() then
+      click(reveal(sp, tipLink), "AuctionMaster > Tooltip Editor"); tickSeconds(0.2)
+      check(sp.section == "tooltips" and sp.cards.tooltip.frame:IsVisible() and sp.tipEditorBtn and sp.tipEditorBtn:IsVisible(),
+        "AuctionMaster's link should open Tooltips > Tooltip Editor")
+      openCard(sp, "yours", "integrations")
+    end
     -- Use SkillUp Forever / Use Polestar: on by default, a click saves false (the adapters read nothing), another clears it
     for _, key in ipairs({ "useSkillUp", "usePolestar" }) do
       local cb = sp.keys[key] and sp.keys[key].control

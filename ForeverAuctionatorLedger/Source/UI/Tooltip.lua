@@ -54,6 +54,9 @@ T.LINES = {
     help = L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."], def = "shift" },
   { key = "otherAH", group = "market", label = L["Other AH: Blackwater or faction, with the market value there"],
     help = L["Its price at the other AH and the market value there, when both AHs have a price."], def = "off" },
+  { key = "auctionMaster", group = "market", label = L["AuctionMaster price where the AH price is missing or old"],
+    help = L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."]:format(A.DealMath.MAX_AGE),
+    def = "off" },
   { key = "trendVol", group = "market", label = L["Trend %s and low supply"]:format(L["1d"]),
     help = L["Whether the price rose or fell over the last day, and a warning when few units are listed."], def = "shift" },
   { key = "trend7d", group = "market", label = L["Trend %s"]:format(L["7d"]),
@@ -233,7 +236,7 @@ end
 T.CHIP_LABEL = {
   verdict = L["Sell verdict"], runnerUp = L["Runner-up"], disenchant = L["Disenchant"], convert = L["Convert first"],
   rate = L["Sell chance"], rateSpeed = L["Sell speed"], rateStop = L["Stop warning"], market = L["Market value"],
-  marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Listed"], otherAH = L["Other AH"],
+  marketLowest = L["AH lowest"], marketVolatility = L["Volatility"], marketVolume = L["Listed"], otherAH = L["Other AH"], auctionMaster = "AuctionMaster",
   trendVol = L["Trend %s"]:format(L["1d"]), trend7d = L["Trend %s"]:format(L["7d"]), trend30d = L["Trend %s"]:format(L["30d"]),
   sparks = L["Sparklines"],
   sellThrough = L["Postings sold"], sold = L["Sales"], failed = L["Expired"], bought = L["Purchases"],
@@ -256,7 +259,7 @@ local PRESET_ROWS = {
     "off", "shift", "shift" },
   { { "sparks" }, "off", "off", "shift" },
   -- off in each preset: a save that took Trader or Full before these lines came still names its preset (PresetOf)
-  { { "trend7d", "trend30d" }, "off", "off", "off" },
+  { { "trend7d", "trend30d", "auctionMaster" }, "off", "off", "off" },
   { { "craftCost", "recipeWhere", "recipeWho", "recipeProfit", "crate" }, "alt", "alt", "alt" },
   { { "owned", "stack", "vendorPrice", "bagSlot" }, "off", "alt", "alt" },
   { { "droppedBy" }, "off", "off", "alt" },
@@ -505,6 +508,17 @@ function T.OtherAHText(o)
   return row((ahName(o.ah):gsub("^%l", string.upper)), money(o.price) .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
 end
 function builders.otherAH(S) return T.OtherAHText(S.otherAH) end
+
+-- "AuctionMaster | 12g (lowest 11g, 3h ago)": AuctionMaster's usual price, then the lowest price in its latest data and how
+-- old that is (FAL-326). Without a usual price the lowest leads: "lowest 11g (3h ago)". m = T.AuctionMasterFor result.
+function T.AuctionMasterText(m, now)
+  if not (m and (m.usual or m.lowest)) then return nil end
+  local value, parts = m.usual and money(m.usual) or L["lowest %s"]:format(money(m.lowest)), {}
+  if m.usual and m.lowest then parts[#parts + 1] = L["lowest %s"]:format(money(m.lowest)) end
+  if m.lowest and m.t then parts[#parts + 1] = L["%s ago"]:format(ago(now, m.t)) end
+  return row("AuctionMaster", value .. (#parts > 0 and (" " .. lbl("(" .. table.concat(parts, ", ") .. ")")) or ""))
+end
+function builders.auctionMaster(S, Mk, cfg, now) return T.AuctionMasterText(S.auctionMaster, now) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -1186,6 +1200,24 @@ function T.OtherAHFor(itemID, dbKey, now)
   return { ah = other, price = price, median = v and v.source == "median" and v.value or nil, age = age }
 end
 
+-- AuctionMaster's prices for an item (FAL-326), only where Auctionator has no price for it or one older than DealMath's stale
+-- age (DM.MAX_AGE days; a price of unknown age counts as old): { usual, lowest, t (when the lowest was seen) }, else nil. The
+-- Auctionator price is the one the AH lowest line reads (T.AHLowestFor). item as T.Gather's: its link asks for gear's own price.
+function T.AuctionMasterFor(item, dbKey, now)
+  local AM, H = A.AuctionMaster, A.History
+  if not (AM and AM.Loaded()) then return nil end
+  if H then
+    local price
+    if dbKey and dbKey ~= tostring(item.itemID) then price = H.HomePrice(nil, dbKey)
+    else price = H.HomePrice(item.itemID, dbKey) end
+    local age = price and price > 0 and H.AuctionAge(dbKey or item.itemID)
+    if age and age <= A.DealMath.MAX_AGE then return nil end
+  end
+  local usual, lowest, age = AM.Prices(item.link or item.itemID)
+  if not (usual or lowest) then return nil end
+  return { usual = usual, lowest = lowest, t = age and now - age or nil }
+end
+
 -- The mobs that drop the item, from the Classic data and your own loot (T.DropRows), nil when none does.
 function T.DropsFor(itemID, now)
   local DS, F = A.DropSources, A.Farming
@@ -1213,6 +1245,7 @@ function T.Gather(item, dbKey, cfg, now)
     extra.stack = T.StackValues(item, now, extra, cfg.hideSellPrice, T.DEAH(cfg))
   end
   if lines.otherAH ~= "off" and (dbKey or item.itemID) then extra.otherAH = T.OtherAHFor(item.itemID, dbKey, now) end
+  if lines.auctionMaster ~= "off" and item.itemID then extra.auctionMaster = T.AuctionMasterFor(item, dbKey, now) end
   if lines.droppedBy ~= "off" and item.itemID then extra.drops = T.DropsFor(item.itemID, now) end
   if lines.trendVol ~= "off" and dbKey then extra.trend = IS.MarketFor(dbKey, "1d", cfg, now) or nil end
   if lines.trend7d ~= "off" and dbKey then extra.trend7d = IS.MarketFor(dbKey, "7d", cfg, now) or nil end

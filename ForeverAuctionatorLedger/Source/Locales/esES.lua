@@ -3749,4 +3749,9 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
   L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
   L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."
+  -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
+  L["AuctionMaster price where the AH price is missing or old"] = "Precio de AuctionMaster donde el precio de la SC falta o es antiguo"
+  L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "El precio habitual de AuctionMaster y su anuncio más bajo, solo donde Auctionator no tiene precio o tiene uno de más de %d días."
+  L["lowest %s"] = "más bajo %s"
+  L["Optional. Its usual price in the item tooltip where Auctionator's is missing or old: turn on its line in the Tooltip Editor."] = "Opcional. Su precio habitual en el tooltip del objeto donde el de Auctionator falta o es antiguo: activa su línea en el Editor de tooltips."
 end)
