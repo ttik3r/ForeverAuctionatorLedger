@@ -848,14 +848,15 @@ end
 -- The self-learning loop: every earlier run's calls (calls.tsv) scored on this snapshot's floors. A call made money when a
 -- unit bought at its price resells, at today's floor but never above the price it planned on, for more after the cut.
 -- Not scored: an item not on the AH now (sold out or expired) and a floor still at the price paid (most likely the same
--- listing, unbought). Then this run's calls are added for the next one.
+-- listing, unbought). Then this run's calls are added for the next one, except a call an earlier run already made at
+-- the same price (the same listing): it stays once, with its first time.
 do
   local function epoch(iso)
     local y, mo, d, h, mi, s = tostring(iso):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
     return y and os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) })
   end
   local stamp, path = tostring(META.scanned), LIVE .. "calls.tsv"
-  local nowT, kept, groups, order, misses, gone, same = epoch(stamp), {}, {}, {}, {}, 0, 0
+  local nowT, kept, seen, groups, order, misses, gone, same = epoch(stamp), {}, {}, {}, {}, {}, 0, 0
   local function group(name)
     if not groups[name] then groups[name] = { n = 0, hit = 0, reached = 0, made = 0 }; order[#order + 1] = name end
     return groups[name]
@@ -864,6 +865,7 @@ do
     local st, tool, id, buy, sell, fal, flags = l:match("^(%S+)\t(%a+)\t(%d+)\t(%d+)\t(%d+)\t(%S+)\t(%S+)$")
     if st and st ~= stamp then
       kept[#kept + 1] = l
+      seen[tool .. "|" .. id .. "|" .. buy] = true
       local t = epoch(st)
       id, buy, sell = tonumber(id), tonumber(buy), tonumber(sell)
       local w = AHNOW[id]
@@ -901,9 +903,15 @@ do
   local f = io.open(path, "w")
   if f then
     for _, l in ipairs(kept) do f:write(l, "\n") end
-    for _, c in ipairs(CALLS) do f:write(stamp, "\t", table.concat({ c[1], c[2], c[3], c[4], c[5], c[6] }, "\t"), "\n") end
+    local n = 0
+    for _, c in ipairs(CALLS) do
+      if not seen[c[1] .. "|" .. c[2] .. "|" .. c[3]] then
+        n = n + 1
+        f:write(stamp, "\t", table.concat({ c[1], c[2], c[3], c[4], c[5], c[6] }, "\t"), "\n")
+      end
+    end
     f:close()
-    say(fmt("  %d call(s) of this run kept in %s for the next snapshot", #CALLS, path))
+    say(fmt("  %d call(s) of this run kept in %s for the next snapshot (%d made before at the same price: kept once, from then)", n, path, #CALLS - n))
   end
 end
 
