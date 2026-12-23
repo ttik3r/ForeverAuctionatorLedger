@@ -185,6 +185,7 @@ local function modeOf(key)
   local cfg = T.Config()
   if key == "lastTrades" then return cfg.lastTrades and "always" or "off" end
   if key == "hint" then return cfg.hint and "always" or "off" end
+  if key == "groupHeads" then return cfg.groupHeads and "always" or "off" end
   if key == "sellPrice" then return cfg.hideSellPrice and "off" or "always" end
   return cfg.lines[key]
 end
@@ -280,6 +281,7 @@ local function setMode(key, mode)
   local cfg = T.Config()
   if key == "lastTrades" then cfg.lastTrades = mode ~= "off"
   elseif key == "hint" then cfg.hint = mode ~= "off"
+  elseif key == "groupHeads" then cfg.groupHeads = mode ~= "off"
   elseif key == "sellPrice" then cfg.hideSellPrice = mode == "off"; clearHas()
   elseif T.LINE[key] then cfg.lines[key] = mode
   else return end
@@ -731,6 +733,8 @@ local function buildList()
     L["Two lines with the price and age of your last sale and your last purchase."], two)
   extras.hint = newRow("hint", L["Hold-key hint"], L["Show the \"Hold <key> for more\" hint"],
     L["A last line that names the key which shows the lines still hidden."], two)
+  extras.groupHeads = newRow("groupHeads", L["Category headers"], L["A header for each category: Ledger Advice, Ledger Market and so on"],
+    L["Off puts every line under the one Ledger header."], two)
   extras.sellPrice = newRow("sellPrice", L["Game sell price line"], L["Game sell price line"],
     L["The game's own Sell Price line. Off takes it off every item tooltip, with the Ledger lines off too."], two)
   extras.verdictAt = newDropdown("verdictAt", "verdict", L["Sell verdict goes"],
@@ -884,11 +888,11 @@ function TE.LayoutList()
   local function take(key)
     local r = extras[key]
     if not matches(r.title, r.long) then return end
-    if unitSample and onlyItem and key ~= "hint" then return end
+    if unitSample and onlyItem and key ~= "hint" and key ~= "groupHeads" then return end
     if key == "deAH" and onlyItem and not has.disenchant then return end
     ex[#ex + 1] = r
   end
-  for _, key in ipairs({ "lastTrades", "hint", "sellPrice", "verdictAt", "deAH" }) do take(key) end
+  for _, key in ipairs({ "lastTrades", "hint", "groupHeads", "sellPrice", "verdictAt", "deAH" }) do take(key) end
   if #ex == 0 then heads.around:Hide(); heads.around.count:Hide() else
     head(heads.around, #ex)
     for _, r in ipairs(ex) do
@@ -1022,6 +1026,7 @@ function TE.Reset()
   for k, v in pairs(d.lines) do cfg.lines[k] = v end
   cfg.order = nil
   cfg.lastTrades, cfg.hint, cfg.hideSellPrice, cfg.verdictAt, cfg.deAH = d.lastTrades, d.hint, d.hideSellPrice, d.verdictAt, d.deAH
+  cfg.groupHeads = d.groupHeads
   T.Config()
   clearHas()
   edited()

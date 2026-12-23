@@ -1675,6 +1675,7 @@ local function buildSections(add, page)
         local function via(rec) if rec then rec.via = L["Open Tooltip Editor"] end end
         for _, line in ipairs(T.LINES) do via(o:index(line.label)) end
         for _, text in ipairs({ L["Presets"], L["Last sold and last bought under Auctionator's prices"], L["Show the \"Hold <key> for more\" hint"],
+          L["A header for each category: Ledger Advice, Ledger Market and so on"],
           L["Game sell price line"], L["Sell verdict goes"], L["Disenchant priced at"], L["Mob and node tooltips"] }) do via(o:index(text)) end
         page.tipEditorBtn = o:card(L["Tooltip Editor"], L["Each line On, with Shift, with Alt or Off, its place in the tooltip, and presets, on a live preview."],
           L["Open Tooltip Editor"], function() UI.TooltipEditor.Open() end)

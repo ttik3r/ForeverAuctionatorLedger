@@ -33,15 +33,18 @@ local function tipText(lines)
 end
 
 -- FAL-583: the Owned block of a tooltip as the player reads it, one string per row ("    Aldric [bags]4 [bank]2 | 6"): the
--- icons as words in brackets, colours dropped; the rows from "Owned" on, up to the first row that is not indented.
+-- icons as words in brackets, colours dropped, the indent under a topic header (FAL-682) taken off; the rows from "Owned"
+-- on, up to the first row that is not indented.
 local OWNED_WORD = { Bag_10_Blue = "[bags]", Box_02 = "[bank]", Letter_15 = "[mail]", Auctioneer = "[ah]", Classes = "[class]" }
 local function ownedRows(lines)
   local out, on = {}, false
+  local pad = A.Tooltip.Config().groupHeads and A.Tooltip.HEAD_INDENT or ""
   for _, l in ipairs(lines or {}) do
     local text = plain((tostring(l.text or ""):gsub("|T(.-)|t", function(spec)
       for key, word in pairs(OWNED_WORD) do if spec:find(key, 1, true) then return word end end
       return "[?]"
     end)))
+    if text:sub(1, #pad) == pad then text = text:sub(#pad + 1) end
     if text:find("^Owned") then on = true
     elseif on and not text:find("^    ") then break end
     if on then out[#out + 1] = text .. " | " .. plain(l.right) end
@@ -9068,7 +9071,25 @@ do
 
     -- around the block: the game's sell price line goes Off and On
     local ex = TE.Extras()
-    check(ex.lastTrades and ex.hint and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
+    check(ex.lastTrades and ex.hint and ex.groupHeads and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
+    -- FAL-682: the preview has topic headers ("Ledger Advice", "Ledger Market") On (the default), the one "Ledger" header Off
+    local function headers()
+      local out = {}
+      for _, l in ipairs(TE.Tooltip()._lines or {}) do
+        local t = plain(l.text)
+        if t:find("^Ledger") then out[#out + 1] = t end
+      end
+      return table.concat(out, ",")
+    end
+    check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "the preview lacks a topic header: " .. headers())
+    local headsOff = rowButton("groupHeads", "off")
+    check(listTo(headsOff), "the Category headers row is not in the list")
+    if visible(headsOff) then
+      click(headsOff, "Category headers Off"); tickSeconds(0.2)
+      check(cfg().groupHeads == false and headers() == "Ledger", "Category headers Off did not leave the one Ledger header: " .. headers())
+      click(rowButton("groupHeads", "always"), "Category headers On"); tickSeconds(0.2)
+      check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "Category headers On did not bring them back: " .. headers())
+    end
     local sellOff = rowButton("sellPrice", "off")
     check(listTo(sellOff), "the game's sell price row is not in the list")
     if visible(sellOff) then
@@ -9085,7 +9106,7 @@ do
     local ah
     for _, a in ipairs(T.DE_AH) do if a.key ~= T.Defaults().deAH then ah = a.key end end
     local c = cfg()
-    c.hint, c.lastTrades, c.hideSellPrice, c.verdictAt, c.deAH = false, true, true, "line", ah
+    c.hint, c.lastTrades, c.hideSellPrice, c.verdictAt, c.deAH, c.groupHeads = false, true, true, "line", ah, false
     c.lines.mobWorth, c.lines.node = "off", "off"
     c.period, c.trendThreshold, c.lowSupply, c.listRows = per, 12, 9, false
     TE.Refresh(); tickSeconds(0.1)
@@ -9094,7 +9115,7 @@ do
     local d = T.Defaults()
     c = cfg()
     check(c.hint == d.hint and c.lastTrades == d.lastTrades and c.hideSellPrice == d.hideSellPrice and c.verdictAt == d.verdictAt
-      and c.deAH == d.deAH, "Reset left a switch around the block")
+      and c.deAH == d.deAH and c.groupHeads == d.groupHeads, "Reset left a switch around the block")
     check(c.lines.mobWorth == d.lines.mobWorth and c.lines.node == d.lines.node, "Reset left a mob or node line")
     check(T.PresetOf(c) == "minimal" and T.OrderIsDefault(c) and c.order == nil, "Reset did not go back to the default lines and order")
     check(c.period == per and c.trendThreshold == 12 and c.lowSupply == 9 and c.listRows == false, "Reset changed the numbers or the list rows")
