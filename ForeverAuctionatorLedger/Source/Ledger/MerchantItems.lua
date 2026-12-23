@@ -1,6 +1,7 @@
 -- What merchants sell (FAL-689): every item on a merchant's list, recorded when its window opens
 -- (Recorder/Merchant.lua), per faction, for Plan's merchant resale feed (Plan.FromMerchant: buy it at the merchant,
--- post it on the AH). Pure Lua (offline tests).
+-- post it on the AH), and MI.Advice, the same rule on the open window's items for its marks (FAL-698,
+-- UI/MerchantMarks.lua). Pure Lua (offline tests).
 -- Saved data:
 --   AHLEDGER_DB.merchantItems[faction][itemID][npcID] = { n = merchant name, z = zone, c = price of one purchase in
 --     copper (nil when it costs something else), q = units one purchase gives (the stack size), lim = purchases left
@@ -71,5 +72,39 @@ function MI.Rows(db, faction, char)
     out[#out + 1] = best
   end
   table.sort(out, function(a, b) return a.itemID < b.itemID end)
+  return out
+end
+
+-- What is worth buying at the open merchant to resell on the AH (FAL-698): Plan's merchant rule (Plan.FromMerchant: the
+-- market's sell price after the cut and deposit against the merchant's, whole purchases of the stack while the next one's
+-- expected profit pays, at most the stock and Plan.MERCHANT_MAX units, behind what you hold and list), on the resale AH
+-- and horizon of the settings, kept when the plan would keep it (Plan.LeftOut at the player's Min profit). wares: the
+-- window's items for gold the character can buy ({ itemID, price (copper of one unit), stack, stock (purchases left;
+-- nil = unlimited) }, Merchant.Wares). Returns { [itemID] = the Plan action, plus unitPrice and sellNet (copper of one
+-- unit after the cut), stack and stock }; an item the window lists twice is judged at its cheaper slot.
+function MI.Advice(db, now, wares)
+  local P, s = A.Plan, db.settings or {}
+  local rows, at = {}, {}
+  for _, w in ipairs(wares or {}) do
+    local r = at[w.itemID]
+    if not r then
+      r = { itemID = w.itemID }
+      at[w.itemID] = r
+      rows[#rows + 1] = r
+    end
+    if not r.price or w.price < r.price then r.price, r.stack, r.stock = w.price, w.stack, w.stock end
+  end
+  local out = {}
+  if #rows == 0 then return out end
+  local inp = P.MarketInputs(db, now, { horizon = P.Horizon(s) })
+  local minProfit = P.MinProfit(s)
+  for _, a in ipairs(P.FromMerchant(rows, { stop = inp.stop, ignoredItems = inp.ignoredItems, hours = inp.hours, cut = inp.cut,
+    marketOf = inp.marketOf, haveOf = inp.haveOf, depositOf = inp.depositOf })) do
+    if not P.LeftOut(a, minProfit) then
+      local r = at[a.itemID]
+      a.unitPrice, a.sellNet, a.stack, a.stock = r.price, (a.profit + a.cost) / a.qty, r.stack or 1, r.stock
+      out[a.itemID] = a
+    end
+  end
   return out
 end

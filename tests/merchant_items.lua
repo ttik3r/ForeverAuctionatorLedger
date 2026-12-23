@@ -164,6 +164,63 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for _, x in ipairs(plan.actions) do if x.itemID == 93001 then kinds[#kinds + 1] = x.kind end end
   eq(table.concat(kinds, ","), "buy", "a Sniper buy of the item wins: one purchase per item")
+
+  -- ## At the merchant (FAL-698): the open window's wares, judged by Plan's merchant rule and kept as the plan keeps them
+  for _, k in ipairs(names) do saved[k] = _G[k] end
+  GetMerchantNumItems = function() return #merchant end
+  GetMerchantItemID = function(i) return merchant[i].id end
+  C_MerchantFrame = nil
+  GetMerchantItemInfo = function(i)
+    local m = merchant[i]
+    return "Item " .. m.id, nil, m.price, m.stack, m.avail, m.ok, true, m.cur ~= nil
+  end
+  GetMerchantItemCostInfo = function(i) return merchant[i].cur and 1 or 0 end
+  GetMerchantItemCostItem = function(i) return nil, merchant[i].amt, nil, merchant[i].cur end
+  local wares = byID(A.Merchant.Wares())
+  eq(wares[93001] and wares[93001].price, 4, "wares: the unit price is the purchase's price over its stack")
+  eq(wares[93001].slot == 1 and wares[93001].stack == 5, true, "wares: each keeps its slot and stack")
+  eq(wares[93003], nil, "wares: an item for another currency is left out")
+  eq(wares[93005], nil, "wares: one the character cannot buy (a standing it lacks) is left out")
+  eq(wares[93004].stock == 2 and wares[93002].stock == nil, true, "wares: a limited stock is kept, an unlimited one has none")
+  for _, k in ipairs(names) do _G[k] = saved[k] end
+  local realInputs, have, horizon = P.MarketInputs, 0, nil
+  P.MarketInputs = function(_, _, o)
+    horizon = o and o.horizon
+    return { stop = {}, hours = 48, cut = 0.05, marketOf = function(id) return mk[id] end, depositOf = function() return 1 end,
+      haveOf = function() return have end }
+  end
+  db.settings.planMinProfit, db.settings.planHorizon = 0, "week"
+  local shelf = { { slot = 1, itemID = 93001, price = 6, stack = 5 }, { slot = 2, itemID = 93001, price = 4, stack = 5, stock = 2 },
+    { slot = 3, itemID = 93002, price = 20, stack = 1 } }
+  local adv = MI.Advice(db, NOW, shelf)
+  local v = adv[93001]
+  eq(v ~= nil and v.kind, "merchant", "advice: an item that resells above its price is marked")
+  eq(horizon, "week", "advice: on the Plan's horizon")
+  eq(v.unitPrice, 4, "advice: an item listed twice is judged at its cheaper slot")
+  eq(v.qty == 10 and v.stack == 5 and v.stock == 2, true, "advice: at most its stock, 2 purchases of 5")
+  near(v.sellNet, sellNet, "advice: the AH value of a unit after the cut")
+  eq(adv[93002], nil, "advice: 20c each for a 12c AH value: not marked")
+  local same = P.FromMerchant({ { itemID = 93001, price = 4, stack = 5, stock = 2 } }, { cut = 0.05, hours = 48,
+    marketOf = function(id) return mk[id] end, depositOf = function() return 1 end })[1]
+  eq(v.qty == same.qty and v.net == same.net and v.profit == same.profit, true, "advice: Plan's own merchant rule")
+  mk[93001] = market({ sell = 12, demand = 2 })
+  have = 1000
+  eq(MI.Advice(db, NOW, shelf)[93001], nil, "advice: a thin market you already fill: not marked")
+  have = 0
+  local thinAdv = MI.Advice(db, NOW, { { slot = 1, itemID = 93001, price = 4, stack = 5 } })[93001]
+  eq(thinAdv ~= nil and thinAdv.qty == thin.qty, true, "advice: how many is the plan's marginal count, got " .. tostring(thinAdv and thinAdv.qty))
+  mk[93001] = market({ sell = 12 })
+  db.settings.planMinProfit = 10 * G
+  eq(MI.Advice(db, NOW, shelf)[93001], nil, "advice: under the player's Min profit: not marked")
+  db.settings.planMinProfit, P.MIN_COST = 0, 1000
+  eq(MI.Advice(db, NOW, shelf)[93001], nil, "advice: under the plan's minimum cost: not marked")
+  P.MIN_COST = 0
+  eq(next(MI.Advice(db, NOW, {})), nil, "advice: an empty window marks nothing")
+  P.MarketInputs = realInputs
+  db.settings.planMinProfit, db.settings.planHorizon = nil, nil
+  local mi = P.MarketInputs(db, NOW, {})
+  eq(type(mi.marketOf) == "function" and type(mi.depositOf) == "function" and type(mi.haveOf) == "function" and mi.hours == P.Hours(),
+    true, "MarketInputs: the market side of the plan's inputs")
   P.MIN_COST, P.TRADE_COST = limits.min, limits.trade
   fresh()
 end

@@ -40,6 +40,21 @@ function M.Slot(i)
     (avail and avail >= 0) and avail or nil, buyable ~= false
 end
 
+-- The open window's items the character can buy for gold, for the window's marks (UI/MerchantMarks.lua): { { slot,
+-- itemID, price (copper of one unit: the purchase's price over its stack), stack, stock (purchases left; nil =
+-- unlimited) } }. Items sold for another currency, and those the client says the character cannot buy, are left out.
+function M.Wares()
+  local out = {}
+  for i = 1, tonumber(call(GetMerchantNumItems)) or 0 do
+    local id, price, currency, _, stack, stock, buyable = M.Slot(i)
+    if id and price and price > 0 and not currency and buyable then
+      stack = math.max(1, stack)
+      out[#out + 1] = { slot = i, itemID = id, price = price / stack, stack = stack, stock = stock }
+    end
+  end
+  return out
+end
+
 -- On MERCHANT_SHOW: every item the merchant sells, under the character's faction, while the Vendor module is on (Plan's
 -- merchant resale is its tool). Returns how many were recorded.
 function M.OnShow()

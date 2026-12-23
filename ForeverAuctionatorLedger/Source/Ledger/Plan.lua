@@ -281,6 +281,16 @@ end
 -- True when an action's expected return reaches P.MIN_RETURN (an action without a cost always does).
 function P.Pays(a) return a.ret == nil or a.ret >= P.MIN_RETURN end
 
+-- Why the plan leaves an action out: "cheap" (a purchase under P.MIN_COST: noise), "dropped" (its return is under
+-- P.MIN_RETURN) or "small" (its expected net is under minProfit); nil when it stands. P.Finish and the merchant
+-- window's advice (MerchantItems.Advice) both apply it.
+function P.LeftOut(a, minProfit)
+  if P.KINDS[a.kind].buys and (a.itemCost or a.cost) < P.MIN_COST then return "cheap" end
+  if not P.Pays(a) then return "dropped" end
+  if minProfit and a.net < minProfit then return "small" end
+  return nil
+end
+
 local function unitsText(v) return v < 10 and string.format("%.1f", v) or tostring(math.floor(v + 0.5)) end
 
 -- Chance the k-th unit of yours on m's market sells within hours: DealMath.Marginal at the market's demand, with your
@@ -997,12 +1007,13 @@ function P.Finish(slow, inp)
   -- whether a stands (it pays and is not under the Min profit; the queues take its units even when the filters hide
   -- it); counts it in dropped or small when not, and in hidden when the filters keep it out of the plan (hid[a])
   local function take(a)
-    if P.KINDS[a.kind].buys and (a.itemCost or a.cost) < P.MIN_COST then
+    local out = P.LeftOut(a, minProfit)
+    if out == "cheap" then
       if not (a.tier and cheap[a.itemID]) then counts.cheap = counts.cheap + 1 end -- the tiers of one item count once
       cheap[a], cheap[a.itemID] = true, true
-    elseif not P.Pays(a) then
+    elseif out == "dropped" then
       counts.dropped = counts.dropped + 1
-    elseif minProfit and a.net < minProfit then
+    elseif out == "small" then
       small = small + 1
     else
       if LEVEL[P.Level(a.confidence)] >= floor then kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
@@ -1126,17 +1137,15 @@ function P.SeenOf(db, ah, now)
   end
 end
 
--- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (the craft loop), settings,
--- horizon (P.HORIZONS key), crafts (Crafting.Rows), ah (the resale AH; default Sniper.ResaleAH), demandMult (an
--- event's demand multiplier; nil = 1) }.
--- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
--- tooltip flags. Also char's recipe filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known
--- able to disenchant, nil when not able); marketOf = DealMath.Market of DealMath.Quality at the resale AH and SellChance;
--- haveOf = Inventory.Have (held and listed, every character); depositOf = Verdict.Deposit of a 24 h post at the
--- resale AH (your own last deposit, else the vendor-price formula).
-function P.Inputs(db, now, opts)
+-- The market side of the plan's inputs, the part every buy reads: stop (Results' stop list), hours (the horizon),
+-- ah (the resale AH), marketAt(id, ah), marketOf(id), cut, ignoredItems, haveOf, depositOf. P.Inputs builds on it, and
+-- the merchant window's advice (MerchantItems.Advice) reads it alone. opts: P.Inputs' horizon, ah, demandMult.
+-- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item tooltip
+-- flags; marketOf = DealMath.Market of DealMath.Quality at the resale AH and SellChance; haveOf = Inventory.Have (held
+-- and listed, every character); depositOf = Verdict.Deposit of a 24 h post at the resale AH (your own last deposit,
+-- else the vendor-price formula).
+function P.MarketInputs(db, now, opts)
   opts = opts or {}
-  local s, range = opts.settings or db.settings or {}, opts.range or "30d"
   local hours = P.Hours(opts.horizon)
   local SC = A.SellChance
   local stop = A.Results.StopList(db, now).byID
@@ -1166,7 +1175,33 @@ function P.Inputs(db, now, opts)
     end
     return m
   end
-  local function marketOf(id) return marketAt(id, ah) end
+  local V, H = A.Verdict, A.History
+  local learned = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
+  local deposits = {}
+  local function deposit(id)
+    local d = deposits[id]
+    if d == nil then
+      d = V.Deposit(learned[id], H and H.VendorPrice and H.VendorPrice(id), V.DEFAULT_DURATION, ah) or false
+      deposits[id] = d
+    end
+    return d or nil
+  end
+  return {
+    stop = stop, hours = hours, ah = ah, marketAt = marketAt, marketOf = function(id) return marketAt(id, ah) end,
+    cut = U.Cut(ah), ignoredItems = db.ignoredItems, depositOf = deposit,
+    haveOf = function(id) return A.Inventory.Have(db, now)[id] or 0 end,
+  }
+end
+
+-- The slow inputs of P.Slow from the saved data and the game: P.MarketInputs plus the feeds. opts: { char, range (the
+-- craft loop), settings, horizon (P.HORIZONS key), crafts (Crafting.Rows), ah (the resale AH; default
+-- Sniper.ResaleAH), demandMult (an event's demand multiplier; nil = 1) }.
+-- Also char's recipe filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to
+-- disenchant, nil when not able).
+function P.Inputs(db, now, opts)
+  opts = opts or {}
+  local s, range = opts.settings or db.settings or {}, opts.range or "30d"
+  local inp = P.MarketInputs(db, now, opts)
   local flips
   if A.Modules.On("sniper") and next(db.candlesBW or {}) then
     flips = {}
@@ -1179,17 +1214,7 @@ function P.Inputs(db, now, opts)
   local char = opts.char or U.Char()
   local canDE = type(db.canDE) == "table" and db.canDE[char]
   local deSkill = canDE ~= false and (A.DEDeals.Skill(db, char) or (canDE and 1)) or nil
-  local V, H = A.Verdict, A.History
-  local learned = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
-  local deposits = {}
-  local function deposit(id)
-    local d = deposits[id]
-    if d == nil then
-      d = V.Deposit(learned[id], H and H.VendorPrice and H.VendorPrice(id), V.DEFAULT_DURATION, ah) or false
-      deposits[id] = d
-    end
-    return d or nil
-  end
+  local H = A.History
   -- the feeds that read other tools' lists: ready cooldowns (cooldowns, readyBy) and Favor (crates, sinks)
   local cooldowns, readyBy, crates, sinks
   local M = A.Modules
@@ -1213,14 +1238,10 @@ function P.Inputs(db, now, opts)
   end
   -- what merchants of the character's faction sell (FAL-689): read with the slow inputs, a merchant opened is a record
   local merchant = M.On("vendor") and A.MerchantItems.Rows(db, A.MerchantItems.Faction(), char) or nil
-  return {
-    crafts = opts.crafts, stop = stop, marketOf = marketOf, hours = hours, ignoredItems = db.ignoredItems,
-    ah = ah, marketAt = marketAt, flips = flips, cooldowns = cooldowns, readyBy = readyBy, crates = crates, sinks = sinks, merchant = merchant,
-    loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
-    knows = A.Crafting.Knower(db, char), deSkill = deSkill,
-    haveOf = function(id) return A.Inventory.Have(db, now)[id] or 0 end,
-    depositOf = deposit,
-  }
+  inp.crafts, inp.flips, inp.cooldowns, inp.readyBy, inp.crates, inp.sinks, inp.merchant = opts.crafts, flips, cooldowns, readyBy, crates, sinks, merchant
+  inp.loop, inp.batch = okL and loop.byID or nil, A.Crafting.Batch(s)
+  inp.knows, inp.deSkill = A.Crafting.Knower(db, char), deSkill
+  return inp
 end
 
 
