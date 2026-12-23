@@ -112,7 +112,7 @@ end
 
 -- What is worth buying at the open merchant to resell on the AH (FAL-698): judge on the window's items for gold the
 -- character can buy (wares: { itemID, price (copper of one unit), stack, stock }, Merchant.Wares). Returns { [itemID] =
--- judge's action }; an item the window lists twice is judged at its cheaper slot.
+-- judge's entry }; an item the window lists twice is judged at its cheaper slot.
 function MI.Advice(db, now, wares)
   local rows, at = {}, {}
   for _, w in ipairs(wares or {}) do
@@ -127,4 +127,15 @@ function MI.Advice(db, now, wares)
   local out = {}
   for _, a in ipairs(judge(db, now, rows)) do out[a.itemID] = a end
   return out
+end
+
+-- Every recorded merchant item worth reselling on the AH (FAL-702, Goblinomics > Vendor > Vendor to AH): judge, the
+-- coins' rule, on MI.Rows (char's items for gold at its cheapest merchant of faction). The stock is the one seen at the
+-- last visit and refills: a limited item counts at least one purchase. Returns the entries and the count of items judged.
+function MI.Resale(db, now, faction, char)
+  local rows = MI.Rows(db, faction, char)
+  for _, r in ipairs(rows) do
+    if r.stock then r.stock = math.max(r.stock, 1) end
+  end
+  return judge(db, now, rows), #rows
 end

@@ -262,6 +262,26 @@ local function modePass(ctx, cell, pro, opts)
           page.learnOpen, settings.learnScope, settings.learnProf = openKept, scopeKept, profKept
           page:Refresh()
         end
+        if m[1] == "vendor" then
+          -- FAL-702: Vendor to AH with no merchant recorded, then one row with a long merchant name and zone
+          local settings, page, db, DMq = A.UI.Settings(), view.pages.goldmaking, A.DB.Get(), A.DealMath
+          local viewKept, itemsKept, qKept = settings.vendorView, db.merchantItems, DMq.Quality
+          settings.vendorView, db.merchantItems = "merchant", {}
+          page:Refresh()
+          state("goldmaking vendor to AH empty")
+          DMq.Quality = function(key, ...)
+            if tonumber(key) == 9501 then
+              return { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 3, volume = 20, listed = 0, demand = 50 }
+            end
+            return qKept(key, ...)
+          end
+          db.merchantItems = { [A.MerchantItems.Faction()] = { [9501] = { [77601] = { n = "Made-up Merchant With A Long Name",
+            z = "Made-up Zone Of Some Length", c = 50000, q = 5, lim = 3, t = time() } } } }
+          page:Refresh()
+          state("goldmaking vendor to AH rows")
+          settings.vendorView, db.merchantItems, DMq.Quality = viewKept, itemsKept, qKept
+          page:Refresh()
+        end
       end
     end
   end

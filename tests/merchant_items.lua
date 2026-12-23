@@ -230,6 +230,22 @@ return function(A, eq, fresh, NOW)
   eq(MI.Advice(db, NOW, shelf)[93001], nil, "advice: an item on the stop list: not marked")
   stopped[93001] = nil
   eq(next(MI.Advice(db, NOW, {})), nil, "advice: an empty window marks nothing")
+  -- ## Vendor to AH (FAL-702): every recorded item, by the coins' rule
+  db.merchantItems = {}
+  MI.Record(db, "Alliance", 93001, 77001, { name = "Made-up Vendor", zone = "Made-up Town", price = 20, stack = 5, stock = 0 }, "A-R", NOW)
+  MI.Record(db, "Alliance", 93002, 77001, { name = "Made-up Vendor", zone = "Made-up Town", price = 20, stack = 1 }, "A-R", NOW)
+  MI.Record(db, "Alliance", 93003, 77001, { name = "Made-up Vendor", zone = "Made-up Town", currency = "Made-up Token", amount = 2 }, "A-R", NOW)
+  MI.Record(db, "Alliance", 93004, 77003, { name = "Made-up Envoy", zone = "Made-up Keep", price = 1, buyable = false }, "A-R", NOW)
+  mk[93004] = market({ sell = 12 })
+  local res, judged = MI.Resale(db, NOW, "Alliance", "A-R")
+  eq(judged, 2, "resale: the items for gold this character can buy are judged (not the token or the rep-gated one)")
+  eq(#res == 1 and res[1].itemID, 93001, "resale: the one whose AH net beats its price")
+  local one = MI.Advice(db, NOW, { { itemID = 93001, price = 4, stack = 5, stock = 1 } })[93001]
+  eq(res[1].profit == one.profit and res[1].qty == one.qty, true, "resale: the merchant window's rule")
+  eq(res[1].qty, 5, "resale: sold out at the last visit counts one purchase: the stock refills")
+  eq(res[1].merchant == "Made-up Vendor" and res[1].zone == "Made-up Town" and res[1].npc == 77001 and res[1].seenAt == NOW, true,
+    "resale: where to buy it")
+  mk[93004] = nil
   P.MarketInputs = realInputs
   db.settings.planMinProfit, db.settings.planHorizon = nil, nil
   local mi = P.MarketInputs(db, NOW, {})
