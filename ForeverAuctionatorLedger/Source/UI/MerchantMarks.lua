@@ -1,7 +1,8 @@
 -- Merchant window marks (FAL-698): while a merchant's window is open and the Vendor module is on, each item worth buying
--- to resell on the AH (MerchantItems.Advice: Plan's merchant rule) carries a coin on its button, and its tooltip says
--- why: the merchant's price, the AH value after the cut, the profit a unit and how many are worth buying. Advice only:
--- nothing here buys. The advice is read on MERCHANT_SHOW and MERCHANT_UPDATE (a purchase, a stock change). The game's
+-- to resell on the AH at any profit (MerchantItems.Advice: Plan's merchant rule, sized by the AH's sales) carries a coin
+-- on its button, and its tooltip says why: the merchant's price, the AH value after the cut, the profit a unit and as a
+-- percent, how many are worth buying, the expected profit of those and the AH's sales a day. Advice only: nothing here
+-- buys. The advice is read on MERCHANT_SHOW and MERCHANT_UPDATE (a purchase, a stock change). The game's
 -- frames are hooked once each, the first time the window opens with Vendor on: MerchantFrame_UpdateMerchantInfo (a page
 -- drawn) and MerchantFrame_UpdateBuybackInfo (the buyback tab: no marks), GameTooltip's SetMerchantItem (an item
 -- hovered) and RefreshData (a modifier key re-fills the tooltip). Every hook runs under pcall.
@@ -31,6 +32,20 @@ end
 function MM.At(slot)
   local id = bySlot[slot]
   return id and advice[id] or nil
+end
+
+-- "+4c (+90%)": the profit of one unit (its AH net less the merchant's price), and as a percent of that price.
+function MM.ProfitText(a)
+  return L["%s (%s)"]:format(A.Util.SignedMoney(A.Util.Round(a.profit)), string.format("%+.0f%%", a.profit / a.unitPrice * 100))
+end
+-- "400 (80 purchases)" for a pack, "400" for single units.
+function MM.QtyText(a)
+  return a.stack > 1 and L["%d (%d purchases)"]:format(a.qty, math.ceil(a.qty / a.stack)) or tostring(a.qty)
+end
+-- Units a day, one decimal under 10.
+function MM.UnitsText(v)
+  v = v or 0
+  return v < 10 and string.format("%.1f", v) or tostring(math.floor(v + 0.5))
 end
 
 local function mark(btn, show)
@@ -81,11 +96,13 @@ function MM.AddTip(tt, slot)
   local tip = A.UI.Skin.TipOn(tt)
   tip:Heading(heading)
   tip:Money(L["Merchant price"], U.Round(a.unitPrice))
-  tip:Money(L["AH value after the cut"], U.Round(a.sellNet))
-  tip:Money(L["Profit per unit"], U.Round(a.sellNet - a.unitPrice), true)
-  tip:Data(L["Worth buying"], a.stack > 1 and L["%d (%d purchases)"]:format(a.qty, a.qty / a.stack) or tostring(a.qty))
+  tip:Money(L["AH net after the cut and deposit"], U.Round(a.sellNet))
+  tip:Data(L["Profit per unit"], MM.ProfitText(a), "green")
+  tip:Data(L["Worth buying"], MM.QtyText(a))
+  tip:Money(L["Total profit"], U.Round(a.profit * a.qty), true)
+  tip:Data(L["AH sales"], L["%s a day"]:format(MM.UnitsText(a.demand)))
   if a.stock then tip:Data(L["In stock"], tostring(a.stock * a.stack)) end
-  tip:Foot(L["AH value: the lower of the safe price and today's lowest. How many: while the next one still sells at a profit, as in Plan."])
+  tip:Foot(L["AH net: the lower of the safe price and today's lowest, less the AH cut and one deposit. Worth buying: what the AH sells in your Plan horizon, less what you hold and list."])
   tt:Show()
 end
 

@@ -1,7 +1,7 @@
 -- What merchants sell (FAL-689): every item on a merchant's list, recorded when its window opens
 -- (Recorder/Merchant.lua), per faction, for Plan's merchant resale feed (Plan.FromMerchant: buy it at the merchant,
--- post it on the AH), and MI.Advice, the same rule on the open window's items for its marks (FAL-698,
--- UI/MerchantMarks.lua). Pure Lua (offline tests).
+-- post it on the AH), and MI.Advice, the merchant window's marks (FAL-698, UI/MerchantMarks.lua): any item whose AH net
+-- beats its price. Pure Lua (offline tests).
 -- Saved data:
 --   AHLEDGER_DB.merchantItems[faction][itemID][npcID] = { n = merchant name, z = zone, c = price of one purchase in
 --     copper (nil when it costs something else), q = units one purchase gives (the stack size), lim = purchases left
@@ -75,15 +75,45 @@ function MI.Rows(db, faction, char)
   return out
 end
 
--- What is worth buying at the open merchant to resell on the AH (FAL-698): Plan's merchant rule (Plan.FromMerchant: the
--- market's sell price after the cut and deposit against the merchant's, whole purchases of the stack while the next one's
--- expected profit pays, at most the stock and Plan.MERCHANT_MAX units, behind what you hold and list), on the resale AH
--- and horizon of the settings, kept when the plan would keep it (Plan.LeftOut at the player's Min profit). wares: the
--- window's items for gold the character can buy ({ itemID, price (copper of one unit), stack, stock (purchases left;
--- nil = unlimited) }, Merchant.Wares). Returns { [itemID] = the Plan action, plus unitPrice and sellNet (copper of one
--- unit after the cut), stack and stock }; an item the window lists twice is judged at its cheaper slot.
-function MI.Advice(db, now, wares)
+-- Resale advice on merchant items (FAL-698): an item is worth buying to resell on the AH when its AH net beats the
+-- merchant's price of one unit; that is the whole rule. AH net = the market's sell price (min(safe, today's), the one
+-- Plan sells at) after the AH cut, less the deposit of one 24 h post (Plan.MarketInputs' market, cut and deposit, at the
+-- resale AH). An item whose price data cannot be trusted (DealMath: stale, thin, volatile, no sales known) has no AH net
+-- and is left out, as are sold-out items and those Results' stop list or the ignore list name. How many is information
+-- only, never a condition: the units the market sells over the item's window (DealMath's demand, Plan's horizon), less
+-- what you hold and list, at most the merchant's stock; no other cap. rows: { itemID, price (copper of one unit), stack, stock
+-- (purchases left; nil = unlimited), and MerchantItems.Rows' merchant fields }, one per item. Returns { { itemID,
+-- unitPrice, sell (the AH price of one unit), sellNet (the AH net of one unit), profit (sellNet - unitPrice), qty (units
+-- worth buying), stack, stock, demand (units the AH sells a day), age (days of the AH price), merchant, zone, npc,
+-- seenAt } }.
+local function judge(db, now, rows)
+  local out = {}
+  if #rows == 0 then return out end
   local P, s = A.Plan, db.settings or {}
+  local inp = P.MarketInputs(db, now, { horizon = P.Horizon(s) })
+  local stop, ignored = inp.stop or {}, inp.ignoredItems or {}
+  for _, r in ipairs(rows) do
+    local id, price = r.itemID, tonumber(r.price)
+    if id and price and price > 0 and (r.stock or 1) > 0 and not stop[id] and not ignored[id] then
+      local m = inp.marketOf(id)
+      local net = m and m.ok and m.sell and A.Market.AfterCut(m.sell, nil, inp.cut) - (inp.depositOf(id) or 0)
+      if net and net > price then
+        local stack = math.max(1, tonumber(r.stack) or 1)
+        local qty = math.max(0, math.ceil(m.demand * (m.hours or inp.hours) / 24) - inp.haveOf(id))
+        if r.stock then qty = math.min(qty, r.stock * stack) end
+        out[#out + 1] = { itemID = id, unitPrice = price, sell = m.sell, sellNet = net, profit = net - price, qty = qty,
+          stack = stack, stock = r.stock, demand = m.demand, age = m.q and m.q.age, merchant = r.name, zone = r.zone,
+          npc = r.npc, seenAt = r.t }
+      end
+    end
+  end
+  return out
+end
+
+-- What is worth buying at the open merchant to resell on the AH (FAL-698): judge on the window's items for gold the
+-- character can buy (wares: { itemID, price (copper of one unit), stack, stock }, Merchant.Wares). Returns { [itemID] =
+-- judge's action }; an item the window lists twice is judged at its cheaper slot.
+function MI.Advice(db, now, wares)
   local rows, at = {}, {}
   for _, w in ipairs(wares or {}) do
     local r = at[w.itemID]
@@ -95,16 +125,6 @@ function MI.Advice(db, now, wares)
     if not r.price or w.price < r.price then r.price, r.stack, r.stock = w.price, w.stack, w.stock end
   end
   local out = {}
-  if #rows == 0 then return out end
-  local inp = P.MarketInputs(db, now, { horizon = P.Horizon(s) })
-  local minProfit = P.MinProfit(s)
-  for _, a in ipairs(P.FromMerchant(rows, { stop = inp.stop, ignoredItems = inp.ignoredItems, hours = inp.hours, cut = inp.cut,
-    marketOf = inp.marketOf, haveOf = inp.haveOf, depositOf = inp.depositOf })) do
-    if not P.LeftOut(a, minProfit) then
-      local r = at[a.itemID]
-      a.unitPrice, a.sellNet, a.stack, a.stock = r.price, (a.profit + a.cost) / a.qty, r.stack or 1, r.stock
-      out[a.itemID] = a
-    end
-  end
+  for _, a in ipairs(judge(db, now, rows)) do out[a.itemID] = a end
   return out
 end

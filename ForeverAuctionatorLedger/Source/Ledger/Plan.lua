@@ -282,8 +282,7 @@ end
 function P.Pays(a) return a.ret == nil or a.ret >= P.MIN_RETURN end
 
 -- Why the plan leaves an action out: "cheap" (a purchase under P.MIN_COST: noise), "dropped" (its return is under
--- P.MIN_RETURN) or "small" (its expected net is under minProfit); nil when it stands. P.Finish and the merchant
--- window's advice (MerchantItems.Advice) both apply it.
+-- P.MIN_RETURN) or "small" (its expected net is under minProfit); nil when it stands. P.Finish applies it.
 function P.LeftOut(a, minProfit)
   if P.KINDS[a.kind].buys and (a.itemCost or a.cost) < P.MIN_COST then return "cheap" end
   if not P.Pays(a) then return "dropped" end

@@ -18567,17 +18567,27 @@ do -- FAL-698: the merchant window marks what is worth buying to resell on the A
   for _, k in ipairs(names) do g[k] = _G[k] end
   local kept = { quality = DMq.Quality, vendor = M.On("vendor"), items = db.merchantItems, minP = db.settings.planMinProfit }
   M.Set("vendor", true)
-  db.merchantItems, db.settings.planMinProfit = {}, 0
+  db.merchantItems, db.settings.planMinProfit = {}, 10000 -- Plan's 1g floor: the marks take any profit
   local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0,
     demand = 1 / A.DealMath.MARKET_SHARE }
-  DMq.Quality = function(key, ...) local id = tonumber(key); if id and id >= 9601 and id <= 9612 then return steady end return kept.quality(key, ...) end
+  -- a bulk item: 8c on an AH that sells about 2000 a day
+  local bulk = { ok = true, days = 14, price = 8, safe = 8, sigma = 0, current = 9, age = 0, volume = 13000, listed = 13000,
+    demand = 2000 / A.DealMath.MARKET_SHARE }
+  DMq.Quality = function(key, ...)
+    local id = tonumber(key)
+    if id == 9606 then return bulk end
+    if id and id >= 9601 and id <= 9612 then return steady end
+    return kept.quality(key, ...)
+  end
   -- the AH takes each at 3g: 2g and a pack of 5 at 1g each are worth it, 5g is not; a token item and one under a
-  -- standing the character lacks are left out; slot 11, on the second page, is worth it too
+  -- standing the character lacks are left out; slot 6 is 20c for 5 (4c a unit) of an 8c bulk item; slot 11, on the
+  -- second page, is worth it too
   local wares = {
     { name = "Made-up Vial", price = 20000, stack = 1, avail = -1 }, { name = "Made-up Tabard", price = 0, cur = true },
     { name = "Made-up Thread", price = 50000, stack = 5, avail = 2 }, { name = "Made-up Charm", price = 20000, ok = false },
   }
   for i = 5, 12 do wares[i] = { name = "Made-up Ware " .. i, price = 50000 } end
+  wares[6].price, wares[6].stack = 20, 5
   wares[11].price = 10000
   for i, w in ipairs(wares) do w.id, w.stack, w.avail = 9600 + i, w.stack or 1, w.avail or -1 end
   local unitName, bought = UnitName, 0
@@ -18627,18 +18637,29 @@ do -- FAL-698: the merchant window marks what is worth buying to resell on the A
   end
   -- the window opens as the game opens it: MERCHANT_SHOW, then the frame draws its page
   A.Events.Dispatch("MERCHANT_SHOW"); mf:Show(); tickSeconds(0.2); checkNoErrors("merchant marks: opened")
-  check(marked(1) and marked(3), "merchant marks: the 2g item and the 1g-each pack under a 3g AH value carry a mark")
+  check(marked(1) and marked(3) and marked(6),
+    "merchant marks: the 2g item, the 1g-each pack under a 3g AH value and the 4c bulk item under an 8c one carry a mark (Min profit 1g)")
   check(not marked(2) and not marked(4) and not marked(5),
     "merchant marks: no mark on the token item, the one under a standing the character lacks, or the 5g one")
   hover(btn(1), 0.2)
   check(visible(GameTooltip) and line("Worth buying to resell on the AH") ~= nil, "merchant marks: the marked item's tooltip says why: " .. tipText())
   check(line("Merchant price") == plain(A.Util.Coins(20000, true)), "merchant marks: the merchant price a unit, got " .. tostring(line("Merchant price")))
-  local net = A.Market.AfterCut(30000, nil, A.Util.Cut(A.Sniper.ResaleAH()))
-  check(line("AH value after the cut") == plain(A.Util.Coins(A.Util.Round(net), true)), "merchant marks: the AH value after the cut, got " .. tostring(line("AH value after the cut")))
-  check(line("Profit per unit") == plain(A.Util.SignedMoney(A.Util.Round(net - 20000))), "merchant marks: the profit a unit, got " .. tostring(line("Profit per unit")))
+  local net = A.Market.AfterCut(30000, nil, A.Util.Cut(A.Sniper.ResaleAH())) - (A.Plan.MarketInputs(db, time(), {}).depositOf(9601) or 0)
+  check(line("AH net after the cut and deposit") == plain(A.Util.Coins(A.Util.Round(net), true)),
+    "merchant marks: the AH net after the cut and deposit, got " .. tostring(line("AH net after the cut and deposit")))
+  local per = A.Util.Round(net - 20000)
+  check(line("Profit per unit") == plain(A.Util.SignedMoney(per)) .. " (" .. string.format("%+.0f%%", (net - 20000) / 20000 * 100) .. ")",
+    "merchant marks: the profit a unit and its percent, got " .. tostring(line("Profit per unit")))
   local worth = tonumber(line("Worth buying") or "")
-  check(worth and worth >= 1 and worth <= A.Plan.MERCHANT_MAX, "merchant marks: how many are worth buying, got " .. tostring(line("Worth buying")))
+  check(worth and worth >= 1, "merchant marks: how many are worth buying, got " .. tostring(line("Worth buying")))
+  check(line("Total profit") ~= nil and line("AH sales") == "1.0 a day",
+    "merchant marks: the total profit and the AH's sales a day, got " .. tostring(line("Total profit")) .. " / " .. tostring(line("AH sales")))
   check(line("In stock") == nil, "merchant marks: an unlimited item has no stock line")
+  GameTooltip:Hide()
+  hover(btn(6), 0.2)
+  local bulkQty = tonumber((line("Worth buying") or ""):match("^%d+") or "") or 0
+  check((line("Profit per unit") or ""):find("%%") ~= nil and bulkQty > A.Plan.MERCHANT_MAX,
+    "merchant marks: the bulk item: its profit a unit and more than Plan's cap worth buying, got " .. tostring(line("Profit per unit")) .. " / " .. tostring(line("Worth buying")))
   GameTooltip:Hide()
   hover(btn(3), 0.2)
   check((line("Worth buying") or ""):find("purchases", 1, true) and line("In stock") == "10",
