@@ -72,6 +72,7 @@ function Region:GetName() return self._name end
 function Region:GetParent() return self._parent end
 function Region:GetObjectType() return self._ctype end
 function Region:IsObjectType(t) return self._ctype == t or self._cname == t end
+function Region:IsForbidden() return false end -- no forbidden frames here (nameplates: UI/Nameplates.lua)
 function Region:SetID(i) self._id = i end
 function Region:GetID() return self._id or 0 end
 function Region:GetScale() return self._scale or 1 end

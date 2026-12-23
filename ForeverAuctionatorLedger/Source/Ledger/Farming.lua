@@ -527,13 +527,20 @@ end
 -- The item tooltip's "Dropped by", the mob tooltip and the node tooltip: the mobs and the herb and ore nodes of all
 -- your loot, priced by TooltipPricer (the Farming pages build their own, after the cut, with Pricer). Built from the
 -- whole loot history, which is too slow for a hover: a hover reads the last build, and a stale one (another db,
--- OWN_MAX_AGE seconds old so the values follow the prices, or the loot changed and it is OWN_TTL seconds old) asks for
--- a new build on the next frame, or after combat when the player is in combat.
+-- OWN_MAX_AGE seconds old so the values follow the prices, or the loot changed and it is OWN_TTL seconds old, or the
+-- ttl a caller passes: the nameplates pass OWN_MAX_AGE) asks for a new build on the next frame, or after combat when the
+-- player is in combat.
 F.OWN_TTL = 30
 F.OWN_MAX_AGE = 300
 local own, queued, combatDB
 local builtFns = {}
-function F.OnOwnBuilt(fn) builtFns[#builtFns + 1] = fn end
+-- fn() after each build; returns a function that takes fn off again.
+function F.OnOwnBuilt(fn)
+  builtFns[#builtFns + 1] = fn
+  return function()
+    for i = #builtFns, 1, -1 do if builtFns[i] == fn then table.remove(builtFns, i) end end
+  end
+end
 
 local function buildOwn(db, now)
   queued = false
@@ -551,9 +558,9 @@ local function buildOwn(db, now)
   for _, fn in ipairs(builtFns) do fn() end
 end
 
-local function ownMobs(db, now)
+local function ownMobs(db, now, ttl)
   local fresh = own and own.db == db and now >= own.t and now - own.t < F.OWN_MAX_AGE
-    and (own.v == A.Data.version or now - own.t < F.OWN_TTL)
+    and (own.v == A.Data.version or now - own.t < (ttl or F.OWN_TTL))
   if not (fresh or queued or combatDB) then
     queued = true
     if C_Timer and C_Timer.After then C_Timer.After(0, function() buildOwn(db, time()) end) else buildOwn(db, now) end
@@ -569,8 +576,8 @@ function F.OwnItemDrops(db, itemID, now)
   local o = ownMobs(db, now)
   return o and F.ItemDrops(o.mobs, itemID) or {}
 end
-function F.OwnMob(db, name, now)
-  local o = ownMobs(db, now)
+function F.OwnMob(db, name, now, ttl)
+  local o = ownMobs(db, now, ttl)
   return o and o.byName[name]
 end
 function F.OwnNode(db, name, now)
