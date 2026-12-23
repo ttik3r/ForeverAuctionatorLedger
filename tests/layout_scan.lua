@@ -91,7 +91,7 @@ end
 -- Don't exempt other labels on those rows (notably money), or names with no way to see the rest.
 local function tooltipName(fs, names)
   local text = plain(fs._text):match("^%s*(.-)%s*$")
-  local noQty = text:gsub("%s*\195\151%s*[%d,]+$", "")
+  local noQty = text:gsub("%s*\195\151%s*[%d,]+$", ""):gsub(" x[%d,]+$", "") -- a list's "× 3", Bags' "x3"
   local base = noQty:gsub(" %(ilvl %d+%)$", ""):gsub(" %(variant %d+%)$", "") -- Market.DisplayName's gear suffix
   local unsuffixed = base:match("^(.-) of .+$") -- random-suffix gear: the item's name, then "of the Owl"
   if not (names[text] or names[noQty] or names[base] or (unsuffixed and names[unsuffixed])) then return false end
@@ -125,10 +125,15 @@ local function namesFromData(PG)
   if A and A.Crafting and A.Crafting.AllRecipes and AHLEDGER_DB then
     for _, rec in pairs(A.Crafting.AllRecipes(AHLEDGER_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
   end
+  -- the mobs of the Classic drop data: Farming's Dropped by rows name them whole in their tooltip
+  local DS = A and A.DropSources
+  local drops = DS and DS.Data and DS.Data()
+  for _, m in ipairs(type(drops) == "table" and drops.mobs or {}) do names[m:match("^[^|]*")] = true end
   return names
 end
 -- The names a row may abbreviate because its tooltip names them: the items of the data and the saves, the characters
--- and other names in AHLEDGER_DB, cached recipes' products. The release engine reads the same (tests/release/engine/checks.lua).
+-- and other names in AHLEDGER_DB, cached recipes' products, the Classic drop data's mobs. The release engine reads the
+-- same (tests/release/engine/checks.lua).
 Scan.names = namesFromData
 
 local function controlItems(PG, roots)

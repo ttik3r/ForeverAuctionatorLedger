@@ -634,6 +634,29 @@ do
       check(how and tipText():find(how, 1, true), "Level up: a To learn row's tooltip should say how, got " .. tipText())
       lrow:GetScript("OnLeave")(lrow)
     end
+    -- FAL-555: a where too long for one line (a long vendor name, 840x498) wraps to a second line
+    -- and its row grows to hold it, rather than cutting it
+    do
+      local RS, lr1 = A.RecipeSources, lp.res and lp.res.learn and lp.res.learn[1]
+      check(lr1, "Level up: no To learn row to lengthen")
+      if lr1 then
+        local realGet, realText, how, item = RS.Get, RS.SourceText, lr1.how, lr1.recipeItem
+        RS.Get = function() return {} end
+        RS.SourceText = function() return "Sold by Archmage Ansirem Runeweaver's Apprentice, Kirin Tor Quartermaster (Alterac Mountains, Dalaran ruins) for 5s, +2 more" end
+        lr1.how, lr1.recipeItem = "vendor", item or 2589
+        win:SetSize(840, 498); PG.tick(0.05)
+        lp:Paint(); PG.tick(0.05); checkNoErrors("Level up long where")
+        local r1, r2 = lp.learnRows.items[1], lp.learnRows.items[2]
+        local sub = r1.sub
+        local lay = visible(sub) and PG.textLayout(sub, sub:GetWidth())
+        check(lay and not lay.cut and #lay.lines >= 2 and lay.h <= sub:GetHeight() + 0.5 and sub:GetBottom() >= r1:GetBottom() - 0.5,
+          "Level up: a long where should wrap whole inside its To learn row, got " .. tostring(lay and #lay.lines) .. " lines, cut "
+          .. tostring(lay and lay.cut))
+        check(not visible(r2) or r2:GetTop() <= r1:GetBottom() + 0.5, "Level up: the next To learn row should start below the grown one")
+        RS.Get, RS.SourceText, lr1.how, lr1.recipeItem = realGet, realText, how, item
+        win:SetSize(960, 588); PG.tick(0.05); lp:Paint(); PG.tick(0.05)
+      end
+    end
     -- the Recipes switch: known only, then the trainer's back
     click(menuEntry(openMenu(lp.waysButton, "Level up: Recipes"), "Only recipes I know"), "Level up: Only recipes I know")
     PG.tick(0.05); checkNoErrors("Level up known only")
@@ -1035,6 +1058,12 @@ do
     check(seen, "the mob we came from drops it")
     check(fp.mobHead.stats[1].label:GetText() == "LOOTED" and visibleTexts():find("BEST PER KILL", 1, true), "the item's figures show")
     local drow = rowWhere(function(d) return d.mob ~= nil and d.n ~= nil and d.mob.name == want.name end)
+    -- FAL-555: a Dropped by row names its mob whole on hover (a long name is cut in the narrow list)
+    if drow then
+      drow:GetScript("OnEnter")(drow)
+      local tip = tipText(); GameTooltip:Hide()
+      check(tip:find(want.name, 1, true), "a Dropped by row's tooltip should name the mob: " .. tip)
+    end
     click(drow, "mob row in the item's detail"); tickSeconds(0.2)
     check(fp.pick.kind == "mob" and fp.pick.name == want.name and fp.mobLoot.frame:IsShown(), "a mob row of an item picks the mob")
     -- Find loot: a search keeps the looted items whose name holds it
@@ -1082,6 +1111,14 @@ do
     local zoned = false
     for _, r in ipairs(fp.itemDrops.rows) do if r.classic and r.zone == "Stranglethorn Vale" then zoned = true end end
     check(zoned, "the Classic row carries its zone for a wide enough list")
+    local brow = rowWhere(function(d) return d.classic == true and d.name == "Crystal Spine Basilisk" end)
+    check(brow, "no Classic Dropped by row for Crystal Spine Basilisk")
+    if brow then
+      brow:GetScript("OnEnter")(brow)
+      local tip = tipText(); GameTooltip:Hide()
+      check(tip:find("Crystal Spine Basilisk", 1, true) and tip:find("Stranglethorn Vale", 1, true) and tip:find("Classic data", 1, true),
+        "a Classic Dropped by row's tooltip should name the mob, its zone and the source: " .. tip)
+    end
     -- a search that matches an item you looted lists it once, with your numbers, not under the Classic header
     fp.searchBox:SetText(q); tickSeconds(0.3)
     local dup = 0
@@ -2721,6 +2758,28 @@ do
       click(menuEntry(openMenu(ph.picker.frame, "date picker again"), entryText(event)), "pick a game event"); tickSeconds(0.2)
       check(sp.phasesMarker == event.id, "picking a game event does not compare around it")
       check(not ph.remove:IsEnabled(), "Remove is on for a game event")
+      -- FAL-555: an entry too long for the picker (the smallest window at the largest text) shows the date and its short
+      -- label; the menu keeps the whole entry, and it is back whole where it fits
+      local long
+      for _, m in ipairs(A.Phases.All(sset_, time())) do if m.short and (not long or #m.label > #long.label) then long = m end end
+      check(long, "Before & after: no date with a short label")
+      if long then
+        local pw, phh = win:GetSize()
+        local face = ph.picker.frame
+        local function fits() return (face.fs:GetUnboundedStringWidth() or 0) <= face.fs:GetWidth() + 0.5 end
+        local shortText = date("%Y-%m-%d", long.t) .. "  ·  " .. long.short
+        click(menuEntry(openMenu(face, "date picker (long entry)"), entryText(long)), "pick the long entry"); tickSeconds(0.2)
+        win:SetSize(1400, 900); tickSeconds(0.2)
+        check(face:GetText() == entryText(long) and fits(), "the picker should show a whole entry where it fits, got " .. tostring(face:GetText()))
+        win:SetSize(840, 498); A.UI.Skin.ApplyTextSize(4); tickSeconds(0.3)
+        check(face:GetText() == shortText and fits(), "a long entry in the smallest window at the largest text should show its short label, got "
+          .. tostring(face:GetText()))
+        check(menuEntry(openMenu(face, "date picker (narrow)"), entryText(long)), "the menu should keep the whole entry")
+        PG.closeMenu(); tickSeconds(0.1)
+        A.UI.Skin.ApplyTextSize(0); win:SetSize(1400, 900); tickSeconds(0.3)
+        check(face:GetText() == entryText(long), "the whole entry should come back where it fits, got " .. tostring(face:GetText()))
+        win:SetSize(pw, phh); tickSeconds(0.2)
+      end
     end
     -- Add date...: a mistake keeps the text and says what to fix; a good entry adds the date and picks it
     click(visibleButton("Add date..."), "Add date..."); tickSeconds(0.1)
@@ -17517,6 +17576,25 @@ do
     check(got[kind], "layout scan misses " .. kind)
   end
   bad:Hide()
+  -- FAL-555: a row may cut an item's name when its tooltip names the item, with its quantity as Bags writes it ("x3")
+  -- or as the lists do ("× 3") and with a random suffix; a frame without a tooltip may not
+  local names = { ["Elder's Boots of the Channeler"] = true }
+  local function cuts(host)
+    local n = 0
+    for _, f in ipairs(Scan.findings(PG, { host }, names, false)) do if f[1] == "truncated" then n = n + 1 end end
+    return n
+  end
+  local tipRow = CreateFrame("Button", nil, UIParent)
+  tipRow:SetSize(400, 100); tipRow:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -20)
+  tipRow:SetScript("OnEnter", function() end)
+  text(tipRow, "Elder's Boots of the Channeler x3", 10, 10, 60)
+  text(tipRow, "Elder's Boots of the Channeler \195\151 3", 10, 40, 60)
+  check(cuts(tipRow) == 0, "layout scan: an item name cut in a row with a tooltip is a finding")
+  tipRow:Hide()
+  local noTip = frame(400, 100, 20, 20)
+  text(noTip, "Elder's Boots of the Channeler x3", 10, 10, 60)
+  check(cuts(noTip) == 1, "layout scan: an item name cut where no tooltip names it is not a finding")
+  noTip:Hide()
   checkNoErrors("layout scan self-test")
 end
 
