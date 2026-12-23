@@ -1017,14 +1017,21 @@ function P.Finish(slow, inp)
   if inp.crates and inp.sinks then
     P.FromCrates(inp.crates, { sinks = inp.sinks, favorHeld = inp.favorHeld, haveOf = inp.haveOf, skip = bought, keep = take })
   end
+  if inp.stock then
+    for _, a in ipairs(P.FromStock(inp.stock, { now = inp.now, hours = inp.hours, cut = inp.cut, marketOf = inp.marketOf,
+      depositOf = inp.depositOf, counts = counts })) do take(a) end
+  end
   P.Rank(actions)
-  local caps = { gold = inp.gold, slots = inp.slots, share = num(inp.gold) and inp.gold * P.MAX_SHARE,
-    big = num(inp.gold) and inp.gold * P.BIG_SHARE }
+  -- the gold the shown vendor sales of held stock bring (FAL-688) funds the rest of the plan
+  local freed = 0
+  for _, a in ipairs(actions) do freed = freed + (a.frees or 0) end
+  local gold = num(inp.gold) and inp.gold + freed
+  local caps = { gold = gold, slots = inp.slots, share = gold and gold * P.MAX_SHARE, big = gold and gold * P.BIG_SHARE }
   local R = P.Fill(actions, caps)
   R.left.why = { gold = 0, share = 0, slots = 0 }
   for _, a in ipairs(R.rest) do R.left.why[a.blocked] = R.left.why[a.blocked] + 1 end
   R.actions, R.caps, R.dropped, R.small, R.noData, R.cheap = actions, caps, counts.dropped, small, counts.noData, counts.cheap
-  R.hidden, R.kinds = hidden, kinds
+  R.hidden, R.kinds, R.freed = hidden, kinds, freed
   return R
 end
 
@@ -1183,6 +1190,7 @@ function P.Refresh(db, now, opts)
     local M = A.Modules
     local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon, ah = ah,
       crafts = M.On("crafts") and opts.crafts and opts.crafts() or nil })
+    inp.stock = M.On("bags") and P.StockRows(db, now, char, ah) or nil
     return { inp = inp, slow = P.Slow(inp) }
   end)
   local inp = {}
