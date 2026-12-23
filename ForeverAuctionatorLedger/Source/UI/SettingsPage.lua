@@ -240,23 +240,12 @@ function Body:own(k, ctl, get)
   self.page.keys[k] = { self.section, self.tab, control = ctl, get = get, ptab = self.ptab, pro = self.records.pro }
 end
 -- The control just built claims the pending key (get: what it shows, for the Changed count and its reset arrow; cell:
--- a cell built next takes the key for its arrow). A copy on the Essentials tab (Body.replay) claims none: the key
--- stays its home row's.
+-- a cell built next takes the key for its arrow).
 local function claim(self, ctl, get, cell)
   if self.pending then
-    if not self.replay then self:own(self.pending, ctl, get) end
+    self:own(self.pending, ctl, get)
     if cell then self.claimed = self.pending end
     self.pending = nil
-  end
-end
--- A control's build call, kept when its pending key is one of the group's Essentials: that tab builds it again
--- (call.pro: it sits in a Goblinomics-only card or block).
-local function remember(self, method, ...)
-  local k = self.pending
-  if k and not self.replay and self.page.essential[k] then
-    local call = { ... }
-    call.method, call.n, call.pro = method, select("#", ...), self.records.pro
-    self.page.calls[k] = call
   end
 end
 local function gateControl(self, frame, enabled)
@@ -324,8 +313,8 @@ end
 -- A row's reset arrow in the gutter (for the key it claimed, unless Reset settings keeps it) and its hover area over
 -- the label (the tooltip; a right-click resets). A row without a label (a check) hovers its control instead.
 local function addExtras(self, c)
-  c.key, c.link = self.claimed, self.link
-  self.claimed, self.link = nil, nil
+  c.key = self.claimed
+  self.claimed = nil
   if c.key and not SE.ResetKeeps(c.key, false) then
     c.reset = S.IconButton(self.f, UI.RESET, 14, function() resetCell(self, c) end)
     c.reset:SetFrameLevel(self.f:GetFrameLevel() + 4)
@@ -347,7 +336,6 @@ local function addExtras(self, c)
     c.ctl:HookScript("OnLeave", hideTip)
     c.ctl:HookScript("OnMouseUp", function(_, btn) if btn == "RightButton" then resetCell(self, c) end end)
   end
-  if c.link then c.link:SetFrameLevel(self.f:GetFrameLevel() + 5) end -- above the hover area
 end
 
 -- Place the arrow and the hover area of a row whose label starts at x, y and that took h (0: hidden).
@@ -364,14 +352,12 @@ local function placeExtras(self, c, x, y, h)
     c.hit:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y)
     c.hit:SetSize(GUTTER + (c.lw or 40), math.max(1, h))
   end
-  if c.link then c.link:SetShown(h > 0) end
 end
 
 -- A cell's parts: lbl (the label; nil for a check, whose button holds it), ctl (the control at the right edge), sub
--- (a line under the label), link (an Essentials copy's way to its home tab), help (its tooltip text), key (the
--- settings key it claimed), reset (the arrow in the gutter), hit (the label's hover and right-click area) and the rule
--- under its line. place(c, x, y, cw) lays it out in a cell cw wide right of the gutter. wide: the cell takes a line of
--- its own (a setting whose label is a sentence).
+-- (a line under the label), help (its tooltip text), key (the settings key it claimed), reset (the arrow in the
+-- gutter), hit (the label's hover and right-click area) and the rule under its line. place(c, x, y, cw) lays it out in
+-- a cell cw wide right of the gutter. wide: the cell takes a line of its own (a setting whose label is a sentence).
 local function addCell(self, lbl, ctl, place, wide)
   local c = { lbl = lbl, ctl = ctl, rule = newRule(self) }
   addExtras(self, c)
@@ -390,22 +376,10 @@ local function ctlWidth(cw, max) return math.min(max, math.floor(cw * 0.45)) end
 -- the label's room in a cell cw wide whose control is ctlW wide
 local function labelWidth(cw, ctlW) return math.max(40, cw - SLOT - ctlW - 12) end
 
--- The height of what sits under a label (its sub line, its link to the home tab), 0 when nothing does.
-local function subText(c)
-  local t = c.sub and c.sub:GetText()
-  return t and t ~= ""
-end
+-- The height of the sub line under a label, 0 when there is none.
 local function subHeight(c)
-  local h = subText(c) and (math.ceil(c.sub:GetStringHeight() or 0) + 2) or 0
-  if c.link then h = h + math.ceil(c.link:GetHeight() or 0) + 2 end
-  return h
-end
-
--- An Essentials copy's link under the sub line, else under the label (anchor: what the label is).
-local function placeLink(c, anchor)
-  if not c.link then return end
-  c.link:ClearAllPoints()
-  c.link:SetPoint("TOPLEFT", subText(c) and c.sub or anchor, "BOTTOMLEFT", 0, -2)
+  local t = c.sub and c.sub:GetText()
+  return t and t ~= "" and (math.ceil(c.sub:GetStringHeight() or 0) + 2) or 0
 end
 
 -- Lay out a label-left, control-right cell: the control (ctlW by ctlH) at the right edge, the label and its sub line
@@ -422,7 +396,6 @@ local function placeCell(self, c, x, y, cw, ctlW, ctlH)
     c.sub:ClearAllPoints()
     c.sub:SetPoint("TOPLEFT", c.lbl, "BOTTOMLEFT", 0, -2)
   end
-  placeLink(c, c.lbl)
   local lh = math.ceil(c.lbl:GetStringHeight() or 0)
   local sh = subHeight(c)
   local lift = math.max(0, math.floor((ctlH - lh - sh) / 2))
@@ -458,7 +431,6 @@ end
 -- A check cell: the label on the left, the switch at the right; a click anywhere on the cell flips it. wide: as in
 -- addCell.
 function Body:check(label, get, set, enabled, wide, unindexed)
-  remember(self, "check", label, get, set, enabled, wide, unindexed)
   if not unindexed then self:index(label) end
   local cb = S.Check(self.f, label, function(c)
     c:SetChecked(not c:GetChecked())
@@ -481,17 +453,10 @@ function Body:check(label, get, set, enabled, wide, unindexed)
     -- re-measures the wrapped label too: a text size change can leave the height stale
     cb:SetLabel(label)
     local h = cb:GetHeight()
-    if c.sub or c.link then
-      local lw = labelWidth(cw, ctlWidth(cw, CTRL_W)) -- clear of the control column, as in placeCell
-      if c.sub then
-        c.sub:SetWidth(lw)
-        c.sub:ClearAllPoints()
-        c.sub:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h) -- under the button, not inside its padding
-      end
-      if c.link then
-        c.link:ClearAllPoints()
-        if subText(c) then placeLink(c) else c.link:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h) end
-      end
+    if c.sub then
+      c.sub:SetWidth(labelWidth(cw, ctlWidth(cw, CTRL_W))) -- clear of the control column, as in placeCell
+      c.sub:ClearAllPoints()
+      c.sub:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h) -- under the button, not inside its padding
       local sh = subHeight(c)
       if sh > 0 then h = h - 2 + sh end
     end
@@ -513,7 +478,6 @@ end
 -- A cell with a skin dropdown (a button that opens the menu) on the right. enabled: fn() -> false dims it, no clicks.
 -- wide: as in addCell, with a control up to twice as wide (choices too long for half a line).
 function Body:dropdown(text, items, get, set, fmt, enabled, wide)
-  remember(self, "dropdown", text, items, get, set, fmt, enabled, wide)
   local lbl = label(self, text)
   local base = type(items) == "function" and items or function() return items end
   -- A stored value outside the presets (a restore, a profile switch or an import brings one in, as does an older
@@ -584,7 +548,6 @@ local function field(parent, w, text)
 end
 
 function Body:number(text, get, set)
-  remember(self, "number", text, get, set)
   local lbl = label(self, text)
   local box = field(self.f, 70)
   claim(self, box, get, true)
@@ -607,7 +570,6 @@ end
 
 -- A cell with a text field on the right; set(text) runs on Enter or when the field loses focus. wide: as in addCell.
 function Body:textField(text, get, set, wide)
-  remember(self, "textField", text, get, set, wide)
   local lbl = label(self, text)
   local box = field(self.f, 150, true)
   claim(self, box, get, true)
@@ -631,7 +593,6 @@ end
 -- options = { {key=, label=}, ... }. shown (optional): fn() -> false hides the row (no height, no search hit) until a
 -- refresh finds it true.
 function Body:segments(text, options, get, set, shown)
-  remember(self, "segments", text, options, get, set, shown)
   local lbl = text and label(self, text)
   if lbl and shown then self.records[#self.records].shown = shown end
   local n, gap = #options, 4
@@ -663,11 +624,8 @@ function Body:segments(text, options, get, set, shown)
       lbl:ClearAllPoints() -- placed before it is measured (see placeCell)
       lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5)
       lh = math.ceil(lbl:GetStringHeight() or 0)
-      local ln = c.link and (math.ceil(c.link:GetHeight() or 0) + 2) or 0
-      c.lift = math.max(0, math.floor((rh - lh - ln) / 2))
+      c.lift = math.max(0, math.floor((rh - lh) / 2))
       lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5 - c.lift)
-      placeLink(c, lbl)
-      lh = lh + ln
     end
     local bw = math.floor((w - lx - gap * (n - 1)) / n)
     for i, b in ipairs(btns) do
@@ -801,7 +759,6 @@ end
 -- option is on, dim when it is off (offKey). options = { {key=, label=}, ... }. wide: as in addCell. help: its tooltip
 -- line (Body:help). Returns the button.
 function Body:cycle(text, options, get, set, offKey, wide, help)
-  remember(self, "cycle", text, options, get, set, offKey, wide, help)
   local n = #options
   self:index(text)
   local function index()
@@ -868,7 +825,7 @@ function Body:block(fill, o)
   local g = CreateFrame("Frame", nil, self.f)
   g:SetSize(DEFAULT_W, 1)
   local cb = newBody(g, self.page, self.section, self.tab, self.regs, self.records)
-  cb.parent, cb.ptab, cb.replay = self, self.ptab, self.replay
+  cb.parent, cb.ptab = self, self.ptab
   local blk = { frame = g, body = cb }
   function blk:setShown(on) g:SetShown(on) end
   self.kids = self.kids or {}
@@ -916,8 +873,8 @@ end
 -- The first line of a module's note: what it is, for its card's header.
 local function noteHead(note) return (note or ""):match("^[^\n]*") end
 
--- A small muted text button (gold while hovered): a card's Reset, an Essentials row's way to its home tab, the
--- Changed view's Open. Returns the button; b.fs is its text, b:SetLabel(text) changes it and its width.
+-- A small muted text button (gold while hovered): a card's Reset, the Changed view's Open. Returns the button; b.fs is
+-- its text, b:SetLabel(text) changes it and its width.
 local function linkButton(parent, text, onClick)
   local b = CreateFrame("Button", nil, parent)
   b.fs = S.Text(b, S.FONT_SMALL, "LEFT", C.muted)
@@ -1081,50 +1038,6 @@ function Body:feature(key, o)
   page.cards[key] = { frame = card, name = name, summary = sum, switch = sw, reset = reset, body = cb, def = def,
     rec = rec }
   return page.cards[key]
-end
-
--- A framed box in a section card's look with only a title (no switch, no summary): fill(body) builds its rows. The
--- Essentials tab is one. Returns the box's body.
-function Body:box(title, fill)
-  local card = CreateFrame("Frame", nil, self.f)
-  card:SetSize(DEFAULT_W, 40)
-  card.bg = card:CreateTexture(nil, "BACKGROUND")
-  card.bg:SetAllPoints()
-  S.SetColor(card.bg, C.hi, 0.04)
-  card.edge = S.Border(card, C.rowline)
-  local name = S.Text(card, S.FONT_NORMAL, "LEFT", C.gold)
-  name:SetWordWrap(true)
-  name:SetText(title)
-  local rule = card:CreateTexture(nil, "ARTWORK")
-  rule:SetHeight(1)
-  S.SetColor(rule, C.rowline)
-  local inner = CreateFrame("Frame", nil, card)
-  inner:SetSize(DEFAULT_W, 1)
-  local cb = newBody(inner, self.page, self.section, self.tab, self.regs, self.records)
-  cb.parent, cb.ptab, cb.replay = self, self.ptab, self.replay
-  fill(cb)
-  self:row(function(x, y, w)
-    card:ClearAllPoints()
-    card:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y)
-    card:SetWidth(w)
-    name:SetWidth(w - 2 * CARD_PAD)
-    name:ClearAllPoints()
-    name:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD, -8)
-    local headH = math.max(S.RowH(30), 8 + math.ceil(name:GetStringHeight() or 12) + 8)
-    rule:ClearAllPoints()
-    rule:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD, -headH)
-    rule:SetPoint("TOPRIGHT", card, "TOPRIGHT", -CARD_PAD, -headH)
-    inner:ClearAllPoints()
-    inner:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD, -(headH + 6))
-    inner:SetWidth(w - 2 * CARD_PAD)
-    cb.y0 = y - headH - 6
-    local bh = cb:relayout(w - 2 * CARD_PAD, (self.lead or 0) + x + CARD_PAD)
-    inner:SetHeight(math.max(1, bh))
-    local h = headH + 6 + bh + CARD_PAD
-    card:SetHeight(h)
-    return h + CARD_GAP
-  end)
-  return cb
 end
 
 -- A scrolling list of at most o.rows rows (no cap on the entries): o.rowH (a compact theme scales it, but never under
@@ -2351,13 +2264,9 @@ local function same(a, b, depth)
 end
 
 function UI.CreateSettingsPage(parent, ctx)
-  -- cards[key]: every section card (Body:feature); keys[k]: the control of settings key k; essential[k]: k is on its
-  -- group's Essentials tab; calls[k]: how its home control was built (the Essentials tab builds a copy from it)
+  -- cards[key]: every section card (Body:feature); keys[k]: the control of settings key k
   local page = { rows = {}, tabRows = {}, tabBtns = {}, secs = {}, regs = {}, keys = {}, ctx = ctx, cards = {},
-    essential = {}, calls = {}, onReset = {} } -- onReset[k]: what k's own control runs on a change, run after a reset too
-  for _, d in ipairs(SE.SECTIONS) do
-    for _, k in ipairs(d.essentials or {}) do page.essential[k] = true end
-  end
+    onReset = {} } -- onReset[k]: what k's own control runs on a change, run after a reset too
   -- Sections are built the first time one is shown (page.secs[key], Select), not with the page: the search index and
   -- the controls other code reaches into (LAZY_FIELDS) are what a section leaves on the page, so reading one of those
   -- builds the rest first. The index keeps the sections' order whatever order they were built in.
@@ -2521,7 +2430,6 @@ function UI.CreateSettingsPage(parent, ctx)
     page.rows[d.key] = makeRow(d)
     if d.tabs then
       local set = {}
-      if d.essentials then set[SE.ESSENTIALS] = makeTabRow(d.key, { key = SE.ESSENTIALS }) end
       for _, t in ipairs(d.tabs) do set[t.key] = makeTabRow(d.key, t) end
       page.tabRows[d.key] = set
     end
@@ -2608,10 +2516,7 @@ function UI.CreateSettingsPage(parent, ctx)
     if set then return set end
     set = {}
     local d = SE.SectionDef(section)
-    local all = {}
-    if d and d.essentials then all[1] = { key = SE.ESSENTIALS } end
-    for _, t in ipairs(d and d.tabs or {}) do all[#all + 1] = t end
-    for _, t in ipairs(all) do
+    for _, t in ipairs(d and d.tabs or {}) do
       set[t.key] = S.NavTab(right, SE.TabLabel(t), function() page:SelectTab(t.key) end)
       set[t.key]:Hide()
     end
@@ -2666,31 +2571,8 @@ function UI.CreateSettingsPage(parent, ctx)
 
   buildSections(function(key, builder) builders[key] = builder end, page)
 
-  -- The Essentials tab: a box with a copy of each Essentials row (its home control built again from page.calls; the
-  -- copy claims no key and stays out of the search index), a link under its label to the card it lives on. A copy dims
-  -- while its home card's module is off and hides with a Goblinomics-only home in Ledger mode.
-  local function buildEssentials(section, d, eb)
-    eb.replay = true
-    eb.records = {}
-    eb:box(L["Most used"], function(box)
-      for _, k in ipairs(d.essentials) do
-        local call, where = page.calls[k], SE.WHERE[k]
-        local home = call and where and SE.CardDef(section, where[2])
-        if home then
-          local blk = box:block(function(kb)
-            kb.pending = k
-            kb.link = linkButton(kb.f, SE.TabLabel(SE.TabDef(section, home.tab)), function() page:Open(section, home.key) end)
-            kb[call.method](kb, unpack(call, 1, call.n))
-          end)
-          if home.module then box:gate(blk, function() return not A.Modules.On(home.module) end) end
-          if call.pro then box:reg(function() blk:setShown(A.Mode.Pro()) end) end
-        end
-      end
-    end)
-  end
-
-  -- Builds one group, hidden: a view (frame and body) per tab, each holding its cards in the tab's order, then the
-  -- Essentials tab; About is one view. Select shows the open tab's view and lays it out.
+  -- Builds one group, hidden: a view (frame and body) per tab, each holding its cards in the tab's order; About is one
+  -- view. Select shows the open tab's view and lays it out.
   ensure = function(key)
     if rawget(page.secs, key) or not builders[key] or building == key then return end
     local outer = building
@@ -2722,10 +2604,6 @@ function UI.CreateSettingsPage(parent, ctx)
           local ok2, err2 = pcall(b.feature, b, card, specs[card])
           if not ok2 then logError("card " .. card, err2) end
         end
-      end
-      if d.essentials then
-        local ok3, err3 = pcall(buildEssentials, key, d, newView(SE.ESSENTIALS))
-        if not ok3 then logError("essentials " .. key, err3) end
       end
     else
       local ok, err = pcall(builders[key], newView(nil))
@@ -3190,7 +3068,7 @@ function UI.CreateSettingsPage(parent, ctx)
     self.refresh()
   end
 
-  -- Open a tab of the open group (Essentials too).
+  -- Open a tab of the open group.
   function page:SelectTab(key)
     self:ClearSearch()
     self:ShowChanged(false)

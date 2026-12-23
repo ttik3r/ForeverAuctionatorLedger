@@ -8565,10 +8565,21 @@ do
     check(sp.content:GetHeight() >= sp.secs[d.key].body:GetHeight(), "content shorter than section " .. d.key)
     local range = sp.scroll:GetVerticalScrollRange()
     if range > 0 then
-      local x, y = sp.scroll:GetCenter()
-      PG.wheel(x, PG.SH - y, -50)
+      -- the wheel over the page, not over a list inside it (a list with more rows than it shows scrolls itself)
+      local function pagePoint()
+        local x = sp.scroll:GetCenter()
+        for y = sp.scroll:GetTop() - 4, sp.scroll:GetBottom() + 4, -8 do
+          local f = PG.hit(x, y)
+          while f and not (f._onWheel or f._sb or (f._wheel and f._scripts.OnMouseWheel)) do f = f._parent end
+          if f == sp.scroll then return x, PG.SH - y end
+        end
+      end
+      local x, y = pagePoint()
+      check(x, d.key .. ": no point of the settings page takes the mouse wheel")
+      if x then PG.wheel(x, y, -50) end
       check(sp.scroll:GetVerticalScroll() > 0, d.key .. ": mouse wheel did not scroll the settings page")
-      PG.wheel(x, PG.SH - y, 100)
+      x, y = pagePoint()
+      if x then PG.wheel(x, y, 100) end
       check(sp.scroll:GetVerticalScroll() == 0, d.key .. ": mouse wheel did not scroll back")
     end
     -- every tab of the group opens on a click on its tree row (its cards are always open: the settings in them show,
@@ -9445,8 +9456,8 @@ do
   check(not FALDataImportFrame.merge:IsEnabled(), "import dialog accepts a bad string")
   FALExportFrame:Hide(); FALDataImportFrame:Hide()
 end
--- FAL-605: the grouped Settings page through real clicks: tabs (tree rows and band) and what is remembered, the Essentials
--- copies, a row's reset arrow and label tooltip, a card's Reset link, the counts, the chip and the Changed view
+-- FAL-605: the grouped Settings page through real clicks: tabs (tree rows and band) and what is remembered, a row's
+-- reset arrow and label tooltip, a card's Reset link, the counts, the chip and the Changed view
 do
   local sp = view.pages.settings
   local L = A.L
@@ -9525,7 +9536,7 @@ do
   do
     onSettings("selling")
     local tabs = SE.Tabs("selling")
-    check(#tabs >= 3 and tabs[1].key == SE.ESSENTIALS, "Selling should have Essentials first and two more tabs")
+    check(#tabs >= 2 and tabs[1].key == "ah", "Selling should open on At the Auction House and have another tab")
     for _, t in ipairs(tabs) do
       click(sp.tabRows.selling[t.key], "tree tab " .. t.key); tickSeconds(0.1)
       check(sp.tab == t.key and st().settingsTab == t.key and sp.secs.selling.views[t.key].body:IsShown(), "the tree row of tab " .. t.key .. " did not open it")
@@ -9546,91 +9557,6 @@ do
     check(sp.section == "selling" and sp.tab == last and st().settingsTab == last, "Settings did not come back on the tab it was left on")
     click(sp.rows.mail, "Mail row"); tickSeconds(0.1)
     check(sp.section == "mail" and sp.tab == SE.TabKey("mail") and st().settingsSection == "mail", "another group should open at its first tab")
-  end
-
-  -- (b) Essentials: a copy of each key on its group's Essentials tab, linked to the home row
-  do
-    local TEXT = { verdictMargin = "37", dealMinProfit = "5g" }
-    for _, d in ipairs(SE.SECTIONS) do
-      if d.essentials then
-        local g = d.key
-        onSettings(g)
-        click(sp.tabRows[g][SE.ESSENTIALS], "Essentials of " .. g); tickSeconds(0.2)
-        check(sp.tab == SE.ESSENTIALS and visibleTexts():find("Most used", 1, true), g .. ": the Essentials tab lacks its Most used box")
-        local body = sp.secs[g].views[SE.ESSENTIALS].body
-        local want = {}
-        for _, k in ipairs(d.essentials) do
-          local def = SE.WHERE[k] and SE.CardDef(g, SE.WHERE[k][2])
-          check(def, g .. ": essential " .. k .. " has no home card")
-          if def then want[plain(SE.TabLabel(SE.TabDef(g, def.tab)))] = true end
-        end
-        local links = {}
-        eachDesc(body, function(f)
-          if f._cname == "Button" and f.fs and not f._fs and not f.box and f:IsVisible() and want[f.fs:GetText() or ""] then links[#links + 1] = f end
-        end)
-        table.sort(links, function(a, b) return select(2, a:GetCenter()) > select(2, b:GetCenter()) end)
-        check(#links == #d.essentials, g .. ": the Essentials tab shows " .. #links .. " copies, not " .. #d.essentials)
-        for i, k in ipairs(d.essentials) do
-          local link, home = links[i], sp.keys[k]
-          check(link and home and home.control, g .. ": essential " .. k .. " has no copy or no home row")
-          if link and home and home.control then
-            local ctl = home.control
-            local off = ctl.IsEnabled and not ctl:IsEnabled()
-            local kind = (ctl.box and ctl.tick) and "check" or ctl.edit and "field" or "button"
-            local best, bd
-            eachDesc(body, function(f)
-              if f == link or not f:IsVisible() then return end
-              local ok
-              if kind == "check" then ok = f.box and f.tick
-              elseif kind == "field" then ok = f.edit
-              elseif k == "textSize" then ok = f._cname == "Button" and txt(f) == L["Large"]
-              else ok = f._cname == "Button" and not f.box and f._fs and txt(f) and txt(f) ~= L["Large"] and txt(f) ~= L["Small"] and txt(f) ~= L["Smaller"] and txt(f) ~= L["Normal"] end
-              if ok then
-                local dy = math.abs(select(2, f:GetCenter()) - select(2, link:GetCenter()))
-                if not bd or dy < bd then best, bd = f, dy end
-              end
-            end)
-            check(best and bd < 40, g .. ": essential " .. k .. " has no control beside its link")
-            if best and bd < 40 and off then
-              check(not best:IsEnabled(), g .. "/" .. k .. ": the copy is live while its home row is greyed")
-            elseif best and bd < 40 then
-              local saved = snap(k)
-              local before = st()[k]
-              local tick = ""
-              if kind == "check" then
-                check(best:GetChecked() == ctl:GetChecked(), g .. "/" .. k .. ": the copy does not show the home row's state")
-                click(reveal(sp, best), "copy of " .. k)
-              elseif kind == "field" then
-                check(best.edit:GetText() == ctl.edit:GetText(), g .. "/" .. k .. ": the copy does not show the home row's value")
-                click(reveal(sp, best.edit), "copy field of " .. k); best.edit:SetText("")
-                for ch in TEXT[k]:gmatch(".") do PG.char(ch) end
-                PG.key("Enter")
-              elseif k == "textSize" then
-                click(reveal(sp, best), "copy of " .. k)
-              else
-                check(txt(best) == txt(ctl), g .. "/" .. k .. ": the copy does not show the home row's choice (" .. tostring(txt(best)) .. " / " .. tostring(txt(ctl)) .. ")")
-                local entries = openMenu(reveal(sp, best), "copy of " .. k)
-                local cur = txt(best)
-                for _, e in ipairs(entries) do
-                  if e.txt:GetText() ~= cur and e:IsEnabled() ~= false then click(e, "choice " .. tostring(e.txt:GetText())); break end
-                end
-              end
-              tickSeconds(0.3); checkNoErrors("essential " .. k)
-              check(st()[k] ~= before, g .. "/" .. k .. ": changing the copy did not change the setting")
-              -- its link opens the home tab with the card on screen, and the home row shows the change
-              local where = SE.WHERE[k]
-              click(reveal(sp, link), "link of " .. k); tickSeconds(0.3)
-              local def = SE.CardDef(g, where[2])
-              check(sp.section == g and sp.tab == def.tab and inSettingsScroll(sp.cards[where[2]].name), g .. "/" .. k .. ": the link did not open " .. SE.Place(g, where[2]) .. " with the card on screen")
-              if kind == "check" then check(ctl:GetChecked() == best:GetChecked(), g .. "/" .. k .. ": the home row does not show the change")
-              elseif kind == "field" then check(ctl.edit:GetText() == best.edit:GetText() and ctl.edit:GetText() ~= "", g .. "/" .. k .. ": the home row does not show the typed value") end
-              restore(saved)
-              onSettings(g); click(sp.tabRows[g][SE.ESSENTIALS], "Essentials of " .. g); tickSeconds(0.2)
-            end
-          end
-        end
-      end
-    end
   end
 
   -- (c) a row's reset arrow and label tooltip
