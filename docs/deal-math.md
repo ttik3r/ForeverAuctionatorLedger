@@ -243,6 +243,8 @@ older half 250 picks, 78% made money, 148g (109g at 5, 74%), return on gold paid
 84%, 105g at a 29% return, mostly thin recipes, patterns and gear; one recipe made 61g of it, and without the three best
 the rest still made 23g. The 11 it pushes past the 50 a day made 0.14g. At 1 and 5 scanned days ahead the same: 247g
 against 176g and 283g against 230g, made money 71% and 82% against 70% and 80%. 4 was no better than 5 at 1 day ahead.
+With FAL-670 it made more on 12 of 13 replayed days (the 13th: 3g less), 369g against 264g, and the same at 200 picks
+a day (370g against 264g).
 
 **Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
