@@ -89,6 +89,13 @@ return function(A, eq, fresh, NOW)
   eq(r.best, "ah", "216 units into 16000 listed still sell: AH"); eq(r.stackShare > V.SURE_CHANCE, true, "share " .. r.stackShare)
   eq(V.Compute(silkWith({ confidence = "medium" })).best, "vendor", "medium confidence keeps the margin")
   eq(V.Compute(silkWith({ chance = 0.9 })).best, "vendor", "a 90% chance keeps the margin")
+  -- a stale record (no activity in SellChance.STALE_DAYS) that proved itself keeps its sure sale; an unproven one does not
+  eq(V.Compute(silkWith({ confidence = "stale", proven = true })).best, "ah", "stale but proven (431 sold): still sure")
+  eq(V.Compute(silkWith({ confidence = "stale" })).best, "vendor", "stale and unproven keeps the margin")
+  local SC = A.SellChance
+  eq(SC.Proven({ sold = SC.HIGH_SOLD, hours = SC.HIGH_HOURS }), true, "high-confidence evidence is proof")
+  eq(SC.Proven({ sold = SC.HIGH_SOLD - 1, hours = 500 }), false, "under HIGH_SOLD sold: not proven")
+  eq(SC.Proven({ sold = 400, hours = SC.HIGH_HOURS - 1 }), false, "under HIGH_HOURS posted: not proven")
   eq(V.Compute(silkWith({ noData = true })).best, "vendor", "the no-data prior is never sure")
   r = V.Compute(silkWith({ chance = 0.96, stack = 400, stackChance = true, listed = 0 }))
   eq(r.stackShare < V.SURE_CHANCE and r.best, "vendor", "a stack the market won't take keeps the margin: share " .. r.stackShare)

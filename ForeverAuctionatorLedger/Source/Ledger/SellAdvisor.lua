@@ -441,7 +441,8 @@ function SA.Evaluate(item, ctx)
   local r = V.Compute({ market = value and value.value, current = current, mad = mad, priceNow = vs.priceNow,
     vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
-    confidence = c.confidence, hours = c.horizon, noData = c.noData, cut = ctx.cut, margin = vs.margin, deMargin = vs.deMargin,
+    confidence = c.confidence, proven = A.SellChance.Proven(c) or nil, hours = c.horizon, noData = c.noData, cut = ctx.cut,
+    margin = vs.margin, deMargin = vs.deMargin,
     relist = vs.relist, stack = item.count, stackChance = vs.stackChance, listed = listed, junk = junk or nil })
   if r then
     r.canDE, r.duration = canDE, duration
