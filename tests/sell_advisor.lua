@@ -78,6 +78,24 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
   eq(V.Compute(with({ vendor = 950, junk = true, margin = 0.25 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
   eq(V.Compute(with({ vendor = false, margin = 0.25 })).best, "ah", "no vendor: no margin to beat")
+  -- FAL-700: a sure sale (high confidence, chance and stack share at least V.SURE_CHANCE) needs no margin.
+  -- Silk Cloth: about 180c net on the AH against the vendor's 150, 20% over it, under the 25% margin
+  local silk = { chance = 0.998, confidence = "high", market = 190, cut = 0.05, deposit = 90, vendor = 150, margin = 0.25 }
+  local function silkWith(t) local o = {}; for k, x in pairs(silk) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
+  r = V.Compute(silk)
+  eq(r.best, "ah", "a sure sale 20% over the vendor beats it under a 25% margin"); eq(r.sure, true, "marked sure")
+  eq(r.gate, 0, "a sure sale is held to no margin"); eq(r.ahHeld, nil, "nothing held")
+  r = V.Compute(silkWith({ stack = 216, stackChance = true, listed = 16000 }))
+  eq(r.best, "ah", "216 units into 16000 listed still sell: AH"); eq(r.stackShare > V.SURE_CHANCE, true, "share " .. r.stackShare)
+  eq(V.Compute(silkWith({ confidence = "medium" })).best, "vendor", "medium confidence keeps the margin")
+  eq(V.Compute(silkWith({ chance = 0.9 })).best, "vendor", "a 90% chance keeps the margin")
+  eq(V.Compute(silkWith({ noData = true })).best, "vendor", "the no-data prior is never sure")
+  r = V.Compute(silkWith({ chance = 0.96, stack = 400, stackChance = true, listed = 0 }))
+  eq(r.stackShare < V.SURE_CHANCE and r.best, "vendor", "a stack the market won't take keeps the margin: share " .. r.stackShare)
+  eq(V.Compute(silkWith({ junk = true })).best, "vendor", "junk stays vendor when sure")
+  eq(V.Compute(silkWith({ vendor = 185 })).best, "vendor", "a sure sale still has to net more than the vendor")
+  r = V.Compute(silkWith({ market = 100, de = 170, canDE = true, deMargin = true }))
+  eq(r.deHeld and r.deHeld.why, "margin", "disenchant keeps its margin: the sure sale is the AH's")
   -- the wait mark needs the same margin, and never marks junk
   wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, margin = 0.2 })
   eq(wv.gate, 0.2, "the wait mark reads the verdict's margin")

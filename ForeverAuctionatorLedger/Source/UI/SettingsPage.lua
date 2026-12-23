@@ -1506,7 +1506,7 @@ local function buildSections(add, page)
             if v == A.Verdict.DEFAULT_MARGIN then v = nil end
             if v ~= st().verdictMargin then st().verdictMargin = v; A.Data.Changed() end
           end)
-        o:sub(L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."])
+        o:sub(L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. An item that almost surely sells (95% or more, high confidence) needs no margin. 0% turns the margin off: the AH wins whenever it pays even a copper more."])
         onCheck("verdictDEMargin", L["Disenchant needs the same margin"],
           L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."])
         onCheck("verdictPriceNow", L["Price the AH at today's listings"],

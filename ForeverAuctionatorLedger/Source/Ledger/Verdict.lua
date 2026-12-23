@@ -19,6 +19,8 @@
 -- Held back: the AH, and DE with `deMargin`, beat the vendor only at a net of vendor x (1 + margin) or more (FAL-603;
 -- settings.verdictMargin, V.Settings), and the AH never for junk (grey items, and white gear, you never sold: their AH
 -- price is what sellers ask, not what buyers pay). A held way is out of the ranking: neither best nor runner.
+-- Sure sale (FAL-700): the margin is there for sales that may not happen, so the AH needs none when the chance is high
+-- confidence and at least V.SURE_CHANCE, for the stack too (its share expected to sell): it wins whenever it nets more.
 local A = FAL
 local V = {}
 A.Verdict = V
@@ -30,6 +32,7 @@ V.DURATION_MULT = A.Util.DEPOSIT_MULT -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
 V.DEFAULT_MARGIN = 25 -- percent: the AH (and DE) must net this much more than the vendor to beat it
+V.SURE_CHANCE = 0.95 -- a high-confidence chance (and stack share) at least this is a sure sale: the AH needs no margin
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
 
 -- The verdict's settings (db.settings; nil = the default, only non-defaults are stored) as the options of one pass:
@@ -126,7 +129,8 @@ end
 -- AH for the stack model; nil = 0), junk (true: the vendor beats the AH whatever it nets) }.
 -- Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
---   chance, confidence, hours, noData, lossExpected (the AH's deposit loss per unit), gate (the input margin), relist (true:
+--   chance, confidence, hours, noData, lossExpected (the AH's deposit loss per unit), gate (the margin the AH had to beat:
+--   the input margin, 0 for a sure sale), sure (true: a sure sale, see above), relist (true:
 --   the relist loss applied), stackShare (the stack model's share of units expected to sell; nil when not applied), junk,
 --   ahHeld = { net (AH net), gain (AH net - vendor net), why ("junk" | "margin") } when the AH nets more than the vendor but
 --   is held back, deHeld = { net, gain, why = "margin" } likewise for DE (both are out of the ranking: neither best nor
@@ -169,9 +173,12 @@ function V.Compute(inp)
   end
   local ahHeld, deHeld
   local ah, vendor, de = opts.ah, opts.vendor, opts.de
+  local sure = ah and inp.confidence == "high" and not inp.noData and chance >= V.SURE_CHANCE
+    and (share or 1) >= V.SURE_CHANCE or nil
+  local gate = sure and 0 or margin
   if vendor then
-    local need = vendor.net * (1 + margin) - EPS -- a net under it does not beat the vendor
-    if ah and ah.net > vendor.net and (inp.junk or ah.net < need) then
+    local need = vendor.net * (1 + margin) - EPS -- DE's bar with deMargin: a net under it does not beat the vendor
+    if ah and ah.net > vendor.net and (inp.junk or ah.net < vendor.net * (1 + gate) - EPS) then
       ah.eligible = false
       ahHeld = { net = ah.net, gain = ah.net - vendor.net, why = inp.junk and "junk" or "margin" }
     end
@@ -191,7 +198,7 @@ function V.Compute(inp)
   if not best then return nil end
   return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
-    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, gate = margin,
+    confidence = inp.confidence, hours = inp.hours, noData = inp.noData or nil, lossExpected = loss, gate = gate, sure = sure,
     relist = relist or nil, stackShare = share, junk = inp.junk or nil, ahHeld = ahHeld, deHeld = deHeld, options = opts }
 end
 

@@ -3614,7 +3614,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["AH must beat vendor by"] = "拍賣場至少比商人多"
   L["AH would net %s, under your margin"] = "拍賣場可得 %s，低於你的差額要求"
   L["Disenchant would net %s, under your margin"] = "分解可得 %s，低於你的差額要求"
-  L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."] = "扣除手續費和保證金後，拍賣場所得須比商人多出這個百分比，否則建議賣給商人。0% 表示不設門檻：拍賣場哪怕只多 1 銅幣也建議拍賣場。"
+  L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. An item that almost surely sells (95% or more, high confidence) needs no margin. 0% turns the margin off: the AH wins whenever it pays even a copper more."] = "扣除手續費和保證金後，拍賣場所得須比商人多出這個百分比，否則建議賣給商人。幾乎必定賣出的物品（95% 以上，高可信度）不設門檻。0% 表示不設門檻：拍賣場哪怕只多 1 銅幣也建議拍賣場。"
   L["Disenchant needs the same margin"] = "分解也要滿足同樣的差額"
   L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."] = "分解同樣要比商人多出該百分比。關閉：只要分解所得更多就建議分解。"
   L["Price the AH at today's listings"] = "按今天的拍賣場上架估價"
