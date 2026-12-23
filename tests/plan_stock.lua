@@ -17,6 +17,9 @@ return function(A, eq, fresh, NOW)
     [409] = { ok = true, demand = 1, listed = 0, hours = 168 },
     [410] = { ok = true, demand = 1, listed = 0, hours = 168 },
     [411] = { ok = true, demand = 10, listed = 0, hours = 48 },
+    [416] = { ok = true, demand = 1e6, listed = 0, hours = 48 },
+    [417] = { ok = true, demand = 1e6, listed = 0, hours = 48 },
+    [418] = { ok = true, demand = 1e6, listed = 0, hours = 48 },
   }
   local function ctx(counts)
     return { now = NOW, hours = 48, cut = 0.05, counts = counts, marketOf = function(id) return markets[id] end,
@@ -37,12 +40,17 @@ return function(A, eq, fresh, NOW)
     { itemID = 409, itemName = "Slow", qty = 10, acquired = NOW - 8 * DAY, verdict = verdict("ah", 30000, 20000) },
     { itemID = 410, itemName = "Week", qty = 1, acquired = NOW - 3 * DAY, verdict = verdict("ah", 30000, 100) },
     { itemID = 411, itemName = "Two days", qty = 1, acquired = NOW - 3 * DAY, verdict = verdict("ah", 30000, 100) },
+    { itemID = 416, itemName = "Came back", qty = 2, back = true, verdict = verdict("ah", 30000, 100) },
+    { itemID = 417, itemName = "Alt mail", qty = 2, mail = 2, verdict = verdict("ah", 30000, 100) },
+    { itemID = 418, itemName = "Some mail", qty = 3, mail = 1, verdict = verdict("ah", 30000, 100) },
   }
   local out = P.FromStock(rows, ctx(counts))
   local junk = byID(out, 401)
   eq(junk and junk.kind, "stock", "vendor verdict: a stock action")
   eq(junk and junk.way, "vendor", "vendor verdict: sell it to a vendor")
   eq(junk and junk.label, A.L["Sell to a vendor"], "the action names what to do")
+  eq(junk and junk.why, A.L["A vendor pays %s: more than the AH nets after its cut and deposit risk"]:format(U.CoinsShort(2000)),
+    "the AH nets less: the why says so")
   eq(junk and junk.qty, 4, "every held unit"); eq(junk and junk.gold, 0, "selling costs nothing")
   eq(junk and junk.frees, 2000, "frees 4 x 5s"); eq(junk and junk.net, 2000, "its net is the vendor's pay")
   eq(junk and junk.target.kind, "bags", "opens the Bags page"); eq(junk and junk.target.itemID, 401, "on the item")
@@ -50,8 +58,14 @@ return function(A, eq, fresh, NOW)
   eq(loser and loser.way, "vendor", "AH verdict on the stop list: sell it to a vendor")
   eq(loser and loser.frees, 600, "frees 2 x 3s"); eq(has(loser and loser.why, "deposits lost exceed profit"), true, "the why names the stop reason")
   local stale = byID(out, 403)
-  eq(stale and stale.way, "relist", "AH verdict, no purchase, craft or loot in its window: relist")
-  eq(stale and stale.label, A.L["Relist"], "named Relist")
+  eq(stale and stale.way, "relist", "AH verdict, no purchase, craft or loot in its window: post it")
+  eq(stale and stale.label, A.L["List"], "never back from the AH: named List")
+  eq(byID(out, 416) and byID(out, 416).label, A.L["Relist"], "an auction of it came back: named Relist")
+  local alt = byID(out, 417)
+  eq(alt and alt.label, A.L["List"], "mail from an alt: List")
+  eq(alt and has(alt.why, "2 in the mail") and not has(alt.why, "window"), true, "all in the mail: no window claim: " .. tostring(alt and alt.why))
+  local some = byID(out, 418)
+  eq(some and has(some.why, "1 in the mail") and has(some.why, "2 days"), true, "some in the mail: both: " .. tostring(some and some.why))
   eq(stale and stale.qty, 3, "a deep market takes every unit"); eq(stale and stale.price, 30000, "at the Bags page's AH price")
   eq(stale and stale.hours, 48, "within the item's window"); eq(stale and stale.gold, 300, "the deposits are the gold it needs")
   eq(stale and stale.profit, 3 * 28500, "3 sales after the 5% cut"); eq(stale and stale.frees, nil, "a relist frees nothing now")
@@ -69,6 +83,19 @@ return function(A, eq, fresh, NOW)
   eq(A.DealMath.EV(1, p, 28500, 20000, 100, 7) <= 0, true, "the next unit is worth more vendored")
   eq(byID(out, 410), nil, "3 days into a week's window: not stale")
   eq(byID(out, 411) and byID(out, 411).way, "relist", "3 days past a 2-day window: stale")
+
+  -- ## Why a vendor: the verdict's own reason
+  local held = verdict("vendor", 190, 150)
+  held.ahHeld, held.gate = { net = 170.4, gain = 20.4, why = "margin" }, 0.25
+  local junky = verdict("vendor", 900, 10)
+  junky.ahHeld = { net = 850, gain = 840, why = "junk" }
+  out = P.FromStock({ { itemID = 420, qty = 10, verdict = held }, { itemID = 421, qty = 1, verdict = junky },
+    { itemID = 422, qty = 1, verdict = verdict("vendor", nil, 40) } }, ctx({}))
+  eq(byID(out, 420) and byID(out, 420).why, A.L["A vendor pays %s · the AH would net %s each, under your %s margin"]:format(
+    U.CoinsShort(1500), U.CoinsShort(170), "25%"), "held by the margin: the why names it, not deposits")
+  eq(byID(out, 421) and byID(out, 421).why, A.L["A vendor pays %s · you never sold one on the AH"]:format(U.CoinsShort(10)),
+    "held as junk: the why names it")
+  eq(byID(out, 422) and byID(out, 422).why, A.L["A vendor pays %s"]:format(U.CoinsShort(40)), "no AH price: the vendor's pay alone")
 
   -- ## Finish: gold a Vendor action frees funds later actions
   local craft
@@ -105,8 +132,8 @@ return function(A, eq, fresh, NOW)
   fresh()
   local db = A.DB.Get()
   local me = U.Char()
-  db.inv[me] = { bags = { [401] = 4, [402] = 2, [403] = 3, [412] = 5, [413] = 1 }, bank = { [403] = 2 }, mail = { [414] = 1 },
-    bound = { bags = { [412] = 5 } }, t = { bags = NOW, bank = NOW, mail = NOW } }
+  db.inv[me] = { bags = { [401] = 4, [402] = 2, [403] = 3, [412] = 5, [413] = 1 }, bank = { [403] = 2 },
+    mail = { [414] = 1, [416] = 2, [403] = 1 }, bound = { bags = { [412] = 5 } }, t = { bags = NOW, bank = NOW, mail = NOW } }
   db.inv["Alt-Realm"] = { bags = { [401] = 9, [415] = 3 }, t = { bags = NOW } }
   A.Kept.Set(db, 413, true, NOW)
   A.IgnoredItems.Set(db, 414, true)
@@ -131,11 +158,14 @@ return function(A, eq, fresh, NOW)
   eq(got[401] and got[401].verdict.best, "vendor", "the Bags page's verdict rides along")
   eq(got[402] and got[402].stop, A.Results.StopList(db, NOW).byID[402], "the Results stop reason")
   eq(got[402] and got[402].stop ~= nil, true, "the losing item is on the stop list")
-  eq(got[403] and got[403].qty, 5, "bags and bank together"); eq(got[403] and got[403].listed, 2, "your units on the AH ahead")
+  eq(got[403] and got[403].qty, 6, "bags, bank and mail together"); eq(got[403] and got[403].listed, 2, "your units on the AH ahead")
+  eq(got[403] and got[403].mail, 1, "the units in the mail"); eq(got[401] and got[401].mail, nil, "none in the mail: nil")
+  eq(got[416] and got[416].mail, 2, "an item only in the mail"); eq(got[403] and got[403].back, nil, "never back from the AH")
+  eq(got[402] and got[402].back, true, "expired 2 days ago: back from the AH")
   eq(got[403] and got[403].acquired, nil, "bought 10 days ago: past any window")
   eq(got[412], nil, "bound units cannot be sold"); eq(got[413], nil, "kept items never show")
   eq(got[414], nil, "ignored items never show"); eq(got[415], nil, "an alt's bags are not this character's gold")
-  eq(calls[403] and calls[403].count, 5, "evaluated for the units held"); eq(calls[403] and calls[403].ah, "faction", "at the plan's AH")
+  eq(calls[403] and calls[403].count, 6, "evaluated for the units held"); eq(calls[403] and calls[403].ah, "faction", "at the plan's AH")
 
   -- ## Refresh: the feed rides the plan
   db.settings.planInvest = nil

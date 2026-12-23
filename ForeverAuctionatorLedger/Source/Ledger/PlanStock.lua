@@ -29,16 +29,29 @@ local function acquired(db, char, start, now)
   return out
 end
 
--- The held stock of char as P.FromStock rows: { itemID, itemName, qty, listed, acquired, verdict, stop } for each item with
--- free units in char's bags, bank and mail (bound units and random-suffix versions left out). Kept, ignored, tool,
--- Polestar, quest and SkillUp-held units never show. verdict is SellAdvisor.Evaluate at ah for the units held (the Bags
--- page's verdict), stop the Results stop reason, listed your units on the AH ahead of them (any character), acquired the
--- newest purchase, craft or loot by char in the last P.WINDOW_MAX_DAYS days (nil: none).
+-- Item id -> true for each item an auction of char's expired or was cancelled since start: units back from the AH.
+local function returned(db, char, start)
+  local out = {}
+  for _, r in ipairs(A.Archive.View(db, start).failures or {}) do
+    if r.char == char and (num(r.t) or 0) >= start then
+      local id = r.itemID or U.ItemIDFromLink(r.link)
+      if id then out[id] = true end
+    end
+  end
+  return out
+end
+
+-- The held stock of char as P.FromStock rows: { itemID, itemName, qty, mail, back, listed, acquired, verdict, stop } for
+-- each item with free units in char's bags, bank and mail (bound units and random-suffix versions left out). Kept,
+-- ignored, tool, Polestar, quest and SkillUp-held units never show. verdict is SellAdvisor.Evaluate at ah for the units
+-- held (the Bags page's verdict), stop the Results stop reason, mail the units of qty in the mailbox (nil: none), back
+-- true when an auction of it by char expired or was cancelled in the last P.WINDOW_MAX_DAYS days, listed your units on
+-- the AH ahead of them (any character), acquired the newest purchase, craft or loot by char in those days (nil: none).
 function P.StockRows(db, now, char, ah)
   local inv = db.inv and db.inv[char]
   if type(inv) ~= "table" then return {} end
   local I, SA = A.Inventory, A.SellAdvisor
-  local free = {}
+  local free, inMail = {}, {}
   for _, loc in ipairs({ "bags", "bank", "mail" }) do
     local held = inv[loc]
     if type(held) == "table" then
@@ -46,7 +59,10 @@ function P.StockRows(db, now, char, ah)
       for id, n in pairs(held) do
         local f = (num(n) or 0) - (num(bound[id]) or 0)
         for _, v in pairs(vers[id] or {}) do f = f - (num(v) or 0) end
-        if type(id) == "number" and f > 0 then free[id] = (free[id] or 0) + f end
+        if type(id) == "number" and f > 0 then
+          free[id] = (free[id] or 0) + f
+          if loc == "mail" then inMail[id] = (inMail[id] or 0) + f end
+        end
       end
     end
   end
@@ -57,6 +73,7 @@ function P.StockRows(db, now, char, ah)
   end
   local stop = A.Results.StopList(db, now).byID
   local newest = acquired(db, char, now - P.WINDOW_MAX_DAYS * DAY, now)
+  local back = returned(db, char, now - P.WINDOW_MAX_DAYS * DAY)
   local ctx = SA.Context(db, now, ah)
   local ids = {}
   for id in pairs(free) do ids[#ids + 1] = id end
@@ -73,8 +90,9 @@ function P.StockRows(db, now, char, ah)
         it.count, it.noAH = n, p.noAH
         local ok, v = pcall(SA.Evaluate, it, ctx)
         if ok and v then
-          out[#out + 1] = { itemID = id, itemName = name, qty = n, listed = listed[id] or 0, acquired = newest[id],
-            verdict = v, stop = stop[id] }
+          local mail = math.min(inMail[id] or 0, n)
+          out[#out + 1] = { itemID = id, itemName = name, qty = n, mail = mail > 0 and mail or nil, back = back[id],
+            listed = listed[id] or 0, acquired = newest[id], verdict = v, stop = stop[id] }
         end
       end
     end
@@ -91,8 +109,10 @@ local function vendorAction(r, vendor, whyIn)
     why = whyIn(L), whyEn = whyIn(A.EN) }
 end
 
--- The relist of row r at its verdict's AH price, or nil: the units that beat the vendor, one by one after your units
--- on the AH (r.listed); nil (counted once in ctx.counts.noData) when the market cannot be trusted.
+-- The post of row r at its verdict's AH price, or nil: the units that beat the vendor, one by one after your units
+-- on the AH (r.listed); nil (counted once in ctx.counts.noData) when the market cannot be trusted. Named Relist when
+-- units came back from the AH (r.back), else List; the why names the units in the mail, and leaves out the selling
+-- window when every unit is there (mail from an alt has no date in the ledger).
 local function relistAction(r, v, ctx, hours)
   local id = r.itemID
   local m = ctx.marketOf and ctx.marketOf(id)
@@ -117,11 +137,20 @@ local function relistAction(r, v, ctx, hours)
   end
   if n == 0 then return nil end
   local chance, deposit = sold / n, math.floor(dep * n + 0.5)
+  local mail = r.mail
   local function whyIn(L)
+    local demand = m.demand < 10 and string.format("%.1f", m.demand) or tostring(math.floor(m.demand + 0.5))
+    if mail and mail >= r.qty then
+      return L["%d in the mail · post at %s · the market takes %s a day"]:format(mail, U.CoinsShort(price), demand)
+    elseif mail then
+      return L["Past its %s selling window · %d in the mail · post at %s · the market takes %s a day"]:format(
+        P.WindowLabel(hours, L), mail, U.CoinsShort(price), demand)
+    end
     return L["Past its %s selling window · post at %s · the market takes %s a day"]:format(P.WindowLabel(hours, L),
-      U.CoinsShort(price), m.demand < 10 and string.format("%.1f", m.demand) or tostring(math.floor(m.demand + 0.5)))
+      U.CoinsShort(price), demand)
   end
-  local a = { kind = "stock", way = "relist", label = L["Relist"], labelEn = "Relist", itemID = id, itemName = r.itemName,
+  local labelEn = r.back and "Relist" or "List"
+  local a = { kind = "stock", way = "relist", label = r.back and L["Relist"] or L["List"], labelEn = labelEn, itemID = id, itemName = r.itemName,
     link = r.link, qty = n, units = n, gold = deposit, cost = 0, profit = sellNet * n, chance = chance, deposit = deposit,
     reposts = reposts, trade = 0, slots = 0, hours = hours, price = price, vendor = vendor, listed = m.listed,
     demand = m.demand, days = math.max(1, math.min(reposts, n / m.demand)), confidence = P.MarketLevel(m),
@@ -131,9 +160,10 @@ local function relistAction(r, v, ctx, hours)
 end
 
 -- The Free up gold actions of P.StockRows rows. ctx: { now, hours, cut, marketOf, depositOf, counts }. The Bags verdict
--- decides: vendor -> Sell to a vendor; AH on the stop list with a vendor price -> Sell to a vendor; AH and no units in
--- since the item's window (P.Window, the market's hours) -> Relist the units that beat the vendor; disenchant, or AH
--- still inside its window -> nothing. A vendor sale frees its gold now (a.frees): P.Finish adds it to the amount.
+-- decides: vendor -> Sell to a vendor, the why naming the verdict's reason (the AH nets less, or it is held back as junk
+-- or by the margin); AH on the stop list with a vendor price -> Sell to a vendor; AH and no units in since the item's
+-- window (P.Window, the market's hours) -> post the units that beat the vendor (relistAction); disenchant, or AH still
+-- inside its window -> nothing. A vendor sale frees its gold now (a.frees): P.Finish adds it to the amount.
 function P.FromStock(rows, ctx)
   local out = {}
   for _, r in ipairs(rows or {}) do
@@ -143,8 +173,15 @@ function P.FromStock(rows, ctx)
     if not v or not (r.qty and r.qty > 0) then
       -- nothing to go on
     elseif v.best == "vendor" and vendor and vendor > 0 then
+      local held, total = v.ahHeld, U.CoinsShort(vendor * r.qty)
       a = vendorAction(r, vendor, function(L)
-        return L["A vendor pays %s: more than the AH nets after deposits"]:format(U.CoinsShort(vendor * r.qty))
+        if held and held.why == "junk" then return L["A vendor pays %s · you never sold one on the AH"]:format(total) end
+        if held then
+          return L["A vendor pays %s · the AH would net %s each, under your %s margin"]:format(total,
+            U.CoinsShort(math.floor(held.net + 0.5)), ("%g%%"):format(math.floor((v.gate or 0) * 1000 + 0.5) / 10))
+        end
+        if v.options.ah then return L["A vendor pays %s: more than the AH nets after its cut and deposit risk"]:format(total) end
+        return L["A vendor pays %s"]:format(total)
       end)
     elseif v.best == "ah" and r.stop and vendor and vendor > 0 then
       a = vendorAction(r, vendor, function(L)
