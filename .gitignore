@@ -16,6 +16,9 @@ dist/
 # your own SavedVariables for the playground and scripts/real_smoke.lua: personal data, never commit
 /playground/data/real
 
+# live auction house snapshots for scripts/live_smoke.lua (scripts/fetch-live.sh): downloaded data, never commit
+/playground/data/live
+
 # other add-ons linked from a WoW install for the playground: third-party code, never commit
 /playground/addons
 

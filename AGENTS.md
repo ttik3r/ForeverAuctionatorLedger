@@ -6,7 +6,8 @@ WoW: Forever addon (Lua 5.1) that plugs into Auctionator. `ForeverAuctionatorLed
 
 Read [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md) before any change, commit,
 pull request or issue comment, and [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules. Read
-[skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) before looking at, answering or fixing a bug report, and
+[skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) before looking at, answering or fixing a bug report,
+[skills/fal-goldmaking/SKILL.md](skills/fal-goldmaking/SKILL.md) before researching gold making on live AH data, and
 [skills/fal-release-test/SKILL.md](skills/fal-release-test/SKILL.md) before a release or a release journey.
 
 - Pull requests go to `next`, never to `main`; `main` moves only at a release
