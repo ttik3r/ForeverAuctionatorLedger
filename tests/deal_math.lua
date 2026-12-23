@@ -77,13 +77,15 @@ return function(A, eq, fresh, NOW)
   -- a fresh dip: yesterday's low was near the usual price; a low that held for 2 scans is the new price
   q = DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW)
   eq(q.prev, 1000, "fresh: the previous day's low"); eq(q.held, false, "fresh: yesterday's low at the usual price: the dip is new")
-  q = DM.QualityOf(hist(cat(rep(1000, 12), { 600, 600 })), nil, 600, 0, NOW)
+  q = DM.QualityOf(hist(cat(rep(1000, 12), { 600, 600 }), rep(30, 14)), nil, 600, 0, NOW)
   eq(q.price, 1000, "held: two days at the lower level do not move the usual price yet")
   eq(q.held, true, "held: the same low as yesterday's, far under the usual price: not a new dip")
-  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 900, 600 })), nil, 600, 0, NOW).held, false, "held: yesterday 10% under the usual is noise")
-  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 800, 600 })), nil, 600, 0, NOW).held, true, "held: yesterday already 20% under it")
-  eq(DM.QualityOf(hist(rep(1000, 14)), nil, 1000, 0, NOW).held, false, "held: a steady price never is")
-  eq(DM.QualityOf({ { day = today, low = 600, available = 20 } }, nil, 600, 0, NOW).held, false, "held: one day of data has no yesterday")
+  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 600, 600 }), rep(24, 14)), nil, 600, 0, NOW).held, false,
+    "held: on an item listed 24 a day the low that stayed is most likely the same listing, unbought: still a dip")
+  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 900, 600 }), rep(30, 14)), nil, 600, 0, NOW).held, false, "held: yesterday 10% under the usual is noise")
+  eq(DM.QualityOf(hist(cat(rep(1000, 12), { 800, 600 }), rep(30, 14)), nil, 600, 0, NOW).held, true, "held: yesterday already 20% under it")
+  eq(DM.QualityOf(hist(rep(1000, 14), rep(30, 14)), nil, 1000, 0, NOW).held, false, "held: a steady price never is")
+  eq(DM.QualityOf({ { day = today, low = 600, available = 30 } }, nil, 600, 0, NOW).held, false, "held: one day of data has no yesterday")
   q = { ok = true, safe = 900, current = 800, age = 0 }
   eq(DM.SellPrice(q, false), 799, "sell price: undercut today's lowest listing when it is under the safe price")
   eq(DM.SellPrice(q, true), 900, "sell price: a unit bought at the dip resells at the safe price")
@@ -163,7 +165,7 @@ return function(A, eq, fresh, NOW)
     ["32"] = { lows = cat(spiky, { 600 }) },                       -- swings 3x day to day: the median is a coin toss
     ["33"] = { lows = cat(rep(1000, 13), { 600 }), avail = cat(rep(20, 13), { 100 }) }, -- cheap in a wave of listings
     ["34"] = { lows = cat(rep(1000, 13), { 600 }) },                 -- a real dip: the control
-    ["35"] = { lows = cat(rep(1000, 12), { 600, 600 }) },            -- fell yesterday and held a 2nd day: the new price
+    ["35"] = { lows = cat(rep(1000, 12), { 600, 600 }), avail = rep(30, 14) }, -- fell yesterday and held a 2nd day: the new price
   })
   local by = picks()
   eq(by[31], nil, "pattern dip-is-new-price: a price that dropped and stayed is not a deal")
