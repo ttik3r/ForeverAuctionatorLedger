@@ -120,6 +120,34 @@ return function(A, eq, fresh, NOW)
     H.VendorPrice, Mk.ValueOf = realVP, realValue
   end
 
+  -- ## Self-Found: no deals that buy on the AH, in the Disenchant and Vendor tabs either (FAL-656)
+  do
+    fresh()
+    local DD, VD = A.DEDeals, A.VendorDeals
+    local function computes()
+      local db = DB.Get()
+      local _, de = DD.Compute({ db = db, now = NOW, keys = {} })
+      local _, vd = VD.Compute({ db = db, now = NOW, keys = {} })
+      local _, craft = VD.CraftCompute({ db = db, now = NOW, recipes = {} })
+      return de, vd, craft
+    end
+    login("Anna Smith", true, false)
+    local de, vd, craft = computes()
+    eq(de.selfFound or vd.selfFound or craft.selfFound, nil, "Hardcore, not Self-Found: the deal walks run")
+    login("Dan Solo", true, true)
+    local rows, st = DD.Compute({})
+    eq(#rows, 0, "Self-Found: no Disenchant deals")
+    eq(st.selfFound and not st.pending, true, "...and no walk starts")
+    rows, st = VD.Compute({ page = true })
+    eq(#rows, 0, "Self-Found: no Vendor deals")
+    eq(st.selfFound and not st.pending, true, "...and no walk starts")
+    rows, st = VD.CraftCompute({})
+    eq(#rows, 0, "Self-Found: no Craft for vendor rows (their materials come from the AH)")
+    eq(st.selfFound, true, "...and the stats say why")
+    de, vd, craft = computes()
+    eq(de.selfFound and vd.selfFound and craft.selfFound, true, "Self-Found: a call with its own data is empty too")
+  end
+
   -- ## Hardcore and the other rulesets never count together
   local function world()
     fresh()

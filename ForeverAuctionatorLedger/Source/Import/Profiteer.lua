@@ -36,9 +36,6 @@ local function str(v) return type(v) == "string" and v ~= "" and v or nil end
 
 ---------------------------------------------------------------- characters
 
--- The ruleset a Profiteer realm ends with ("CAMWOWUS2Realm8PvP": the game's realm name without spaces), longest first.
-local RULESET_TAILS = { "RPPvP", "Hardcore", "Normal", "PvP", "PvE", "RP" }
-
 -- Profiteer's character key ("First Surname-<realm>") -> our key ("First Surname-<ruleset>") and the ruleset; nil for a
 -- key with no name.
 function P.Char(key)
@@ -48,12 +45,7 @@ function P.Char(key)
   name = name:gsub("^%s+", ""):gsub("%s+$", "")
   if name == "" or name == "?" then return nil end
   local U = A.Util
-  local rs = U.RulesetName(realm)
-  if not rs then
-    for _, tail in ipairs(RULESET_TAILS) do
-      if realm:sub(-#tail) == tail then rs = U.RulesetName(tail); break end
-    end
-  end
+  local rs = U.RealmRuleset(realm) -- "CAMWOWUS2Realm8PvP": the game's realm name without spaces
   rs = rs or U.KnownRuleset() or ((realm ~= "" and realm ~= "?") and realm) or "Unknown"
   return name .. "-" .. rs, rs
 end

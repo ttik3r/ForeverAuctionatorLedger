@@ -2163,7 +2163,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Loaded"] = "Cargado"
   L["Disabled"] = "Desactivado"
   L["Required. Prices, price history and Auctionator Lists."] = "Obligatorio. Precios, historial de precios y listas de Auctionator."
-  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] = "Opcional. Niveles y precios de los instructores, colores de subida de habilidad, lo que saben tus alters y los componentes de tus rutas seguidas."
+  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. The Ledger sends it the AH prices you see."] = "Opcional. Niveles y precios de los instructores, colores de subida de habilidad, lo que saben tus alters y los componentes de tus rutas seguidas. El Ledger le envía los precios de la casa de subastas que ves."
   L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] = "Opcional. Saca de las listas de venta los objetos que tus misiones y tu guía aún necesitan; Guíame pone su flecha en la fuente de una receta o en un punto del mapa."
   L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] = "Opcional. Insignias de venta en sus botones de objeto y sus categorías para el asistente de correo."
   L["Optional. Its rules for the mail helper."] = "Opcional. Sus reglas para el asistente de correo."
@@ -3744,4 +3744,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "Punto de ruta: la flecha de Polestar hacia %s."
   L["Waypoint: map pin on %s."] = "Punto de ruta: marca en el mapa sobre %s."
   L["Couldn't set a waypoint. The trainer is %s."] = "No se pudo poner un punto de ruta. El instructor es %s."
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "Autosuficiente (Self-Found): este personaje no puede comprar en la casa de subastas, así que aquí no hay ofertas."
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "Autosuficiente (Self-Found): este personaje no puede vender en la casa de subastas, así que las fabricaciones no tienen beneficio de subasta que mostrar."
 end)

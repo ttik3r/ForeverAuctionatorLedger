@@ -18369,6 +18369,57 @@ do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in 
   bagFrame:Hide(); sset.bagBadgeCorner = nil
   checkNoErrors("bag badges")
 end
+do -- FAL-656: a Self-Found Hardcore character cannot use the AH, so the Disenchant and Vendor tabs list no deals that buy
+  -- there and the Crafts tab shows no AH profit; each says why. The playground's character (another ruleset) keeps them.
+  local U = A.Util
+  local realRules, realEnum, realPI = C_GameRules, Enum, C_PlayerInfo
+  local function selfFound(on)
+    C_GameRules = on and { IsGameRuleActive = function(id) return id == 3 end } or realRules
+    Enum = on and setmetatable({ GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }, { __index = realEnum }) or realEnum
+    C_PlayerInfo = on and { IsSelfFoundActive = function() return true end } or realPI
+    U.ResetCharCache(); A.Data.Changed()
+    U.RefreshSelfFound("UNIT_AURA", "player")
+  end
+  local function tab(label)
+    goTo("Goblinomics", "goldmaking")
+    click(visibleButton(label), label .. " tab (Self-Found check)")
+    tickSeconds(0.4); tickWalks(); checkNoErrors(label .. " tab (Self-Found check)")
+  end
+  local function counts()
+    tab("Crafts"); local c = #dp.rows
+    tab("Disenchant"); local d = #dp.de.rows
+    tab("Vendor"); local v = #dp.vd.rows
+    return c, d, v
+  end
+  local DEALS = A.L["Self-Found: this character cannot buy on the AH, so there are no deals here."]
+  local CRAFTS = A.L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."]
+  local c, d, v = counts()
+  check(c > 0 and d > 0 and v > 0, ("Self-Found check: the playground character should have craft, disenchant and vendor rows (%d, %d, %d)"):format(c, d, v))
+  check(not visibleTexts():find(DEALS, 1, true), "another ruleset: no Self-Found note on the Vendor tab")
+  selfFound(true)
+  check(U.SelfFound(), "Self-Found check: the character should read as Self-Found")
+  tab("Crafts")
+  check(#dp.rows == 0 and visible(dp.clist.frame) and dp.clist.empty:GetText() == CRAFTS,
+    "Self-Found: the Crafts list shows no AH profit and says why: " .. tostring(dp.clist.empty:GetText()))
+  check(visibleTexts():find(CRAFTS, 1, true), "Self-Found: the Crafts note is on screen")
+  tab("Disenchant")
+  check(#dp.de.rows == 0 and dp.de.list.empty:GetText() == DEALS,
+    "Self-Found: the Disenchant tab lists no deals and says why: " .. tostring(dp.de.list.empty:GetText()))
+  check(visibleTexts():find(DEALS, 1, true), "Self-Found: the Disenchant note is on screen")
+  tab("Vendor")
+  check(#dp.vd.rows == 0 and dp.vd.list.empty:GetText() == DEALS,
+    "Self-Found: the Vendor tab lists no deals and says why: " .. tostring(dp.vd.list.empty:GetText()))
+  check(visibleTexts():find(DEALS, 1, true), "Self-Found: the Vendor note is on screen")
+  dp.vd:SetSection("craft"); dp:Refresh(); tickSeconds(0.4)
+  check(#dp.vd.craftRows == 0 and dp.vd.craftList.empty:GetText() == DEALS,
+    "Self-Found: Craft for vendor lists nothing to buy and says why: " .. tostring(dp.vd.craftList.empty:GetText()))
+  dp.vd:SetSection(nil)
+  checkNoErrors("Self-Found tabs")
+  selfFound(false)
+  local c2, d2, v2 = counts()
+  check(c2 == c and d2 == d and v2 == v, ("Self-Found off: the rows come back (%d, %d, %d)"):format(c2, d2, v2))
+  checkNoErrors("Self-Found tabs off")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")

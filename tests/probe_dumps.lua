@@ -21,6 +21,23 @@ local env = setmetatable({
 env._G = env
 env.FAL_PROBE = {}
 
+-- FAL-595: the game rules and the client's name answers at login, under test control
+local rules = { PvPRuleset = false, RPRuleset = false, HardcoreRuleset = false }
+local RULE_IDS = { "PvPRuleset", "RPRuleset", "HardcoreRuleset" }
+env.Enum = { GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }
+env.C_GameRules = { IsGameRuleActive = function(id) return rules[RULE_IDS[id]] end }
+local realmName, unitName = "Duskmane", "Corin"
+env.GetRealmName = function() return realmName end
+env.UnitName = function() return unitName end
+local clock, timers = 0, {}
+env.GetTime = function() return clock end
+env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local function runTimers()
+  local due = timers
+  timers = {}
+  for _, fn in ipairs(due) do fn() end
+end
+
 local chunk = assert(loadfile("FALProbe/FALProbe.lua"))
 setfenv(chunk, env)
 chunk("FALProbe", {})
@@ -28,6 +45,58 @@ chunk("FALProbe", {})
 local main -- the event frame's OnEvent
 for _, h in ipairs(handlers) do
   if h.what == "OnEvent" then main = h.fn end -- the main frame sets its handler last
+end
+
+local function fire(e, ...)
+  for _, h in ipairs(handlers) do
+    if h.what == "OnEvent" then h.fn(nil, e, ...) end
+  end
+end
+
+-- ## FAL-595: the login rules watch. The rules read all false (Normal) at load, PvP a moment later: both reads are kept
+-- until the save is loaded, then logged in order; no name the client answers is saved.
+do
+  local p = env.FAL_PROBE
+  local function rulesEntries()
+    local out = {}
+    for _, d in ipairs(p.day or {}) do if d.cat == "rules" then out[#out + 1] = d end end
+    return out
+  end
+  check(#rulesEntries() == 0, "rules: nothing is logged before the save is loaded")
+  clock = 1
+  rules.PvPRuleset = true
+  runTimers()
+  check(#timers == 1, "rules: the watch keeps reading before PLAYER_ENTERING_WORLD")
+  realmName, unitName = "PvP", "Corin Duskmane"
+  fire("ADDON_LOADED", "FALProbe")
+  fire("PLAYER_LOGIN")
+  local l = rulesEntries()
+  check(#l == 4, "rules: the load read, the PvP change and ADDON_LOADED wait for the login, then PLAYER_LOGIN (" .. #l .. ")")
+  local a, b = l[1] and l[1].data or {}, l[2] and l[2].data or {}
+  check(a.at == "load" and a.ruleset == "Normal" and a.pvp == false, "rules: the load read is Normal")
+  check(a.realm == "other" and a.name == "first", "rules: the surname as realm and the first name are saved by shape")
+  check(b.at == "change" and b.ruleset == "PvP" and b.pvp == true and b.readGt == 1, "rules: the change to PvP, read at 1 s")
+  check(l[#l].data.at == "PLAYER_LOGIN" and l[#l].data.realm == "PvP" and l[#l].data.name == "full",
+    "rules: PLAYER_LOGIN reads the ruleset realm and the full name")
+  env.AHLEDGER_DB = { lastChar = "Corin Duskmane-PvP", gold = { ["Corin Duskmane-Normal"] = {}, ["Corin Duskmane-PvP"] = {},
+    ["Anna Smith-PvP"] = {}, ["Anna-Smith"] = {} } }
+  clock = 2
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  local n = #rulesEntries()
+  check(rulesEntries()[n].data.at == "PLAYER_ENTERING_WORLD", "rules: each PLAYER_ENTERING_WORLD is logged")
+  clock = 10
+  runTimers()
+  check(#rulesEntries() == n, "rules: an unchanged read is not logged")
+  clock = 23
+  runTimers()
+  local last = rulesEntries()[#rulesEntries()]
+  check(last.kind == "rules_end" and last.data.splitNames == 1 and last.data.ledgerRealm == "PvP",
+    "rules: the watch ends 20 s after PLAYER_ENTERING_WORLD with one name on two rulesets")
+  check(#timers == 0, "rules: no reads after the watch")
+  local text = {}
+  for _, d in ipairs(rulesEntries()) do for k, v in pairs(d.data) do text[#text + 1] = k .. "=" .. tostring(v) end end
+  text = table.concat(text, " ")
+  check(not text:find("Corin") and not text:find("Duskmane") and not text:find("Anna"), "rules: no names saved")
 end
 check(main ~= nil, "the probe registers an OnEvent handler")
 

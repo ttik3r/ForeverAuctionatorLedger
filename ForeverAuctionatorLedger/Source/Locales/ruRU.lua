@@ -2163,7 +2163,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Loaded"] = "Загружен"
   L["Disabled"] = "Отключён"
   L["Required. Prices, price history and Auctionator Lists."] = "Обязателен. Цены, история цен и списки Auctionator."
-  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes."] = "Необязателен. Уровни навыка и плата у учителей, цвета роста навыка, что знают ваши твинки, и реагенты отслеживаемых маршрутов."
+  L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. The Ledger sends it the AH prices you see."] = "Необязателен. Уровни навыка и плата у учителей, цвета роста навыка, что знают ваши твинки, и реагенты отслеживаемых маршрутов. Ledger передаёт ему цены аукциона, которые вы видите."
   L["Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point."] = "Необязателен. Предметы, нужные вашим заданиям и гайду, не попадают в списки продажи; «Проведи» ставит его стрелку на источник рецепта или точку на карте."
   L["Optional. Sell badges on its item buttons, and its categories for the mail helper."] = "Необязателен. Метки продажи на его кнопках предметов и его категории для помощника почты."
   L["Optional. Its rules for the mail helper."] = "Необязателен. Его правила для помощника почты."
@@ -3744,4 +3744,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "Точка маршрута: стрелка Polestar на %s."
   L["Waypoint: map pin on %s."] = "Точка маршрута: метка на карте у %s."
   L["Couldn't set a waypoint. The trainer is %s."] = "Не удалось поставить точку маршрута. Учитель: %s."
+  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
+  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
+  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."
 end)

@@ -3,14 +3,20 @@
 -- imported keys, candles for 2,000 items x 365 days; the candles are not backed up) or on a SavedVariables
 -- file. Run from the repo root:
 --   lua5.1 scripts/bench_backup.lua                 synthetic heavy save
---   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets AHLEDGER_DB, META, BAK; a test build of next FAL_*, FAL-578)
+--   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets AHLEDGER_DB, META, BAK)
 -- Each line is one DB.Init: its time and the bytes allocated (garbage collector stopped).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
 function time() return NOW end
 date = os.date
-for _, f in ipairs({ "Core/Init", "Core/Rename", "Core/Util", "Core/DB" }) do
-  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
+SlashCmdList = {}
+function UnitName() return "Hero" end
+function GetRealmName() return "Realm" end
+function UnitFactionGroup() return "Alliance" end
+-- The .toc's files in its order, as tests/run.lua loads them: DB.Init's migrations call into the other modules.
+for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+  local f = line:match("^Source/(.+)%.lua%s*$")
+  if f and (not f:match("^UI/") or f == "UI/Common") then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
 end
 local A = FAL
 
@@ -47,7 +53,7 @@ local function build()
 end
 
 local file = arg[1]
-if file then dofile(file); A.Rename.Saves() else build() end -- a test build's FAL_* moves back to AHLEDGER_* first
+if file then dofile(file) else build() end
 local function measure(label, mutate)
   if mutate then mutate() end
   collectgarbage(); collectgarbage("stop")
