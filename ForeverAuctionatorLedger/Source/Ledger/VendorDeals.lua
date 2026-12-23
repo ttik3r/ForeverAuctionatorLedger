@@ -165,11 +165,6 @@ local function newVDSt() return { seen = 0, under = 0, use = 0, loading = 0, sta
 function VD.Compute(opts)
   opts = opts or {}
   if not A.Modules.On("vendor") then return {}, newVDSt() end
-  if U.SelfFound() then -- a Self-Found character cannot buy on the AH (FAL-656): no deals, no walk
-    local st = newVDSt()
-    st.selfFound = true
-    return {}, st
-  end
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute (or the walk it starts) may still make
@@ -273,8 +268,6 @@ end
 function VD.CraftCompute(opts)
   opts = opts or {}
   if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0, noData = 0 } end
-  -- a Self-Found character cannot buy the materials on the AH (FAL-656)
-  if U.SelfFound() then return {}, { seen = 0, rows = 0, loading = 0, noData = 0, selfFound = true } end
   local C = A.Crafting
   local shared = not (opts.db or opts.now or opts.recipes or opts.infoOf or opts.buyOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()

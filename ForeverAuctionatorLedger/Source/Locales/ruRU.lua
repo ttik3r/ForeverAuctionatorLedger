@@ -314,10 +314,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "Рейды открыты (Onyxia, Hyjal, Barrow Deeps)"
   L["Raids open"] = "Рейды открыты"
-  L["Hardcore realms open"] = "Открытие миров Hardcore"
-  L["Hardcore opens"] = "Старт Hardcore"
-  L["Hardcore levelling"] = "Прокачка Hardcore"
-  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "Учебные манекены отвлекают противников, пока персонажи Hardcore качаются. Аукцион Hardcore открывается пустым: запасы дают ремесленники."
   L["Hotfix: flasks and elixirs take fewer herbs"] = "Хотфикс: настойкам и эликсирам нужно меньше трав"
   L["Fewer herbs"] = "Меньше трав"
   L["Hotfix: herb nodes give twice the herbs"] = "Хотфикс: травы дают вдвое больше"
@@ -3733,7 +3729,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["learn"] = "изучить"
   L["learn %s"] = "изучить %s"
   L["skill %d · %s"] = "навык %d · %s"
-  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "Выключено: этот персонаж играет в режиме «Самостоятельный» (Self-Found) и не может пользоваться аукционом, почтой и обменом."
   -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
   L[", %s chance"] = ", шанс %s"
   L["%d%% to %d%%"] = "от %d%% до %d%%"
@@ -3760,9 +3755,6 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "Точка маршрута: стрелка Polestar на %s."
   L["Waypoint: map pin on %s."] = "Точка маршрута: метка на карте у %s."
   L["Couldn't set a waypoint. The trainer is %s."] = "Не удалось поставить точку маршрута. Учитель: %s."
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "«Самостоятельный» (Self-Found): этот персонаж не может покупать на аукционе, поэтому здесь нет сделок."
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "«Самостоятельный» (Self-Found): этот персонаж не может продавать на аукционе, поэтому у ремесла нет прибыли с аукциона."
   -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "Цена AuctionMaster, где цены аукциона нет или она старая"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "Обычная цена AuctionMaster и его минимальный лот, только где у Auctionator нет цены или она старше %d дн."

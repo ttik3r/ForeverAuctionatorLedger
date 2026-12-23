@@ -314,10 +314,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   -- Data/WorldEvents.lua
   L["Raids open (Onyxia, Hyjal, Barrow Deeps)"] = "团队副本开放（Onyxia, Hyjal, Barrow Deeps）"
   L["Raids open"] = "团队副本开放"
-  L["Hardcore realms open"] = "硬核服务器开放"
-  L["Hardcore opens"] = "硬核开放"
-  L["Hardcore levelling"] = "硬核升级"
-  L["Target dummies hold mobs off while Hardcore characters level. The Hardcore AH opens empty: stock comes from crafters."] = "训练假人能在硬核角色升级时吸引怪物。硬核拍卖行开放时是空的：货源来自制造者。"
   L["Hotfix: flasks and elixirs take fewer herbs"] = "热修复：合剂和药剂所需草药减少"
   L["Fewer herbs"] = "草药减少"
   L["Hotfix: herb nodes give twice the herbs"] = "热修复：草药点产出翻倍"
@@ -3733,7 +3729,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["learn"] = "学习"
   L["learn %s"] = "学习 %s"
   L["skill %d · %s"] = "技能 %d · %s"
-  L["Off: this character is Self-Found and cannot use the auction house, mail or trade."] = "关闭：此角色为自力更生模式（Self-Found），无法使用拍卖行、邮件或交易。"
   -- UI/LevelUpPage.lua: the skill-up chance of a step (FAL-661)
   L[", %s chance"] = "，几率 %s"
   L["%d%% to %d%%"] = "%d%% 到 %d%%"
@@ -3760,9 +3755,6 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Waypoint: Polestar's arrow to %s."] = "路径点：Polestar 的箭头指向%s。"
   L["Waypoint: map pin on %s."] = "路径点：地图标记在%s。"
   L["Couldn't set a waypoint. The trainer is %s."] = "无法设置路径点。训练师是%s。"
-  -- Ledger/DEDeals.lua, UI/SniperPage.lua: Self-Found has no AH deals or craft profit (FAL-656)
-  L["Self-Found: this character cannot buy on the AH, so there are no deals here."] = "自力更生模式（Self-Found）：此角色无法在拍卖行购买，因此这里没有交易。"
-  L["Self-Found: this character cannot sell on the AH, so crafts have no AH profit to show."] = "自力更生模式（Self-Found）：此角色无法在拍卖行出售，因此制造没有可显示的拍卖行利润。"
   -- UI/Tooltip.lua, UI/SettingsPage.lua: AuctionMaster tooltip line and Integrations row (FAL-326)
   L["AuctionMaster price where the AH price is missing or old"] = "拍卖行价格缺失或过旧时显示 AuctionMaster 价格"
   L["AuctionMaster's usual price and its lowest listing, only where Auctionator has no price or one over %d days old."] = "AuctionMaster 的常见价格和最低挂单，仅当 Auctionator 无价格或价格超过 %d 天时显示。"

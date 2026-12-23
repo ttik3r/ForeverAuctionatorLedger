@@ -67,11 +67,10 @@ end
 -- Rows { char, id, name, readyAt, ready, len, est, idle }, ready ones first, then the soonest to be ready. len (seconds,
 -- nil until known) is the cooldown's length; est = it is a guess from the time left when the cooldown was seen starting;
 -- idle = a scan saw it ready and nothing has run on it since (kept for pricing, left out of the login line and /fal cd).
--- The characters on the other side of the Hardcore line (U.Unreachable) are left out.
 function CD.List(db, now)
   local rows = {}
   for char, list in pairs((db and db.cooldowns) or {}) do
-    for id, e in pairs(A.Util.Unreachable(char) and {} or list) do
+    for id, e in pairs(list) do
       if type(e) == "table" and type(e.readyAt) == "number" then
         rows[#rows + 1] = { char = char, id = id, name = e.name, readyAt = e.readyAt, ready = e.readyAt <= now,
           len = type(e.len) == "number" and e.len > 0 and e.len or nil, est = e.est == true, idle = e.idle == true }

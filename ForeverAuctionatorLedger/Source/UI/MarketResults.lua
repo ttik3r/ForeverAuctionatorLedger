@@ -617,8 +617,6 @@ function UI.CreateMarketResults(parent, mv)
 
   local function groupName(id)
     for _, g in ipairs(W.Groups(settings())) do if g.id == id then return W.GroupName(g) end end
-    local eg = A.WorldEvents.WatchGroup(id) -- a game event's group (FAL-664)
-    return eg and eg.name or nil
   end
 
   local function rangeText(lo, hi)
@@ -672,8 +670,7 @@ function UI.CreateMarketResults(parent, mv)
     for _, k in ipairs(all) do pinnedSet[k] = true end
     local list, inGroup = all, nil
     if group ~= "all" then
-      local eg = A.WorldEvents.WatchGroup(group) -- a game event's group (FAL-664): its items, never saved
-      list = eg and eg.items or W.Items(cfg, group) or {}
+      list = W.Items(cfg, group) or {}
       inGroup = {}
       for _, k in ipairs(list) do inGroup[tostring(k)] = true end
     end

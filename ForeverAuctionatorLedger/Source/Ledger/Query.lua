@@ -63,17 +63,11 @@ function Q.StartOf(range, now)
   return Q.RangeStart(range, now)
 end
 
--- Characters marked ignored in Settings (settings.ignoredChars = { [char] = true }).
-function Q.MarkedIgnored(char)
+-- Characters hidden from totals and lists (settings.ignoredChars = { [char] = true }).
+function Q.IsIgnored(char)
   local db = A.DB and A.DB.ready and A.DB.Get()
   local ig = db and db.settings and db.settings.ignoredChars
   return ig ~= nil and char ~= nil and ig[char] == true
-end
-
--- Characters hidden from totals, lists and tooltips: marked ignored, or one this character can share nothing with
--- (Util.Unreachable: the other side of the Hardcore line, or Self-Found).
-function Q.IsIgnored(char)
-  return Q.MarkedIgnored(char) or A.Util.Unreachable(char)
 end
 
 -- Ignore (on = true) or stop ignoring a character in settings.ignoredChars.
