@@ -18665,6 +18665,12 @@ do -- FAL-563: bag badges. Settings > Bags and loot turns them on; each item in 
   if first then
     local fs = buttons[first].falBadge
     check(fs:GetPoint(1) == "TOPLEFT", "bag badges: top left by default")
+    local _, size, flags = fs:GetFont()
+    local ref = buttons[first]:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    ref:Hide()
+    local _, base = ref:GetFont()
+    check(size == base * 0.8 and flags == "THICKOUTLINE",
+      ("bag badges: 20%% smaller than its template (%s of %s), thick-outlined (%s)"):format(size, base, tostring(flags)))
     fs:Hide()
     ContainerFrame_Update(bagFrame)
     check(badge(first) ~= nil, "bag badges: the game's redraw of the bag draws the badge again")

@@ -39,13 +39,13 @@ CreateFont = function(name) local f = { _isFont = true, size = 12, r = 1, g = 1,
 local function resolveFont(o) if type(o) == "string" then return _G[o] end return o end
 function FontString:SetFontObject(o) self._font = resolveFont(o); self._size, self._path = nil, nil; PG.touchLayout() end
 function FontString:GetFontObject() return self._font end
-function FontString:SetFont(path, size)
+function FontString:SetFont(path, size, flags)
   if not PG.fontFiles[path] then return false end
-  self._path, self._size = path, size; PG.touchLayout(); return true
+  self._path, self._size, self._flags = path, size, flags; PG.touchLayout(); return true
 end
 function FontString:GetFont()
   local f = self._font
-  return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, ""
+  return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, self._flags or ""
 end
 function FontString:SetText(t) if t == nil then t = "" end; t = tostring(t); if t ~= self._text then self._text = t; PG.touchLayout() end end
 function FontString:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
