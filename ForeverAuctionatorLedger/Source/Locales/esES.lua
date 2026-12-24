@@ -3558,7 +3558,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["AH must beat vendor by"] = "La CS debe superar al vendedor en"
   L["AH would net %s, under your margin"] = "La CS daría %s, bajo tu margen"
   L["Disenchant would net %s, under your margin"] = "Desencantar daría %s, bajo tu margen"
-  L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. 0% turns the margin off: the AH wins whenever it pays even a copper more."] = "La CS debe pagar esto más que el vendedor, tras su comisión y depósito, o el veredicto dice vendedor. Con 0% no hay margen: la CS gana en cuanto paga aunque sea un cobre más."
+  L["The AH has to pay this much more than the vendor, after its cut and deposit, or the verdict says vendor. An item that almost surely sells (95% or more, high confidence) needs no margin. 0% turns the margin off: the AH wins whenever it pays even a copper more."] = "La CS debe pagar esto más que el vendedor, tras su comisión y depósito, o el veredicto dice vendedor. Un objeto que se vende casi seguro (95% o más, confianza alta) no necesita margen. Con 0% no hay margen: la CS gana en cuanto paga aunque sea un cobre más."
   L["Disenchant needs the same margin"] = "Desencantar necesita el mismo margen"
   L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."] = "Desencantar también debe superar al vendedor en ese porcentaje. Desactivado: gana siempre que pague más."
   L["Price the AH at today's listings"] = "Valorar la CS con los anuncios de hoy"

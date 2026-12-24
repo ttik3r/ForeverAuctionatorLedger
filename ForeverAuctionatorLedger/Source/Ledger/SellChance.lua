@@ -228,6 +228,12 @@ function SC.Confidence(e, now, staleDays)
   return "medium"
 end
 
+-- True when chance info c (SC.FromSummary) rests on a record that reads high confidence however old: SC.HIGH_SOLD
+-- sold over SC.HIGH_HOURS posted. A stale item you sold 400 of keeps its proof; only its badge ages.
+function SC.Proven(c)
+  return c ~= nil and (c.sold or 0) >= SC.HIGH_SOLD and (c.hours or 0) >= SC.HIGH_HOURS
+end
+
 -- The warning a confidence deserves on a chance, in English for the API: "low confidence", "stale", "inferred" (the
 -- prior came from AH scans only: scanOnly) or nil. Badge is the same in the player's language.
 function SC.BadgeCode(confidence, scanOnly)
