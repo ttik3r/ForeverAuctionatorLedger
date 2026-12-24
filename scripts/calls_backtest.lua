@@ -3,7 +3,7 @@
 -- the next scanned days (and against ahprice.com's True Value and floor today, when a snapshot is there). Prints a hit
 -- rate per tool and per reason, the worst misses, and for each pattern of misses the rule to fix.
 --   lua5.1 scripts/calls_backtest.lua [saves dir] [--days N] [--later N] [--limit N] [--top N] [--tools a,b] [--gold G]
---                                     [--no-relax] [--item id,id]
+--                                     [--no-relax] [--sweep] [--item id,id]
 -- --days N     the last N days of the saves' scans are tried as "today" (21)
 -- --later N    scanned days that must follow a day for it to be scored (3); a call is judged on up to that many
 -- --limit N    rows taken from each tool a day, best first (50: what Scan searches by default)
@@ -11,6 +11,8 @@
 -- --tools      sniper,crafts,de,vendor,plan (all)
 -- --gold G     the amount the Plan spends, in gold (500)
 -- --no-relax   skip the runs that ask the Sniper again with one rule off at a time (what each rule leaves out)
+-- --sweep      ask the Sniper again with each deal-math constant nudged (one at a time) and score each variant on the
+--              older and the newer half of the replayed days: a variant better on both is evidence for a new value
 -- --item       every call on these items, day by day
 -- The replay: for a day D the clock is D at noon, every Auctionator day after D is taken out of the price database
 -- (its per-day lows, highs and listed counts) and its current price is the last scan on or before D, then the tools
@@ -34,7 +36,7 @@ __read = function(path)
 end
 
 local DAYS, LATER, LIMIT, TOP, GOLD, savesDir = 21, 3, 50, 8, 500, nil
-local RELAX, ITEMS = true, nil
+local RELAX, ITEMS, SWEEP = true, nil, false
 local TOOLS = { sniper = true, crafts = true, de = true, vendor = true, plan = true }
 do
   local i, args = 1, arg or {}
@@ -52,6 +54,7 @@ do
     elseif a == "--top" then TOP = tonumber(value(a)) or TOP
     elseif a == "--gold" then GOLD = tonumber(value(a)) or GOLD
     elseif a == "--no-relax" then RELAX = false
+    elseif a == "--sweep" then SWEEP = true
     elseif a == "--item" then
       ITEMS = {}
       for id in value(a):gmatch("%d+") do ITEMS[tonumber(id)] = true end
@@ -349,6 +352,45 @@ local function sniperCalls(day, now)
   return rows
 end
 
+-- --sweep: each constant nudged, one at a time. A variant sets module constants (set: { module, key, value }) or Sniper
+-- options (opts) for one more Sniper run a day, at now + 61 s x its number: DealMath.Quality caches a key's numbers for
+-- 60 s, so a variant never reads another's. The constants come back after each run.
+local SWEEP_SPEC = {
+  { "DealMath", "RISK_Z", { 0.35, 1.05 } }, { "DealMath", "MAX_SIGMA", { 0.35, 0.7 } }, { "DealMath", "FLOOD", { 1.25, 2, 3 } },
+  { "DealMath", "FRESH", { 0.75, 0.95 } }, { "DealMath", "HALF_LIFE", { 1.5, 6 } }, { "DealMath", "MIN_DAYS", { 2, 5 }, "SniperPicks" },
+  { "opts", "minVolume", { 3, 10 } }, { "opts", "pct", { 0.6, 0.8 } }, { "opts", "minProfit", { 5000, 20000 } },
+}
+local VARIANTS = {}
+for _, s in ipairs(SWEEP_SPEC) do
+  for _, v in ipairs(s[3]) do
+    local var = { name = s[1] .. "." .. s[2] .. "=" .. v, set = {}, opts = {} }
+    if s[1] == "opts" then var.opts[s[2]] = v
+    else
+      var.set[1] = { s[1], s[2], v }
+      if s[4] then var.set[2] = { s[4], s[2], v } end -- a copy of the constant another module took at load
+    end
+    VARIANTS[#VARIANTS + 1] = var
+  end
+end
+local swept = {} -- the variants' scored picks
+local function sweepCalls(day, now)
+  for i, v in ipairs(VARIANTS) do
+    local old = {}
+    for j, s in ipairs(v.set) do old[j] = A[s[1]][s[2]]; A[s[1]][s[2]] = s[3] end
+    local t = now + 61 * i
+    local o = { now = t, limit = LIMIT }
+    for k, x in pairs(v.opts) do o[k] = x end
+    local rows = A.SniperPicks.Compute(o)
+    drain("sweep " .. v.name)
+    for _, r in ipairs(rows) do
+      local c = pickCall("sniper", r, day, t, false)
+      c.variant = v.name
+      swept[#swept + 1] = c
+    end
+    for j = #v.set, 1, -1 do local s = v.set[j]; A[s[1]][s[2]] = old[j] end
+  end
+end
+
 local function craftCalls(day, now)
   local fdb = A.DB.Get()
   local favor = RS.FavorRate(fdb)
@@ -496,8 +538,11 @@ local function planCalls(day, now, pickRows, craftRows, craftSt, vdRows)
       local s = vdByID[a.itemID]
       if s and s.made then c.made, c.hit, c.reached, c.days = s.made, s.hit, s.reached, s.days end
     end
-    c.feats = { ["action"] = a.kind, ["confidence"] = a.confidence or "?",
-      ["expected return"] = bucket(a.ret or 0, { 0.2, 0.5 }, { "10-20%", "20-50%", "50%+" }) }
+    c.feats = { ["action"] = a.kind }
+    if a.kind == "buy" or a.kind == "craft" then -- vendor and disenchant actions are scored as their deals (still there), not as a resale
+      c.feats["confidence"] = a.confidence or "?"
+      c.feats["expected return"] = bucket(a.ret or 0, { 0.2, 0.5 }, { "10-20%", "20-50%", "50%+" })
+    end
     add(c)
   end
   return res
@@ -514,6 +559,7 @@ for _, day in ipairs(replay) do
   local now = time()
   local picks, craftRows, craftSt, vdRows
   if TOOLS.sniper or TOOLS.plan then picks = sniperCalls(day, now) end
+  if SWEEP then sweepCalls(day, now) end
   if TOOLS.crafts or TOOLS.plan then craftRows, craftSt = craftCalls(day, now) end
   if TOOLS.de or TOOLS.plan then deCalls(day, now) end
   if TOOLS.vendor or TOOLS.plan then vdRows = vendorCalls(day, now) end
@@ -560,7 +606,8 @@ end
 say("  made money = a unit resells (at the floor that followed, FAL's resale price at most) for more than it cost, after the cut")
 say("  reached plan = the floor that followed got to the resale price FAL planned on (vendor: the floor was still under the vendor price)")
 say("  settled = the floor that followed stayed at the price paid: the dip was the new price")
-say("  vendor deals: made = what buying at the floor that followed would have made (0 when the deal was gone)")
+say("  vendor deals: made = what buying at the floor that followed would have made (0 when the deal was gone); the Plan's vendor")
+say("  and disenchant actions are scored the same way, so they count in its action bucket only, not its confidence or return")
 say("  TV ok = today's True Value (20 samples or more) agrees with the call: resale price at or under it, a craft that pays at it")
 if TOOLS.de and not (byTool.de and #byTool.de > 0) then
   say("  disenchant deals: none on any day: the saves and the snapshot hold no item class, level or slot, and DEDeals reads gear only through them")
@@ -613,13 +660,11 @@ local function z(base, r, n)
   return (base - r) / sd
 end
 local patterns = {}
-head("Hit rate per reason (made money, plan reached, settled; <- misses: the bucket makes money 15 points less often than its tool, <- settles: 15 points more settled)")
+head("Hit rate per reason (made money, plan reached, settled; <- misses: the bucket makes money 15 points less often than the tool's calls with that reason, <- settles: 15 points more settled)")
 for _, t in ipairs(ORDER) do
   local list = byTool[t]
   if list then
     local base = stats(list)
-    local rate = base.scored > 0 and base.hit / base.scored or 0
-    local settledRate = base.settledN > 0 and base.settled / base.settledN or 0
     say(fmt("  %s: %d scored, %s made money", LABEL[t], base.scored, pct(base.hit, base.scored)))
     local feats, order = {}, {}
     for _, c in ipairs(list) do
@@ -633,9 +678,12 @@ for _, t in ipairs(ORDER) do
     end
     table.sort(order)
     for _, f in ipairs(order) do
-      local bs = {}
-      for b in pairs(feats[f]) do bs[#bs + 1] = b end
+      local bs, all = {}, {}
+      for b, s in pairs(feats[f]) do bs[#bs + 1] = b; for _, c in ipairs(s) do all[#all + 1] = c end end
       table.sort(bs)
+      -- the baseline is the tool's calls that carry this reason (the Plan's confidence and return: its buys and crafts)
+      local fb = stats(all)
+      local rate, settledRate = fb.hit / fb.scored, fb.settledN > 0 and fb.settled / fb.settledN or 0
       for _, b in ipairs(bs) do
         local s = feats[f][b]
         local st = stats(s)
@@ -705,11 +753,11 @@ end
 -- what each pattern means for the add-on: file and function, and what the rule does today
 local FIX = {
   sniper = {
-    ["dip (price / usual)"] = { "Ledger/SniperPicks.lua candidate(), Ledger/Sniper.lua S.DEFAULT_PCT", "buys anything at or under 70% of the usual price (the recency-weighted median of the daily lows)" },
-    ["listed a day"] = { "Ledger/SniperPicks.lua candidate() (P.DEFAULT_MIN_VOLUME), Ledger/DealMath.lua QualityOf() volume", "the only liquidity rule is units listed a day (5 or more)" },
-    ["days of data"] = { "Ledger/DealMath.lua QualityOf(): DM.MIN_DAYS, RISK_Z", "trusts a usual price from 3 days and discounts it by the volatility of those days alone" },
-    ["volatility"] = { "Ledger/DealMath.lua QualityOf(): sigma, RISK_Z (safe = price x exp(-RISK_Z x sigma)), DM.MAX_SIGMA", "the safe resale price is the usual price less 0.7 sigma; items under 0.5 sigma are picks" },
-    ["listed now / usual"] = { "Ledger/DealMath.lua QualityOf(): flooded, DM.FLOOD", "a dip counts as a flood only at 1.5 times the usual listed units" },
+    ["dip (price / usual)"] = { "Ledger/SniperPicks.lua candidate(), Ledger/Sniper.lua S.DEFAULT_PCT", fmt("buys anything at or under %d%% of the usual price (the recency-weighted median of the daily lows)", math.floor(A.Sniper.DefaultPct() * 100 + 0.5)) },
+    ["listed a day"] = { "Ledger/SniperPicks.lua candidate() (P.DEFAULT_MIN_VOLUME), Ledger/DealMath.lua QualityOf() volume", fmt("the only liquidity rule is units listed a day (%d or more)", A.SniperPicks.MinVolume(A.DB.Get().settings or {})) },
+    ["days of data"] = { "Ledger/DealMath.lua QualityOf(): DM.MIN_DAYS, RISK_Z", fmt("trusts a usual price from %d days and discounts it by the volatility of those days alone", DM.MIN_DAYS) },
+    ["volatility"] = { "Ledger/DealMath.lua QualityOf(): sigma, RISK_Z (safe = price x exp(-RISK_Z x sigma)), DM.MAX_SIGMA", fmt("the safe resale price is the usual price less %s sigma; items under %s sigma are picks", DM.RISK_Z, DM.MAX_SIGMA) },
+    ["listed now / usual"] = { "Ledger/DealMath.lua QualityOf(): flooded, DM.FLOOD", fmt("a dip counts as a flood only at %s times the usual listed units", DM.FLOOD) },
     ["safe / usual"] = { "Ledger/DealMath.lua QualityOf(): safe", "the resale price the profit rests on" },
     ["profit a unit"] = { "Ledger/SniperPicks.lua candidate(): minProfit, score", "ranks by profit a unit on the safe price" },
     ["price a unit"] = { "Ledger/SniperPicks.lua candidate()", "no rule looks at the price band" },
@@ -740,7 +788,7 @@ local FIX = {
   plan = {
     ["action"] = { "Ledger/Plan.lua FromPicks(), FromCrafts(), FromDE(), FromVendor()", "each kind's feed; see that tool's rows above" },
     ["confidence"] = { "Ledger/Plan.lua Level(), MarketLevel()", "the confidence floor hides the low ones" },
-    ["expected return"] = { "Ledger/Plan.lua Pays(): P.MIN_RETURN, P.BIG_RETURN", "keeps an action from 10% expected return, takes more of the amount on the convinced ones" },
+    ["expected return"] = { "Ledger/Plan.lua Pays(): P.MIN_RETURN, P.BIG_RETURN", fmt("keeps an action from %d%% expected return, takes more of the amount on the convinced ones", math.floor(A.Plan.MIN_RETURN * 100 + 0.5)) },
   },
 }
 local SETTLE = { "Ledger/DealMath.lua QualityOf(): held (DM.FRESH), flooded (DM.FLOOD)", "a dip is told from a new price by the previous scan's low and by the units listed" }
@@ -756,11 +804,11 @@ else
   end)
   for _, p in ipairs(patterns) do
     if p.kind == "miss" then
-      say(fmt("  %s / %s = %s: %d scored, %.0f%% made money against %.0f%% for the tool; the bucket made %s", LABEL[p.tool], p.feat, p.bucket, p.n,
-        p.rate * 100, p.base * 100, g(p.made)))
+      say(fmt("  %s / %s = %s: %d scored, %.0f%% made money against %.0f%% across its %s buckets; the bucket made %s", LABEL[p.tool], p.feat, p.bucket, p.n,
+        p.rate * 100, p.base * 100, p.feat, g(p.made)))
     else
-      say(fmt("  %s / %s = %s: %d scored, %.0f%% settled at the price paid against %.0f%% for the tool (the dip was the new price); the bucket made %s",
-        LABEL[p.tool], p.feat, p.bucket, p.n, p.rate * 100, p.base * 100, g(p.made)))
+      say(fmt("  %s / %s = %s: %d scored, %.0f%% settled at the price paid against %.0f%% across its %s buckets (the dip was the new price); the bucket made %s",
+        LABEL[p.tool], p.feat, p.bucket, p.n, p.rate * 100, p.base * 100, p.feat, g(p.made)))
     end
     local items, seen = {}, {}
     table.sort(p.list, function(a, b) if a.made ~= b.made then return a.made < b.made end; return a.key < b.key end)
@@ -782,6 +830,44 @@ if ITEMS then
       say(fmt("  %s %-14s %-28s paid %s, FAL's value %s, promised %s; floor after %s [%s]; made %s%s", dateOf(c.day), c.tool, c.name, g(c.paid), g(c.plan),
         g(c.promised), g(c.floor), table.concat(lows, ", "), g(c.made), c.hit == nil and " (not listed again)" or c.hit and "" or "  MISS"))
     end
+  end
+end
+
+if SWEEP then
+  head("Sweep: the Sniper's picks with one constant nudged at a time (older and newer half of the replayed days)")
+  say("  made = one unit a pick, resold at the floor that followed (FAL's resale price at most) after the cut; return = made")
+  say("  over the gold paid. A loosened rule adds picks that mostly pay, so made alone favours it: a variant is marked when it")
+  say("  makes more on both halves at no lower return (2 points) and no lower made $ (3 points)")
+  say("  RISK_Z also moves the resale price the score caps at: a lower one plans a higher price, so it scores higher by itself")
+  local s = A.DB.Get().settings or {}
+  say(fmt("  as shipped: RISK_Z %s, MAX_SIGMA %s, FLOOD %s, FRESH %s, HALF_LIFE %s, MIN_DAYS %s; the saves' Sniper settings: minVolume %s, pct %s, minProfit %s",
+    DM.RISK_Z, DM.MAX_SIGMA, DM.FLOOD, DM.FRESH, DM.HALF_LIFE, DM.MIN_DAYS, A.SniperPicks.MinVolume(s), A.Sniper.DefaultPct(), A.SniperPicks.MinProfit(s)))
+  local mid = replay[math.ceil(#replay / 2)]
+  local function sum(list)
+    local st, paid = stats(list), 0
+    for _, c in ipairs(list) do if c.made then paid = paid + c.paid end end
+    st.ret = paid > 0 and st.made / paid or 0
+    return st
+  end
+  local function halves(list)
+    local a, b = {}, {}
+    for _, c in ipairs(list) do if c.day < mid then a[#a + 1] = c else b[#b + 1] = c end end
+    return sum(a), sum(b)
+  end
+  local function cell(s) return col(s.scored, 5) .. col(s.scored > 0 and pct(s.hit, s.scored) or "-", 6) .. col(g(s.made), 10) .. col(fmt("%.0f%%", s.ret * 100), 7) end
+  local baseA, baseB = halves(byTool.sniper or {})
+  say("  " .. col("variant", -26) .. col("older: picks", 13) .. col("made $", 8) .. col("made", 8) .. col("return", 7) .. col("newer: picks", 15) .. col("made $", 8) .. col("made", 8) .. col("return", 7))
+  say("  " .. col("as shipped", -26) .. col("", 8) .. cell(baseA) .. col("", 10) .. cell(baseB))
+  local byVar = {}
+  for _, c in ipairs(swept) do byVar[c.variant] = byVar[c.variant] or {}; table.insert(byVar[c.variant], c) end
+  local function rate(s) return s.scored > 0 and s.hit / s.scored or 0 end
+  for _, v in ipairs(VARIANTS) do
+    local sa, sb = halves(byVar[v.name] or {})
+    local function holds(v, b) return v.made > b.made and v.ret >= b.ret - 0.02 and rate(v) >= rate(b) - 0.03 end
+    local better = holds(sa, baseA) and holds(sb, baseB)
+    local worse = sa.made < baseA.made and sb.made < baseB.made
+    say("  " .. col((v.name:gsub("^opts%.", "Sniper ")), -26) .. col("", 8) .. cell(sa) .. col("", 10) .. cell(sb)
+      .. (better and "  <- better on both" or worse and "  (worse on both)" or ""))
   end
 end
 

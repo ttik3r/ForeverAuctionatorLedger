@@ -10,10 +10,11 @@
 --                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
 --                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
 --                   opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, notCheap, lowProfit,
---                   over, picked }; settled: cheap, but the previous scan's low was already that low (a price that
---                   fell and held, the new price: DealMath's held), over: priced above opts.maxPrice, picked: rows
---                   before the limit.
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, settled, unscanned, notCheap,
+--                   lowProfit, over, picked }; settled: cheap, but the previous scan's low was already that low (a price
+--                   that fell and held, the new price: DealMath's held), unscanned: cheap, but the day before had no scan
+--                   (DealMath's gap: the price may have fallen then and held, FAL-670), over: priced above
+--                   opts.maxPrice, picked: rows before the limit.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
@@ -138,6 +139,7 @@ local function candidate(key, c)
   if current > q.price * c.pct then return nil, "notCheap" end
   if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
   if q.held then return nil, "settled" end -- a low that held since the previous scan is the new price: the usual lags behind
+  if (q.gap or 0) > 0 then return nil, "unscanned" end -- the day before was not scanned: the low may have held since then
   local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
   return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
@@ -248,8 +250,8 @@ end
 
 function P.Compute(opts)
   opts = opts or {}
-  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
-    lowProfit = 0, over = 0, picked = 0 }
+  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0,
+    unscanned = 0, notCheap = 0, lowProfit = 0, over = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
   local maxP = opts.maxPrice
   local shared = next(opts) == nil or next(opts) == "maxPrice" and next(opts, "maxPrice") == nil
