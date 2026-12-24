@@ -771,6 +771,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.notCheap, L["%d above %s%% of the market value"], string.format("%.0f", Sn.DefaultPct() * 100))
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
     add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
+    add(st.unscanned, L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
     table.sort(parts, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.i < b.i end)
     local counts = {}
@@ -1667,12 +1668,15 @@ function UI.CreateSniperPage(parent, ctx)
       UI.Settings().cratesView = nil -- the crates section, where the row is
       self:SetMode("crates")
       cr.list:ScrollTo(function(r) return r.crateID == t.itemID end)
+    elseif t.kind == "bags" then
+      ctx.Go("bags", t.itemID)
     end
   end
 
-  function page:RefreshPlan()
-    planView:Refresh()
-    planView:SetHelp({
+  -- the Plan's (?), naming the limits of the last plan's amount (P.Limits, FAL-687)
+  planView:SetHelp(function(res)
+    local lim = res and res.limits or P.Limits(nil)
+    return {
       title = L["Plan"],
       intro = L["Buys, crafts, cooldowns, crates, disenchants and vendor deals."],
       sections = {
@@ -1681,19 +1685,24 @@ function UI.CreateSniperPage(parent, ctx)
           { formula = L["Net = sell chance x (profit + cost) - cost - (1 - sell chance) x deposit x reposts - trade cost"] },
           { formula = L["Return = net / cost"] },
           L["Sale values are net of the AH cut; costs are what you pay."],
+          L["What you hold that a vendor pays more for comes first: the gold it frees is added to your amount."],
         } },
         { heading = L["Filters and settings"], rows = {
           { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
           { term = L["Time"], text = L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] },
-          { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(P.MIN_COST)) },
+          { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(lim.minCost)) },
+          { term = L["Small amounts"], text = L["under %s the trade cost (%s), the minimum cost (%s) and the default Min profit (%s) shrink with the amount."]:format(
+            U.CoinsShort(P.BANKROLL), U.CoinsShort(P.TRADE_COST), U.CoinsShort(P.MIN_COST), U.CoinsShort(P.DEFAULT_MIN_PROFIT)) },
         } },
         { heading = L["Clicks"], rows = {
           { key = "click", text = L["show why a row is in the plan; click again to clear it"] },
         } },
       },
       foot = L["Suggestions only: you do every buy and craft."],
-    })
-  end
+    }
+  end)
+
+  function page:RefreshPlan() planView:Refresh() end
 
   local function mode() return UI.GoldMode(page) end
   -- a finished deal walk (DEDeals.Subscribe, name "de" or "vendor"): the list that shows it, and the Plan, which reads both
@@ -2029,7 +2038,7 @@ function UI.CreateSniperPage(parent, ctx)
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
           local why = (a.whyEn or a.why):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.net + 0.5),
+          lines[#lines + 1] = { a.step or "", a.labelEn or P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.net + 0.5),
             a.ret and string.format("%.0f", a.ret * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
             a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }
         end
