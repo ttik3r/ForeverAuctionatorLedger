@@ -7034,6 +7034,9 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
     PG.key("Enter"); tickSeconds(0.3); checkNoErrors("plan invest " .. text)
   end
+  -- the dummy bags feed the Free up gold step (FAL-688): its own block below turns it on, the other Plan checks run without it
+  local stockRows = A.Plan.StockRows
+  A.Plan.StockRows = function() return {} end
   goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan")
   tickSeconds(0.4); checkNoErrors("plan mode")
@@ -7130,7 +7133,7 @@ do
     check(pv.result.hidden == 0 and not pv.reset:IsShown() and db.settings.planKindsOff == nil and db.settings.planRisk == nil,
       "plan filters: nothing is hidden and Reset filters is not offered at first")
     local total, kind = #pv.result.actions, nil
-    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates", "stock" }) do
       check(pv.chips[k]:IsVisible() and visibleButton(chipLabel(k)), "plan filters: the " .. k .. " chip should show its count: " .. chipLabel(k))
       if not kind and (pv.result.kinds[k] or 0) > 0 then kind = k end
     end
@@ -7157,7 +7160,7 @@ do
     for _, a in ipairs(pv.result.actions) do check(a.confidence == "high", "plan filters: an action under the floor stayed: " .. tostring(a.itemName)) end
     check(pv.result.hidden >= n and rowsOfKind(kind) == 0, "plan filters: the floor hides more, the tool stays off")
     -- everything hidden: the plan says so and offers the way back
-    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates", "stock" }) do
       if not (db.settings.planKindsOff or {})[k] then click(visibleButton(chipLabel(k)), k .. " chip off"); tickSeconds(0.2) end
     end
     check(#pv.result.actions == 0 and #pv.rows == 0 and pv.result.hidden > 0, "plan filters: every tool off leaves an empty plan")
@@ -7190,7 +7193,7 @@ do
     M.Set("sniper", true)
     -- every shown tool off and nothing hidden by it: the empty plan names the filters
     local minKept = db.settings.planMinProfit
-    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, crates = true }
+    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, crates = true, stock = true }
     db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
     check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
     check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
@@ -7508,6 +7511,45 @@ do
     for k, v in pairs(modKept) do M.Set(k, v) end
     A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds done")
   end
+  -- FAL-688: Free up gold. The dummy bags hold what the Bags page sells to a vendor: Stock actions that need no gold,
+  -- their gold added to the amount and named in the summary; the row opens the Bags page on the item, in the column
+  -- the Plan said; the chip hides them and their gold
+  do
+    local P = A.Plan
+    A.Plan.StockRows = stockRows
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan stock")
+    local n = pv.result.kinds.stock or 0
+    check(n > 0 and pv.chips.stock:IsVisible() and visibleButton(P.KINDS.stock.chip .. " " .. n),
+      "free up gold: the dummy bags should give Stock actions and a chip counting them (" .. n .. ")")
+    local freed = pv.result.freed
+    check(freed > 0 and plain(pv.summary:GetText()):find(plain(U.CoinsShort(freed)) .. " freed", 1, true),
+      "free up gold: the summary should name the gold freed: " .. plain(pv.summary:GetText()))
+    local row = rowWhere(function(d) return d.kind == "stock" and d.way == "vendor" and not d.stop end)
+    check(row ~= nil, "free up gold: a Sell to a vendor row should be drawn")
+    if row then
+      local act = row._pgData
+      check(act.label == "Sell to a vendor" and visibleTexts():find("Sell to a vendor", 1, true) and (act.gold or 0) == 0,
+        "free up gold: the row names the action and needs no gold")
+      click(row, "stock row"); tickSeconds(0.3)
+      check(plain(pv.go:GetText()) == "Open in Bags" and pv.go:IsEnabled(), "free up gold: the button should read Open in Bags, got " .. plain(pv.go:GetText()))
+      checkDetail("stock", { "A vendor pays", "Sell " .. act.qty .. " to a vendor for" })
+      click(pv.go, "stock: Open in Bags"); tickSeconds(0.3); checkNoErrors("plan stock go")
+      local col
+      for _, c in ipairs(view.pages.bags.columns.cols) do
+        for _, r in ipairs(c.rows) do
+          if r:IsShown() and r.e and r.e.it and r.e.it.itemID == act.itemID then col = c.action end
+        end
+      end
+      check(view.page == "bags" and col == "vendor", "free up gold: the Bags page should show the item in its Vendor column, got " .. tostring(view.page) .. " / " .. tostring(col))
+      goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan after Bags"); tickSeconds(0.3)
+    end
+    click(visibleButton(P.KINDS.stock.chip .. " " .. n), "stock chip off"); tickSeconds(0.3)
+    check(db.settings.planKindsOff and db.settings.planKindsOff.stock and pv.result.freed == 0 and pv.result.kinds.stock == n,
+      "free up gold: the Stock chip off hides the actions and their gold and keeps its count")
+    check(not rowWhere(function(d) return d.kind == "stock" end), "free up gold: no Stock row with the chip off")
+    db.settings.planKindsOff, A.Plan.StockRows = nil, function() return {} end
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.2)
+  end
   -- empty states
   local getMoney = GetMoney
   GetMoney = function() return 0 end; dp:RefreshPlan(); tickSeconds(0.2)
@@ -7562,9 +7604,9 @@ do
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)
   local offKept = {}
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates" }) do offKept[k] = M.On(k); M.Set(k, false) end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates", "bags" }) do offKept[k] = M.On(k); M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings link to the Sniper card should show")
   do
     local before = view.page
@@ -7696,6 +7738,7 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
   click(visibleButton("Plan"), "Plan again")
   check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  A.Plan.StockRows = stockRows
   -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
   do
     local Sk = A.UI.Skin

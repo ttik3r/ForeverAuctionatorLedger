@@ -1619,6 +1619,8 @@ function UI.CreateSniperPage(parent, ctx)
       UI.Settings().cratesView = nil -- the crates section, where the row is
       self:SetMode("crates")
       cr.list:ScrollTo(function(r) return r.crateID == t.itemID end)
+    elseif t.kind == "bags" then
+      ctx.Go("bags", t.itemID)
     end
   end
 
@@ -1634,6 +1636,7 @@ function UI.CreateSniperPage(parent, ctx)
           { formula = L["Net = sell chance x (profit + cost) - cost - (1 - sell chance) x deposit x reposts - trade cost"] },
           { formula = L["Return = net / cost"] },
           L["Sale values are net of the AH cut; costs are what you pay."],
+          L["What you hold that a vendor pays more for comes first: the gold it frees is added to your amount."],
         } },
         { heading = L["Filters and settings"], rows = {
           { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
@@ -1986,7 +1989,7 @@ function UI.CreateSniperPage(parent, ctx)
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
           local why = (a.whyEn or a.why):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.net + 0.5),
+          lines[#lines + 1] = { a.step or "", a.labelEn or P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.net + 0.5),
             a.ret and string.format("%.0f", a.ret * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
             a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }
         end

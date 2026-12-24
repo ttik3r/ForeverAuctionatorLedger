@@ -181,6 +181,12 @@ The deep advisor: what to do with an amount of gold.
   `BIG_CHANCE = 90%` or more. The gap stands for the next listing: once the cheap listing is gone the market's price is
   where the others sit, so a price far under the market's safe price is a wide gap to the next listing. The detail panel
   says why it is over the cap. Two or more would be a bet on estimates, so the rest stay under the cap.
+- **Free up gold** (held stock): the Bags page's verdict decides, so the Plan never contradicts it. Sell to a vendor
+  when the verdict is vendor, or AH with the item on Results' stop list: the AH keeps losing deposits on it. Relist when
+  the verdict is AH and nothing of it came in within its selling window: the units `k` after yours on the AH are posted
+  while `chance_k × sellNet − (1 − chance_k) × deposit × reposts > vendor`, the rest are worth more vendored. A vendor
+  sale needs no gold and frees `vendor × units` now: the plan's amount grows by it before funding, so the gold funds the
+  later actions.
 
 ## Backtests
 

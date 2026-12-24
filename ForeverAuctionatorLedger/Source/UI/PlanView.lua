@@ -150,7 +150,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or a.step and tostring(a.step) or S.Color("-", "dim") end },
     { key = "kind", title = A.L["Action"], width = 112, nosort = true,
-      text = function(a) return a.divider and "" or S.Color(KINDS[a.kind].label, a.blocked and "dim" or KINDS[a.kind].color) end },
+      text = function(a) return a.divider and "" or S.Color(a.label or KINDS[a.kind].label, a.blocked and "dim" or KINDS[a.kind].color) end },
     { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true,
       text = function(a)
         if a.divider then return S.Color(a.text, "muted") end
@@ -272,7 +272,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     -- the item and what the action is
     dIcon:Set(a.itemID or a.link, a.itemName)
     dTitle:SetText(S.ItemName(a.itemName, a.itemID, a.link))
-    dSub:SetText(S.Color(k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
+    dSub:SetText(S.Color(a.label or k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
       .. (a.blocked and S.Color(" · " .. P.BLOCKED[a.blocked] .. (a.blocked == "gold" and ", " .. A.L["needs %s"]:format(money(a.gold)) or ""), "orange") or ""))
     dListed:SetText(m.listed and A.L["%d listed"]:format(m.listed) or "")
     -- what to do, and why the plan has it
@@ -598,10 +598,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
     -- summary and table
-    local amount, T = res.amount, res.totals
+    local amount, T = res.amount and res.amount + res.freed, res.totals -- the gold vendor sales free counts in (FAL-688)
     local msg, listMsg
     if not any then
-      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start."]
+      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start."]
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
@@ -635,7 +635,8 @@ function UI.CreatePlanView(parent, ctx, opts)
       local label = P.WindowRange(res.steps, P.Hours(horizon))
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
-        (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
+        (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps))
+        .. (res.freed > 0 and S.Color(" · " .. A.L["%s freed"]:format(money(res.freed)), "muted") or ""))
       local why = res.dropped > 0 and A.L["%d under %s return"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its sell chance"]
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
