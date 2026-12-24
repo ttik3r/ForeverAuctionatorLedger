@@ -12,6 +12,8 @@ dist/
 # snapshots, PC settings, scratch).
 /sandbox/
 /.agb_local/
+# Its name before the rename (AGB-709), until each checkout has moved it; the brackets keep scripts/rename-agb.sh off it.
+/.[f]al_local/
 
 # your own SavedVariables for the playground and scripts/real_smoke.lua: personal data, never commit
 /playground/data/real
