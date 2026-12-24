@@ -15,7 +15,8 @@
 --       FLOOD_MIN or more over it: a wave of new listings, after which a dip stays low), prev (the low of the newest
 --       day before the newest priced day; nil when there is none), gap (days without a price between prev's day and
 --       the newest priced day; nil without prev), held (the previous low was already under FRESH x the usual price: a
---       low that held for 2 scans is the new price, so today's cheap price is no new dip), ok (enough data to trust),
+--       low that held for 2 scans is the new price, so today's cheap price is no new dip; only at HELD_VOLUME units
+--       listed a day or more: on a thinner item it is most likely the same listing, unbought), ok (enough data to trust),
 --       reason (nil | "noPrice" | "stale" | "thin" | "volatile") }
 --   Quality(key, now, ah) -> q   the same from the game's data at an AH ("blackwater": our Blackwater candles and
 --       Auctionator's current price only while it is the neutral one), cached a minute per History.Stamp
@@ -63,6 +64,7 @@ DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
 DM.FLOOD_MIN = 5     -- and this many units over the usual: on a thin item a few more listings are noise, not a wave
 DM.FRESH = 0.85      -- a previous low under this x the usual price: the dip is not new (it held for 2 scans)
+DM.HELD_VOLUME = 25  -- median units listed a day from which a low that held is the new price, not one unbought listing
 DM.BUY_DAYS_WARN = 3  -- a purchase of more days of the market's sales than this shows a warning
 DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
 
@@ -143,7 +145,7 @@ function DM.QualityOf(history, candles, current, age, now, day0)
     for i, l in ipairs(logs) do dev[i] = math.abs(l - ml) end
     q.sigma = LOG_MAD * median(dev)
     q.safe = math.floor(q.price * math.exp(-DM.RISK_Z * q.sigma))
-    q.held = prev ~= nil and prev < DM.FRESH * q.price
+    q.held = prev ~= nil and prev < DM.FRESH * q.price and (q.volume or 0) >= DM.HELD_VOLUME
   end
   if not (q.price or current) then q.reason = "noPrice"
   elseif not q.age or q.age > DM.MAX_AGE then q.reason = "stale"

@@ -46,9 +46,11 @@ out"), so an empty list says why it is empty.
   `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
   (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
   market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
-  sign of a level that is not a lone listing. A dip is new only when the day before it was scanned: with days without a
-  price between `prev` and the newest low (`gap > 0`), the price may have fallen on one of them and held since, so the
-  dip is not known to be new (FAL-670). Daily scans lose nothing; the first scan after days away picks no dip.
+  sign of a level that is not a lone listing. That holds from `HELD_VOLUME = 25` units listed a day: on a thinner item
+  the low that stayed is most likely the same listing, unbought, and stays a dip. A dip is new only when the day before
+  it was scanned: with days without a price between `prev` and the newest low (`gap > 0`), the price may have fallen on
+  one of them and held since, so the dip is not known to be new (FAL-670). Daily scans lose nothing; the first scan
+  after days away picks no dip.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
   today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low, or at a low after a gap,
   resells like one you hold, under today's lowest: resale must undercut that low, not reach the safe price.
@@ -222,6 +224,14 @@ before, 38.8% after). The effect is small because a held low usually becomes the
 recency-weighted median already follows; the rule catches the days in between, when a falling price looks like a dip.
 On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
 picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
+
+**Held on thin items** (FAL-684, `HELD_VOLUME` = 25): `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each
+Sniper pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. Held lows let
+back in on items listed under 25 a day made money in about 90%. Sniper: 476 picks made 296g, 78% made money, before;
+519 made 384g, 79%, after. 1 and 5 scanned days ahead: 232g to 289g, 272g to 299g. The older half barely changed (109g
+to 115g; few held lows in its days), the newer half 187g to 269g (made money 82% to 84%); in a replay with FAL-670 and
+FAL-683 in, more on each of the 8 days it fired. The Plan made 84g to 88g. Dropping the rule for every item instead
+also lets back in held lows of items listed 25+ a day, and those made money in only 57-60%.
 
 **Market value step** (FAL-645, `Market.ComputeValue`'s `VALUE_STEP`): 38 days of lows to 14 Dec, each day an item had
 6+ priced days in its 14 and 2+ in the next 3, the realised price the next 3 days' median low. The rule as shipped
