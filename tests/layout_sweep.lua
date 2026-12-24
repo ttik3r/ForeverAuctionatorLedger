@@ -212,7 +212,7 @@ local function modePass(ctx, cell, pro, opts)
           SP.Compute = function()
             return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
               profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } },
-              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
                 lowProfit = 0, held = 0, over = 0, picked = 1 }
           end
           page:Refresh()

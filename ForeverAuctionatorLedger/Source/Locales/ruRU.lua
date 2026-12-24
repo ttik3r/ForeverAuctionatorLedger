@@ -2322,6 +2322,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["%d with prices too unsteady to trust"] = "%d с ценами, слишком неустойчивыми для доверия"
   L["%d cheap only because far more are listed than usual"] = "%d дёшевы лишь потому, что лотов намного больше обычного"
   L["%d already as cheap yesterday (the price fell and stayed)"] = "%d уже были так же дёшевы вчера (цена упала и держится)"
+  L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"] = "%d дёшевы сегодня, но накануне не было сканирования (цена могла упасть тогда и держаться)"
   L["%d under %s profit per unit"] = "%d с прибылью меньше %s за штуку"
   L["Current Default buy price: %s%% of the market value"] = "Текущая цена покупки по умолчанию: %s%% от рыночной цены"
   L["%d bought, %d resold"] = "куплено %d, перепродано %d"

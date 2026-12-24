@@ -20,9 +20,9 @@ return function(A, eq, fresh, NOW)
       local s, out = spec[tostring(key)], {}
       if not s then return out end
       local n = #s.lows
-      for i, low in ipairs(s.lows) do
+      for i, low in ipairs(s.lows) do -- false: a day without a scan
         local day = today - (s.age or 0) - (n - i)
-        if not fromDay or day >= fromDay then
+        if low and (not fromDay or day >= fromDay) then
           out[#out + 1] = { day = day, t = M.DayStart(day), low = low, high = low, available = s.avail and s.avail[i] or 20 }
         end
       end
@@ -88,11 +88,28 @@ return function(A, eq, fresh, NOW)
   eq(DM.QualityOf(hist(cat(rep(1000, 12), { 800, 600 })), nil, 600, 0, NOW).held, true, "held: yesterday already 20% under it")
   eq(DM.QualityOf(hist(rep(1000, 14)), nil, 1000, 0, NOW).held, false, "held: a steady price never is")
   eq(DM.QualityOf({ { day = today, low = 600, available = 20 } }, nil, 600, 0, NOW).held, false, "held: one day of data has no yesterday")
+  -- days without a scan before today's low (FAL-670): the price may have fallen on one of them and held since
+  local function unscanned(h, from, to)
+    local out = {}
+    for _, e in ipairs(h) do if e.day < today - from or e.day > today - to then out[#out + 1] = e end end
+    return out
+  end
+  q = DM.QualityOf(unscanned(hist(cat(rep(1000, 13), { 600 })), 5, 1), nil, 600, 0, NOW)
+  eq(q.prev, 1000, "gap: the previous priced day's low, 6 days back"); eq(q.gap, 5, "gap: 5 days without a price before today")
+  eq(q.held, false, "gap: the last scan saw the usual price, so the low is not held")
+  eq(DM.QualityOf(hist(cat(rep(1000, 13), { 600 })), nil, 600, 0, NOW).gap, 0, "gap: none when yesterday was scanned")
+  eq(DM.QualityOf(unscanned(hist(rep(1000, 14)), 8, 4), nil, 1000, 0, NOW).gap, 0, "gap: days missing further back do not count")
+  eq(DM.QualityOf({ { day = today, low = 600, available = 20 } }, nil, 600, 0, NOW).gap, nil, "gap: one day of data has none")
   q = { ok = true, safe = 900, current = 800, age = 0 }
   eq(DM.SellPrice(q, false), 799, "sell price: undercut today's lowest listing when it is under the safe price")
   eq(DM.SellPrice(q, true), 900, "sell price: a unit bought at the dip resells at the safe price")
   q.held = true
   eq(DM.SellPrice(q, true), 799, "sell price: a low that held since yesterday is no dip: resells under today's lowest listing")
+  q.held, q.gap = false, 2
+  eq(DM.SellPrice(q, true), 799, "sell price: a low after days without a scan is not known to be a dip: resells under it")
+  q.gap = 0
+  eq(DM.SellPrice(q, true), 900, "sell price: with yesterday scanned the dip is yours again")
+  q.held = true
   q.age = 3
   eq(DM.SellPrice(q, true), 900, "sell price: without a current price the safe price")
   eq(DM.SellPrice({ ok = false, safe = 900 }), nil, "sell price: none from untrusted data")
@@ -168,6 +185,7 @@ return function(A, eq, fresh, NOW)
     ["33"] = { lows = cat(rep(1000, 13), { 600 }), avail = cat(rep(20, 13), { 100 }) }, -- cheap in a wave of listings
     ["34"] = { lows = cat(rep(1000, 13), { 600 }) },                 -- a real dip: the control
     ["35"] = { lows = cat(rep(1000, 12), { 600, 600 }) },            -- fell yesterday and held a 2nd day: the new price
+    ["40"] = { lows = cat(rep(1000, 8), { false, false, false, false, false, 600 }) }, -- cheap after 5 days without a scan
   })
   local by = picks()
   eq(by[31], nil, "pattern dip-is-new-price: a price that dropped and stayed is not a deal")
@@ -175,6 +193,7 @@ return function(A, eq, fresh, NOW)
   eq(by[33], nil, "pattern flooded: cheap because far more are listed than usual is not a deal")
   eq(by[34] ~= nil, true, "a cheap day at the usual depth and a steady price stays a pick")
   eq(by[35], nil, "pattern held-dip: a lower level held for 2 days is the new price, not a deal")
+  eq(by[40], nil, "pattern scan-gap: a low after days without a scan may have held since one of them: not a deal (FAL-670)")
   restore()
 
   -- ## Plan patterns, through Plan.Refresh with the game-side inputs
@@ -215,6 +234,9 @@ return function(A, eq, fresh, NOW)
   eq(of[38], nil, "pattern held-dip: a live buy at a low that held since yesterday resells under it too: no profit, not in the plan")
   R, of = plan({ prices = { ["39"] = { lows = dip, avail = fallingAvail } }, buys = { buyRow(39, 50000, 5) } })
   eq(of[39] ~= nil, true, "a live buy at a fresh dip stays in the plan")
+  R, of = plan({ prices = { ["41"] = { lows = cat(rep(100000, 8), { false, false, false, false, false, 50000 }), avail = fallingAvail } },
+    buys = { buyRow(41, 50000, 5) } })
+  eq(of[41], nil, "pattern scan-gap: a live buy at a low after days without a scan resells under it: no profit, not in the plan")
 
   -- Pattern pennies: a deal expected to make a few silver filled the plan
   local R, of = plan({ prices = {}, vendor = {
