@@ -36,7 +36,7 @@ N.RENAMES = {
   { "Ledger Vendor", N.VENDOR },
   { "Ledger Craft Vendor", N.CRAFT_VENDOR },
   { "AHLedger Level up", N.LEVEL_UP },
-  -- Before the rename to Auctionator Goblin every name started with "(FAL)".
+  -- Before the rename to Auctionator Goblin every name started with "(FAL)". -- rename-agb: keep
   { "(FAL) Plan", N.PLAN }, -- rename-agb: keep
   { "(FAL) Sniper", N.SNIPER }, -- rename-agb: keep
   { "(FAL) Crafts", N.CRAFTS }, -- rename-agb: keep
