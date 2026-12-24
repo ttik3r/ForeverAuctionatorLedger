@@ -14,7 +14,7 @@ return {
   {
     name = "mail-gold-only",
     title = "A player collects auction and letter gold without emptying their mailbox",
-    covers = { "fal-283-mail-gold-only", "fal-303-mail-gold" },
+    covers = { "agb-283-mail-gold-only", "agb-303-mail-gold" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -117,7 +117,7 @@ return {
   {
     name = "mail-gold-cap",
     title = "Take gold stops at the current gold cap, not the old cap",
-    covers = { "fal-303-mail-gold", "fal-329-gold-cap" },
+    covers = { "agb-303-mail-gold", "agb-329-gold-cap" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -154,7 +154,7 @@ return {
       openOther(P)
       P.see("Finch: Lunch money")
       P.notSee("Finch: Gold to leave for later", "uncollected gold is not income")
-      -- The two wallet jumps that set the scene have no source: the recorder books them as Unattributed (FAL-308). They
+      -- The two wallet jumps that set the scene have no source: the recorder books them as Unattributed (AGB-308). They
       -- are not mail, so the mail lines are the rest.
       local mailLines, jumps = 0, 0
       for _, r in ipairs(P.db().other) do
@@ -167,7 +167,7 @@ return {
   {
     name = "mail-kept-stacks",
     title = "A player fills an alt's mail and keeps marked stock in their bags",
-    covers = { "fal-312-mail-kept" },
+    covers = { "agb-312-mail-kept" },
     features = { "Selling" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -177,8 +177,8 @@ return {
       P.step("Choose an AH alt and protect two stacks")
       -- Starting profile: the player's settings already route AH stock to this alt.
       P.game("load the player's configured AH alt", function() P.db().settings.mailRoutes = { { alt = "Maribel" } } end)
-      P.slash("/fal kept Linen Cloth")
-      P.slash("/fal kept Silk Cloth")
+      P.slash("/agb kept Linen Cloth")
+      P.slash("/agb kept Silk Cloth")
       P.eq(P.A.MailHelper.Source(), nil, "there is no third-party bag addon")
       P.expect(P.A.Kept.Is(P.db(), 4306), "Silk Cloth is marked kept")
       local linen, silk = C_Item.GetItemCount(2589), C_Item.GetItemCount(4306)
@@ -221,7 +221,7 @@ return {
   {
     name = "mail-toast-fit",
     title = "A player collects mail of every kind and the summary toast keeps its closed line to one line, at every text size",
-    covers = { "fal-340-toast-fit" },
+    covers = { "agb-340-toast-fit" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -309,7 +309,7 @@ return {
   {
     name = "mail-toast-dock",
     title = "A player collects mail and the summary toast sits under Take gold, moves where they drag it, and floats again when the mailbox closes",
-    covers = { "fal-641-mail-toast-dock" },
+    covers = { "agb-641-mail-toast-dock" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -359,7 +359,7 @@ return {
   {
     name = "mail-gold-open",
     title = "With no gold in the mail, Take gold is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
-    covers = { "fal-351-gold-open" },
+    covers = { "agb-351-gold-open" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -440,7 +440,7 @@ return {
         local widest = 0
         P.expect(#panel.lines > 0, where .. ": the panel has lines")
         for i, line in ipairs(panel.lines) do
-          -- the row is the line and its paper plane (FAL-362), with equal margins from the panel's edges
+          -- the row is the line and its paper plane (AGB-362), with equal margins from the panel's edges
           local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
           P.expect(math.abs(left - right) <= 1, string.format("%s: row %d is off-centre (%.1f from the left edge, %.1f from the right)",
             where, i, left, right))
@@ -474,7 +474,7 @@ return {
   {
     name = "mail-to-alt",
     title = "Ledger Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
-    covers = { "fal-362-mail-to-button" },
+    covers = { "agb-362-mail-to-button" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)

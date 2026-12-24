@@ -21,7 +21,7 @@ return function(A, eq, fresh, NOW)
   local rc = V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 0.9, confidence = "high", hours = 24, vendor = 1 })
   eq(rc.confidence, "high", "the chance's confidence carried"); eq(rc.hours, 24, "and its horizon")
 
-  -- ## Wait mark (FAL-567): vendor is best today but the usual AH price, after the cut and the deposit risk, pays more
+  -- ## Wait mark (AGB-567): vendor is best today but the usual AH price, after the cut and the deposit risk, pays more
   -- vendor 900 beats today's AH (market 1000: 1000 - 50 - 50 = 900, a tie goes to the vendor)
   local wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
   local wm = V.WaitMark(wv, 1200, 0.05)
@@ -49,7 +49,7 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
   eq(r.best, "ah", "faction cut keeps AH")
 
-  -- ## AH held back (FAL-591, FAL-603): a margin over the vendor, and never for junk with no sale evidence
+  -- ## AH held back (AGB-591, AGB-603): a margin over the vendor, and never for junk with no sale evidence
   local function near(got, want, msg) eq(got ~= nil and math.abs(got - want) < 1e-9, true, msg .. ": " .. tostring(got) .. " vs " .. want) end
   -- AH 900 (market 1000 - 50 cut - 50 deposit risk) against vendor 850: a 50c gain, 5.9% of the vendor price
   local base = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 850 }
@@ -74,11 +74,11 @@ return function(A, eq, fresh, NOW)
   eq(r.best .. "/" .. tostring(r.runner), "de/vendor", "junk with an enchanter: DE still wins, vendor behind it")
   local rows = T.RunnerUpText(r)
   eq(#rows == 2 and rows[1].text:find("beats", 1, true) ~= nil and rows[2].text:find("never sold", 1, true) ~= nil, true,
-    "FAL-592: DE over vendor, then the held AH: both rows")
+    "AGB-592: DE over vendor, then the held AH: both rows")
   eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
   eq(V.Compute(with({ vendor = 950, junk = true, margin = 0.25 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
   eq(V.Compute(with({ vendor = false, margin = 0.25 })).best, "ah", "no vendor: no margin to beat")
-  -- FAL-700: a sure sale (high confidence, chance and stack share at least V.SURE_CHANCE) needs no margin.
+  -- AGB-700: a sure sale (high confidence, chance and stack share at least V.SURE_CHANCE) needs no margin.
   -- Silk Cloth: about 180c net on the AH against the vendor's 150, 20% over it, under the 25% margin
   local silk = { chance = 0.998, confidence = "high", market = 190, cut = 0.05, deposit = 90, vendor = 150, margin = 0.25 }
   local function silkWith(t) local o = {}; for k, x in pairs(silk) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
@@ -113,7 +113,7 @@ return function(A, eq, fresh, NOW)
   eq(V.WaitMark(wv, 1300, 0.05) ~= nil, true, "usual AH 285c over: marked")
   eq(V.WaitMark(V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, junk = true }), 5000, 0.05), nil,
     "junk: no wait mark")
-  -- the settings (FAL-603): the defaults, and every switch
+  -- the settings (AGB-603): the defaults, and every switch
   local s = V.Settings(nil)
   eq(V.DEFAULT_MARGIN, 25, "the default margin is 25%")
   eq(s.margin, 0.25, "no settings: a 25% margin")
@@ -136,7 +136,7 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute({ chance = 0.9, market = 87, cut = 0.05, deposit = 1, vendor = 20, margin = V.Settings({}).margin }).best, "ah",
     "a reagent at 87c against a 20c vendor, default settings: AH")
 
-  -- ## Nets stay fractional (FAL-603): no flooring of the cut, no rounding of the deposit loss
+  -- ## Nets stay fractional (AGB-603): no flooring of the cut, no rounding of the deposit loss
   r = V.Compute({ chance = 0.7, market = 19, cut = 0.05, deposit = 3 })
   near(r.net, 19 * 0.95 - 3 * 0.3, "AH net: 19c less 5% less 30% of a 3c deposit"); near(r.options.ah.cut, 0.95, "the cut is 0.95c, not 0")
   near(r.options.ah.depositLoss, 0.9, "the deposit loss is 0.9c, not 1")
@@ -144,7 +144,7 @@ return function(A, eq, fresh, NOW)
   -- under 20c the old verdict floored the cut to 0 and let the AH win by a copper: a 10c item against a 10c vendor
   eq(V.Compute({ chance = 0.9, market = 10, cut = 0.05, deposit = 0, vendor = 10 }).best, "vendor", "10c at the AH after its cut is under a 10c vendor")
 
-  -- ## Price now (FAL-603): P = min(V, max(C, V - MAD)), the AH way priced at today's price, never under V - MAD
+  -- ## Price now (AGB-603): P = min(V, max(C, V - MAD)), the AH way priced at today's price, never under V - MAD
   local bandage = { market = 12, current = 10, mad = 2, vendor = 10, deposit = 6, chance = 0.9, cut = 0.05, margin = 0.25, priceNow = true,
     relist = true, deMargin = true }
   local function bag(t) local o = {}; for k, x in pairs(bandage) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
@@ -168,7 +168,7 @@ return function(A, eq, fresh, NOW)
   eq(r.best, "ah", "Earthroot: V 87, C 87, vendor 20: AH")
   r = V.Compute({ market = 87, current = 1, mad = 8, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
   eq(r.best, "ah", "Earthroot dumped to 1c: still AH"); eq(r.options.ah.price, 79, "priced at V - MAD")
-  -- day high (FAL-701): one dump under a day that priced higher stays at V - MAD; a crash the whole day's scans show is
+  -- day high (AGB-701): one dump under a day that priced higher stays at V - MAD; a crash the whole day's scans show is
   -- the price, so Peacebloom that every scan has at 16c is no longer priced at its old 60c
   r = V.Compute({ market = 87, current = 1, mad = 8, dayHigh = 85, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true })
   eq(r.options.ah.price, 79, "one dump at 1c, the day's high 85c: still V - MAD")
@@ -182,7 +182,7 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute(crash).best .. "/" .. tostring(V.Compute(crash).ahHeld and V.Compute(crash).ahHeld.why), "vendor/margin",
     "crashed to 16c against a 13c vendor: held by the margin, where the old 60c said AH")
 
-  -- ## Relist (FAL-603): with a chance from real data, the deposit of every failed post until it sells
+  -- ## Relist (AGB-603): with a chance from real data, the deposit of every failed post until it sells
   local rl = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, relist = true }
   r = V.Compute(rl)
   near(r.options.ah.depositLoss, 100, "real data, 50%: one failed post a sale on average, deposit x 0.5 / 0.5"); near(r.net, 850, "AH net 850")
@@ -199,7 +199,7 @@ return function(A, eq, fresh, NOW)
   wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, relist = true })
   eq(wv.best, "vendor", "relist: 850 under the vendor's 900"); near(V.WaitMark(wv, 1200, 0.05).net, 1200 * 0.95 - 100, "usual AH net with the relist loss")
 
-  -- ## Disenchant margin (FAL-603): DE nets 209 against a 200c vendor
+  -- ## Disenchant margin (AGB-603): DE nets 209 against a 200c vendor
   local dm = { chance = 0.5, vendor = 200, de = 220, canDE = true, cut = 0.05, margin = 0.25, deMargin = true }
   r = V.Compute(dm)
   eq(r.best, "vendor", "DE 9c over the vendor, under the margin: vendor"); eq(r.deHeld and r.deHeld.why, "margin", "DE held for the margin")
@@ -220,7 +220,7 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, deposit = 100, cut = 0.05, vendor = 850, de = 2000, canDE = true, margin = 0.1, deMargin = true })
   eq(r.best .. "/" .. tostring(r.runner) .. "/" .. tostring(r.ahHeld and r.ahHeld.why), "de/vendor/margin", "DE passes the margin, the AH is held")
 
-  -- ## Stack (FAL-603): a stack of 20 sells only the units the horizon's demand takes; the rest are worth the vendor price
+  -- ## Stack (AGB-603): a stack of 20 sells only the units the horizon's demand takes; the rest are worth the vendor price
   local stk = { market = 24, vendor = 13, deposit = 7, chance = 0.85, cut = 0.05, stack = 20, stackChance = true, margin = 0.25 }
   local unitNet = 24 * 0.95 - 7 * 0.15
   local share = A.DealMath.Sold(-math.log(0.15), 1, 20, 0) / 20
@@ -285,7 +285,7 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute({ chance = 0.5 }), nil, "no value: no verdict")
   eq(V.Compute({ chance = 0.5, market = 0, vendor = 0 }), nil, "zero values: no verdict")
 
-  -- ## FAL-603 review: a held DE shows, an AH that nets nothing is no way, a split stack is priced for the units it sells
+  -- ## AGB-603 review: a held DE shows, an AH that nets nothing is no way, a split stack is priced for the units it sells
   -- DE nets 11 against a 10c vendor: under the 25% margin (12.5), so vendor, and the tooltip says why
   r = V.Compute({ chance = 0.5, vendor = 10, de = 11 / 0.95, canDE = true, cut = 0.05, margin = 0.25, deMargin = true })
   eq(r.best, "vendor", "DE 11 under a 25% margin over the 10c vendor: vendor")
@@ -397,7 +397,7 @@ return function(A, eq, fresh, NOW)
   eq(T.VerdictWord(SA.DESTROY):find("DESTROY", 1, true) ~= nil, true, "unused worthless quest item: DESTROY")
   eq(T.VerdictWord(SA.QUEST_KEEP):find("KEEP", 1, true) ~= nil, true, "quest item in use: KEEP")
 
-  -- ## Profession tools (FAL-311): a tool this character's profession uses is kept, not sold
+  -- ## Profession tools (AGB-311): a tool this character's profession uses is kept, not sold
   local KNIFE, ARMY_KNIFE = 7005, 260811 -- Skinning Knife: a one-hand Miscellaneous weapon (2, 14) on Forever
   local skinner, miner = { profs = { [393] = true } }, { profs = { [186] = true } }
   eq(SA.Plan({ itemID = KNIFE, classID = 2, subClassID = 14 }, skinner).tool, true, "a skinner's Skinning Knife: kept")
@@ -411,7 +411,7 @@ return function(A, eq, fresh, NOW)
   eq(p.tool and p.noAH and p.why == "soulbound", true, "a soulbound Runed Copper Rod: kept, still bound")
   eq(T.VerdictWord(SA.TOOL_KEEP):find("KEEP", 1, true) ~= nil, true, "a tool in use: KEEP")
 
-  -- ## Polestar (FAL-499): an item a quest or guide step ahead still needs is kept; its false is "not known"
+  -- ## Polestar (AGB-499): an item a quest or guide step ahead still needs is kept; its false is "not known"
   do
     local savedP, needed = Polestar, { [777] = true }
     Polestar = { API = { version = 1, IsItemNeeded = function(id) return needed[id] == true end } }
@@ -585,7 +585,7 @@ return function(A, eq, fresh, NOW)
   db.canDE = nil
   v = SA.Evaluate({ itemID = 501 }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "cheap AH price: vendor"); eq(v.net, 250, "vendor net")
-  -- FAL-345: an item the client has not loaded has no vendor price yet, though Auctionator's vendor cache has one: what
+  -- AGB-345: an item the client has not loaded has no vendor price yet, though Auctionator's vendor cache has one: what
   -- a merchant charges, 4 times what a vendor pays (60 here). No vendor way until it loads, then the real one.
   Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return id == 504 and 4 * 60 or nil end
   eq(H.VendorPrice(504), nil, "not loaded: no vendor price, never Auctionator's merchant price")
@@ -628,7 +628,7 @@ return function(A, eq, fresh, NOW)
   eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
   A.DEDeals.Skill = oldSkill
   db.canDE = nil
-  -- FAL-591: junk with no sale evidence says vendor, the rest needs the margin (settings.verdictMargin, 25% unset)
+  -- AGB-591: junk with no sale evidence says vendor, the rest needs the margin (settings.verdictMargin, 25% unset)
   local JQ, plainGI, plainPrice = 0, GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID
   GetItemInfo = function(id)
     if (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return "Rag", nil, JQ, 5, 1, "", "", 1, "", 0, 10 end
@@ -663,7 +663,7 @@ return function(A, eq, fresh, NOW)
   v = verdict(7)
   eq(v.best .. "/" .. tostring(v.ahHeld), "ah/nil", "the junk rule off: the grey Rag goes to the AH")
   db.settings.verdictMargin, db.settings.verdictJunk = nil, nil
-  -- FAL-603: a stack's AH net counts the units expected to sell; price now never prices under V - MAD
+  -- AGB-603: a stack's AH net counts the units expected to sell; price now never prices under V - MAD
   JQ = 1
   local one = verdict(7)
   local function stack(n) A.Data.Changed(); return SA.Evaluate({ itemID = 505, classID = 7, count = n }, SA.Context(db, NOW, "faction")) end
@@ -689,7 +689,7 @@ return function(A, eq, fresh, NOW)
   H.History = function() return {} end
   Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) if id == 505 then return 500 end return plainPrice(_, id) end
   H.Bump(); A.Data.Changed(); JQ = 0
-  -- FAL-592: scans alone are no evidence (an expired listing reads as cleared): a grey item you never sold stays vendor
+  -- AGB-592: scans alone are no evidence (an expired listing reads as cleared): a grey item you never sold stays vendor
   local realChance = A.SellChance.Chance
   A.SellChance.Chance = function(i, o)
     local c = realChance(i, o)
@@ -706,7 +706,7 @@ return function(A, eq, fresh, NOW)
   A.SellChance.Chance = realChance
   JQ = 2
   eq(verdict(4).best, "ah", "green gear is never junk")
-  -- FAL-592: not loaded yet (no quality) but a vendor price from Auctionator: junk unknown, priced again once it loads
+  -- AGB-592: not loaded yet (no quality) but a vendor price from Auctionator: junk unknown, priced again once it loads
   local loaded, gi, avp = false, GetItemInfo, Auctionator.API.v1.GetVendorPriceByItemID
   GetItemInfo = function(id)
     if not loaded and (type(id) == "number" and id or U.ItemIDFromLink(id)) == 505 then return nil end
@@ -753,7 +753,7 @@ return function(A, eq, fresh, NOW)
   eq(tip(998, "Old Letter", { quest = true }), nil, "B3: Vendor module off: no verdict")
   A.Modules.Set("vendor", true)
   eq(tip(998, "Old Rag", { bound = true, soul = true }), nil, "tooltip: worthless soulbound item: no verdict")
-  do -- a profession tool says KEEP while this character's profession uses it (FAL-311)
+  do -- a profession tool says KEEP while this character's profession uses it (AGB-311)
     local oldGP, oldGPI = GetProfessions, GetProfessionInfo
     local line = 393
     GetProfessions = function() return 1 end
@@ -767,7 +767,7 @@ return function(A, eq, fresh, NOW)
     eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: no profession API: keep")
     GetProfessions, GetProfessionInfo = oldGP, oldGPI
   end
-  do -- an item Polestar says a guide step ahead needs says KEEP (FAL-499)
+  do -- an item Polestar says a guide step ahead needs says KEEP (AGB-499)
     local savedP = Polestar
     local thing = { bound = true, soul = true }
     local base = tip(998, "Old Letter", { quest = true })
@@ -879,7 +879,7 @@ return function(A, eq, fresh, NOW)
   for _ = 1, 10 do SA.Request() end
   drain()
   eq(scans, 1, "a burst of bag events builds once")
-  -- a profession tool this character uses goes to the Keep group, out of the total (FAL-311)
+  -- a profession tool this character uses goes to the Keep group, out of the total (AGB-311)
   local oldGP, oldGPI = GetProfessions, GetProfessionInfo
   local line = 393
   GetProfessions = function() return 1 end
@@ -894,7 +894,7 @@ return function(A, eq, fresh, NOW)
   eq(keep.total, 30, "worth its vendor price there"); eq(got.total, 1000, "and out of the bag total")
   SA.Regroup(A.DB.Get())
   eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].itemID, KNIFE, "a regroup keeps the tool kept")
-  -- Ignore still applies to a tool (FAL-294): it leaves every list, Keep group included; unignored, a pass brings it back
+  -- Ignore still applies to a tool (AGB-294): it leaves every list, Keep group included; unignored, a pass brings it back
   A.IgnoredItems.Set(A.DB.Get(), KNIFE, true); drain()
   local inItems = false
   for _, it in ipairs(got.items) do if it.itemID == KNIFE then inItems = true end end
@@ -905,7 +905,7 @@ return function(A, eq, fresh, NOW)
   SA.Scan(); drain()
   eq(SA.KeepGroup(got), nil, "a miner's Skinning Knife: not kept")
   eq(got.total, 1000 + 30, "it sells with the rest")
-  -- an item Polestar says a guide step ahead needs goes to the Keep group too, out of the total (FAL-499)
+  -- an item Polestar says a guide step ahead needs goes to the Keep group too, out of the total (AGB-499)
   do
     local savedP, needed = Polestar, { [7005] = true }
     Polestar = { API = { version = 1, IsItemNeeded = function(id) return needed[id] == true end } }

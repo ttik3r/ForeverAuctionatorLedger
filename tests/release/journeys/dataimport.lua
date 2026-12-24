@@ -1,4 +1,4 @@
--- FAL-381: what importing a data string keeps, drops and does not add twice. The string is another PC's export
+-- AGB-381: what importing a data string keeps, drops and does not add twice. The string is another PC's export
 -- (built in the game's world from that PC's data); the player pastes it into Settings > Your data > Export, import and backups > Import.
 local BROKEN = "Release Broken Ore"   -- the record with a wrongly typed field
 local POSTED = "Release Import Ore"   -- the posting that is open on the other PC
@@ -48,7 +48,7 @@ end
 -- Opens Import string... and pastes `text` into it; the dialog.
 local function openImport(P, text)
   clickAction(P, dataPage(P, "import"), "Import string...")
-  local d = FALDataImportFrame
+  local d = AGBDataImportFrame
   if not P.expect(d and d:IsShown(), "Import string opens the paste dialog") then return end
   paste(P, d, text)
   P.expect(d.merge:IsEnabled() and d.replace:IsEnabled(), "the string is valid: Merge and Replace are available")
@@ -59,7 +59,7 @@ return {
   {
     name = "data-import-keeps",
     title = "A player imports another PC's export: Replace keeps this machine's state and drops broken records, Merge adds no second posting, TSM matches a sale by item id",
-    covers = { "fal-381-import" },
+    covers = { "agb-381-import" },
     features = { "Backups, imports and exports" },
     boot = { pro = false },
     run = function(P)
@@ -177,7 +177,7 @@ return {
       end)
       local before = #P.db().sales
       clickAction(P, dataPage(P, "import"), "Import TSM CSV...")
-      local t = FALImportFrame
+      local t = AGBImportFrame
       if P.expect(t and t:IsShown(), "Import TSM CSV... opens its dialog") then
         paste(P, t, string.format("i:%d,1,3,2500,Buyer,Hereone,%d,Auction", TSM_ITEM, time() - 600))
         P.see("1 already recorded", "the preview counts the row as the sale the Ledger already recorded")

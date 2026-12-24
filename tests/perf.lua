@@ -61,7 +61,7 @@ return function(A, eq, fresh, NOW)
     eq(ok, true, "cost basis equals the brute-force purchase average"); eq(checked, 120, "one row per item")
   end
 
-  -- ## Tags.Totals: one pass for every tag, the same numbers as one Query run per tag (FAL-254)
+  -- ## Tags.Totals: one pass for every tag, the same numbers as one Query run per tag (AGB-254)
   do
     local db = build(60, 30)
     local Tg = A.Tags
@@ -113,7 +113,7 @@ return function(A, eq, fresh, NOW)
   end
 
   -- ## Stats.Compute: the daily net comes from the filtered lists (one date() per record), sums to Totals.net, and the
-  -- result is computed once per data version and view (FAL-254)
+  -- result is computed once per data version and view (AGB-254)
   do
     local db = build(60, 30)
     -- a cancel with a fee, an expiry and a spread of days, so every kind of event lands in the day buckets
@@ -251,7 +251,7 @@ return function(A, eq, fresh, NOW)
   A.Posting.OnCreated(1)
   eq(#Q.PostingList(db), before + 1, "a confirmed posting appears without a manual invalidate")
   eq(#Q.OpenPostings(db), 20, "and in the open index")
-  -- FAL-363: the list a step a frame (Query.PostingListSteps) is Q.PostingList's, in (t, id) order however the ids
+  -- AGB-363: the list a step a frame (Query.PostingListSteps) is Q.PostingList's, in (t, id) order however the ids
   -- came; it is kept, and a trade record between the steps drops it
   do
     local function byPair(db)
@@ -342,19 +342,19 @@ return function(A, eq, fresh, NOW)
   P.Fold(c, "100", 5, 80)
   eq(d.o, 50, "second sample restores the open"); eq(d.h, 80, "high"); eq(d.l, 50, "low"); eq(d.c, 80, "close"); eq(d.n, 2, "samples")
   -- migration of an old save: only one-sample candles with o = h = l = c are compacted; idempotent; marks the pass
-  AHLEDGER_DB = { candles = { ["100"] = {
+  AGB_DB = { candles = { ["100"] = {
     [1] = { o = 5, h = 5, l = 5, c = 5, n = 1, a = 3 }, [2] = { o = 5, h = 9, l = 4, c = 7, n = 3 },
     [3] = { o = 6, h = 6, l = 6, c = 6, n = 1 }, [4] = { o = 5, h = 6, l = 5, c = 6, n = 1 } } },
     candlesBW = { ["100"] = { [1] = { o = 8, h = 8, l = 8, c = 8, n = 1 } } } }
   A.DB.Init()
-  local cs = AHLEDGER_DB.candles["100"]
+  local cs = AGB_DB.candles["100"]
   eq(cs[1].o, nil, "migration drops open of a one-sample candle"); eq(cs[1].h, nil, "drops high"); eq(cs[1].l, nil, "drops low")
   eq(cs[1].c, 5, "keeps close"); eq(cs[1].a, 3, "keeps available"); eq(cs[3].c, 6, "second one-sample candle")
   eq(cs[2].o, 5, "multi-sample candle untouched"); eq(cs[2].h, 9, "multi-sample high"); eq(cs[2].l, 4, "multi-sample low")
   eq(cs[4].h, 6, "uneven one-sample candle untouched")
-  eq(AHLEDGER_DB.candlesBW["100"][1].o, nil, "migration compacts candlesBW too"); eq(AHLEDGER_DB.candlesBW["100"][1].c, 8, "BW close kept")
-  eq(AHLEDGER_DB.candlesCompact, true, "migration marks the pass done")
-  eq(A.DB.CompactCandles(AHLEDGER_DB.candles), 0, "migration is idempotent")
+  eq(AGB_DB.candlesBW["100"][1].o, nil, "migration compacts candlesBW too"); eq(AGB_DB.candlesBW["100"][1].c, 8, "BW close kept")
+  eq(AGB_DB.candlesCompact, true, "migration marks the pass done")
+  eq(A.DB.CompactCandles(AGB_DB.candles), 0, "migration is idempotent")
   -- the outlier filter reads closes only, so compacted history still guards the day
   local oc = {}
   for dd = 1, 5 do oc["9"] = oc["9"] or {}; oc["9"][dd] = { c = 100, n = 1 } end
@@ -581,7 +581,7 @@ return function(A, eq, fresh, NOW)
     P.ResetCache()
   end
 
-  -- ## Sniper deals' trust (FAL-531): a bag change (a loot, an Inventory.Stamp bump) rebuilds Compute's rows but neither
+  -- ## Sniper deals' trust (AGB-531): a bag change (a loot, an Inventory.Stamp bump) rebuilds Compute's rows but neither
   -- rates the deals again (Trust.Assess) nor rebuilds the lots of your record (Outcomes.Build); a trade record does
   do
     fresh()
@@ -838,7 +838,7 @@ return function(A, eq, fresh, NOW)
     H.Keys, H.Stamp, M.ParseKey, C_Item = savedH[1], savedH[2], savedParse, savedC
   end
 
-  -- ## Market.ValueOf reads the 14-day window, not the whole history (FAL-257)
+  -- ## Market.ValueOf reads the 14-day window, not the whole history (AGB-257)
   do
     local H = A.History
     local saved = { H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp }
@@ -879,7 +879,7 @@ return function(A, eq, fresh, NOW)
     H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp = (table.unpack or unpack)(saved, 1, 5)
   end
 
-  -- ## Realm / faction / search filter (FAL-257): same records as a per-record check, house keys split once per
+  -- ## Realm / faction / search filter (AGB-257): same records as a per-record check, house keys split once per
   -- key, the search lowered once per query
   do
     local db = build(60, 30)
@@ -930,7 +930,7 @@ return function(A, eq, fresh, NOW)
     for i = 1, 1000 do Q.RealmOf("R" .. i .. "-Alliance") end
     eq(Q.RealmOf("R5-Alliance"), "R5", "realm of a house key after the cache was cleared")
   end
-  -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
+  -- Views side (AGB-259 part 2): shared results and cheap lookups behave as the plain scans did.
   do
     fresh()
     local C = A.Crafting
@@ -986,7 +986,7 @@ return function(A, eq, fresh, NOW)
 
   end
 
-  -- ## Trade version (FAL-255): a loot or other-gold record leaves the trade-history caches warm
+  -- ## Trade version (AGB-255): a loot or other-gold record leaves the trade-history caches warm
   do
     local RS, SC, F = A.Results, A.SellChance, A.Flips
     local item = { itemID = 1005, name = "Item 5" }
@@ -1155,12 +1155,12 @@ return function(A, eq, fresh, NOW)
   do
     local WRITERS = { ["Import/Journalator.lua"] = true, ["Recorder/Posting.lua"] = true, ["Recorder/Purchase.lua"] = true,
       ["Ledger/Export.lua"] = true, ["Ledger/Archive.lua"] = true, ["Ledger/Match.lua"] = true }
-    local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc", "rb")
+    local toc = io.open("AuctionatorGoblin/AuctionatorGoblin.toc", "rb")
     eq(toc ~= nil, true, "the toc is readable from the repo root")
     local found, scanned = {}, 0
     for line in toc and toc:lines() or function() end do
       local f = line:match("^Source[/\\](.-%.lua)%s*$")
-      local fh = f and io.open("ForeverAuctionatorLedger/Source/" .. f:gsub("\\", "/"), "rb")
+      local fh = f and io.open("AuctionatorGoblin/Source/" .. f:gsub("\\", "/"), "rb")
       if fh then
         scanned = scanned + 1
         local text = fh:read("*a"); fh:close()

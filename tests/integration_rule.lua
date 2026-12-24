@@ -1,4 +1,4 @@
--- AHL-178: Auctionator (and, AHL-233, EllesmereUI; FAL-499, Polestar; FAL-497, SkillUpForever; FAL-326, AuctionMaster) is reached only from Source/Integration, and every wrapper degrades
+-- AHL-178: Auctionator (and, AHL-233, EllesmereUI; AGB-499, Polestar; AGB-497, SkillUpForever; AGB-326, AuctionMaster) is reached only from Source/Integration, and every wrapper degrades
 -- when the internal it reads is missing.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -6,7 +6,7 @@ return function(A, eq, fresh, NOW)
   local H
   do
     local live = A.History
-    dofile("ForeverAuctionatorLedger/Source/Integration/AuctionatorHistory.lua")
+    dofile("AuctionatorGoblin/Source/Integration/AuctionatorHistory.lua")
     H, A.History = A.History, live
   end
 
@@ -76,7 +76,7 @@ return function(A, eq, fresh, NOW)
   eq(#violations('A.AuctionMaster.Prices(1) IsAddOnLoaded("AuctionMaster")'), 0, "rule: our AuctionMaster adapter and the addon name ignored")
 
   local files = {}
-  local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' | sort")
+  local p = io.popen("find AuctionatorGoblin/Source -name '*.lua' | sort")
   for f in p:lines() do files[#files + 1] = f end
   p:close()
   eq(#files > 50, true, "rule: source files found")
@@ -155,7 +155,7 @@ return function(A, eq, fresh, NOW)
   AuctionatorTabs_Cancelling = saved.canc
   AUCTIONATOR_POSTING_HISTORY, hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = saved.posts, saved.hook, saved.gii, saved.ci, saved.ah
 
-  -- ## a Lua error inside Auctionator: the player's reason has no file position, /fal bug keeps the whole error
+  -- ## a Lua error inside Auctionator: the player's reason has no file position, /agb bug keeps the whole error
   do
     local prev = A.ErrorLog[#A.ErrorLog] -- the log keeps its last 20: compare entries, not its length
     Auctionator = { API = { v1 = { MultiSearchExact = function() error("attempt to index a nil value") end } } }
@@ -164,7 +164,7 @@ return function(A, eq, fresh, NOW)
     eq(why, "attempt to index a nil value", "the reason has no Lua file and line")
     local last = A.ErrorLog[#A.ErrorLog]
     eq(last ~= prev and last.event == "Auctionator MultiSearchExact" and last.msg:find("%.lua:%d+: attempt to index a nil value") ~= nil, true,
-      "the whole error, file and line included, is kept for /fal bug")
+      "the whole error, file and line included, is kept for /agb bug")
     Auctionator.API.v1.MultiSearchExact = nil
     prev = A.ErrorLog[#A.ErrorLog]
     n, why = H.SearchExact({ "Thing" })
@@ -233,7 +233,7 @@ return function(A, eq, fresh, NOW)
   end
 
 
-  -- ## Polestar (FAL-499): Polestar.API version 1 only, every call guarded, a bad answer is "not known to be needed"
+  -- ## Polestar (AGB-499): Polestar.API version 1 only, every call guarded, a bad answer is "not known to be needed"
   do
     local P = A.Polestar
     local savedP, savedSecret = Polestar, issecretvalue
@@ -289,7 +289,7 @@ return function(A, eq, fresh, NOW)
     eq(pcall(A.Events.Dispatch, "PLAYER_LOGIN"), true, "a failing On does not break login")
     SA.Request = request
 
-    -- Guide me there (FAL-506): Polestar.Nav.API version 1, Navigate(owner, map, x, y, title) -> true | false
+    -- Guide me there (AGB-506): Polestar.Nav.API version 1, Navigate(owner, map, x, y, title) -> true | false
     local seen
     local function navApi(extra)
       local a = { version = 1, Navigate = function(...) seen = { ... }; return true end }
@@ -299,7 +299,7 @@ return function(A, eq, fresh, NOW)
     Polestar = navApi()
     eq(P.CanNavigate(), true, "Polestar with a version 1 Nav API can navigate")
     eq(P.Navigate(1429, 0.42, 0.65, "Elwynn Forest"), true, "Polestar took the point")
-    eq(table.concat({ tostring(seen[1]), seen[2], seen[3], seen[4], seen[5] }, "|"), "ForeverAuctionatorLedger|1429|0.42|0.65|Elwynn Forest",
+    eq(table.concat({ tostring(seen[1]), seen[2], seen[3], seen[4], seen[5] }, "|"), "AuctionatorGoblin|1429|0.42|0.65|Elwynn Forest",
       "the call is Navigate(owner, map, x, y, title)")
     for _, c in ipairs({
       { "no Polestar", nil }, { "no Nav", { API = { version = 1 } } }, { "Nav not a table", { Nav = "x" } },
@@ -353,7 +353,7 @@ return function(A, eq, fresh, NOW)
     SA.Request = request
     Polestar = savedP
 
-    -- Guide me (FAL-500): BuildGuide("recipe", id), RegisterGuide, SetGuide; every refusal is a reason
+    -- Guide me (AGB-500): BuildGuide("recipe", id), RegisterGuide, SetGuide; every refusal is a reason
     local calls
     local function guiding(o)
       o = o or {}

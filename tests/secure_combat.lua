@@ -1,4 +1,4 @@
--- A protected frame is never changed in combat (FAL-97). The client blocks showing, hiding, moving or resizing a protected
+-- A protected frame is never changed in combat (AGB-97). The client blocks showing, hiding, moving or resizing a protected
 -- frame from an add-on in combat and answers with ADDON_ACTION_BLOCKED, which the chat shows as "Interface action failed
 -- because of an AddOn". The Disenchant helper's button is a SecureActionButtonTemplate: it is protected, and so is every
 -- frame above it (the window holds it). This file models that rule (the playground's frames only block SetAttribute)
@@ -60,7 +60,7 @@ local function tick(n) for _ = 1, n * 4 do PG.tick(0.25) end end
 -- ## A login in combat: the add-on loads, logs in and enters the world with the lockdown on
 PG.inCombat = true
 PG.boot({ seed = 1 })
-local A = FAL
+local A = AGB
 local UI = A.UI
 noBlocked("login in combat")
 check(UI.DisenchantButton() == nil, "the Disenchant button was built in combat")

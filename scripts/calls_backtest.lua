@@ -1,4 +1,4 @@
--- Backtest of FAL's own gold-making calls (FAL-675): the saves' Auctionator history is rewound to each of several past
+-- Backtest of AGB's own gold-making calls (AGB-675): the saves' Auctionator history is rewound to each of several past
 -- days, the tools that make calls run on what was known then, and every call is scored against what the market did on
 -- the next scanned days (and against ahprice.com's True Value and floor today, when a snapshot is there). Prints a hit
 -- rate per tool and per reason, the worst misses, and for each pattern of misses the rule to fix.
@@ -14,7 +14,7 @@
 -- --no-relax   skip the runs that ask the Sniper again with one rule off at a time (what each rule leaves out)
 -- --sweep      ask the Sniper again with each deal-math constant nudged (one at a time) and score each variant on the
 --              older and the newer half of the replayed days: a variant better on both is evidence for a new value;
---              with the Plan, also plan 5s, 50s, 5g and 50g under each bankroll curve (Plan.BANKROLL, FAL-687)
+--              with the Plan, also plan 5s, 50s, 5g and 50g under each bankroll curve (Plan.BANKROLL, AGB-687)
 -- --item       every call on these items, day by day
 -- The replay: for a day D the clock is D at noon, every Auctionator day after D is taken out of the price database
 -- (its per-day lows, highs and listed counts) and its current price is the last scan on or before D, then the tools
@@ -22,10 +22,10 @@
 -- Plan.Refresh over those rows). The days come back afterwards. Same saves, same output. Nothing reads the network and
 -- nothing buys: the purchase APIs raise. Limits: the ledger records (sales, postings, stock) are as of the save, not
 -- of D, so own sell chances, held units and trust checks that read them look ahead a little; prices do not.
--- Scoring (docs/deal-math.md for what FAL assumes): the market's floor after the call is the median of the item's
--- daily lows on the next scanned days it was listed on. A call "made money" when what a unit resells for, FAL's own
--- resale price at most (a unit you list is the floor, undercut, but never above what FAL planned on), less the AH
--- cut beats what it cost. It "reached plan" when the floor got to FAL's resale price. A call whose item is not listed
+-- Scoring (docs/deal-math.md for what AGB assumes): the market's floor after the call is the median of the item's
+-- daily lows on the next scanned days it was listed on. A call "made money" when what a unit resells for, AGB's own
+-- resale price at most (a unit you list is the floor, undercut, but never above what AGB planned on), less the AH
+-- cut beats what it cost. It "reached plan" when the floor got to AGB's resale price. A call whose item is not listed
 -- again in those days is not scored.
 -- Exits 1 on a Lua error in the add-on, else 0; without saves it prints a note and exits 0. The output names items and
 -- prices only, but the saves are personal: do not paste whole runs into issues or PRs.
@@ -68,9 +68,9 @@ do
     i = i + 1
   end
 end
-local named = savesDir ~= nil or os.getenv("FAL_SAVES") ~= nil
-savesDir = (savesDir or os.getenv("FAL_SAVES") or "playground/data/real"):gsub("/*$", "") .. "/"
-local LIVE = (os.getenv("FAL_LIVE") or "playground/data/live"):gsub("/*$", "") .. "/"
+local named = savesDir ~= nil or os.getenv("AGB_SAVES") ~= nil
+savesDir = (savesDir or os.getenv("AGB_SAVES") or "playground/data/real"):gsub("/*$", "") .. "/"
+local LIVE = (os.getenv("AGB_LIVE") or "playground/data/live"):gsub("/*$", "") .. "/"
 
 local function lines(path)
   local f = io.open(path, "r")
@@ -116,7 +116,7 @@ if not PG.real.available(savesDir) then
 end
 PG.boot({ seed = 1, real = true })
 if PG.realError then say("calls_backtest: " .. tostring(PG.realError)); os.exit(1) end
-local A, D = FAL, PG.data
+local A, D = AGB, PG.data
 local luaErrors = 0
 local function drain(where)
   for _, e in ipairs(PG.errors) do
@@ -274,8 +274,8 @@ local function afterCut(v, cut) return v - math.floor(v * cut) end
 local FCUT = A.Util.Cut("faction")
 local function tvOf(id) local t = TV[id]; return t and t.samples >= 20 and t.tv or nil end
 
--- A call: { tool, day, id, key, name, paid, plan (FAL's resale or value per unit), promised (profit FAL promised), made
--- (profit if everything sells at the floor that followed, never above FAL's price), hit, reached, floor, days, lows,
+-- A call: { tool, day, id, key, name, paid, plan (AGB's resale or value per unit), promised (profit AGB promised), made
+-- (profit if everything sells at the floor that followed, never above AGB's price), hit, reached, floor, days, lows,
 -- feats (reason -> bucket), tvOK (True Value agrees; nil without a snapshot value), note }
 local calls = {}
 local function add(c) calls[#calls + 1] = c; return c end
@@ -290,7 +290,7 @@ end
 local RS = A.RecipeSources
 local DM = A.DealMath
 
--- One pick scored: bought at its current price, resold at the floor that followed, FAL's safe price at most.
+-- One pick scored: bought at its current price, resold at the floor that followed, AGB's safe price at most.
 local function pickCall(tool, r, day, now, withTrust)
   local q = DM.Quality(r.key, now)
   local floor, n, lows = floorAfter(r.key, day)
@@ -441,7 +441,7 @@ local function craftCalls(day, now)
 end
 
 -- The disenchant deals: bought at the listing, the materials sold at the floor that followed (every unit sells, after
--- the cut), none of FAL's sell chances or deposits.
+-- the cut), none of AGB's sell chances or deposits.
 local function deCalls(day, now, plan)
   local rows = A.DEDeals.Compute({ now = now, limit = LIMIT, plan = plan or nil })
   drain("disenchant")
@@ -558,7 +558,7 @@ local function planCalls(day, now, rows, gold, out)
   return res
 end
 
--- --sweep with the Plan (FAL-687): the plan of each small amount (PLAN_GOLDS) under each bankroll curve, scored as the
+-- --sweep with the Plan (AGB-687): the plan of each small amount (PLAN_GOLDS) under each bankroll curve, scored as the
 -- Plan's own calls. A variant sets Plan.BANKROLL (0: no scaling, the full limits at every amount) or swaps Plan.Limits
 -- for the square-root curve at that threshold. Both come back after each run.
 local PLAN_GOLDS = { 0.05, 0.5, 5, 50 }
@@ -650,8 +650,8 @@ if haveLive then
 else
   say("  no ahprice.com snapshot in " .. LIVE .. ": the True Value column is empty")
 end
-say("  made money = a unit resells (at the floor that followed, FAL's resale price at most) for more than it cost, after the cut")
-say("  reached plan = the floor that followed got to the resale price FAL planned on (vendor: the floor was still under the vendor price)")
+say("  made money = a unit resells (at the floor that followed, AGB's resale price at most) for more than it cost, after the cut")
+say("  reached plan = the floor that followed got to the resale price AGB planned on (vendor: the floor was still under the vendor price)")
 say("  settled = the floor that followed stayed at the price paid: the dip was the new price")
 say("  vendor deals: made = what buying at the floor that followed would have made (0 when the deal was gone); the Plan's vendor")
 say("  and disenchant actions are scored the same way, so they count in its action bucket only, not its confidence or return")
@@ -791,7 +791,7 @@ for _, t in ipairs(ORDER) do
       local c = misses[i]
       local lows = {}
       for _, v in ipairs(c.lows or {}) do lows[#lows + 1] = g(v.low) end
-      say(fmt("    %s %-28s paid %s, FAL's value %s, promised %s -> %s (%s), made %s", dateOf(c.day), c.name, g(c.paid), g(c.plan),
+      say(fmt("    %s %-28s paid %s, AGB's value %s, promised %s -> %s (%s), made %s", dateOf(c.day), c.name, g(c.paid), g(c.plan),
         g(c.promised), t == "vendor" and "deal gone, floor after" or "floor after", #lows > 0 and table.concat(lows, " ") or g(c.floor), g(c.made)))
     end
   end
@@ -839,7 +839,7 @@ local FIX = {
   },
 }
 local SETTLE = { "Ledger/DealMath.lua QualityOf(): held (DM.FRESH), flooded (DM.FLOOD)", "a dip is told from a new price by the previous scan's low and by the units listed" }
-head("Patterns of misses and the rule to fix (skills/fal-goldmaking/SKILL.md: name the rule, then task and failing test)")
+head("Patterns of misses and the rule to fix (skills/agb-goldmaking/SKILL.md: name the rule, then task and failing test)")
 if #patterns == 0 then
   say("  no bucket stood out from its tool")
 else
@@ -874,7 +874,7 @@ if ITEMS then
     if ITEMS[c.id] and TOOLS[(c.tool:gsub("^left out: .*", "sniper"))] ~= nil then
       local lows = {}
       for _, v in ipairs(c.lows or {}) do lows[#lows + 1] = dateOf(v.day) .. " " .. g(v.low) end
-      say(fmt("  %s %-14s %-28s paid %s, FAL's value %s, promised %s; floor after %s [%s]; made %s%s", dateOf(c.day), c.tool, c.name, g(c.paid), g(c.plan),
+      say(fmt("  %s %-14s %-28s paid %s, AGB's value %s, promised %s; floor after %s [%s]; made %s%s", dateOf(c.day), c.tool, c.name, g(c.paid), g(c.plan),
         g(c.promised), g(c.floor), table.concat(lows, ", "), g(c.made), c.hit == nil and " (not listed again)" or c.hit and "" or "  MISS"))
     end
   end
@@ -896,7 +896,7 @@ local function cell(s) return col(s.scored, 5) .. col(s.scored > 0 and pct(s.hit
 
 if SWEEP and TOOLS.sniper then
   head("Sweep: the Sniper's picks with one constant nudged at a time (older and newer half of the replayed days)")
-  say("  made = one unit a pick, resold at the floor that followed (FAL's resale price at most) after the cut; return = made")
+  say("  made = one unit a pick, resold at the floor that followed (AGB's resale price at most) after the cut; return = made")
   say("  over the gold paid. A loosened rule adds picks that mostly pay, so made alone favours it: a variant is marked when it")
   say("  makes more on both halves at no lower return (2 points) and no lower made $ (3 points)")
   say("  RISK_Z also moves the resale price the score caps at: a lower one plans a higher price, so it scores higher by itself")

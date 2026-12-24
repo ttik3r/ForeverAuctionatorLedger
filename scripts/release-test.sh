@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Manual pre-release gate (skills/fal-release-test/SKILL.md). --quick is a diagnostic, not a release pass.
-# FAL_BROWSER=1 adds the browser playground pass (about 5 minutes); pull requests click through the playground.
+# Manual pre-release gate (skills/agb-release-test/SKILL.md). --quick is a diagnostic, not a release pass.
+# AGB_BROWSER=1 adds the browser playground pass (about 5 minutes); pull requests click through the playground.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 case "${CI:-false}:${GITHUB_ACTIONS:-false}" in true:*|*:true) echo 'Release tests run locally, outside CI.' >&2; exit 2;; esac
@@ -13,7 +13,7 @@ case "$#:${1:-}" in
       case "$branch" in next|release/*) ;; *) branch= ;; esac
       if [ -z "$branch" ] || ! git rev-parse -q --verify "origin/$branch" >/dev/null ||
          [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$branch")" ] || ! git diff --quiet HEAD -- ||
-         [ -n "$(git ls-files --others --exclude-standard -- tests/release scripts changes ForeverAuctionatorLedger playground)" ]; then
+         [ -n "$(git ls-files --others --exclude-standard -- tests/release scripts changes AuctionatorGoblin playground)" ]; then
         echo 'Run the release gate on next or a release/ branch, clean and equal to origin. Use --quick for development.' >&2; exit 2
       fi
       label="Release test ($branch)" ;;
@@ -62,21 +62,21 @@ step "Player journeys, sweep, tours, random play and soak (lua5.1)" lua5.1 tests
 if [ -z "$ci" ]; then
   step 'UI smoke' lua5.1 tests/ui_smoke.lua
   for loc in enUS esES ruRU zhCN zhTW; do
-    step "Layout ($loc)" env FAL_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
+    step "Layout ($loc)" env AGB_LOCALE="$loc" lua5.1 scripts/real_smoke.lua --layout-only
   done
 fi
-# an account with 24 alts (FAL-639): every character list scrolls, folds or counts the rest, none runs over. CI's layout
+# an account with 24 alts (AGB-639): every character list scrolls, folds or counts the rest, none runs over. CI's layout
 # job runs the default characters only, so this runs even when CI's Tests passed on the same files.
-step 'Layout (24 alts)' env FAL_ALTS=24 lua5.1 scripts/real_smoke.lua --layout-only
+step 'Layout (24 alts)' env AGB_ALTS=24 lua5.1 scripts/real_smoke.lua --layout-only
 step 'Auctionator integration (when linked)' lua5.1 scripts/addons_smoke.lua
-if [ -n "${FAL_SAVES:-}" ] || [ -d playground/data/real ]; then
+if [ -n "${AGB_SAVES:-}" ] || [ -d playground/data/real ]; then
   step 'Local SavedVariables smoke' lua5.1 scripts/real_smoke.lua
 else
   echo '- SKIP local SavedVariables (not supplied)' >> "$summary"
 fi
 
 browser() (
-  local session="fal-release-$$" fifo="$out/http-ready" port greeting server
+  local session="agb-release-$$" fifo="$out/http-ready" port greeting server
   mkdir "$out/browser" && mkfifo "$fifo" || return 1
   python3 -u playground/serve.py 0 > "$fifo" 2> "$out/http.log" & server=$!
   trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; playwright-cli -s="$session" close >/dev/null 2>&1; rm -f "$fifo"' EXIT
@@ -93,8 +93,8 @@ sys.exit(0 if report['errors'] == 0 and report['shots'] > 0 and len(report['skin
          all(s['status'].startswith('Running') and not s['errors'] for s in report['skins']) else 1)
 PY
 )
-if [ "${FAL_BROWSER:-}" != 1 ]; then
-  echo '- SKIP browser playground (FAL_BROWSER=1 runs it)' >> "$summary"
+if [ "${AGB_BROWSER:-}" != 1 ]; then
+  echo '- SKIP browser playground (AGB_BROWSER=1 runs it)' >> "$summary"
 elif command -v playwright-cli >/dev/null && command -v python3 >/dev/null; then
   step 'Browser playground' browser
 else

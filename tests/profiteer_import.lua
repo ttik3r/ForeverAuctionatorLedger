@@ -100,7 +100,7 @@ return function(A, eq, fresh, NOW)
   eq(other(plan, "trainer", -100).source, "Training", "pf training")
   eq(other(plan, "other", 10).source, "Unattributed", "pf other in")
   eq(#plan.other, 10, "pf other count")
-  eq(count(AHLEDGER_DB.postings) + #AHLEDGER_DB.sales + #AHLEDGER_DB.other, 0, "pf map writes nothing")
+  eq(count(AGB_DB.postings) + #AGB_DB.sales + #AGB_DB.other, 0, "pf map writes nothing")
 
   -- import, re-import, a grown ledger, undo
   fresh()
@@ -110,33 +110,33 @@ return function(A, eq, fresh, NOW)
   local got
   P.Import(ledger(), function(stats) got = stats end)
   eq(got and got.sales, 2, "pf import done callback")
-  eq(#AHLEDGER_DB.sales, 2, "pf sales stored"); eq(#AHLEDGER_DB.purchases, 2, "pf purchases stored")
-  eq(#AHLEDGER_DB.failures, 1, "pf failures stored"); eq(count(AHLEDGER_DB.postings), 2, "pf postings stored")
-  eq(#AHLEDGER_DB.other, 10, "pf other stored")
-  local stored = find(AHLEDGER_DB.sales, function(r) return r.itemID == 2589 end)
-  eq(AHLEDGER_DB.postings[stored.postingId] ~= nil, true, "pf stored sale links its posting")
+  eq(#AGB_DB.sales, 2, "pf sales stored"); eq(#AGB_DB.purchases, 2, "pf purchases stored")
+  eq(#AGB_DB.failures, 1, "pf failures stored"); eq(count(AGB_DB.postings), 2, "pf postings stored")
+  eq(#AGB_DB.other, 10, "pf other stored")
+  local stored = find(AGB_DB.sales, function(r) return r.itemID == 2589 end)
+  eq(AGB_DB.postings[stored.postingId] ~= nil, true, "pf stored sale links its posting")
   eq(said[#said], "Forever Profiteer import done: 2 sales, 2 purchases, 2 postings, 1 failures, 10 other gold added. Skipped 0 already imported, 0 already recorded, 4 unusable.", "pf summary")
-  eq(AHLEDGER_DB.imports[1].source, "profiteer", "pf logged")
-  eq(A.ImportLog.Describe(A.ImportLog.Last(AHLEDGER_DB)):find("Forever Profiteer", 1, true) ~= nil, true, "pf log label")
+  eq(AGB_DB.imports[1].source, "profiteer", "pf logged")
+  eq(A.ImportLog.Describe(A.ImportLog.Last(AGB_DB)):find("Forever Profiteer", 1, true) ~= nil, true, "pf log label")
   P.Import(ledger())
-  eq(#AHLEDGER_DB.sales + #AHLEDGER_DB.purchases + #AHLEDGER_DB.failures + #AHLEDGER_DB.other, 15, "pf re-import adds nothing")
-  eq(count(AHLEDGER_DB.postings), 2, "pf re-import adds no posting")
+  eq(#AGB_DB.sales + #AGB_DB.purchases + #AGB_DB.failures + #AGB_DB.other, 15, "pf re-import adds nothing")
+  eq(count(AGB_DB.postings), 2, "pf re-import adds no posting")
   eq(said[#said], "Forever Profiteer import done: 0 sales, 0 purchases, 0 postings, 0 failures, 0 other gold added. Skipped 17 already imported, 0 already recorded, 4 unusable.", "pf re-import summary")
-  eq(#AHLEDGER_DB.imports, 1, "pf re-import logs nothing")
+  eq(#AGB_DB.imports, 1, "pf re-import logs nothing")
   local grown = ledger()
   table.insert(grown.tx, { type = "quest", t = NOW - 10, char = C, amount = 300, note = "Later" })
   P.Import(grown)
-  eq(#AHLEDGER_DB.other, 11, "pf grown ledger adds only the new entry")
+  eq(#AGB_DB.other, 11, "pf grown ledger adds only the new entry")
   A.Print = oldPrint
-  A.ImportLog.Undo(AHLEDGER_DB)
-  A.ImportLog.Undo(AHLEDGER_DB)
-  eq(#AHLEDGER_DB.sales + #AHLEDGER_DB.purchases + #AHLEDGER_DB.failures + #AHLEDGER_DB.other, 0, "pf undo removes everything")
-  eq(count(AHLEDGER_DB.postings), 0, "pf undo removes postings"); eq(count(AHLEDGER_DB.importedKeys), 0, "pf undo forgets keys")
+  A.ImportLog.Undo(AGB_DB)
+  A.ImportLog.Undo(AGB_DB)
+  eq(#AGB_DB.sales + #AGB_DB.purchases + #AGB_DB.failures + #AGB_DB.other, 0, "pf undo removes everything")
+  eq(count(AGB_DB.postings), 0, "pf undo removes postings"); eq(count(AGB_DB.importedKeys), 0, "pf undo forgets keys")
 
   -- what we recorded ourselves is not imported again
   fresh()
   A.Match.RecordSale({ itemName = "Linen Cloth", itemID = 2589, qty = 20, gross = 1000, cut = 50, depositBack = 60, t = NOW - 3010 })
-  local function own(r) r.char = ME; table.insert(AHLEDGER_DB.other, r) end
+  local function own(r) r.char = ME; table.insert(AGB_DB.other, r) end
   own({ t = NOW - 1785, kind = "repair", amount = -120, source = "Repair" })
   own({ t = NOW - 1500, kind = "loot", amount = 5, source = "Loot" }) -- inside Profiteer's folded loot entry
   local p2 = P.Map(ledger())
@@ -216,7 +216,7 @@ return function(A, eq, fresh, NOW)
   eq(okS and other(ps, "mail", 400) and other(ps, "mail", 400).source, "Unknown", "pf synced mail from someone else stays mail")
   -- our own record of that mail claims the synced transfer
   fresh()
-  table.insert(AHLEDGER_DB.other, { t = NOW - 2002, char = ME, kind = "mail", amount = 5000, source = "Alt" })
+  table.insert(AGB_DB.other, { t = NOW - 2002, char = ME, kind = "mail", amount = 5000, source = "Alt" })
   local pc = P.Map(synced())
   eq(other(pc, "transfer", 5000), nil, "pf recorded mail claims the synced transfer"); eq(pc.stats.native, 1, "pf transfer claim counted")
 
@@ -233,8 +233,8 @@ return function(A, eq, fresh, NOW)
     } }
   end
   P.Import(live())
-  eq(#AHLEDGER_DB.purchases, 4, "pf live purchases imported")
-  eq(#AHLEDGER_DB.other, 0, "pf loot Profiteer can still fold into waits")
+  eq(#AGB_DB.purchases, 4, "pf live purchases imported")
+  eq(#AGB_DB.other, 0, "pf loot Profiteer can still fold into waits")
   local l2 = live()
   l2.tx[1].amount, l2.tx[1].tiers = 850, nil
   l2.tx[2].qty, l2.tx[2].await, l2.tx[2].amount = 7, 7, 420
@@ -246,15 +246,15 @@ return function(A, eq, fresh, NOW)
   local realTime = time
   time = function() return NOW + 1000 end
   P.Import(l2)
-  eq(#AHLEDGER_DB.other, 1, "pf loot imported once it can no longer grow"); eq(AHLEDGER_DB.other[1].amount, 90, "pf loot whole")
+  eq(#AGB_DB.other, 1, "pf loot imported once it can no longer grow"); eq(AGB_DB.other[1].amount, 90, "pf loot whole")
   local pr2 = P.Map(l2)
   eq(P.NewRecords(pr2.stats), 0, "pf third import adds nothing")
   time = realTime
 
   -- keys saved by 0.1.7 (with the amount and count in the hash) still count as imported
   fresh()
-  AHLEDGER_DB.importedKeys = AHLEDGER_DB.importedKeys or {}
-  AHLEDGER_DB.importedKeys[A.JImport.Hash("profiteer|quest|" .. (NOW - 500) .. "|" .. C .. "|200||||#1")] = true
+  AGB_DB.importedKeys = AGB_DB.importedKeys or {}
+  AGB_DB.importedKeys[A.JImport.Hash("profiteer|quest|" .. (NOW - 500) .. "|" .. C .. "|200||||#1")] = true
   local po = P.Map({ chars = {}, tx = { { type = "quest", t = NOW - 500, char = C, amount = 200 } } })
   eq(po.stats.dup, 1, "pf 0.1.7 key still known"); eq(#po.other, 0, "pf 0.1.7 import not doubled")
   -- a record matched by its 0.1.7 key gets its new key too, so a later rewrite by Profiteer is still known
@@ -272,15 +272,15 @@ return function(A, eq, fresh, NOW)
       { type = "deposit", t = NOW - 5000, char = C, amount = 60, itemID = 2589, name = "Linen Cloth", qty = 20, hours = 24 },
     } }
   end
-  AHLEDGER_DB.importedKeys = AHLEDGER_DB.importedKeys or {}
+  AGB_DB.importedKeys = AGB_DB.importedKeys or {}
   for _, k in ipairs({ k017("sale", NOW - 3000, 1010, 2589, "Linen Cloth", 20),
     k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 1), k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 2),
     k017("deposit", NOW - 5000, 60, 2589, "Linen Cloth", 20) }) do
-    AHLEDGER_DB.importedKeys[k] = true
+    AGB_DB.importedKeys[k] = true
   end
   local pk = P.Map(old())
   eq(P.NewRecords(pk.stats), 0, "pf 0.1.7 import: nothing new"); eq(pk.stats.dup, 4, "pf 0.1.7 keys all known")
-  eq(count(AHLEDGER_DB.importedKeys), 4, "pf map writes no key")
+  eq(count(AGB_DB.importedKeys), 4, "pf map writes no key")
   P.Import(old())
   local settled = old()
   settled.tx[2].amount, settled.tx[2].tiers = 850, nil

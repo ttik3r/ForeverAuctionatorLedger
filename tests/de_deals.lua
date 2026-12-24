@@ -98,7 +98,7 @@ return function(A, eq, fresh, NOW)
   eq(by[100].source, "estimate", "no disenchants: estimate"); eq(DD.SourceText(by[100]), "estimate", "estimate label")
   -- weapon: dust 15%, essence 75%
   eq(by[101].de, math.floor((0.15 * 5 * 100 + 0.75 * 1.5 * 1000 + 0.10 * 400) * 0.95), "weapon DE value uses the swapped chances")
-  -- blue: its DE value (the shard alone, the nexus has no price) is under its AH price: a loss is no row (FAL-344)
+  -- blue: its DE value (the shard alone, the nexus has no price) is under its AH price: a loss is no row (AGB-344)
   eq(by[102], nil, "a loss is no row"); eq(st0.stale + st0.thin, 0, "nor a would-be deal")
   local blueDE, blueMats, blueUntrusted = DD.Worth({ mats = DD.TableYield(3, 61, 4) }, "faction", marketOf)
   eq(blueDE, math.floor(0.995 * 5000 * 0.95), "a material without a price counts as nothing"); eq(blueUntrusted, 1, "one material untrusted")
@@ -123,7 +123,7 @@ return function(A, eq, fresh, NOW)
   for i = 2, #rows do eq(rows[i - 1].profit >= rows[i].profit, true, "ranked by profit " .. i) end
   eq(rows[#rows].profit > 0, true, "every row makes money")
   -- Slow materials (1.5 units a day): the armor is no deal within a day, but its materials sell within Plan's week.
-  -- The page never shows it; Plan gets it as a plan row (DD.RowOf) and weighs it at its own horizon (FAL-344 review).
+  -- The page never shows it; Plan gets it as a plan row (DD.RowOf) and weighs it at its own horizon (AGB-344 review).
   do
     local fast = marketOf
     marketOf = function(id, ah)
@@ -166,7 +166,7 @@ return function(A, eq, fresh, NOW)
   prices.blackwater = {}; set("blackwater", STRANGE, 150, 0); set("blackwater", LASTRAL, 1500, 0); set("blackwater", SGLIM, 600, 0); set("blackwater", 100, 700, 0)
 
   -- ## DD.Worth: a unit sells within DD.SELL_DAYS with DealMath.Sold's chance (never above your own), else it loses
-  -- its deposit (FAL-344: Auctionator's current price for every unit made losses look like deals)
+  -- its deposit (AGB-344: Auctionator's current price for every unit made losses look like deals)
   do
     local y, keep = { mats = { { STRANGE, 1, 2 } } }, 1 - U.Cut("faction")
     local m = { ok = true, sell = 1000, demand = 1, listed = 20, deposit = 50 }
@@ -185,7 +185,7 @@ return function(A, eq, fresh, NOW)
       "worth: the cut rounds down per unit, as the AH takes it")
   end
 
-  -- ## Essences: 3 lesser = 1 greater, so a unit counts as the better of its two sizes (FAL-560)
+  -- ## Essences: 3 lesser = 1 greater, so a unit counts as the better of its two sizes (AGB-560)
   do
     local LM, GM, LA, GA = 10938, 10939, 10998, 11082
     eq(DD.EssenceConvert(LM, 6), 2, "6 lesser are 2 greater"); eq(DD.EssenceConvert(GM, 2), 6, "2 greater are 6 lesser")
@@ -334,7 +334,7 @@ return function(A, eq, fresh, NOW)
   end
 
   -- ## A listing older than DD.LISTING_DAYS is gone (an auction runs 24 h at most): a would-be deal, counted, never a
-  -- row (FAL-344: most disenchant rows were listings last seen days ago)
+  -- row (AGB-344: most disenchant rows were listings last seen days ago)
   ages.faction["100"] = DD.LISTING_DAYS
   _, by = run("faction")
   eq(by[100] and by[100].age, DD.LISTING_DAYS, "a listing seen within a day is a row")
@@ -511,7 +511,7 @@ return function(A, eq, fresh, NOW)
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
-  -- ignored items (FAL-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
+  -- ignored items (AGB-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
   A.IgnoredItems.Set(A.DB.Get(), 500, true)
   eq(#DD.Compute({}), 0, "page Compute: an ignored item is no disenchant deal")
   A.IgnoredItems.Set(A.DB.Get(), 500, false)
@@ -576,7 +576,7 @@ return function(A, eq, fresh, NOW)
     r, s = DD.Compute({})
     eq(#r == 1 and not s.pending, true, "empty: the first scan's keys show 5 s later, not DD.TTL after the empty walk")
   end
-  -- ## A walk that keeps failing is given up (FAL-265): after DD.MAX_FAILS failed walks with the same hard key no
+  -- ## A walk that keeps failing is given up (AGB-265): after DD.MAX_FAILS failed walks with the same hard key no
   -- walk starts, the result says st.failed (the last rows of that key when there are any), and a success, another hard
   -- key or DD.ResetCache starts the count over
   do
@@ -669,7 +669,7 @@ return function(A, eq, fresh, NOW)
     A.UI.LogOnce = savedLog
     DD.ResetCache()
   end
-  -- ## A walk after a data change holds no frame (FAL-268): Auctionator's keys are copied, and our records' items built,
+  -- ## A walk after a data change holds no frame (AGB-268): Auctionator's keys are copied, and our records' items built,
   -- over the frames the walk takes, and the rows are the ones a walk at once gives. Work is counted, not timed: the
   -- profiler clock is a fake one moving 4 ms a call, DD.FRAME_MS is 8.
   do
@@ -899,7 +899,7 @@ return function(A, eq, fresh, NOW)
     local failedRows, failedSt = DD.Compute({})
     eq(goodSt.failed == nil and failedSt.failed == true, true, "walk frames: the note is on a copy, the earlier counts are not changed")
     -- a hard key that is no longer given up loses the note, even from the memo's counts while our items are built
-    -- (FAL-278): given up at A (the memo says failed), a walk at B fails once (the count moves to B), back at A
+    -- (AGB-278): given up at A (the memo says failed), a walk at B fails once (the count moves to B), back at A
     local settings = A.DB.Get().settings
     local savedMin = settings.dealMinProfit
     settings.dealMinProfit = (savedMin or 0) + 7

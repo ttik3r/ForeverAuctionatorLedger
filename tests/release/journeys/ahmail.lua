@@ -1,4 +1,4 @@
--- Auction House mail: only the Auction House's own letters move the ledger (FAL-380).
+-- Auction House mail: only the Auction House's own letters move the ledger (AGB-380).
 local function posting(P, auctionID)
   for _, p in pairs(P.db().postings) do if p.auctionID == auctionID then return p end end
 end
@@ -7,7 +7,7 @@ return {
   {
     name = "ah-mail-only-from-the-ah",
     title = "A cancel lands on the stack the player cancelled; a player's fake AH letter and an outbid refund are not AH records or mail income",
-    covers = { "fal-380-ah-mail" },
+    covers = { "agb-380-ah-mail" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)

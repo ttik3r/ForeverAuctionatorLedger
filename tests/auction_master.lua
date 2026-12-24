@@ -1,4 +1,4 @@
--- AuctionMaster as an optional price source (FAL-326): the adapter (Integration/AuctionMaster.lua) against a mocked
+-- AuctionMaster as an optional price source (AGB-326): the adapter (Integration/AuctionMaster.lua) against a mocked
 -- AuctionMaster.API (missing, empty, poisoned, erroring, bad and secret answers, the old GetMarketPrice name), and the
 -- tooltip line that shows its prices only where Auctionator has none or a stale one, off by default. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
@@ -75,7 +75,7 @@ return function(A, eq, fresh, NOW)
   eq(def.lines.auctionMaster, "off", "off by default")
   for _, name in ipairs(T.PRESET_ORDER) do eq(T.PRESETS[name].lines.auctionMaster, "off", name .. ": off in the preset") end
   do -- loaded first when installed: the toc names it an optional dependency
-    local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
+    local toc = io.open("AuctionatorGoblin/AuctionatorGoblin.toc"):read("*a")
     local deps = toc:match("\n## OptionalDeps:([^\n]*)") or ""
     eq((", " .. deps .. ","):find("[ ,]AuctionMaster,") ~= nil, true, "the toc's OptionalDeps name AuctionMaster")
   end

@@ -3,7 +3,7 @@ name: Release
 # A tag pushed by the maintainer (docs/RELEASING.md, step 6) publishes the tag's GitHub Release: `vX.Y.Z` (or
 # `vX.Y.Z.W`, a patch of X.Y.Z) a release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match
 # `## Version:` in the .toc (a prerelease: its version without the -<pre>). The run repeats CI's checks on the tagged commit, builds
-# dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it, titled with the
+# dist/AuctionatorGoblin-v<version>-forever.zip with scripts/package.sh and attaches it, titled with the
 # version alone. The notes are the version's section of CHANGELOG.md as a collapsed list of subjects; a prerelease has
 # none yet and gets the next release's entries (scripts/changelog.sh notes). The same zip goes to CurseForge by hand (step 8).
 #
@@ -39,7 +39,7 @@ jobs:
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Tag $TAG is not vX.Y.Z, vX.Y.Z.W or one of them with -<pre>."; exit 1
           fi
-          toc=$(sed -n 's/^##[[:space:]]*Version:[[:space:]]*//p' ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc | tr -d '\r' | head -n1)
+          toc=$(sed -n 's/^##[[:space:]]*Version:[[:space:]]*//p' AuctionatorGoblin/AuctionatorGoblin.toc | tr -d '\r' | head -n1)
           if [ "$toc" != "$v" ] && [ "$toc" != "${v%%-*}" ]; then
             echo "::error::Tag $TAG does not match the .toc's Version: $toc."; exit 1
           fi
@@ -49,7 +49,7 @@ jobs:
         run: scripts/ci-apt.sh lua5.1 luajit
 
       - name: Syntax
-        run: find ForeverAuctionatorLedger FALProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+        run: find AuctionatorGoblin AGBProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Tests (Lua 5.1 and LuaJIT, side by side)
         run: LUA="lua5.1 luajit" scripts/test.sh
@@ -81,9 +81,9 @@ jobs:
           [[ "$VERSION" == *-* ]] && pre=(--prerelease)
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${pre[@]}" \
             --title "$VERSION" --notes-file "$NOTES" \
-            "dist/ForeverAuctionatorLedger-v$VERSION-forever.zip"
+            "dist/AuctionatorGoblin-v$VERSION-forever.zip"
           {
-            echo "## Forever Auctionator Ledger $VERSION"
+            echo "## Auctionator Goblin $VERSION"
             echo
-            echo "Published $TAG with dist/ForeverAuctionatorLedger-v$VERSION-forever.zip. Upload the same zip to CurseForge (docs/RELEASING.md, step 8)."
+            echo "Published $TAG with dist/AuctionatorGoblin-v$VERSION-forever.zip. Upload the same zip to CurseForge (docs/RELEASING.md, step 8)."
           } >> "$GITHUB_STEP_SUMMARY"

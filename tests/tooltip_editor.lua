@@ -1,4 +1,4 @@
--- Tests for FAL-538 and FAL-552: the Tooltip Editor's pure parts (presets, labels, samples) and the preview tooltip's skip in the hooks.
+-- Tests for AGB-538 and AGB-552: the Tooltip Editor's pure parts (presets, labels, samples) and the preview tooltip's skip in the hooks.
 -- Loaded by tests/run.lua; the window itself is covered by tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
   local T = A.Tooltip
@@ -32,7 +32,7 @@ return function(A, eq, fresh, NOW)
   eq(T.PRESETS.trader.lines.rate .. T.PRESETS.trader.lines.sold .. T.PRESETS.trader.lines.owned .. T.PRESETS.trader.lines.sparks,
     "alwaysshiftaltoff", "trader: spot checks")
   eq(T.PRESETS.full.lines.sparks .. T.PRESETS.full.lines.droppedBy, "shiftalt", "full: spot checks")
-  eq(T.PRESETS.trader.lines.convert .. T.PRESETS.full.lines.convert, "alwaysalways", "FAL-591: trader and full show Convert first with no key held")
+  eq(T.PRESETS.trader.lines.convert .. T.PRESETS.full.lines.convert, "alwaysalways", "AGB-591: trader and full show Convert first with no key held")
 
   -- ## PresetOf and ApplyPreset
   fresh()
@@ -86,7 +86,7 @@ return function(A, eq, fresh, NOW)
   eq(joined:find("hint", 1, true), nil, "the hint row has no mark")
   eq(added[marks[1].line]:find("Ledger", 1, true) ~= nil, true, "the first mark is the header line")
 
-  -- ## FAL-682: each topic under its own "Ledger <topic>" header, the rows indented; Off: the one Ledger header
+  -- ## AGB-682: each topic under its own "Ledger <topic>" header, the rows indented; Off: the one Ledger header
   eq(T.Defaults().groupHeads, true, "topic headers on by default")
   eq(T.Config({ tooltip = { groupHeads = "x" } }).groupHeads, true, "config repairs the switch")
   local function headsOf(lines)
@@ -113,7 +113,7 @@ return function(A, eq, fresh, NOW)
   eq(lineOf("groupHeads", marks), nil, "Off: no topic header to mark")
   c2.groupHeads = true
 
-  -- ## The saved order of a block (FAL-552): filled, mended, followed by the rows, moved by MoveLine
+  -- ## The saved order of a block (AGB-552): filled, mended, followed by the rows, moved by MoveLine
   local function keysOf(rows)
     local out = {}
     for _, r in ipairs(rows) do out[#out + 1] = r.key end
@@ -264,7 +264,7 @@ return function(A, eq, fresh, NOW)
   eq(colours[soldMark.line], 0.5, "the dimmed row is drawn grey")
   eq(drawn[soldMark.line]:find("|cff", 1, true), nil, "without its colour codes")
   eq(hintMark ~= nil, true, "the hint row is marked in the edit view")
-  -- FAL-682: a topic whose rows are all dimmed (Trades: every line Off) has its header drawn grey too; the advice one
+  -- AGB-682: a topic whose rows are all dimmed (Trades: every line Off) has its header drawn grey too; the advice one
   -- ("Ledger"), with the verdict shown, stays lit
   local tradesAt, adviceAt
   for i, l in ipairs(drawn) do
@@ -278,14 +278,14 @@ return function(A, eq, fresh, NOW)
   -- Apprentice Herbs crate 248682) are in the shipped Classic data; the soulbound Cruel Barb 5191 is not (the drop data
   -- skips Binds when picked up), nor is Superior Mana Potion 13443
   do -- read in a bare table: A.RecipeData and A.DropData stay unbuilt for the tests that check it
-    local real = FAL
-    FAL = {}
-    dofile("ForeverAuctionatorLedger/Source/Data/RecipeSources.lua")
-    local recipes = FAL.RecipeDataBuild().recipes
-    FAL = {}
-    dofile("ForeverAuctionatorLedger/Source/Data/DropSources.lua")
-    local drops = FAL.DropDataBuild()
-    FAL = real
+    local real = AGB
+    AGB = {}
+    dofile("AuctionatorGoblin/Source/Data/RecipeSources.lua")
+    local recipes = AGB.RecipeDataBuild().recipes
+    AGB = {}
+    dofile("AuctionatorGoblin/Source/Data/DropSources.lua")
+    local drops = AGB.DropDataBuild()
+    AGB = real
     eq(recipes[2697] and recipes[2697][3], "v", "the fixed recipe is a vendor recipe in the shipped data")
     local found = false
     for _, id in ipairs(drops.ids) do if id == 3202 then found = true end end

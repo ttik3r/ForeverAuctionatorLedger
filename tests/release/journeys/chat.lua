@@ -1,4 +1,4 @@
--- Chat journeys for FAL-384: what !pc says in chat.
+-- Chat journeys for AGB-384: what !pc says in chat.
 local SWORD = 15210 -- Raider Shortsword: has an Auctionator price in the playground world
 
 -- The game's SendChatMessage (the mock has none): every line the add-on sends is kept.
@@ -23,7 +23,7 @@ return {
   {
     name = "chat-price-check",
     title = "A player turns !pc on; party answers never repeat the asker's words and a flooding sender is held",
-    covers = { "fal-384-price-check" },
+    covers = { "agb-384-price-check" },
     features = { "Alerts and chat" },
     boot = { pro = false },
     run = function(P)
@@ -36,8 +36,8 @@ return {
       P.step("!pc is off until the player turns it on")
       ask("Early-Realm", "!pc " .. name)
       P.eq(#sent, 0, "with !pc off nobody gets a reply")
-      P.slash("/fal pc on")
-      P.eq(P.db().settings.priceCheck, true, "/fal pc on turns the price check on")
+      P.slash("/agb pc on")
+      P.eq(P.db().settings.priceCheck, true, "/agb pc on turns the price check on")
 
       P.step("a request that names no item")
       ask("Gnomey-Realm", "!pc " .. words)

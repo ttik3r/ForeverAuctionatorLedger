@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 OUT=${OUT:-docs/curseforge/gallery}
-PORT=${PORT:-8751}; S=fal-gallery; P="playwright-cli -s=$S"
+PORT=${PORT:-8751}; S=agb-gallery; P="playwright-cli -s=$S"
 CFG=tools/readme/gallery/playwright.json   # headless Chromium, forced sRGB: no display profile, no HDR/P3
 CAP=tools/readme/.cache/gallery
 SHOTS=tools/readme/gallery/shots.json
@@ -31,12 +31,12 @@ WANT=" $* "
 [[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics crafts "
 want() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 
-# The server sees only what the playground and compose.html load, never the rest of the checkout (.fal_local, saves).
+# The server sees only what the playground and compose.html load, never the rest of the checkout (.agb_local, saves).
 WEB=$(mktemp -d)
-cleanup() { $P close >/dev/null 2>&1 || true; [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true; rm -f "$WEB/playground" "$WEB/ForeverAuctionatorLedger" "$WEB/tools/readme/gallery" "$WEB/tools/readme/.cache"; rmdir "$WEB/tools/readme" "$WEB/tools" "$WEB" 2>/dev/null || true; }
+cleanup() { $P close >/dev/null 2>&1 || true; [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true; rm -f "$WEB/playground" "$WEB/AuctionatorGoblin" "$WEB/tools/readme/gallery" "$WEB/tools/readme/.cache"; rmdir "$WEB/tools/readme" "$WEB/tools" "$WEB" 2>/dev/null || true; }
 trap cleanup EXIT
 mkdir -p "$WEB/tools/readme"
-ln -s "$ROOT/playground" "$WEB/playground"; ln -s "$ROOT/ForeverAuctionatorLedger" "$WEB/ForeverAuctionatorLedger"
+ln -s "$ROOT/playground" "$WEB/playground"; ln -s "$ROOT/AuctionatorGoblin" "$WEB/AuctionatorGoblin"
 ln -s "$ROOT/tools/readme/gallery" "$WEB/tools/readme/gallery"; ln -s "$ROOT/tools/readme/.cache" "$WEB/tools/readme/.cache"
 python3 playground/fetch_art.py >/dev/null
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then echo "port $PORT is taken; set PORT=" >&2; exit 1; fi
@@ -69,7 +69,7 @@ gal_setup() {   # after every boot: the click helpers, and the minimap out of th
   lua "$(cat <<'LUA'
 -- The playground mock has C_Item.GetItemInfo but no global GetItemInfo, so disenchant values stay empty without this.
 GetItemInfo = GetItemInfo or C_Item.GetItemInfo
-FAL.ItemStats.Invalidate(); FAL.SellAdvisor.Request()
+AGB.ItemStats.Invalidate(); AGB.SellAdvisor.Request()
 if Minimap then Minimap:Hide() end
 function GAL_pt(f) PG.tick(0); local x, y = f:GetCenter(); return string.format("%d %d", math.floor(x + .5), math.floor(PG.SH - y + .5)) end
 local function plain(s) return ((tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub(" x%d+$", ""))) end
@@ -120,7 +120,7 @@ cropf() {   # cropf <out> <frame>: that frame at 2x
   sleep .5; raw
   ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "format=rgb24,crop=$(awk -v l="$2" -v t="$3" -v w="$4" -v h="$5" 'BEGIN{printf "%d:%d:%d:%d", w*2, h*2, l*2, t*2}')" "$CAP/$1.png"
 }
-LOGO="183 128"; V="FAL.UI.GetWindow().view"
+LOGO="183 128"; V="AGB.UI.GetWindow().view"
 
 # tooltip <slug> <item id> [slash]: the item's tooltip as the add-on builds it (shown at the playground's top right), cropped at 2x
 tip() {
@@ -132,7 +132,7 @@ for _, f in ipairs(GameTooltip._hooks and GameTooltip._hooks.OnTooltipCleared or
 GameTooltip:SetOwner(UIParent, "ANCHOR_NONE")
 GameTooltip:SetItemByID(id)
 table.remove(GameTooltip._lines, 2)   -- drop the playground mock Item ID line (the game has none)
-FAL.Tooltip.Process(GameTooltip, { id = id })
+AGB.Tooltip.Process(GameTooltip, { id = id })
 GameTooltip:Show()
 return table.concat({ GameTooltip:GetLeft(), 800 - GameTooltip:GetTop(), GameTooltip:GetWidth(), GameTooltip:GetHeight() }, " ")
 LUA
@@ -148,11 +148,11 @@ capture() {
   if want ledger; then win ledger; fi
   if want looks; then   # the Ledger page in each skin (Settings > Look), switched live so every tile shows the same data;
     # EllesmereUI hands over an empty facade first (its default accent and panel tone), as without it its skin draws as Stone
-    lua "FAL.Ellesmere.Attach({}); return 1" >/dev/null
+    lua "AGB.Ellesmere.Attach({}); return 1" >/dev/null
     for k in stone blizzard terminal ellesmere; do
-      lua "AHLEDGER_DB.settings.skin = '$k'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
+      lua "AGB_DB.settings.skin = '$k'; AGB.UI.ApplyAll(); return 1" >/dev/null; sleep 1.5; win "skin-$k"
     done
-    lua "AHLEDGER_DB.settings.skin = 'stone'; FAL.UI.ApplyAll(); return 1" >/dev/null; sleep 1
+    lua "AGB_DB.settings.skin = 'stone'; AGB.UI.ApplyAll(); return 1" >/dev/null; sleep 1
   fi
   if want farming; then at "$V.tabs.farming"; at "$V.pages.farming.viewButtons.mobs"; tap "Silk Cloth"; win farming; fi   # who drops it
   if want stash; then at "$V.tabs.bags"; tap Stash; win stash; fi
@@ -162,13 +162,13 @@ capture() {
   if want crafts; then at "$V.tradeTabs.crafts"; win crafts; fi
   if want results; then at "$V.tradeTabs.stats"; tap Results; win results; fi
   if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Goblinomics > Sniper)
-    lua "FAL.UI.Settings().sniperDefaultPct = 0.9; FAL.Data.Changed(); return 1" >/dev/null
+    lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
     at "$V.tradeTabs.snipe"
     typein "$V.pages.goldmaking.minProfitBox" 1s; typein "$V.pages.goldmaking.maxPriceBox" 50g
     raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:985:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
   fi
-  if want disenchant; then at "$V.tradeTabs.bags"; lua "FAL.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
-    de="FALDEButton:GetParent():GetParent()"
+  if want disenchant; then at "$V.tradeTabs.bags"; lua "AGB.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
+    de="AGBDEButton:GetParent():GetParent()"
     cropf disenchant "$de"
     # The intro and the column headers keep two lines' height for the locales that wrap them (UI/DEHelper.lua), which
     # leaves an empty band in English: cut it out between the end of the intro and the top of the header text.
@@ -176,10 +176,10 @@ capture() {
     ffmpeg -loglevel error -y -i "$CAP/disenchant.png" -filter_complex \
       "[0]split[a][b];[a]crop=iw:$cut0:0:0[t];[b]crop=iw:ih-$cut1:0:$cut1[u];[t][u]vstack,format=rgb24" -map_metadata -1 "$CAP/de.png"
     mv "$CAP/de.png" "$CAP/disenchant.png"
-    lua "FAL.UI.CloseDisenchant(); return 1" >/dev/null; fi
+    lua "AGB.UI.CloseDisenchant(); return 1" >/dev/null; fi
   if want tooltips; then
-    $P eval "pg.slash('/fal kept Black Lotus')" >/dev/null; sleep 1
-    lua "FAL.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
+    $P eval "pg.slash('/agb kept Black Lotus')" >/dev/null; sleep 1
+    lua "AGB.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
     tip ah 14048; tip vendor 2838; tip keep 13468
   fi
   if want languages; then   # the Ledger page on a Russian client in Ledger mode, and on a Chinese one in Goblinomics
@@ -195,11 +195,11 @@ capture() {
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
       # right-click > Add to shopping list on panel rows, then the ribbon right of the X
       for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Major Healing Potion"; do tap "$it" 1 2; tap "Add to Ledger Shopping List"; done
-      at "FAL.UI.AHPanelFrame().shopTab"
+      at "AGB.UI.AHPanelFrame().shopTab"
       # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
-      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(FAL.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
+      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AGB.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
     else
-      echo "SKIP shopping: Auctionator is not installed (set FAL_WOW_ADDONS, see playground/README.md)" >&2
+      echo "SKIP shopping: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2
     fi
   fi
 }

@@ -1,4 +1,4 @@
--- Tests for FAL-292: one disenchant value (measured casts from 5 on, else the table) on the tooltip, the bag advisor and
+-- Tests for AGB-292: one disenchant value (measured casts from 5 on, else the table) on the tooltip, the bag advisor and
 -- the disenchant deals; low-high quantities; the tooltip's Disenchant and Whole stack lines; Alt and Ctrl modes.
 -- Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)

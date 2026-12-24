@@ -4,7 +4,7 @@
     python3 playground/serve.py [port] [folder]     port 8000 by default (0: a free one), folder the current one
 
 python3 -m http.server listens with a queue of 5, and the playground fetches every add-on file at once, so some
-connections were refused at random ("missing file listed in ForeverAuctionatorLedger", "Startup failed"). This one
+connections were refused at random ("missing file listed in AuctionatorGoblin", "Startup failed"). This one
 answers on threads with a queue of 256. Every reply is no-store, so Reload Lua and a reused browser profile never get
 an old file. The first line it prints is http.server's ("Serving HTTP on 127.0.0.1 port N ..."); scripts read the port
 from it.

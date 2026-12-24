@@ -1,4 +1,4 @@
--- The tab row's Ledger Shopping list button and Market/Plan order (FAL-365, FAL-371).
+-- The tab row's Ledger Shopping list button and Market/Plan order (AGB-365, AGB-371).
 local function vis(f) return f ~= nil and f:IsShown() and f:IsVisible() end
 
 local function shoppingOpen(P)
@@ -88,7 +88,7 @@ return {
   {
     name = "tabrow-goblin",
     title = "In Goblinomics the tab row puts Market before Plan and ends with a Ledger Shopping List button",
-    covers = { "fal-365-goblin-tabs" },
+    covers = { "agb-365-goblin-tabs" },
     features = { "Goblinomics tools" },
     boot = { pro = true, size = "960x588" },
     run = function(P)
@@ -119,8 +119,8 @@ return {
       local tl, _, tw = lastTab:GetRect()
       P.expect(shop:GetRect() >= tl + tw, "the Ledger Shopping List button sits right of the last tab")
       local tip = P.hover(shop) or ""
-      P.expect(tip:find("Ledger Shopping List", 1, true) and tip:find("/fal shopping", 1, true),
-        "hovering the button names the Ledger Shopping List and /fal shopping", tip)
+      P.expect(tip:find("Ledger Shopping List", 1, true) and tip:find("/agb shopping", 1, true),
+        "hovering the button names the Ledger Shopping List and /agb shopping", tip)
       P.unhover()
       rowFits(P, "Goblinomics")
 
@@ -141,7 +141,7 @@ return {
   {
     name = "tabrow-shopping-button",
     title = "The Ledger Shopping List button in the tab row, in both modes and every skin, looks like 7d and Filters",
-    covers = { "fal-371-shopping-button" },
+    covers = { "agb-371-shopping-button" },
     features = { "Goblinomics tools" },
     boot = { pro = false, size = "960x588" },
     run = function(P)
@@ -225,7 +225,7 @@ return {
       local rows = rowsOf(crates().cr.list)
       P.expect(#rows > 0, "the Crates list shows crate rows")
       P.expect(not vis(view.rangeDrop), "Crates shows no date range, as in Goblinomics")
-      P.look("(FAL) Crates list", { P.window() })
+      P.look("(AGB) Crates list", { P.window() })
       P.click(crates().cr.chips.writs)
       P.wait(1)
       P.expect(not listShown() and vis(crates().cr.writList.frame), "the Writs chip swaps the crates for the writs list")
@@ -244,7 +244,7 @@ return {
       P.wait(1)
       P.eq(view.page, "goldmaking", "back in Ledger mode the Goldmaking page is open")
       P.eq(view.trade, "crates", "back in Ledger mode it is still Crates")
-      P.expect(view.tabs.crates.selected and listShown(), "the (FAL) Crates tab is lit and the list is shown")
+      P.expect(view.tabs.crates.selected and listShown(), "the (AGB) Crates tab is lit and the list is shown")
 
       -- Every Ledger tab is either on the row, inside it and clear of the others and of More, or folded into More.
       local function rowHolds(label)

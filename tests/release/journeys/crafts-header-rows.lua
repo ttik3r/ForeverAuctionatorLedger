@@ -1,4 +1,4 @@
--- Crafts header (FAL-477, since FAL-486 two rows rather than three): at the smallest window and the largest text the controls
+-- Crafts header (AGB-477, since AGB-486 two rows rather than three): at the smallest window and the largest text the controls
 -- (Min profit, Known recipes only, Can learn, Cooldowns) all show in at most two rows, the (?) and To Auctionator List
 -- at the right end of the first, nothing squeezed: no overlap, nothing cut or off the window.
 local function centerY(f) return select(2, f:GetCenter()) end
@@ -6,7 +6,7 @@ local function centerY(f) return select(2, f:GetCenter()) end
 return {
   name = "crafts-header-rows",
   title = "A player at the smallest window and the largest text sees the Crafts header in at most two rows with every control in reach",
-  covers = { "fal-486-tool-headers" },
+  covers = { "agb-486-tool-headers" },
   features = { "Goblinomics tools" },
   boot = { pro = true },
   run = function(P)

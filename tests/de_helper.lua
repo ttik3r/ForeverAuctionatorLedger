@@ -1,4 +1,4 @@
--- Tests for the Disenchant helper's pick (Ledger/DEHelper.lua, FAL-291): which bag slot "Disenchant next" points at,
+-- Tests for the Disenchant helper's pick (Ledger/DEHelper.lua, AGB-291): which bag slot "Disenchant next" points at,
 -- and what it leaves alone. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local DH, SA = A.DEHelper, A.SellAdvisor
@@ -49,7 +49,7 @@ return function(A, eq, fresh, NOW)
   P = pick({ slot(0, 1, 10) }, { entry(10, 1, 5000, { kept = true, tool = true }) })
   eq(#P.list, 0, "a profession tool is never offered")
 
-  -- An item Polestar says a quest or guide step needs (FAL-499): never offered, even when the pass is older than the answer
+  -- An item Polestar says a quest or guide step needs (AGB-499): never offered, even when the pass is older than the answer
   P = pick({ slot(0, 1, 10), slot(0, 2, 20) }, { entry(10), entry(20) },
     { plan = function(s) return s.itemID == 10 and { polestar = true } or {} end })
   eq(ids(P), "20", "an item Polestar needs is not offered")

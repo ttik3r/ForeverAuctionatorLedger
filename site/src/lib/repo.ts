@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { Marked, type Tokens } from "marked";
 
-export const REPO = "https://github.com/ttik3r/ForeverAuctionatorLedger";
-export const CURSEFORGE = "https://www.curseforge.com/wow/addons/forever-auctionator-ledger";
+export const REPO = "https://github.com/ttik3r/AuctionatorGoblin";
+export const CURSEFORGE = "https://www.curseforge.com/wow/addons/auctionator-goblin";
 export const DISCORD = "https://discord.gg/ah7rYrht85";
 export const BASE = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
@@ -59,7 +59,7 @@ function render(markdown: string, from: string) {
 }
 
 export function version() {
-  const m = read("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc").match(/^##\s*Version:\s*(\S+)/m);
+  const m = read("AuctionatorGoblin/AuctionatorGoblin.toc").match(/^##\s*Version:\s*(\S+)/m);
   if (!m) throw new Error("No ## Version: in the .toc");
   return m[1];
 }
@@ -86,14 +86,14 @@ export interface Topic { id: string; title: string; q: { q: string; a: string }[
 // build rather than dropping or cutting short a topic or question: every `q = "` (or `q = L["`) in the table must be
 // read.
 export function help(): Topic[] {
-  const src = read("ForeverAuctionatorLedger/Source/Core/Help.lua");
+  const src = read("AuctionatorGoblin/Source/Core/Help.lua");
   const start = src.indexOf("H.TOPICS = {");
   const end = src.indexOf("\n}\n", start);
   if (start < 0 || end < 0) throw new Error("Help.lua: no H.TOPICS table");
   const body = src.slice(start, end);
   const str = String.raw`(?:L\[)?"((?:[^"\\]|\\.)*)"\]?`;
   const unquote = (s: string) => s.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c));
-  const about = read("ForeverAuctionatorLedger/Source/Core/Mode.lua").match(new RegExp(String.raw`^Mode\.ABOUT = ${str}`, "m"));
+  const about = read("AuctionatorGoblin/Source/Core/Mode.lua").match(new RegExp(String.raw`^Mode\.ABOUT = ${str}`, "m"));
   if (!about) throw new Error("Mode.lua: no Mode.ABOUT; update site/src/lib/repo.ts");
   const term = String.raw`(?:${str}|A\.Mode\.ABOUT)`;
   const answer = (expr: string) =>

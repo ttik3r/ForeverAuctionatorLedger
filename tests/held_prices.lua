@@ -1,4 +1,4 @@
--- FAL-385: Market.HeldPrices, the prices behind the Bags page's Stash view: today's price and the price N days ago, both
+-- AGB-385: Market.HeldPrices, the prices behind the Bags page's Stash view: today's price and the price N days ago, both
 -- after the AH cut. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local M = A.Market
@@ -31,7 +31,7 @@ return function(A, eq, fresh, NOW)
   eq(before(12, 1), nil, "no history: nil")
   eq(before(13, 7), nil, "the newest price before the window is months old: nil, not a 7d change against it")
   eq(before(10, 6), nil, "the newest price is 3 days older than asked, past HELD_STALE_DAYS: nil")
-  -- FAL-475: a plain item with no Auctionator price is worth its vendor price, now and N days ago, with no AH cut
+  -- AGB-475: a plain item with no Auctionator price is worth its vendor price, now and N days ago, with no AH cut
   eq(now(20), 40, "no Auctionator price: the vendor price, whole")
   eq(now("20"), 40, "a key string works for the vendor price too")
   eq(before(20, 7), 40, "no Auctionator price: the same vendor price then, so the change is 0")

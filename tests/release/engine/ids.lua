@@ -99,7 +99,7 @@ local function segment(f)
   return (kind or "?") .. n
 end
 
--- "FALWindow/view/Frame2/Button3": each ancestor's step (segment above) from the top frame down, UIParent left
+-- "AGBWindow/view/Frame2/Button3": each ancestor's step (segment above) from the top frame down, UIParent left
 -- out. Unique among the shown widgets, and stable from one run to the next on the same data.
 function Ids.path(f, memo)
   memo = memo or {}

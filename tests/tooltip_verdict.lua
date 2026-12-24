@@ -77,7 +77,7 @@ return function(A, eq, fresh, NOW)
   eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
-  -- FAL-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
+  -- AGB-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
   cfg.lines.verdict = "always"
   local SH = { verdict = { best = "de", runner = "vendor", runnerNet = 100, margin = 400, ahHeld = { net = 900, gain = 800, why = "junk" } },
     soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
@@ -95,7 +95,7 @@ return function(A, eq, fresh, NOW)
   vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
   eq(#vr == 1 and vr[1].right:find("margin", 1, true) ~= nil, true, "a held AH alone fills the right column")
   cfg.verdictAt, cfg.lines.verdict = "header", "off"
-  -- FAL-682: a block of the hint alone keeps the one Ledger header, topic headers on or off
+  -- AGB-682: a block of the hint alone keeps the one Ledger header, topic headers on or off
   for _, on in ipairs({ true, false }) do
     cfg.groupHeads = on
     local only = {}
@@ -106,7 +106,7 @@ return function(A, eq, fresh, NOW)
   end
   cfg.groupHeads = true
 
-  -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
+  -- ## Vendor price wrapper: the client's sellPrice only (AGB-345)
   local H = A.History
   eq(H.VendorPrice(100, nil), nil, "no source, no price")
   local saveA, saveGI = Auctionator, GetItemInfo
@@ -297,7 +297,7 @@ return function(A, eq, fresh, NOW)
   eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
   eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
   C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
-  -- ## FAL-493: saved line modes move to the new defaults unless the player changed them, once
+  -- ## AGB-493: saved line modes move to the new defaults unless the player changed them, once
   do
     local old = { runnerUp = "shift", trendVol = "shift", rate = "always", market = "always", exact = "always", sparks = "shift",
       sold = "shift", failed = "shift", bought = "shift", paid = "shift", flips = "shift", postHint = "shift", owned = "shift",
@@ -314,7 +314,7 @@ return function(A, eq, fresh, NOW)
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true, mobSkin = true,
       node = true, trend7d = true, trend30d = true, auctionMaster = true } -- new lines: T.Config fills them, the migration does not
-    -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
+    -- v1 then v2 (AGB-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
       else eq(l[line.key], line.def, "an untouched save takes the current default of " .. line.key) end
@@ -325,7 +325,7 @@ return function(A, eq, fresh, NOW)
     l = migrated(function(x) x.rate = "ctrl" end)
     eq(l.rate .. l.rateSpeed .. l.rateStop, "altaltalt", "rate ctrl: its parts follow it, and Ctrl lines wait for Alt")
     l = migrated(function(x) x.disenchant = "off"; x.exact = "always"; x.ahLowest = "always" end)
-    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, nil, "the removed exact line is dropped (FAL-539)")
+    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, nil, "the removed exact line is dropped (AGB-539)")
     eq(l.marketLowest, "always", "AH lowest the player changed moves onto marketLowest")
     local l2, s = migrated(function(x) x.market = "off" end)
     s.tooltip.lines.market = "always"; A.DB.MigrateSettings(s)
@@ -346,7 +346,7 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
   end
-  -- ## FAL-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
+  -- ## AGB-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
   do
     local function merged(herb, ore, order)
       local s = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { nodeHerb = herb, nodeOre = ore }, order = order } }
@@ -367,7 +367,7 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(t)
     eq(t.tooltip.lines.node, "off", "a node line already saved stays")
   end
-  -- ## FAL-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
+  -- ## AGB-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
   do
     local function v1Save(edit)
       local s = { tooltip = { linesV = 1, lastTrades = true, lines = {} } }
@@ -395,12 +395,12 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(s)
     eq(t.lines.rate, "always", "the update runs once: a choice made after it stays"); eq(t.lastTrades, true, "and Last sold turned back on stays")
   end
-  -- ## FAL-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
+  -- ## AGB-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
   do
     local function v2Save(preset, edit)
       local t = { linesV = 2, lines = {} }
       T.ApplyPreset(t, preset)
-      t.lines.convert = "shift" -- the preset's Convert first before FAL-591
+      t.lines.convert = "shift" -- the preset's Convert first before AGB-591
       if edit then edit(t) end
       local s = { tooltip = t }
       A.DB.MigrateSettings(s)
@@ -421,7 +421,7 @@ return function(A, eq, fresh, NOW)
     eq(t.lines.convert, "shift", "the update runs once")
   end
 
-  -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows
+  -- ## AGB-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows
   do
     local saveTDP, saveEnum, saveShift = TooltipDataProcessor, Enum, IsShiftKeyDown
     local postCalls = {}

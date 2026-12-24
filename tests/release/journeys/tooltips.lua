@@ -107,7 +107,7 @@ return {
   {
     name = "profession-tooltip",
     title = "The Ledger block on the item a recipe makes, while the profession window redraws the tooltip every frame",
-    covers = { "fal-376-tooltip-refresh-block" },
+    covers = { "agb-376-tooltip-refresh-block" },
     features = { "Selling" },
     boot = { pro = true },
     run = function(P)

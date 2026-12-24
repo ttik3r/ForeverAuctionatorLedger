@@ -1,4 +1,4 @@
--- /fal bug: the pure report builder (Core/BugReport.lua) and the error ring fed by the dispatch pcall (Core/Init.lua).
+-- /agb bug: the pure report builder (Core/BugReport.lua) and the error ring fed by the dispatch pcall (Core/Init.lua).
 return function(A, eq, fresh, NOW)
   local BR = A.BugReport
   local function has(s, part) return s:find(part, 1, true) ~= nil end
@@ -72,7 +72,7 @@ return function(A, eq, fresh, NOW)
 
   -- Error ring: capped at 20 through the real dispatch pcall; paths reduced to file:line; repeats grouped.
   A.ErrorLog = {}
-  A.Events.Register("AHL_BUG_TEST", function() error("Interface\\AddOns\\ForeverAuctionatorLedger\\Source\\Ledger\\Foo.lua:42: boom", 0) end)
+  A.Events.Register("AHL_BUG_TEST", function() error("Interface\\AddOns\\AuctionatorGoblin\\Source\\Ledger\\Foo.lua:42: boom", 0) end)
   for _ = 1, 25 do A.Events.Dispatch("AHL_BUG_TEST") end
   eq(#A.ErrorLog, 20, "error ring is capped at 20")
   local withErr = build(db, { errors = A.ErrorLog }).text
@@ -90,7 +90,7 @@ return function(A, eq, fresh, NOW)
   -- Error text with an item link, money amounts and a coin texture: all scrubbed.
   A.ErrorLog = {}
   A.Events.Register("AHL_BUG_TEST_MONEY", function()
-    error("Interface\\AddOns\\ForeverAuctionatorLedger\\Source\\Ledger\\Foo.lua:7: |cffffffff|Hitem:1234|h[Silk Cloth]|h|r cost 12g 34s |TInterface\\MoneyFrame\\UI-GoldIcon:0|t", 0)
+    error("Interface\\AddOns\\AuctionatorGoblin\\Source\\Ledger\\Foo.lua:7: |cffffffff|Hitem:1234|h[Silk Cloth]|h|r cost 12g 34s |TInterface\\MoneyFrame\\UI-GoldIcon:0|t", 0)
   end)
   A.Events.Dispatch("AHL_BUG_TEST_MONEY")
   local money = build(db, { errors = A.ErrorLog })
@@ -211,7 +211,7 @@ return function(A, eq, fresh, NOW)
     eq(u.discord:sub(-3), "...", name .. ": the Discord line was cut")
   end
 
-  -- FAL-648: the Forever auction, mail, bag and UI addons are named with their version when loaded, by their real
+  -- AGB-648: the Forever auction, mail, bag and UI addons are named with their version when loaded, by their real
   -- folder names (each checked from its CurseForge zip); one not loaded is left out.
   local addons0, loaded0, meta0 = C_AddOns, IsAddOnLoaded, GetAddOnMetadata
   local FOREVER = { "AuctionMaster", "Mastercraft", "Midas", "AHledger", "GoldCap", "Craftonomics", "ForeverTrading",

@@ -35,7 +35,7 @@ return function(A, eq, fresh, NOW)
   eq(r.imported, "auctionator", "ap flag"); eq(r.src, "auctionator", "ap src"); eq(r.state, "imported", "ap state")
   eq(r.char, P.CHAR, "ap neutral char"); eq(r.deposit, nil, "ap no deposit"); eq(r.remaining, 0, "ap remaining 0")
   eq(r.itemID, 1210, "ap item id"); eq(r.qty, 1, "ap qty"); eq(r.unit, 350, "ap unit"); eq(r.t, NOW - 5000, "ap time")
-  eq(count(AHLEDGER_DB.postings), 0, "ap map writes nothing")
+  eq(count(AGB_DB.postings), 0, "ap map writes nothing")
 
   -- import, summary counts, re-import
   fresh()
@@ -43,40 +43,40 @@ return function(A, eq, fresh, NOW)
   local oldPrint = A.Print
   A.Print = function(m) said[#said + 1] = m end
   P.Import(hist())
-  eq(count(AHLEDGER_DB.postings), 6, "ap imported posts stored")
+  eq(count(AGB_DB.postings), 6, "ap imported posts stored")
   eq(said[#said], "Auctionator posting history import done: 6 postings added, 0 already present, 4 unusable.", "ap summary")
-  eq(AHLEDGER_DB.imports[1].source, "auctionator", "ap logged")
+  eq(AGB_DB.imports[1].source, "auctionator", "ap logged")
   P.Import(hist())
-  eq(count(AHLEDGER_DB.postings), 6, "ap re-import adds nothing")
+  eq(count(AGB_DB.postings), 6, "ap re-import adds nothing")
   eq(said[#said], "Auctionator posting history import done: 0 postings added, 6 already present, 4 unusable.", "ap re-import summary")
-  eq(#AHLEDGER_DB.imports, 1, "ap re-import logs nothing")
+  eq(#AGB_DB.imports, 1, "ap re-import logs nothing")
   -- a grown history only adds the new post
   local h2 = hist(); table.insert(h2["1210"], { price = 400, quantity = 1, time = NOW - 10 })
   P.Import(h2)
-  eq(count(AHLEDGER_DB.postings), 7, "ap new post added on re-import")
+  eq(count(AGB_DB.postings), 7, "ap new post added on re-import")
   A.Print = oldPrint
 
   -- undo
   fresh()
   A.Match.RecordSale({ itemName = "Native", qty = 1, gross = 5, cut = 0, depositBack = 0, t = NOW - 100 })
   P.Import(hist())
-  eq(A.ImportLog.Describe(A.ImportLog.Last(AHLEDGER_DB)):find("Auctionator, 6 records", 1, true) ~= nil, true, "ap log text")
-  local c = A.ImportLog.Undo(AHLEDGER_DB)
-  eq(c.postings, 6, "ap undo removed"); eq(count(AHLEDGER_DB.postings), 0, "ap undo empties"); eq(#AHLEDGER_DB.sales, 1, "ap undo keeps native")
-  eq(count(AHLEDGER_DB.importedKeys), 0, "ap undo forgets keys")
-  P.Import(hist()); eq(count(AHLEDGER_DB.postings), 6, "ap re-import after undo")
-  A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
-  eq(count(AHLEDGER_DB.postings), 0, "ap archived for the test")
-  A.ImportLog.Undo(AHLEDGER_DB)
+  eq(A.ImportLog.Describe(A.ImportLog.Last(AGB_DB)):find("Auctionator, 6 records", 1, true) ~= nil, true, "ap log text")
+  local c = A.ImportLog.Undo(AGB_DB)
+  eq(c.postings, 6, "ap undo removed"); eq(count(AGB_DB.postings), 0, "ap undo empties"); eq(#AGB_DB.sales, 1, "ap undo keeps native")
+  eq(count(AGB_DB.importedKeys), 0, "ap undo forgets keys")
+  P.Import(hist()); eq(count(AGB_DB.postings), 6, "ap re-import after undo")
+  A.Archive.Run(AGB_DB, 1, NOW + 400 * 86400)
+  eq(count(AGB_DB.postings), 0, "ap archived for the test")
+  A.ImportLog.Undo(AGB_DB)
   local left = 0
-  for _, m in pairs(AHLEDGER_DB.archive or {}) do left = left + count(m.postings) end
+  for _, m in pairs(AGB_DB.archive or {}) do left = left + count(m.postings) end
   eq(left, 0, "ap undo reaches the archive")
 
   -- dedupe against our own posts: same item, within a minute, same qty and unit
   fresh()
   local function own(id, t, qty, unit)
     local rec = { itemID = id, itemName = "I" .. id, qty = qty, unit = unit, remaining = qty, state = "open", duration = 3, deposit = 5 }
-    A.DB.Stamp(rec, t); AHLEDGER_DB.postings[rec.id] = rec
+    A.DB.Stamp(rec, t); AGB_DB.postings[rec.id] = rec
   end
   own(1210, NOW - 5000 + 30, 1, 350)   -- 30 s off: same post
   own(3464, NOW - 3000, 200, 25)       -- unit differs: not the same
@@ -91,7 +91,7 @@ return function(A, eq, fresh, NOW)
 
   -- exclusion from outcome statistics ------------------------------------------------
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local function mk(t) return t end
   -- own history: one sold post (qty 10), one expired (qty 10), one open
   db.postings[1] = { id = 1, itemID = 100, itemName = "Foo", t = NOW - 9 * 3600, unit = 100, qty = 10, remaining = 0, state = "sold", char = "A-R", house = "H", duration = 3, deposit = 4 }

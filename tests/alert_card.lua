@@ -1,7 +1,7 @@
 -- The sale, won and undercut cards sit flush against any screen edge or corner with all their text inside, grow away from
--- the edge they are pinned to (since FAL-599, centred sideways), are a quarter larger than before (FAL-485, reported by
+-- the edge they are pinned to (since AGB-599, centred sideways), are a quarter larger than before (AGB-485, reported by
 -- ttik3r: the card stopped short of the right edge and its text ran off the screen) and wear the skin's title plaque look,
--- from the first card of a session (FAL-607, reported by ttik3r: the cards were never skinned).
+-- from the first card of a session (AGB-607, reported by ttik3r: the cards were never skinned).
 __read = function(path)
   local f = io.open(path, "rb")
   if not f then return nil end
@@ -17,7 +17,7 @@ PG.templates.BackdropTemplate = PG.templates.BackdropTemplate or { apply = funct
   function f:SetBackdrop(b) self.backdrop = b end
   function f:SetBackdropBorderColor(r, g, b, a) self.backdropBorder = { r, g, b, a } end
 end }
-local A = FAL
+local A = AGB
 local AC, Sk, U = A.UI.AlertCard, A.UI.Skin, A.Util
 local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
@@ -71,7 +71,7 @@ local function dragTo(x, y)
   tick(0.3)
 end
 
--- ## FAL-607: the first card of a session, before the Ledger window was opened, wears the chosen skin and text size
+-- ## AGB-607: the first card of a session, before the Ledger window was opened, wears the chosen skin and text size
 do
   local st0 = A.UI.Settings()
   local _, base0 = Sk.Fonts.base:GetFont()
@@ -189,7 +189,7 @@ for _, c in ipairs(corners) do
   noErrors(name)
 end
 
--- ## FAL-599: the stack is centred on a saved spot, whatever the width of its cards
+-- ## AGB-599: the stack is centred on a saved spot, whatever the width of its cards
 local st = A.UI.Settings()
 for _, spot in ipairs({ { "top", { point = "TOP", x = -300, y = -120 } }, { "bottom", { point = "BOTTOM", x = 250, y = 80 } } }) do
   st.alertPos = { point = spot[2].point, x = spot[2].x, y = spot[2].y }

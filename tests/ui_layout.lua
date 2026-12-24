@@ -2,7 +2,7 @@
 -- One fresh process per locale, side by side: the generated-data layout sweep (scripts/real_smoke.lua --layout-only),
 -- and for each translated locale the Capital check (tests/ui_smoke.lua --capital), which ui_smoke runs in enUS. Each
 -- prints its layout line; a failing one prints its findings (each once, with its text).
--- With no locale given: enUS and every locale the toc loads (FAL_LOCALE, see playground/wow/shims.lua) under Lua 5.1,
+-- With no locale given: enUS and every locale the toc loads (AGB_LOCALE, see playground/wow/shims.lua) under Lua 5.1,
 -- enUS alone under LuaJIT (the layout does not depend on the interpreter; the client runs Lua 5.1). CI runs one job
 -- per locale (.github/workflows/ci.yml).
 local say = print
@@ -21,7 +21,7 @@ do
   if #locales == 0 then
     locales[1] = "enUS"
     if not jit then
-      for code in __read("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):gmatch("Source[/\\]Locales[/\\](%w+)%.lua") do
+      for code in __read("AuctionatorGoblin/AuctionatorGoblin.toc"):gmatch("Source[/\\]Locales[/\\](%w+)%.lua") do
         locales[#locales + 1] = code
       end
     end
@@ -29,10 +29,10 @@ do
   local base, jobs = os.tmpname(), {}
   for _, code in ipairs(locales) do
     local out = base .. "." .. code
-    jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
+    jobs[#jobs + 1] = "(AGB_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
       .. q(out) .. " 2>&1; echo $? > " .. q(out .. ".rc") .. ") &"
     if code ~= "enUS" then
-      jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " tests/ui_smoke.lua --capital > " .. q(out .. ".capital")
+      jobs[#jobs + 1] = "(AGB_LOCALE=" .. code .. " " .. q(lua) .. " tests/ui_smoke.lua --capital > " .. q(out .. ".capital")
         .. " 2>&1; echo $? > " .. q(out .. ".capital.rc") .. ") &"
     end
   end

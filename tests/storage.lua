@@ -1,4 +1,4 @@
--- FAL-385: Inventory.Storage (Ledger/Inventory.lua), what characters hold by place, valued now and N days ago (the
+-- AGB-385: Inventory.Storage (Ledger/Inventory.lua), what characters hold by place, valued now and N days ago (the
 -- Bags page's Storage view, the Ledger home's held stock).
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -50,7 +50,7 @@ return function(A, eq, fresh, NOW)
   eq(one.value, 420, "one character's value")
   eq(I.Storage({}, { "Nobody" }, function() end, function() end, { 1 }).value, 0, "no snapshots: empty")
 
-  -- FAL-551: soulbound units (a BoE necklace once equipped) are worth their vendor price, not the AH's
+  -- AGB-551: soulbound units (a BoE necklace once equipped) are worth their vendor price, not the AH's
   local R0 = A.InventoryRecorder
   local slots = { [0] = {
     { itemID = 7, stackCount = 1, isBound = true, hyperlink = "item:7::::::9" },

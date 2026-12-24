@@ -1,5 +1,5 @@
 -- Tests for kept items (Source/Ledger/Kept.lua, AHL-211): the marks, the bag advisor's Keep group, the tooltip's KEEP
--- word, /fal kept and the export string.
+-- word, /agb kept and the export string.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local K, SA, T, X = A.Kept, A.SellAdvisor, A.Tooltip, A.Export
@@ -92,7 +92,7 @@ return function(A, eq, fresh, NOW)
   K.Set(db, 100, false)
   eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict ~= T.KEPT, true, "let go: no KEEP")
 
-  -- ## /fal kept
+  -- ## /agb kept
   local said = {}
   local realPrint = A.Print
   A.Print = function(m) said[#said + 1] = m end
@@ -107,7 +107,7 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("kept 101")
   eq(K.Is(db, 101), false, "the same item again lets it go"); eq(said[#said]:find("no longer keeping Alpha", 1, true) ~= nil, true, "says so")
   A.SlashHandler("kept nosuchitem")
-  eq(said[#said]:find("/fal kept", 1, true) ~= nil, true, "unknown item: usage")
+  eq(said[#said]:find("/agb kept", 1, true) ~= nil, true, "unknown item: usage")
   A.SlashHandler("kept CLEAR")
   eq(K.Is(db, 102), false, "clear lets everything go"); eq(said[#said], "1 kept items released", "clear says how many")
   A.Print = realPrint

@@ -150,7 +150,7 @@ return function(A, eq, fresh, NOW)
   eq(CP.Compute(db, nil, NOW, nil, opts).qty, 0, "ignored character left out")
   db.settings.ignoredChars = nil
 
-  -- ## The search text is lowered once per call, not once per item (FAL-271)
+  -- ## The search text is lowered once per call, not once per item (AGB-271)
   fresh()
   db = A.DB.Get()
   db.inv = { [C1] = { bags = { [100] = 2, [200] = 3, [300] = 4, [400] = 5 }, bank = {}, mail = {}, t = { bags = NOW } } }
@@ -165,7 +165,7 @@ return function(A, eq, fresh, NOW)
   eq(S.items, 1, "search still filters by lowered name"); eq(S.rows[1].itemID, 200, "search keeps the matching item")
   eq(E.items, 4, "empty search keeps every item")
 
-  -- ## FAL-383: stock keeps to the realm, as Wallet.Chars; a character without records stays
+  -- ## AGB-383: stock keeps to the realm, as Wallet.Chars; a character without records stays
   fresh()
   db = A.DB.Get()
   local C3, C4 = "Hardy-Realm", "Fresh-Realm"
@@ -181,7 +181,7 @@ return function(A, eq, fresh, NOW)
   eq(CP.Compute(db, nil, NOW, { realm = "Normal" }, opts).qty, 3, "realm Normal: the Hardcore character's 7 left out, the one without records kept")
   eq(CP.Compute(db, C3, NOW, { realm = "Normal" }, opts).qty, 0, "a character picked on another realm holds nothing here")
 
-  -- ## FAL-383: the UI caches (Capital, Results) are rebuilt when the price data moves (History.Stamp)
+  -- ## AGB-383: the UI caches (Capital, Results) are rebuilt when the price data moves (History.Stamp)
   local realCP, realRS, nCP, nRS = CP.Compute, A.Results.Compute, 0, 0
   CP.Compute = function() nCP = nCP + 1; return { n = nCP } end
   A.Results.Compute = function() nRS = nRS + 1; return { n = nRS } end

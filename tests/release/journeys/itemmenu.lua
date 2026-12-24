@@ -1,7 +1,7 @@
--- The item right-click menu (FAL-321): a right-click on an item row anywhere opens one menu (Add to Ledger Shopping list, Add to
+-- The item right-click menu (AGB-321): a right-click on an item row anywhere opens one menu (Add to Ledger Shopping list, Add to
 -- Market watch, Search on the AH now, Open in Market, Keep, Ignore). The Ledger Shopping list window (quantity, prices, Search on
 -- AH), the Market watch and the search work from it, nothing is written until the player picks an entry, and nothing is
--- ever written to Auctionator's list "Ledger Shopping" (FAL-373: the list stays on the Ledger's side).
+-- ever written to Auctionator's list "Ledger Shopping" (AGB-373: the list stays on the Ledger's side).
 local SHOP = "Ledger Shopping"
 
 -- ---------------------------------------------------------------- helpers (local: a journey file stands alone)
@@ -132,8 +132,8 @@ local function addToShopping(P, rec, row, itemID, name, what)
 end
 
 local function minimapMenu(P, entry)
-  local b = FALMinimapButton
-  if P.window():IsShown() then P.slash("/fal") end -- the Ledger window lies over the minimap button
+  local b = AGBMinimapButton
+  if P.window():IsShown() then P.slash("/agb") end -- the Ledger window lies over the minimap button
   P.rightClick(b)
   P.pick(P.A.L[entry])
 end
@@ -144,7 +144,7 @@ local J = {}
 J[#J + 1] = {
   name = "itemmenu-pages",
   title = "A player right-clicks item rows on Activity, Market, Bags and Stats, fills the shopping list and the Market watch",
-  covers = { "fal-321-item-menu", "fal-512-terms" },
+  covers = { "agb-321-item-menu", "agb-512-terms" },
   features = { "Selling", "Activity", "Stats" },
   boot = { pro = false },
   run = function(P)
@@ -271,7 +271,7 @@ end
 J[#J + 1] = {
   name = "itemmenu-shopping-window",
   title = "A player opens the Ledger Shopping List window, sets quantities, searches from it, takes items off, and finds it after a reload",
-  covers = { "fal-321-item-menu", "fal-373-shopping-qty" },
+  covers = { "agb-321-item-menu", "agb-373-shopping-qty" },
   features = { "Selling" },
   boot = { pro = false },
   phases = {
@@ -350,19 +350,19 @@ J[#J + 1] = {
       P.eq(#shopRows(P), 1, "the item menu's Remove takes the second item off")
       P.eq(#rec.writes, 0, "nothing was written to Auctionator's lists")
 
-      P.step("close the window and bring it back with /fal shopping")
+      P.step("close the window and bring it back with /agb shopping")
       P.click(w.CloseButton or { text = "x", within = w })
       P.expect(not w:IsShown(), "the close button closes the window")
-      P.slash("/fal shopping")
-      P.expect(w:IsShown() and #shopRows(P) == 1, "/fal shopping opens it with the item left")
+      P.slash("/agb shopping")
+      P.expect(w:IsShown() and #shopRows(P) == 1, "/agb shopping opens it with the item left")
     end,
     function(P)
       local A = P.A
       P.step("the list is still there after a reload")
       P.expect(A.Shopping.Count(P.db()) == 1, "one item stays on the saved list")
-      P.slash("/fal shopping")
+      P.slash("/agb shopping")
       local w = shopWindow(P)
-      if not P.expect(w and w:IsShown(), "/fal shopping opens the window") then return end
+      if not P.expect(w and w:IsShown(), "/agb shopping opens the window") then return end
       P.eq(#shopRows(P), 1, "the window shows the saved item")
       local name = plain(P, shopRows(P)[1].name:GetText())
       P.see(name)
@@ -379,7 +379,7 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "itemmenu-ah-open",
   title = "At the Auction House a right-click on a panel row searches, and a shopping add writes nothing to Auctionator",
-  covers = { "fal-321-item-menu" },
+  covers = { "agb-321-item-menu" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -483,7 +483,7 @@ end
 J[#J + 1] = {
   name = "itemmenu-goblinomics",
   title = "A right-click on a Disenchant, Vendor, Crates, Crafts, Plan or Sniper row opens the item menu, not the row's own action",
-  covers = { "fal-321-item-menu" },
+  covers = { "agb-321-item-menu" },
   features = { "Goblinomics tools", "Selling" },
   boot = { pro = true },
   run = function(P)
@@ -518,7 +518,7 @@ J[#J + 1] = {
       local writes = #rec.writes
       P.pick("Add to Ledger Shopping List")
       P.expect(A.Shopping.Has(P.db(), d.itemID), "Disenchant: " .. name .. " is on the Ledger shopping list")
-      P.expect(P.PG.data.shoppingLists["(FAL) Disenchant"] == nil, "Disenchant: the deal's own list \"(FAL) Disenchant\" is still not made")
+      P.expect(P.PG.data.shoppingLists["(AGB) Disenchant"] == nil, "Disenchant: the deal's own list \"(AGB) Disenchant\" is still not made")
       P.expect(page().de.frame:IsVisible(), "Disenchant: the tool stays open")
       P.expect(shopList(P) == nil and #rec.writes == writes, "Disenchant: nothing is written to Auctionator's list \"" .. SHOP .. "\"")
     end
@@ -531,18 +531,18 @@ J[#J + 1] = {
       P.expect(not watched, "Vendor: " .. name .. " starts off the Market watch")
       P.pick(watched and "Remove from Watchlist" or "Add to Watchlist")
       P.expect(A.Watch.GroupOf(P.db().settings, key) ~= nil, "Vendor: the entry put " .. name .. " on the Market watch")
-      P.expect(P.PG.data.shoppingLists["(FAL) Vendor"] == nil, "Vendor: the deal's own list \"(FAL) Vendor\" is still not made")
+      P.expect(P.PG.data.shoppingLists["(AGB) Vendor"] == nil, "Vendor: the deal's own list \"(AGB) Vendor\" is still not made")
     end
 
     rightClickDeal("crates", "Crates", function() return page().cr.list end)
     P.escape()
-    P.expect(P.PG.data.shoppingLists["(FAL) Crates"] == nil, "Crates: the right-click made no crate shopping list")
+    P.expect(P.PG.data.shoppingLists["(AGB) Crates"] == nil, "Crates: the right-click made no crate shopping list")
 
     -- a recipe the generated character does not watch yet
     rightClickDeal("crafts", "Crafts", function() return page().clist end,
       function(r) return r.itemID and not A.Watch.GroupOf(P.db().settings, tostring(r.itemID)) end)
     P.escape()
-    P.expect(P.PG.data.shoppingLists["(FAL) Crafts"] == nil, "Crafts: the right-click made no crafts shopping list")
+    P.expect(P.PG.data.shoppingLists["(AGB) Crafts"] == nil, "Crafts: the right-click made no crafts shopping list")
 
     -- Plan: the row's own click selects it for the detail panel, a right-click opens the item menu
     P.step("Plan: right-click a row")

@@ -3,7 +3,7 @@
 -- imported keys, candles for 2,000 items x 365 days; the candles are not backed up) or on a SavedVariables
 -- file. Run from the repo root:
 --   lua5.1 scripts/bench_backup.lua                 synthetic heavy save
---   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets AHLEDGER_DB, META, BAK)
+--   lua5.1 scripts/bench_backup.lua <file.lua>      a SavedVariables file (it sets AGB_DB, META, BAK)
 -- Each line is one DB.Init: its time and the bytes allocated (garbage collector stopped).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
@@ -14,11 +14,11 @@ function UnitName() return "Hero" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 -- The .toc's files in its order, as tests/run.lua loads them: DB.Init's migrations call into the other modules.
-for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+for line in io.lines("AuctionatorGoblin/AuctionatorGoblin.toc") do
   local f = line:match("^Source/(.+)%.lua%s*$")
-  if f and (not f:match("^UI/") or f == "UI/Common") then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
+  if f and (not f:match("^UI/") or f == "UI/Common") then dofile("AuctionatorGoblin/Source/" .. f .. ".lua") end
 end
-local A = FAL
+local A = AGB
 
 math.randomseed(42)
 local rnd = math.random
@@ -27,7 +27,7 @@ local house = "Realm-Alliance"
 local DAYS = 365
 
 local function build()
-  AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil
+  AGB_DB, AGB_META, AGB_BAK = nil, nil, nil
   A.DB.Init()
   local db = A.DB.Get()
   local function rec(extra)

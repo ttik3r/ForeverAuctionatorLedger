@@ -53,7 +53,7 @@ Switching in place, rather than repointing `db.settings`, matters because code h
 | Import, replace / `DB.ApplyData` | keeps `db.profile` and `db.profiles` from the old db. Only the active settings are replaced. |
 | `DB.EraseRecords` | keeps `db.profile` and `db.profiles`, like the settings |
 | `DB.Reset` (erase everything) | drops every profile; back to a fresh Default |
-| Backups (`AHLEDGER_BAK`) | `profile` and `profiles` join `BACKUP_KEYS`, so a restore brings every profile back |
+| Backups (`AGB_BAK`) | `profile` and `profiles` join `BACKUP_KEYS`, so a restore brings every profile back |
 | Reset settings | resets the active profile only; the popup text names the profile |
 | `DB.MigrateSettings` | runs on `db.settings` at login, as today, and on each stored profile at login and on a switch, so an old inactive profile catches up |
 
@@ -67,7 +67,7 @@ Switching in place, rather than repointing `db.settings`, matters because code h
 - **Delete** is a dropdown of the inactive profiles, with a confirm popup.
 - **Run setup again** opens setup for the active profile. It is disabled until AHL-189 ships.
 
-**Slash:** `/fal profile` lists the profiles and marks the active one. `/fal profile <name>` switches to an existing profile, or prints the list when the name is unknown. `/fal profile new <name>` creates a blank profile and switches to it. `/fal setup` opens setup.
+**Slash:** `/agb profile` lists the profiles and marks the active one. `/agb profile <name>` switches to an existing profile, or prints the list when the name is unknown. `/agb profile new <name>` creates a blank profile and switches to it. `/agb setup` opens setup.
 
 ## Tests
 

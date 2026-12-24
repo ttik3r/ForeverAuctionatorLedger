@@ -1,4 +1,4 @@
--- Tests for sell protection's rule (Source/Ledger/SellGuard.lua, AHL-214, FAL-660): the post against the vendor, or what
+-- Tests for sell protection's rule (Source/Ledger/SellGuard.lua, AHL-214, AGB-660): the post against the vendor, or what
 -- you paid, after the AH cut and the deposit, and the break-even price the overlay names. The overlay itself is in
 -- tests/ui_smoke.lua.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
@@ -69,7 +69,7 @@ return function(A, eq, fresh, NOW)
   end
   eq(bad, nil, "break-even clears and a copper less does not")
 
-  -- ## What you paid (FAL-660): a second floor, the higher one binds; the vendor wins a tie
+  -- ## What you paid (AGB-660): a second floor, the higher one binds; the vendor wins a tie
   r = SG.Check({ vendor = 100, paid = 300, price = 250, cut = 0.05 })
   eq(r.below, true, "250 pays 238 after the cut, you paid 300"); eq(r.kind, "paid", "the paid floor binds")
   eq(r.paidTotal, 300, "paid total"); eq(r.vendorTotal, 100, "vendor total kept"); eq(r.breakEven, 315, "break-even covers what you paid")

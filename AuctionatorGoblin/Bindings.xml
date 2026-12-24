@@ -1,0 +1,13 @@
+<Bindings>
+  <Binding name="AGB_TOGGLE" header="AGB" category="ADDONS">AGB_ToggleWindow()</Binding>
+  <Binding name="AGB_SNIPE_SCAN" category="ADDONS">AGB_SnipeScan()</Binding>
+  <Binding name="AGB_SNIPE_BUY" category="ADDONS">AGB_SnipeBuy()</Binding>
+  <!-- Mass buy (AGB-489): one step of the Mass buy run per press (UI/MassBuyPane.lua). -->
+  <Binding name="AGB_MASS_BUY" category="ADDONS">AGB_MassBuy()</Binding>
+  <!-- Disenchant next (AGB-291): a binding clicks the secure button of the Disenchant helper (UI/DEHelper.lua); a Lua
+       body could not press a secure button. One press, one item. -->
+  <Binding name="CLICK AGBDEButton:LeftButton" category="ADDONS"></Binding>
+  <!-- The Helpers tab's helpers in their own window (AGB-490): one toggle per helper. -->
+  <Binding name="AGB_HELPER_DISENCHANTING" category="ADDONS">AGB_ToggleHelper("disenchanting")</Binding>
+  <Binding name="AGB_HELPER_SERVICES" category="ADDONS">AGB_ToggleHelper("services")</Binding>
+</Bindings>

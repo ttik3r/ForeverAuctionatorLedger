@@ -1,4 +1,4 @@
--- Tests for ignored items (Source/Ledger/IgnoredItems.lua, FAL-294): the marks, /fal ignore and /fal unignore, the
+-- Tests for ignored items (Source/Ledger/IgnoredItems.lua, AGB-294): the marks, /agb ignore and /agb unignore, the
 -- saved data, and every list that leaves an ignored item out (the bag lists, the deals, the Sniper picks, Flips, the
 -- Mail helper). The Sniper scan, the shared deal walks and the menus are checked in tests/run.lua, tests/de_deals.lua,
 -- tests/vendor_deals.lua and tests/ui_smoke.lua.
@@ -48,7 +48,7 @@ return function(A, eq, fresh, NOW)
   eq(I.Filter(db, { { itemID = 5 } })[1].itemID, 5, "an unmarked list passes whole")
   I.Clear(db)
 
-  -- ## /fal ignore, /fal unignore
+  -- ## /agb ignore, /agb unignore
   local said = {}
   local realPrint = A.Print
   A.Print = function(m) said[#said + 1] = m end
@@ -67,9 +67,9 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("unignore 101")
   eq(said[#said], "Alpha is not ignored", "unignoring an item that is not ignored")
   A.SlashHandler("ignore nosuchitem")
-  eq(said[#said]:find("/fal ignore", 1, true) ~= nil, true, "unknown item: usage")
+  eq(said[#said]:find("/agb ignore", 1, true) ~= nil, true, "unknown item: usage")
   A.SlashHandler("unignore")
-  eq(said[#said]:find("/fal unignore", 1, true) ~= nil, true, "unignore without an item: usage")
+  eq(said[#said]:find("/agb unignore", 1, true) ~= nil, true, "unignore without an item: usage")
   eq(I.Is(db, 102), true, "usage changes nothing")
   A.SlashHandler("unignore clear")
   eq(I.Is(db, 102), true, "unignore does not take the clear word")

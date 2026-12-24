@@ -42,7 +42,7 @@ return function(A, eq, fresh, NOW)
   -- a listing above the resell value after the cut has no margin
   r = T.Assess(ctx, 980, 0.05)
   eq(check(r, "margin").status, "bad", "no margin after the cut")
-  -- a craft's product: no margin check (its price is its materials), the other checks stay (FAL-447)
+  -- a craft's product: no margin check (its price is its materials), the other checks stay (AGB-447)
   r = T.Assess(ctx, 980, 0.05, { noMargin = true })
   eq(check(r, "margin"), nil, "noMargin: no margin check")
   eq(#r.checks, 8, "noMargin: the other checks report")
@@ -59,7 +59,7 @@ return function(A, eq, fresh, NOW)
   eq(check(r, "trend").status, "warn", "gentle fall is a warning")
   eq(check(T.Assess(ctx, 700, 0.05), "trend").status, "ok", "flat trend ok")
 
-  -- ## The deal's own day is not the trend (FAL-531): a Recommended deal is cheap because today's price dipped, so that dip
+  -- ## The deal's own day is not the trend (AGB-531): a Recommended deal is cheap because today's price dipped, so that dip
   -- must not read as "falling fast". The slope is read over the days before today.
   local dip = series(20, function(i) if i == 20 then return 450, 50 end return 1000, 50 end)
   r = T.Assess(T.Build(dip, nil, NOW, day0, nil, calm), 450, 0.05)

@@ -1,4 +1,4 @@
--- Tests for FAL-511: Settings > Tooltips groups the lines by topic, gives each a help line, and shows Always as "On".
+-- Tests for AGB-511: Settings > Tooltips groups the lines by topic, gives each a help line, and shows Always as "On".
 -- Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T = A.Tooltip

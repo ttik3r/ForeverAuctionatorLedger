@@ -37,7 +37,7 @@ const rows = [
 
 <Base
   page="home"
-  title="Forever Auctionator Ledger: what you really earned at the auction house"
+  title="Auctionator Goblin: what you really earned at the auction house"
   description="An Auctionator plugin for World of Warcraft: Forever that records your auction house activity, counts it after the AH cut and deposits, and turns it into possible next steps. Free and open source."
 >
   <section class="hero">
@@ -97,7 +97,7 @@ const rows = [
       <div class="modes-head">
         <h2 id="modes">Keep it simple, or be a goblin.</h2>
         <p>
-          The goblin logo in the title bar (or <code>/fal pro</code>) switches between two modes. Both read the same
+          The goblin logo in the title bar (or <code>/agb pro</code>) switches between two modes. Both read the same
           history, prices and watchlists, so you can switch any time.
         </p>
       </div>
@@ -190,10 +190,10 @@ const rows = [
         </p>
       </div>
       <div class="prose">
-        <p class="path"><code>WTF/<wbr />Account/<wbr />&lt;ACCOUNT&gt;/<wbr />SavedVariables/<wbr />ForeverAuctionatorLedger.lua</code></p>
+        <p class="path"><code>WTF/<wbr />Account/<wbr />&lt;ACCOUNT&gt;/<wbr />SavedVariables/<wbr />AuctionatorGoblin.lua</code></p>
         <p>
           If the game loads an empty ledger while the last save had records, the addon restores the previous-session
-          backup and warns in chat. <code>/fal export</code> moves your records and settings to another account as one
+          backup and warns in chat. <code>/agb export</code> moves your records and settings to another account as one
           text string.
         </p>
       </div>
@@ -208,7 +208,7 @@ const rows = [
           <h3>With the CurseForge app</h3>
           <p class="sub">Updates come by themselves.</p>
           <ol>
-            <li>Find <a href={CURSEFORGE}>Forever Auctionator Ledger</a> in the app, on your WoW: Forever install, and click Install. The app installs Auctionator too.</li>
+            <li>Find <a href={CURSEFORGE}>Auctionator Goblin</a> in the app, on your WoW: Forever install, and click Install. The app installs Auctionator too.</li>
             <li>Restart the game completely (a <code>/reload</code> does not load new addons) and log in. A short setup asks which mode you want, which of your characters sell, and whether to import history.</li>
           </ol>
         </div>
@@ -216,15 +216,15 @@ const rows = [
           <h3>By hand</h3>
           <p class="sub">Needs <a href="https://github.com/Auctionator/Auctionator">Auctionator</a> installed.</p>
           <ol>
-            <li>Download <code>ForeverAuctionatorLedger-v{v}-forever.zip</code> from <a href={`${CURSEFORGE}/files`}>CurseForge</a> or the <a href={`${REPO}/releases/latest`}>newest GitHub release</a>, under Assets.</li>
-            <li>Unzip it so the <code>ForeverAuctionatorLedger</code> folder sits directly inside <code>World of Warcraft/<wbr />_forever_/<wbr />Interface/<wbr />AddOns/</code>.</li>
+            <li>Download <code>AuctionatorGoblin-v{v}-forever.zip</code> from <a href={`${CURSEFORGE}/files`}>CurseForge</a> or the <a href={`${REPO}/releases/latest`}>newest GitHub release</a>, under Assets.</li>
+            <li>Unzip it so the <code>AuctionatorGoblin</code> folder sits directly inside <code>World of Warcraft/<wbr />_forever_/<wbr />Interface/<wbr />AddOns/</code>.</li>
             <li>Restart the game completely and log in.</li>
           </ol>
         </div>
       </div>
       <p class="more">
         Then open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the
-        mail. <code>/fal</code> opens the window, as does the minimap button.
+        mail. <code>/agb</code> opens the window, as does the minimap button.
       </p>
       <div class="ctas end">
         <a class="btn btn-gold" href={CURSEFORGE}>Get it on CurseForge</a>

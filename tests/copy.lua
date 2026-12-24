@@ -20,7 +20,7 @@ local function homeHits(text)
   return n
 end
 
-for _, file in ipairs(list("find ForeverAuctionatorLedger -name '*.lua' -o -name '*.xml'")) do
+for _, file in ipairs(list("find AuctionatorGoblin -name '*.lua' -o -name '*.xml'")) do
   local src = read(file)
   -- string literals only: comments may still describe history
   for lit in src:gmatch('"([^"\n]*)"') do

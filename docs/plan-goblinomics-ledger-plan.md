@@ -14,7 +14,7 @@ Everything comes from the player's own records, Auctionator prices and the Snipe
 ## Navigation
 
 - Goblinomics row: **Ledger · Plan** · Market · Activity · Sniper · Restock · Crafts · Disenchant · Vendor · Bags · Stats. Home is gone.
-- Entering Goblinomics lands on Ledger. `/fal plan` opens Plan.
+- Entering Goblinomics lands on Ledger. `/agb plan` opens Plan.
 - Ledger is the existing `ledger` page (`UI/LedgerPage.lua`), with the range dropdown and Filters as in Ledger mode.
 - Plan keeps the tool key `plan` (`UI.GOLD_MODES`, `settings.goldTab = "plan"` stays valid); only the label changes from Home to Plan.
 - A tool whose module is off falls back to Ledger, where it fell back to Home before.
@@ -78,7 +78,7 @@ Only actions that spend gold and bring more back: **Buy to resell** (Sniper's bu
 ## Data and settings migration
 
 - `settings.planMinutes` removed. `settings.planReserve` stays (now edited in Settings > Goblinomics).
-- New: `settings.planInvest`, `settings.planHorizon`. Later: `settings.planMinProfit`, and the filters `settings.planKindsOff`, `settings.planRisk` (FAL-443).
+- New: `settings.planInvest`, `settings.planHorizon`. Later: `settings.planMinProfit`, and the filters `settings.planKindsOff`, `settings.planRisk` (AGB-443).
 - `settings.goldTab = "plan"` keeps opening Plan.
 
 ## Docs

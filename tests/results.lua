@@ -104,7 +104,7 @@ return function(A, eq, fresh, NOW)
   eq(RS.StopOf(db, { itemID = 114, name = big.itemName }, NOW), nil, "and the tooltip agrees")
 
   -- ## Vendor tipping point -----------------------------------------------------------------------
-  -- 5 expired, 0 sold: the AH net is 950 less the deposit loss, about 850. Nets stay fractional (FAL-603).
+  -- 5 expired, 0 sold: the AH net is 950 less the deposit loss, about 850. Nets stay fractional (AGB-603).
   local function vendorCase(vendor)
     reset()
     for _ = 1, 5 do expire(post(120, { deposit = 100 })) end
@@ -239,7 +239,7 @@ return function(A, eq, fresh, NOW)
   eq(RS.ImpactText(R.aged[1]), A.Util.CoinsShort(700), "stock impact has no per-week")
   eq(RS.Top(R), R.aged[1], "no weekly change: the tile shows the top aged stock")
 
-  -- Bound units cannot go on the AH (FAL-629): aging stock, never stock to sell.
+  -- Bound units cannot go on the AH (AGB-629): aging stock, never stock to sell.
   db.inv[CHAR].bags[205] = 2
   db.inv[CHAR].bound = { bags = { [205] = 2 } }
   table.insert(db.purchases, { id = id(), t = NOW - 25 * DAY, char = CHAR, itemID = 205, itemName = "Item 205", qty = 2, price = 5000 })
@@ -324,7 +324,7 @@ return function(A, eq, fresh, NOW)
   eq(A.CaptureRec.Visit(), nil, "no live visit after close")
   A.CaptureRec.Reset()
 
-  -- ## StopOf (FAL-255): an item's stop flag worked out from its own records equals its row of the catalogue-wide list
+  -- ## StopOf (AGB-255): an item's stop flag worked out from its own records equals its row of the catalogue-wide list
   do
     reset()
     local seed = 12345

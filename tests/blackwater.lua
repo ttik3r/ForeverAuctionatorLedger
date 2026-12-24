@@ -214,7 +214,7 @@ return function(A, eq, fresh, NOW)
   eq(m.status, "warn", "flips trust: a resale price over twice the buy price is a warning"); eq(m.text:find("bait", 1, true), nil, "flips trust: not worded as bait")
   eq(m.text:find("check it sells", 1, true) ~= nil, true, "flips trust: says to check it sells")
   eq(f.rows[1].trust.level ~= "low", true, "flips trust: such a row is not hidden by default")
-  -- ## The Market page at one AH (FAL-550): Blackwater's history, price and value come from its own candles
+  -- ## The Market page at one AH (AGB-550): Blackwater's history, price and value come from its own candles
   do
     fresh(); db = A.DB.Get()
     local key, DD = "100", A.DEDeals
@@ -267,7 +267,7 @@ return function(A, eq, fresh, NOW)
     eq(M.AHData(item, "blackwater", db, NOW).price, 7777, "AHData Blackwater: Auctionator's price while the neutral AH is open")
     A.History.Neutral, A.History.Current, A.History.PriceByKey = keptNeutral, keptCur, keptPBK
   end
-  -- ## Sold, Net and purchases at one AH (FAL-550): the Market page counts the AH its switch picked
+  -- ## Sold, Net and purchases at one AH (AGB-550): the Market page counts the AH its switch picked
   do
     fresh(); db = A.DB.Get()
     local item = { key = "100", itemID = 100, kind = "item", name = "I100" }

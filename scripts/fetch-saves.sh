@@ -6,36 +6,36 @@
 #   scripts/fetch-saves.sh --link   only (re)point playground/data/real at <dest>/latest, no fetch
 # The saves are personal data (character names, realm, gold, account id): they stay out of git in
 # <dest>/<date>/ (mode 600), with <dest>/latest pointing at the newest one, and playground/data/real is git-ignored.
-# Settings come from the environment, else from .fal_local/pc.env (shell syntax, git-ignored) in the main checkout,
+# Settings come from the environment, else from .agb_local/pc.env (shell syntax, git-ignored) in the main checkout,
 # which its worktrees share; scripts/deploy-pc.sh reads the same file:
-#   FAL_PC_HOST       ssh host of the PC (required; its ssh shell must be PowerShell)
-#   FAL_PC_WOW        the game folder on the PC, forward slashes (required), e.g.
+#   AGB_PC_HOST       ssh host of the PC (required; its ssh shell must be PowerShell)
+#   AGB_PC_WOW        the game folder on the PC, forward slashes (required), e.g.
 #                     C:/Program Files/World of Warcraft/_classic_era_
-#   FAL_PC_ACCOUNT    the account folder under WTF/Account (default: the one account folder that has this add-on's
+#   AGB_PC_ACCOUNT    the account folder under WTF/Account (default: the one account folder that has this add-on's
 #                     save; set it when there are several)
-#   FAL_SAVES_DEST    where snapshots go (default .fal_local/saves in the main checkout)
-#   FAL_FETCH_ANYWAY  1 = fetch while the game is running (the files are then only as new as the last logout/reload)
+#   AGB_SAVES_DEST    where snapshots go (default .agb_local/saves in the main checkout)
+#   AGB_FETCH_ANYWAY  1 = fetch while the game is running (the files are then only as new as the last logout/reload)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir) || { echo "run this from a git checkout of the repo" >&2; exit 1; }
-local_dir="$(dirname "$common")/.fal_local"
+local_dir="$(dirname "$common")/.agb_local"
 cfg="$local_dir/pc.env"
 # the environment wins over the file
-env_host=${FAL_PC_HOST:-} env_wow=${FAL_PC_WOW:-} env_account=${FAL_PC_ACCOUNT:-} env_dest=${FAL_SAVES_DEST:-}
+env_host=${AGB_PC_HOST:-} env_wow=${AGB_PC_WOW:-} env_account=${AGB_PC_ACCOUNT:-} env_dest=${AGB_SAVES_DEST:-}
 if [[ -f $cfg ]]; then . "$cfg"; fi
-host=${env_host:-${FAL_PC_HOST:-}}
-wow=${env_wow:-${FAL_PC_WOW:-}}
+host=${env_host:-${AGB_PC_HOST:-}}
+wow=${env_wow:-${AGB_PC_WOW:-}}
 wow=${wow%/}
-FAL_PC_ACCOUNT=${env_account:-${FAL_PC_ACCOUNT:-}}
-dest=${env_dest:-${FAL_SAVES_DEST:-$local_dir/saves}}
+AGB_PC_ACCOUNT=${env_account:-${AGB_PC_ACCOUNT:-}}
+dest=${env_dest:-${AGB_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
-# what the playground and scripts/real_smoke.lua read, then the probe's save (kept for FALProbe work)
-required=(ForeverAuctionatorLedger.lua Auctionator.lua)
-optional=(Journalator.lua Journalator_Statistics.lua FALProbe.lua AHLedgerProbe.lua) # AHLedgerProbe.lua: the probe save from before FAL-571
+# what the playground and scripts/real_smoke.lua read, then the probe's save (kept for AGBProbe work)
+required=(AuctionatorGoblin.lua Auctionator.lua)
+optional=(Journalator.lua Journalator_Statistics.lua AGBProbe.lua AHLedgerProbe.lua) # AHLedgerProbe.lua: the probe save from before AGB-571
 
 # playground/data/real -> <dest>/latest. Never replaces a real folder or file, never links where git would track it.
 link_latest() {
-  [[ -e "$dest/latest/ForeverAuctionatorLedger.lua" ]] || { echo "nothing to link: $dest/latest has no saves (run scripts/fetch-saves.sh)" >&2; exit 1; }
+  [[ -e "$dest/latest/AuctionatorGoblin.lua" ]] || { echo "nothing to link: $dest/latest has no saves (run scripts/fetch-saves.sh)" >&2; exit 1; }
   if [[ -e "$link" && ! -L "$link" ]]; then echo "$link exists and is not a link; not touching it" >&2; exit 1; fi
   git -C "$root" check-ignore -q playground/data/real || { echo "playground/data/real is not git-ignored; refusing to link personal data into the checkout" >&2; exit 1; }
   ln -sfn "$(cd "$dest" && pwd)/latest" "$link"
@@ -44,7 +44,7 @@ link_latest() {
 
 if [[ ${1:-} == --link ]]; then link_latest; exit 0; fi
 [[ $# -eq 0 ]] || { echo "usage: scripts/fetch-saves.sh [--link]" >&2; exit 2; }
-[[ -n $host && -n $wow ]] || { echo "set FAL_PC_HOST and FAL_PC_WOW (environment or $cfg)" >&2; exit 2; }
+[[ -n $host && -n $wow ]] || { echo "set AGB_PC_HOST and AGB_PC_WOW (environment or $cfg)" >&2; exit 2; }
 
 lua=${LUA:-$(command -v lua5.1 || command -v lua || true)}
 mkdir -p "$dest"
@@ -54,24 +54,24 @@ chmod 700 "$dest"
 read -r -d '' ps1 <<PS || true
 \$ErrorActionPreference = "Stop"
 \$wow = "$(printf '%s' "$wow" | tr / '\\')"
-if (Get-Process -Name "Wow*" -ErrorAction SilentlyContinue) { Write-Output "FAL:RUNNING" }
+if (Get-Process -Name "Wow*" -ErrorAction SilentlyContinue) { Write-Output "AGB:RUNNING" }
 \$accounts = Join-Path \$wow "WTF\\Account"
-Get-ChildItem \$accounts -Directory | Where-Object { Test-Path (Join-Path \$_.FullName "SavedVariables\\ForeverAuctionatorLedger.lua") } | ForEach-Object { Write-Output ("FAL:ACCOUNT:" + \$_.Name) }
+Get-ChildItem \$accounts -Directory | Where-Object { Test-Path (Join-Path \$_.FullName "SavedVariables\\AuctionatorGoblin.lua") } | ForEach-Object { Write-Output ("AGB:ACCOUNT:" + \$_.Name) }
 PS
 enc=$(printf '%s' "$ps1" | iconv -t UTF-16LE | base64 | tr -d '\n') # portable: BSD base64 has no -w0
-reply=$(ssh -o ConnectTimeout=15 "$host" "powershell -NoProfile -EncodedCommand $enc" 2>/dev/null | tr -d '\r' | grep '^FAL:' || true)
+reply=$(ssh -o ConnectTimeout=15 "$host" "powershell -NoProfile -EncodedCommand $enc" 2>/dev/null | tr -d '\r' | grep '^AGB:' || true)
 
-if grep -qx 'FAL:RUNNING' <<<"$reply" && [[ ${FAL_FETCH_ANYWAY:-} != 1 ]]; then
-  echo "the game is running on $host: its saves are written at logout or /reload. Log out and run this again, or set FAL_FETCH_ANYWAY=1." >&2
+if grep -qx 'AGB:RUNNING' <<<"$reply" && [[ ${AGB_FETCH_ANYWAY:-} != 1 ]]; then
+  echo "the game is running on $host: its saves are written at logout or /reload. Log out and run this again, or set AGB_FETCH_ANYWAY=1." >&2
   exit 1
 fi
-account=${FAL_PC_ACCOUNT:-}
+account=${AGB_PC_ACCOUNT:-}
 if [[ -z $account ]]; then
-  accounts=$(grep '^FAL:ACCOUNT:' <<<"$reply" | cut -d: -f3- || true)
+  accounts=$(grep '^AGB:ACCOUNT:' <<<"$reply" | cut -d: -f3- || true)
   case $(printf '%s' "$accounts" | grep -c .) in
     1) account=$accounts ;;
-    0) echo "no account folder under $wow/WTF/Account has ForeverAuctionatorLedger.lua (is $host reachable?); set FAL_PC_ACCOUNT" >&2; exit 1 ;;
-    *) echo "several account folders have a save; set FAL_PC_ACCOUNT to one of:" >&2; printf '  %s\n' $accounts >&2; exit 1 ;;
+    0) echo "no account folder under $wow/WTF/Account has AuctionatorGoblin.lua (is $host reachable?); set AGB_PC_ACCOUNT" >&2; exit 1 ;;
+    *) echo "several account folders have a save; set AGB_PC_ACCOUNT to one of:" >&2; printf '  %s\n' $accounts >&2; exit 1 ;;
   esac
 fi
 

@@ -6,10 +6,10 @@ local function chatSince(P, mark, text)
 end
 
 local function bugReport(P)
-  local d = FALBugReport
+  local d = AGBBugReport
   if not P.expect(d and d:IsShown(), "the bug report dialog opens") then return end
   local report = d.edit:GetText()
-  P.expect(report:find("Forever Auctionator Ledger bug report", 1, true), "the copyable report identifies the add-on")
+  P.expect(report:find("Auctionator Goblin bug report", 1, true), "the copyable report identifies the add-on")
   P.expect(report:find(P.A.Version(), 1, true), "the report includes the installed version")
   P.see(P.A.LINKS.discord, "the report dialog shows the Discord invite")
   P.look("bug report", { d })
@@ -28,14 +28,14 @@ return {
   {
     name = "help-and-links",
     title = "A player reads each Help topic and finds the support links",
-    covers = { "fal-223-translations", "fal-239-discord", "fal-240-website" },
+    covers = { "agb-223-translations", "agb-239-discord", "agb-240-website" },
     features = { "Commands and bug reports", "Installing and where data lives" },
     boot = { pro = false, size = "1100x700" },
     run = function(P)
       local A, L = P.A, P.A.L
       P.step("read each topic from its nav entry")
-      P.slash("/fal help")
-      P.eq(P.view().page, "help", "/fal help opens Help")
+      P.slash("/agb help")
+      P.eq(P.view().page, "help", "/agb help opens Help")
       local page = P.view().pages.help
       for _, topic in ipairs(A.Help.Topics()) do
         P.click(page.rows[topic.key])
@@ -58,13 +58,13 @@ return {
       P.open("settings")
       local settings = P.view().pages.settings
       P.click(settings.rows.about)
-      P.see("Forever Auctionator Ledger " .. A.Version())
+      P.see("Auctionator Goblin " .. A.Version())
       P.see(A.LINKS.discord)
       P.see(A.LINKS.issues)
       P.look("about links")
       P.click(settings.aboutBug)
       bugReport(P)
-      -- A player expects Escape on the report to close only the report (FAL-354). Reopen Settings either way, so the
+      -- A player expects Escape on the report to close only the report (AGB-354). Reopen Settings either way, so the
       -- rest of the journey runs when the window went too.
       P.expect(P.window():IsShown(), "Escape on the bug report leaves the Ledger window open")
       P.open("settings")
@@ -73,11 +73,11 @@ return {
       P.step("find the website from the install README")
       local readme = assert(io.open("README.md", "r"))
       local copy = readme:read("*a"); readme:close()
-      P.expect(copy:find('href="https://ttik3r.github.io/ForeverAuctionatorLedger/">Website</a>', 1, true),
+      P.expect(copy:find('href="https://ttik3r.github.io/AuctionatorGoblin/">Website</a>', 1, true),
         "the README's Website link points to the project site")
 
       P.step("check the client language reaches the window and chat")
-      local locale = os.getenv("FAL_LOCALE") or "enUS"
+      local locale = os.getenv("AGB_LOCALE") or "enUS"
       P.eq(A.LOCALE, locale, "the add-on uses the client locale")
       local translated = { esES = true, esMX = true, ruRU = true, zhCN = true, zhTW = true }
       P.eq(L["Getting started"] ~= "Getting started", translated[locale] == true, "Help follows supported client languages")
@@ -89,65 +89,65 @@ return {
       local tip = P.hover(P.view().helpBtn) or ""
       P.expect(tip:find(L["Help and what's new"], 1, true), "the help button's tooltip uses the client language")
       local mark = #P.PG.chat
-      P.slash("/fal minimap")
+      P.slash("/agb minimap")
       P.expect(chatSince(P, mark, L["minimap button hidden"]), "the actual chat line uses the client language")
     end,
   },
   {
     name = "command-pages",
     title = "The commands listed in Help open their pages and dialogs",
-    covers = { "fal-330-sniper-command", "fal-573-whats-new" },
+    covers = { "agb-330-sniper-command", "agb-573-whats-new" },
     features = { "Commands and bug reports" },
     boot = { pro = false },
     run = function(P)
       local A, L = P.A, P.A.L
       P.step("toggle the window and open the Ledger pages")
-      if P.window():IsShown() then P.slash("/fal") end
-      P.slash("/fal")
-      P.expect(P.window():IsShown(), "/fal opens the window")
-      P.slash("/fal")
-      P.expect(not P.window():IsShown(), "/fal closes the window again")
+      if P.window():IsShown() then P.slash("/agb") end
+      P.slash("/agb")
+      P.expect(P.window():IsShown(), "/agb opens the window")
+      P.slash("/agb")
+      P.expect(not P.window():IsShown(), "/agb closes the window again")
       for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "options", "help" }) do
-        P.slash("/fal " .. key)
-        P.eq(P.view().page, key == "options" and "settings" or key, "/fal " .. key .. " opens the promised page")
+        P.slash("/agb " .. key)
+        P.eq(P.view().page, key == "options" and "settings" or key, "/agb " .. key .. " opens the promised page")
       end
       P.click(P.view().pages.help.rows.commands)
       P.see(L["Opening things"])
       P.see(L["Your data"])
       P.look("the command list in Help")
       P.step("Goblinomics commands")
-      P.slash("/fal pro on")
-      P.eq(P.pro(), true, "/fal pro on switches modes")
+      P.slash("/agb pro on")
+      P.eq(P.pro(), true, "/agb pro on switches modes")
       for _, tool in ipairs({ "plan", "snipe" }) do
-        P.slash("/fal " .. (tool == "snipe" and "sniper" or tool))
+        P.slash("/agb " .. (tool == "snipe" and "sniper" or tool))
         P.eq(P.view().page, "goldmaking", "the command opens the tools page")
         P.eq(A.DB.Get().settings.goldTab, tool == "snipe" and "sniper" or tool, "the command picks " .. (tool == "snipe" and "sniper" or tool))
-        P.eq(P.view().trade, tool, "the " .. tool .. " tab is the one showing after /fal " .. (tool == "snipe" and "sniper" or tool))
+        P.eq(P.view().trade, tool, "the " .. tool .. " tab is the one showing after /agb " .. (tool == "snipe" and "sniper" or tool))
       end
-      P.slash("/fal pro off")
-      P.eq(P.pro(), false, "/fal pro off switches back")
+      P.slash("/agb pro off")
+      P.eq(P.pro(), false, "/agb pro off switches back")
       P.eq(P.view().page, "ledger", "leaving a tools-only page brings back the Ledger")
       local mark = #P.PG.chat
-      P.slash("/fal sniper")
+      P.slash("/agb sniper")
       P.expect(chatSince(P, mark, A.Mode.OffHint()), "a Pro-only command explains why it did not open")
 
       P.step("bug report, release notes and setup commands")
-      P.slash("/fal bug")
+      P.slash("/agb bug")
       bugReport(P)
-      P.slash("/fal new")
-      P.expect(_G.FALWhatsNew and _G.FALWhatsNew:IsShown(), "/fal new opens the What's new window")
+      P.slash("/agb new")
+      P.expect(_G.AGBWhatsNew and _G.AGBWhatsNew:IsShown(), "/agb new opens the What's new window")
       P.click(L["Full notes"])
       P.eq(P.view().page, "help", "Full notes opens Help")
       P.eq(P.view().pages.help.topic, A.Help.NEW, "Full notes selects What's new")
-      P.slash("/fal setup")
-      P.eq(P.view().page, "setup", "/fal setup opens setup again")
+      P.slash("/agb setup")
+      P.eq(P.view().page, "setup", "/agb setup opens setup again")
       P.click(L["Skip setup"])
 
       P.step("chat commands and full usage")
       for _, cmd in ipairs({ "dump 1", "counts", "log", "release-test-unknown-command" }) do
         mark = #P.PG.chat
-        P.slash("/fal " .. cmd)
-        P.expect(#P.PG.chat > mark, "/fal " .. cmd .. " prints to chat")
+        P.slash("/agb " .. cmd)
+        P.expect(#P.PG.chat > mark, "/agb " .. cmd .. " prints to chat")
       end
       for _, cmd in ipairs({ "ledger", "activity", "market", "bags", "stats", "options", "export", "restore", "bug", "setup" }) do
         P.expect(chatSince(P, mark, cmd), "unknown command usage lists " .. cmd)
@@ -156,8 +156,8 @@ return {
   },
   {
     name = "bug-report",
-    title = "A player picks where and what in /fal bug and copies one line or a filled-in GitHub link",
-    covers = { "fal-347-bug-report" },
+    title = "A player picks where and what in /agb bug and copies one line or a filled-in GitHub link",
+    covers = { "agb-347-bug-report" },
     features = { "Commands and bug reports" },
     boot = { pro = false, size = "1100x700" },
     run = function(P)
@@ -165,9 +165,9 @@ return {
       local mark = P.mark()
       P.step("open the report from the Bags page")
       P.open("bags")
-      P.slash("/fal bug")
-      local d = FALBugReport
-      if not P.expect(d and d:IsShown(), "/fal bug opens the report dialog") then return end
+      P.slash("/agb bug")
+      local d = AGBBugReport
+      if not P.expect(d and d:IsShown(), "/agb bug opens the report dialog") then return end
       local function report() return d.edit:GetText() end
       P.expect(report():find("Area: bags", 1, true), "the area starts on the page that is open")
       P.eq(d.area.frame:GetText(), A.Modules.Label("bags"), "the area menu reads the open page")
@@ -218,7 +218,7 @@ return {
       P.escape()
       P.expect(not d:IsShown(), "Escape closes the report")
       P.open("ledger")
-      P.slash("/fal bug")
+      P.slash("/agb bug")
       P.eq(d.said:GetText(), "", "a reopened report starts with no words")
       P.expect(report():find("Area: ledger", 1, true), "a reopened report presets the page that is open")
       P.expect(not report():find("What happened", 1, true), "the earlier words are gone")
@@ -232,9 +232,9 @@ return {
     boot = { pro = false, size = "840x498" },
     run = function(P)
       local L = P.A.L
-      local b = FALMinimapButton
+      local b = AGBMinimapButton
       P.step("the minimap tooltip and clicks")
-      if P.window():IsShown() then P.slash("/fal") end
+      if P.window():IsShown() then P.slash("/agb") end
       local tip = P.hover(b) or ""
       P.expect(tip:find(L["Click"] .. " " .. L["open the Ledger"], 1, true), "the minimap tooltip explains a click", tip)
       P.click(b)
@@ -256,16 +256,16 @@ return {
       P.pick(L["Settings"])
       P.eq(P.view().page, "settings", "the Settings menu item opens Settings")
       P.step("hide and show the minimap button")
-      P.slash("/fal minimap")
-      P.expect(not b:IsShown(), "/fal minimap hides the button")
-      P.slash("/fal minimap")
-      P.expect(b:IsShown(), "/fal minimap shows the button again")
+      P.slash("/agb minimap")
+      P.expect(not b:IsShown(), "/agb minimap hides the button")
+      P.slash("/agb minimap")
+      P.expect(b:IsShown(), "/agb minimap shows the button again")
     end,
   },
   {
     name = "escape-dialogs",
     title = "Escape closes the Ledger dialog on top, then the window under it",
-    covers = { "fal-354-bug-escape" },
+    covers = { "agb-354-bug-escape" },
     features = { "Commands and bug reports", "Activity", "Backups, imports and exports" },
     boot = { pro = false, size = "1100x700" },
     run = function(P)
@@ -282,12 +282,12 @@ return {
       P.open("settings")
       P.click(P.view().pages.settings.rows.about)
       P.click(P.view().pages.settings.aboutBug)
-      escapes(FALBugReport, "the bug report")
+      escapes(AGBBugReport, "the bug report")
 
       P.step("Add entry over Activity")
       P.open("activity")
       P.click(P.view().pages.activity.addButton)
-      escapes(FALEntryFrame, "the Add entry dialog")
+      escapes(AGBEntryFrame, "the Add entry dialog")
 
       P.step("Import string over Settings > Your data")
       P.open("settings")
@@ -300,7 +300,7 @@ return {
         if page.scroll:GetVerticalScroll() == before then break end
       end
       P.click(target)
-      escapes(FALDataImportFrame, "the import dialog")
+      escapes(AGBDataImportFrame, "the import dialog")
 
       P.step("with no dialog open, Escape closes the window at once")
       P.open("activity")

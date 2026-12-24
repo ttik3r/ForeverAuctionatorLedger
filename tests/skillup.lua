@@ -1,4 +1,4 @@
--- SkillUp Forever (FAL-497, FAL-502): the adapter (Integration/SkillUp.lua) against a stubbed SkillUpForever.API (loaded, loading,
+-- SkillUp Forever (AGB-497, AGB-502): the adapter (Integration/SkillUp.lua) against a stubbed SkillUpForever.API (loaded, loading,
 -- none, missing, poisoned, wrong version, bad answers), the trainer rows with its learn skill and fee, its colour thresholds
 -- for the planner, and the trainer fees in a climb. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
@@ -154,7 +154,7 @@ return function(A, eq, fresh, NOW)
   SU.Levels(100); SU.Levels(105)
   eq(calls.skill, n, "thresholds are kept, none too")
 
-  -- ## Working Overtime (FAL-661): RecipeSkill's chance factor, the character's, so one for every recipe ----------------
+  -- ## Working Overtime (AGB-661): RecipeSkill's chance factor, the character's, so one for every recipe ----------------
   install()
   eq(SU.Chance(105), nil, "a recipe SkillUp does not know: no factor yet")
   fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = 20, chanceMultiplier = 1.2 }
@@ -207,7 +207,7 @@ return function(A, eq, fresh, NOW)
   install()
   local recs = { [100] = { p = "Tailoring", r = { { 10, 1 } }, o = 11, th = { yellow = 50, grey = 70 } } }
   local function climb()
-    return LU.Plan(AHLEDGER_DB, { prof = "Tailoring", current = 50, target = 60, recipes = recs, held = {}, cut = 0.05,
+    return LU.Plan(AGB_DB, { prof = "Tailoring", current = 50, target = 60, recipes = recs, held = {}, cut = 0.05,
       costOf = function() return nil end, marketOf = function() return 10 end, chanceOf = function() return nil end })
   end
   local pct = function(x) return x and math.floor(x * 100 + 0.5) end
@@ -288,7 +288,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Trainer rows: the learn skill and the fee ------------------------------------------------------------------
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local spell -- a trainer recipe the data has neither a real skill nor a fee for: its skill is the placeholder estimate
   for sp, raw in pairs(RS.Data().trainer) do if not raw[7] and not raw[8] and raw[4] and (not spell or sp < spell) then spell = sp end end
   local st = RS.StaticTrainer(spell)
@@ -358,7 +358,7 @@ return function(A, eq, fresh, NOW)
   fake.skill[2332] = { yellow = 33, grey = 66 }
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Alchemy")[2332].th.yellow, 33, "and SkillUp's when it answers")
-  eq(RS.PlanRecipes(db)[2389].th.yellow, 44, "the planner's recipes (/fal levelup) take them too")
+  eq(RS.PlanRecipes(db)[2389].th.yellow, 44, "the planner's recipes (/agb levelup) take them too")
   SkillUpForever = nil
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Tailoring")[2389].th.yellow, 50, "without SkillUp: the static ones")
@@ -377,7 +377,7 @@ return function(A, eq, fresh, NOW)
   trc = RS.ClimbRecipes(db, tprof)[spell]
   eq(trc.loEst == true and trc.fee == nil and trc.th.yellow == st.th.yellow, true, "without SkillUp: an estimated lo, the static colours, no fee")
 
-  -- ## Trainer fees in the climb (FAL-502) --------------------------------------------------------------------------
+  -- ## Trainer fees in the climb (AGB-502) --------------------------------------------------------------------------
   -- the planner pays a recipe's fee once, with its first step, however many crafts it takes
   local src = { costOf = function() return nil end, marketOf = function() return 10 end, chanceOf = function() return nil end, cut = 0.05, now = NOW }
   local function plan(recipes, curve)
@@ -481,7 +481,7 @@ return function(A, eq, fresh, NOW)
   eq(checked > 0, true, "climbs with fees over 1g were checked: " .. checked)
   feeCopper = 900
 
-  -- ## Learned recipes: Characters and Knows (FAL-503) ----------------------------------------------------------------
+  -- ## Learned recipes: Characters and Knows (AGB-503) ----------------------------------------------------------------
   install()
   fake.chars = { "A-Realm", 5, "", "B Bee-Realm" }
   fake.learned["A-Realm"] = { [100] = true }
@@ -519,7 +519,7 @@ return function(A, eq, fresh, NOW)
 
   -- the merge: our keys, read-only
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local row = RS.Static(2598)
   local rprof, rskill, rspell = row.prof, row.skill, row.spell
   db.profSkill = { ["A-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } }, ["B-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } } }
@@ -598,7 +598,7 @@ return function(A, eq, fresh, NOW)
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Leatherworking")[victim2].fee, nil, "no fee for a recipe SkillUp says an alt knows")
 
-  -- ## Craft cost through SkillUp's sub-crafts (FAL-505) ---------------------------------------------------------------
+  -- ## Craft cost through SkillUp's sub-crafts (AGB-505) ---------------------------------------------------------------
   local Cr = A.Crafting
   install()
   fake.parts[900] = { mats = { { itemID = 30, count = 3 }, { itemID = 21, count = 1 } }, subs = { { recipeID = 901, itemID = 20, crafts = 1, made = 2 } } }
@@ -731,7 +731,7 @@ return function(A, eq, fresh, NOW)
   rs = rows(d)
   eq(rs[1].cost, 850, "without SkillUp: the current cost"); eq(rs[1].sub, nil, "no sub")
 
-  -- ## Tracked routes' reagents (FAL-504) --------------------------------------------------------------------------------
+  -- ## Tracked routes' reagents (AGB-504) --------------------------------------------------------------------------------
   install()
   fake.routes = {
     { profession = "Tailoring", skillLine = 197, target = 150, items = { { itemID = 100, need = 20, have = 5, missing = 15 }, { itemID = 101, need = 4 },
@@ -794,7 +794,7 @@ return function(A, eq, fresh, NOW)
 
   -- the bag advice: units held back up to what a route needs, outside the totals
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local SA = A.SellAdvisor
   local ah = { best = "ah", net = 100 }
   local function track(r) fake.routes = r; quietly(fire) end
@@ -861,7 +861,7 @@ return function(A, eq, fresh, NOW)
     { unitPrice = 104, quantity = 50, numOwnerItems = 10 }, { unitPrice = 120, quantity = 500 } }
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
   eq(#observed, 1, "a commodity search's answer goes to SkillUp")
-  eq(observed[1].caller, "ForeverAuctionatorLedger", "under our name")
+  eq(observed[1].caller, "AuctionatorGoblin", "under our name")
   eq(observed[1].prices[2589], 104, "the cheapest unit other sellers list (own units and no price left out)")
   rows[2592] = { { unitPrice = 60, quantity = 10 }, { unitPrice = 10, quantity = 1 }, { unitPrice = 12, quantity = 2 },
     { unitPrice = 30, quantity = 4, numOwnerItems = 2 } }

@@ -1,4 +1,4 @@
--- FAL-306: a sale read from the mailbox days after it sold is dated no later than its auction's end.
+-- AGB-306: a sale read from the mailbox days after it sold is dated no later than its auction's end.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local DAY, H = 86400, 3600

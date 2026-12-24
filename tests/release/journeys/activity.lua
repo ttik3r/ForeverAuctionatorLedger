@@ -48,7 +48,7 @@ local J = {}
 J[#J + 1] = {
   name = "activity-toolbar",
   title = "A Ledger player filters, searches, groups and sorts Activity with the toolbar",
-  covers = { "fal-301-activity-toolbar", "fal-256-activity-cache", "fal-257-realm-filter" },
+  covers = { "agb-301-activity-toolbar", "agb-256-activity-cache", "agb-257-realm-filter" },
   features = { "Activity", "What gets counted" },
   boot = { pro = false, size = "960x588" },
   run = function(P)
@@ -200,7 +200,7 @@ J[#J + 1] = {
     P.expect(not menuHas(P, "Delete manual entry"), "recorded sales cannot be deleted from the item menu")
     local quantity = rows[1].d.qty
     P.pick("Edit quantity / amount...")
-    local dialog = FALEntryFrame
+    local dialog = AGBEntryFrame
     if not P.expect(dialog and dialog:IsVisible(), "the recorded item menu opens the edit form") then return end
     P.type(dialog.qty.edit, tostring(quantity + 1))
     P.click(dialog.ok)
@@ -244,7 +244,7 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "activity-goblinomics",
   title = "A Goblinomics player opens Activity from its tab and switches modes without losing the view",
-  covers = { "fal-322-goblin-activity", "fal-301-activity-toolbar" },
+  covers = { "agb-322-goblin-activity", "agb-301-activity-toolbar" },
   features = { "How it works", "Activity" },
   boot = { pro = true, size = "840x498", text = "largest" },
   run = function(P)
@@ -315,7 +315,7 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "activity-other-labels",
   title = "A player checks merchant, loot and quest labels in Other Activity",
-  covers = { "fal-316-other-labels-p3" },
+  covers = { "agb-316-other-labels-p3" },
   features = { "Activity", "What gets counted" },
   boot = { pro = false },
   run = function(P)
@@ -408,7 +408,7 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "activity-loot-session",
   title = "A player's loot is read once and appears in the active session",
-  covers = { "fal-259-recorder-lighter", "fal-259-views" },
+  covers = { "agb-259-recorder-lighter", "agb-259-views" },
   features = { "Activity", "What gets counted" },
   boot = { pro = false },
   run = function(P)
@@ -417,7 +417,7 @@ J[#J + 1] = {
     P.click(pg.viewButtons.other)
     P.click(pg.other.toggle)
     P.expect(pg.other.sessionsOn, "the Sessions button opens the sessions list")
-    P.see(" sessions    Net ") -- the Sessions footer; its gold-per-hour formula is Goblinomics-only (fal-lean-text)
+    P.see(" sessions    Net ") -- the Sessions footer; its gold-per-hour formula is Goblinomics-only (agb-lean-text)
     local sessions = pg.other.sessions
     local before = listRows(P, sessions)[1]
     if not P.expect(before and before.d.open, "the newest session is the current one") then return end
@@ -494,7 +494,7 @@ end
 J[#J + 1] = {
   name = "activity-names-small",
   title = "At the largest text in the smallest window, Activity keeps item and character names whole in both modes",
-  covers = { "fal-332-activity-names" },
+  covers = { "agb-332-activity-names" },
   features = { "Activity" },
   boot = { pro = false, size = "840x498", text = "largest" },
   run = function(P)
@@ -560,7 +560,7 @@ J[#J + 1] = {
 J[#J + 1] = {
   name = "activity-filters-small",
   title = "A player at the smallest window and largest text picks a character and an auction house in Filters",
-  covers = { "fal-335-filters-width", "fal-337-filters-width" },
+  covers = { "agb-335-filters-width", "agb-337-filters-width" },
   features = { "Activity" },
   boot = { pro = false, size = "840x498", text = "largest" },
   run = function(P)
@@ -609,11 +609,11 @@ J[#J + 1] = {
   end,
 }
 
--- FAL-379: the Other gold a player sees across a /reload, a group loot, two equal gold mails and a disenchant.
+-- AGB-379: the Other gold a player sees across a /reload, a group loot, two equal gold mails and a disenchant.
 J[#J + 1] = {
   name = "activity-other-recorder-fixes",
   title = "A player reloads, loots coin in a group, opens two equal gold mails and disenchants, and Other counts each once",
-  covers = { "fal-379-recorder" },
+  covers = { "agb-379-recorder" },
   features = { "Activity", "What gets counted" },
   boot = { pro = false },
   run = function(P)

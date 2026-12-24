@@ -69,14 +69,14 @@ return function(A, eq, fresh, NOW)
   rows, by = run({ margin = 0.05 })
   eq(by[202], nil, "a 5% margin rejects the armor at 110")
   eq(VD.Margin(), VD.MARGIN_DEFAULT, "default margin")
-  eq(VD.GearOn(), false, "gear off by default (FAL-344: a use row loses money)")
+  eq(VD.GearOn(), false, "gear off by default (AGB-344: a use row loses money)")
   local plain, plainSt = VD.Compute({ db = db, now = NOW, ah = "faction", keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf })
   eq(#plain == 2 and plainSt.use == 0 and plainSt.under == 2, true, "by default only the under rows show")
   db.settings.vendorMargin = 0.5; db.settings.vendorGear = true
   eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), true, "gear read from settings")
   db.settings.vendorMargin, db.settings.vendorGear = nil, nil
 
-  -- ## The page's own filters (FAL-609): Min profit, Max price, and the higher of Min profit and the minimum deal profit
+  -- ## The page's own filters (AGB-609): Min profit, Max price, and the higher of Min profit and the minimum deal profit
   local s = {}
   eq(VD.MinProfit(s), nil, "Min profit unset: nil"); eq(VD.MaxPrice(s), nil, "Max price unset: nil")
   s.vendorMinProfit, s.vendorMaxPrice = 0, 0
@@ -104,7 +104,7 @@ return function(A, eq, fresh, NOW)
   db.settings.vendorMinProfit = nil
 
   -- ## A listing older than DD.LISTING_DAYS is gone (an auction runs 24 h at most): counted (st.stale), never a row
-  -- (FAL-344: most under rows were listings last seen days ago)
+  -- (AGB-344: most under rows were listings last seen days ago)
   ages["200"] = DD.LISTING_DAYS
   rows, by = run()
   eq(by[200] and by[200].age, DD.LISTING_DAYS, "a listing seen within a day is a row")
@@ -176,12 +176,12 @@ return function(A, eq, fresh, NOW)
   eq(walks, 3, "a setting walks Auctionator's keys again inside VD.TTL")
   db.settings.dealMinProfit = nil
   eq(#VD.Compute({}), 1, "page Compute: min deal profit off, the row is back")
-  -- ignored items (FAL-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
+  -- ignored items (AGB-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
   A.IgnoredItems.Set(A.DB.Get(), 500, true)
   eq(#VD.Compute({}), 0, "page Compute: an ignored item is no vendor deal")
   A.IgnoredItems.Set(A.DB.Get(), 500, false)
   eq(#VD.Compute({}), 1, "page Compute: the item let go is a vendor deal again")
-  -- the page's filters (FAL-609) walk into a memo of their own: the shared rows (Plan, the AH panel) stay, and clearing
+  -- the page's filters (AGB-609) walk into a memo of their own: the shared rows (Plan, the AH panel) stay, and clearing
   -- the filters goes back to them without a walk
   db.settings.vendorMaxPrice = rows3[1].price - 1
   eq(#VD.Compute({ page = true }), 0, "page Compute: Max price 1c under the row's price hides it")
@@ -208,7 +208,7 @@ return function(A, eq, fresh, NOW)
     db.settings.vendorMaxPrice = nil
     C_Timer, debugprofilestop, GetTime = savedCT, savedDPS, savedGT
   end
-  -- a walk that keeps failing is given up (FAL-265), by the vendor's own count: the Disenchant walk still starts
+  -- a walk that keeps failing is given up (AGB-265), by the vendor's own count: the Disenchant walk still starts
   do
     local N, fault, calls, savedLog = A.DEDeals.MAX_FAILS, true, 0, A.UI.LogOnce
     A.UI.LogOnce = function() end

@@ -1,4 +1,4 @@
--- Tests for Services (Ledger/Services.lua, FAL-284): which trade a service belongs to, the tips summary, the enchant
+-- Tests for Services (Ledger/Services.lua, AGB-284): which trade a service belongs to, the tips summary, the enchant
 -- price list and the Trade post. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local O, Sv = A.Other, A.Services
@@ -233,7 +233,7 @@ return function(A, eq, fresh, NOW)
   eq(sdb.serviceSpells[me], nil, "no service spell: nothing kept for the character")
   IsPlayerSpell, IsSpellKnown, GetNumSkillLines, GetSkillLineInfo = unpack(spSaved, 1, 4)
 
-  -- ## Pages (FAL-523): row keys, a summary per page, the pages a character offers, price lists and posts per page
+  -- ## Pages (AGB-523): row keys, a summary per page, the pages a character offers, price lists and posts per page
   fresh()
   local pdb = A.DB.Get()
   pdb.gold = {}
@@ -336,7 +336,7 @@ return function(A, eq, fresh, NOW)
   local _, clist2 = rowsBy("conjure")
   eq(Sv.PostText(clist2, Sv.Ticked(), nil, "conjure"):sub(1, #A.L["Water & Food: "]), A.L["Water & Food: "], "a page's prefix")
 
-  -- ## Tip modes (FAL-620): Average, Gold, Free, Their choice
+  -- ## Tip modes (AGB-620): Average, Gold, Free, Their choice
   local K, K2, KC = "portal:11416", "portal:11417", "conjure:8079"
   local st = pdb.settings
   eq(Sv.TipMode(K), "gold", "a saved amount with no mode is Gold (what the box did before modes)")

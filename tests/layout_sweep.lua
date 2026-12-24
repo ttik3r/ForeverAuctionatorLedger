@@ -111,7 +111,7 @@ local function modePass(ctx, cell, pro, opts)
           settings.planInvest = 9700
           plan:Refresh()
           state("goldmaking plan low budget")
-          -- FAL-443: with filters set the bar carries the hidden count and Reset filters beside the summary (worst case:
+          -- AGB-443: with filters set the bar carries the hidden count and Reset filters beside the summary (worst case:
           -- the silver and copper amounts), and with every tool off the plan says so
           local kinds, risk = settings.planKindsOff, settings.planRisk
           settings.planKindsOff, settings.planRisk = { craft = true }, "medium"
@@ -124,7 +124,7 @@ local function modePass(ctx, cell, pro, opts)
           settings.planKindsOff, settings.planRisk = kinds, risk
           settings.planInvest = saved
           plan:Refresh()
-          -- FAL-471: an action selected, then the same with a long name and a long why: the detail's text scrolls above
+          -- AGB-471: an action selected, then the same with a long name and a long why: the detail's text scrolls above
           -- its button and never runs into it
           local first
           for _, r in ipairs(plan.rows or {}) do if not r.divider then first = r; break end end
@@ -137,7 +137,7 @@ local function modePass(ctx, cell, pro, opts)
             state("goldmaking plan detail long")
             plan.sel = nil; plan.list:RefreshSelection(); plan:ShowDetail(nil)
           end
-          -- FAL-455: a cooldown craft, a crate fill and a flip among the rows
+          -- AGB-455: a cooldown craft, a crate fill and a flip among the rows
           do
             local DMq, CDm, RSm, Fm, BW = A.DealMath, A.Cooldowns, A.RecipeSources, A.Favor, A.Blackwater
             local kept = { quality = DMq.Quality, rows = CDm.Rows, rate = RSm.FavorRate, learn = RSm.LearnRows, crates = Fm.Crates,
@@ -168,7 +168,7 @@ local function modePass(ctx, cell, pro, opts)
             settings.planMinProfit, settings.planInvest = 0, nil
             A.Data.Changed(); plan:Refresh()
             state("goldmaking plan feeds")
-            -- FAL-478: each of those kinds in the detail panel
+            -- AGB-478: each of those kinds in the detail panel
             local shown = {}
             for _, r in ipairs(plan.rows or {}) do
               if not r.divider and not shown[r.kind] then
@@ -186,7 +186,7 @@ local function modePass(ctx, cell, pro, opts)
           end
         end
         if m[1] == "snipe" then
-          -- FAL-421: Recommended with Min profit and Max price at their widest, then My list, where the boxes go
+          -- AGB-421: Recommended with Min profit and Max price at their widest, then My list, where the boxes go
           local settings, page = A.UI.Settings(), view.pages.goldmaking
           local minKept, maxKept, viewKept = settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView
           settings.sniperMinProfit, settings.sniperMaxPrice = 999999, 999999
@@ -195,12 +195,12 @@ local function modePass(ctx, cell, pro, opts)
           settings.sniperView = "list"
           page:Refresh()
           state("goldmaking snipe my list")
-          -- FAL-450: Flips with the low-trust rows shown too, for the most rows and the widest trust column
+          -- AGB-450: Flips with the low-trust rows shown too, for the most rows and the widest trust column
           local riskyKept = settings.sniperShowRisky
           settings.sniperView, settings.sniperShowRisky = "flips", true
           page:Refresh()
           state("goldmaking snipe flips")
-          -- FAL-451: the detail pane beside each list (the lists give up columns for it, the add row fits what is left)
+          -- AGB-451: the detail pane beside each list (the lists give up columns for it, the add row fits what is left)
           if page.flips and page.flips[1] then
             page:Select("flip", page.flips[1], true)
             state("goldmaking snipe flips detail")
@@ -243,7 +243,7 @@ local function modePass(ctx, cell, pro, opts)
           page:Refresh()
         end
         if m[1] == "crafts" and A.Modules.On("recipes") then
-          -- FAL-440: Can learn with All recipes, then with the profession of the longest label picked: the Source
+          -- AGB-440: Can learn with All recipes, then with the profession of the longest label picked: the Source
           -- column's "AH, <source>" and the profession button in every locale
           local settings, page = A.UI.Settings(), view.pages.goldmaking
           local scopeKept, profKept, openKept = settings.learnScope, settings.learnProf, page.learnOpen
@@ -263,7 +263,7 @@ local function modePass(ctx, cell, pro, opts)
           page:Refresh()
         end
         if m[1] == "vendor" then
-          -- FAL-702: Vendor to AH with no merchant recorded, then one row with a long merchant name and zone
+          -- AGB-702: Vendor to AH with no merchant recorded, then one row with a long merchant name and zone
           local settings, page, db, DMq = A.UI.Settings(), view.pages.goldmaking, A.DB.Get(), A.DealMath
           local viewKept, itemsKept, qKept = settings.vendorView, db.merchantItems, DMq.Quality
           settings.vendorView, db.merchantItems = "merchant", {}
@@ -374,7 +374,7 @@ local function modePass(ctx, cell, pro, opts)
     ap:SetView(saved or "ah")
   end
 
-  -- Farming (FAL-285, FAL-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
+  -- Farming (AGB-285, AGB-71): Gathering with a place open and a subzone picked, each detail tab, then Mobs & Drops
   -- with a mob's Runs, an item picked and Find loot filled, then Materials with a kind picked
   if openPage("farming", "farming") then
     local fp = view.pages.farming
@@ -412,7 +412,7 @@ local function modePass(ctx, cell, pro, opts)
       end
     end
     fp:Find("")
-    -- Materials (FAL-441): every kind, then one kind picked
+    -- Materials (AGB-441): every kind, then one kind picked
     fp:SetView("materials")
     if fp.view ~= "materials" then ctx.fail(mode .. " farming materials", "Farming did not switch to Materials") end
     state("farming materials")
@@ -460,7 +460,7 @@ local function modePass(ctx, cell, pro, opts)
       state("market groups open")
       mp:SetGroupsOpen(false)
     end
-    -- Blackwater on the AH switch (FAL-550): the list's note, the detail's value line and the no-data messages
+    -- Blackwater on the AH switch (AGB-550): the list's note, the detail's value line and the no-data messages
     local db = A.DB.Get()
     local savedBW, savedWeeks = db.candlesBW, db.weeksBW
     local day = A.Market.DayOf(time())
@@ -492,8 +492,8 @@ local function modePass(ctx, cell, pro, opts)
     ctx.tick(1)
   end
 
-  -- Bags Stash view (FAL-385): the columns with the holder tags, % and notes, with the generated data's characters;
-  -- with the % chip off (FAL-409) the names take the freed width
+  -- Bags Stash view (AGB-385): the columns with the holder tags, % and notes, with the generated data's characters;
+  -- with the % chip off (AGB-409) the names take the freed width
   if openPage("bags", "bags stash") then
     local bc = view.pages.bags.columns
     local was = { A.UI.Settings().bagsView, A.UI.Settings().bagsWindow, A.UI.Settings().bagsNoPct, A.UI.Settings().bagsNoNames }
@@ -531,7 +531,7 @@ local function modePass(ctx, cell, pro, opts)
     elseif not ctx.PG.realLoaded then
       ctx.fail(mode .. " craft detail", "generated data has no craft row")
     end
-    -- Known recipes only off (FAL-447): the Unlearned rows with the Recipe and Pays back columns, and the first one's detail
+    -- Known recipes only off (AGB-447): the Unlearned rows with the Recipe and Pays back columns, and the first one's detail
     if A.Modules.On("recipes") then
       local settings = A.UI.Settings()
       settings.craftUnlearned = true
@@ -544,7 +544,7 @@ local function modePass(ctx, cell, pro, opts)
           ctx.tick(1)
           state("craft detail unlearned")
           dp:CloseCraft()
-          -- with Polestar able to guide (FAL-500) the head also holds Guide me
+          -- with Polestar able to guide (AGB-500) the head also holds Guide me
           local realPolestar = Polestar
           Polestar = { API = { version = 1 }, Lookup = { BuildGuide = function() end }, RegisterGuide = function() end,
             Engine = { SetGuide = function() end } }
@@ -571,7 +571,7 @@ local function modePass(ctx, cell, pro, opts)
       dp:Refresh()
       ctx.tick(1)
     end
-    -- Transmutes (FAL-442, FAL-615): All and My timers, over the Crafts list
+    -- Transmutes (AGB-442, AGB-615): All and My timers, over the Crafts list
     if A.Modules.On("cooldowns") then
       dp.cdOpen = true
       for _, v in ipairs({ "all", "timers" }) do
@@ -590,14 +590,14 @@ local function modePass(ctx, cell, pro, opts)
 
   if not pro then
     A.UI.ShowEntryDialog()
-    local dialog = FALEntryFrame
+    local dialog = AGBEntryFrame
     state("manual entry", { dialog })
     dialog:Hide()
   end
 
-  -- FAL-631: Stats > Before & after's Add a date dialog, showing its error for a date in another format
+  -- AGB-631: Stats > Before & after's Add a date dialog, showing its error for a date in another format
   A.UI.ShowAddDate()
-  local addDate = FALAddDateFrame
+  local addDate = AGBAddDateFrame
   addDate.box:SetText("Raid release 12/05/2026")
   addDate:Submit()
   ctx.tick(1)
@@ -606,7 +606,7 @@ local function modePass(ctx, cell, pro, opts)
 
   -- The bug report, with the longest area and problem labels picked and a typed line
   A.UI.ShowBugReport(A.BugReport.Env())
-  local bug = FALBugReport
+  local bug = AGBBugReport
   bug.pick.area, bug.pick.problem = "recording", "missing"
   bug.area.Update(); bug.problem.Update()
   bug.said:SetText("The sale from the mailbox is missing")
@@ -618,8 +618,8 @@ local function modePass(ctx, cell, pro, opts)
   -- The What's new window, with every release it keeps (the longest list an update can show)
   A.UI.ShowWhatsNew(A.WhatsNew)
   ctx.tick(1)
-  state("what's new", { FALWhatsNew })
-  FALWhatsNew:Hide()
+  state("what's new", { AGBWhatsNew })
+  AGBWhatsNew:Hide()
 
   -- Settings: every group on every tab (the cards are always open), the card with the Tooltip Editor,
   -- each group scrolled to the end, the Changed view with a change and with none, then the search
@@ -744,7 +744,7 @@ local function ahPass(ctx, cell)
       end
       state("panel")
       local tabs = { unpack(f.tabs or {}) }
-      tabs[#tabs + 1] = f.shopTab -- the shopping list ribbon (FAL-411)
+      tabs[#tabs + 1] = f.shopTab -- the shopping list ribbon (AGB-411)
       for _, tab in ipairs(tabs) do
         if tab:IsVisible() then
           PG.clickFrame(tab)
@@ -761,7 +761,7 @@ local function ahPass(ctx, cell)
       state("header at its widest")
       Q.Totals, Q.OpenListings = realTotals, realOpen
       A.UI.RefreshAHPanel()
-      -- the Undercut tab with a row of each kind at its widest (FAL-564): millions of deposit, the advice both ways, one left up
+      -- the Undercut tab with a row of each kind at its widest (AGB-564): millions of deposit, the advice both ways, one left up
       local PH, US = A.PanelHints, A.UndercutScan
       local realUnder, realSkipped = PH.Undercuts, US.Skipped
       PH.Undercuts = function()
@@ -782,7 +782,7 @@ local function ahPass(ctx, cell)
       end
       PH.Undercuts, US.Skipped = realUnder, realSkipped
       A.UI.RefreshAHPanel()
-      if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (FAL-534)
+      if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (AGB-534)
         local mb = f.mass
         for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end
         mb.itemBox:SetText("Linen Cloth"); mb.qtyBox:SetText("30"); mb.maxBox:SetText("40c")
@@ -805,7 +805,7 @@ local function ahPass(ctx, cell)
   end
 end
 
--- The Disenchant helper window (FAL-291), with a full list (more items than rows), a long name and every "left out" count
+-- The Disenchant helper window (AGB-291), with a full list (more items than rows), a long name and every "left out" count
 -- in the note. Its size does not depend on the window's; it runs in every cell.
 local function dePass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
@@ -854,7 +854,7 @@ local function dePass(ctx, cell)
   ctx.tick(1)
 end
 
--- The sold, won and undercut cards (FAL-485): a stack of three with a long name and a wrapped detail, hung from the default
+-- The sold, won and undercut cards (AGB-485): a stack of three with a long name and a wrapped detail, hung from the default
 -- spot, from the bottom right corner and from the top left one. Their size does not depend on the window's; it runs in every cell.
 local function alertPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
@@ -884,7 +884,7 @@ end
 local SHOPPING_NAMES = { "Spellweave Gloves of the Archmage", "Linen Cloth", "Elixir of the Mongoose", "Thorium Bar", "Runecloth",
   "Cenarion Hold Dragonscale Leggings of the Whale", "Wool Cloth", "Mageweave Cloth", "Silk Cloth", "Arcane Crystal", "Black Lotus", "Gromsblood" }
 
--- The Ledger Shopping list window (FAL-321, FAL-373): empty, then with more items than rows (names of every length), each with a
+-- The Ledger Shopping list window (AGB-321, AGB-373): empty, then with more items than rows (names of every length), each with a
 -- quantity box, a unit price and a total (the widest prices and quantities, one with no price), and the footer's list total and
 -- Search on AH with the Auction House closed and open. Its size does not depend on the window's; it runs in every cell.
 local function shoppingPass(ctx, cell)
@@ -925,7 +925,7 @@ local function shoppingPass(ctx, cell)
   ctx.tick(1)
 end
 
--- The Disenchanting helper's own window (FAL-490), at its default and its smallest size, with long item names and the
+-- The Disenchanting helper's own window (AGB-490), at its default and its smallest size, with long item names and the
 -- widest amounts. Its size does not depend on the main window's; it runs in every cell.
 local function helpersPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
@@ -956,7 +956,7 @@ local function helpersPass(ctx, cell)
   ctx.tick(1)
 end
 
--- The Services helper's own window (FAL-284, pages FAL-523), Overview at its default size and every page at its
+-- The Services helper's own window (AGB-284, pages AGB-523), Overview at its default size and every page at its
 -- smallest, with long names and the widest amounts in every list. Not size dependent; runs in every cell.
 local function servicesPass(ctx, cell)
   local A, PG = ctx.A, ctx.PG
@@ -988,7 +988,7 @@ local function servicesPass(ctx, cell)
     db.enchants[spell] = { n = "Enchant " .. SHOPPING_NAMES[i], r = { { 900 + i, 20 } }, kb = { [me] = true } }
     db.settings.serviceTips[spell] = 99999990000
   end
-  -- FAL-620: the rows of every price list cycle through the four tip modes (the menu with its box, Free, Their choice and its
+  -- AGB-620: the rows of every price list cycle through the four tip modes (the menu with its box, Free, Their choice and its
   -- marker), all ticked, each page with the longest wording: the Trade message window has the most to show
   local Sv = A.Services
   db.settings.serviceTipMode, db.settings.servicePostTemplate, db.settings.servicePost = {}, {}, {}
@@ -1019,8 +1019,8 @@ local function servicesPass(ctx, cell)
         UIx.OpenServicesMessage(f.inst)
         ctx.tick(1)
         ctx.state({ page = "helper services message (" .. s[3] .. ")", skin = cell.skin, size = cell.size, textSize = cell.textSize },
-          { _G.FALServicesMessage })
-        _G.FALServicesMessage:Hide()
+          { _G.AGBServicesMessage })
+        _G.AGBServicesMessage:Hide()
       end
     end
     UIx.CloseHelperWindow("services")

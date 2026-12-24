@@ -1,11 +1,11 @@
 # Plan: events in Plan mode (raids, Darkmoon Faire)
 
-Findings: [research-events.md](research-events.md). Tasks: FAL-244 (events in Plan), FAL-245 (probe).
+Findings: [research-events.md](research-events.md). Tasks: AGB-244 (events in Plan), AGB-245 (probe).
 
 ## Today
 
 - Plan (`Ledger/Plan.lua`) prices every action at today's price over a 48 h or 7 day horizon. It has no idea an event is coming, running or ending.
-- The only event knowledge is code: `LEGACY_MARKER` in `Core/DB.lua` (one 9 Dec marker, written once by the v5 migration). Everything after that is manual: phase markers (`/fal phase add`), watch groups.
+- The only event knowledge is code: `LEGACY_MARKER` in `Core/DB.lua` (one 9 Dec marker, written once by the v5 migration). Everything after that is manual: phase markers (`/agb phase add`), watch groups.
 - Adding the January Faire or the next raid reset means a code change or the player typing it in.
 
 ## Goal
@@ -37,7 +37,7 @@ Plan changes (`Ledger/Plan.lua`, `UI/PlanView.lua`):
   - `stock`: buy or craft now, sell in the next window. Expected price = today x learned lift (the data file's prior until a window is seen, marked low confidence); chance at the window's volume. Only while the window is ahead.
   - `sell`: held or banked units of event items during the window, at the window price; ranked up as the close nears; "sell before close" in the last 2 days.
   - `tickets` (Faire): gold per ticket for each turn-in the character can do, bought finished or crafted from mats (Crafting's cost); cheapest first, with tickets held (`C_CurrencyInfo` 515) and the 1,200-ticket neck goal.
-- **Preset to target set**: superseded; Targets was removed (FAL-621), so there is no target set to fill.
+- **Preset to target set**: superseded; Targets was removed (AGB-621), so there is no target set to fill.
 - **Raid signal**: for raid items, listed count falling while price rises flags "short"; listed count is candle `a`.
 
 Raid data to seed (layer 2): the existing raid list, plus Greater Shadow Protection Potion 13459, Greater Nature Protection Potion 13458 and Greater Frost Protection Potion 13456 (both checked in Wago ItemSparse at 1.60.1.71309), Malleable Essence of Nature 274030 (new mat, from 9 Dec), Artisan's Tier mats (Arcanite Bar, Mooncloth, Cured Rugged Hide, Rune Thread). Only fire is a confirmed resist need (Onyxia); nature and frost potions go in as "speculative" until a source confirms a need.
@@ -49,11 +49,11 @@ The addon can't fetch from the web; data reaches it through files or other playe
 | Option | How | Cost and risk |
 |---|---|---|
 | A. Ship data per release | `Data/WorldEvents.lua` updated by a script and a review, like `Data/Writs.lua` | no infra; data only as fresh as the release |
-| B. Import string | `/fal events import <string>`: an event pack (dates, items, roles) shared on Discord or the site; same format as the export string | no infra; player pastes it; must validate as data, never run it |
+| B. Import string | `/agb events import <string>`: an event pack (dates, items, roles) shared on Discord or the site; same format as the export string | no infra; player pastes it; must validate as data, never run it |
 | C. Guild share | addon messages (`C_ChatInfo.SendAddonMessage`) pass packs or lift tables between guild members | small; opt-in, sent only on the player's press; a received pack is validated and shown as data, never run; throttled; trust per sender |
-| D. Companion app | desktop app writes a data file the addon reads at login (FAL-94) | real infra and a binary: the trust problem rivals hit; reverses "Not building" in research-next.md |
+| D. Companion app | desktop app writes a data file the addon reads at login (AGB-94) | real infra and a binary: the trust problem rivals hit; reverses "Not building" in research-next.md |
 
-Suggested: A now, B with the first slice that ships packs, C and D stay in FAL-94.
+Suggested: A now, B with the first slice that ships packs, C and D stay in AGB-94.
 
 ## Slices
 
@@ -64,11 +64,11 @@ Suggested: A now, B with the first slice that ships packs, C and D stay in FAL-9
 | 2 | Learned lift from past windows, per AH; shown in the Market item view and Phases | M | with 1 |
 | 3 | Plan event strip, `stock` and `sell` kinds, "until it opens/closes" horizon | M | before 4 Jan |
 | 4 | Faire tickets calculator (`tickets` kind, crafted vs bought, neck goal) | S-M | before 4 Jan |
-| 5 | Raid "short" signal from listed count (the preset to target set is superseded by FAL-621) | S | after 3 |
+| 5 | Raid "short" signal from listed count (the preset to target set is superseded by AGB-621) | S | after 3 |
 | 6 | Event pack import string (sync option B) | S-M | after 1 |
 
 ## Decisions (2026-12-08)
 
 1. Event dates come from the game calendar, with the rule as the fallback.
-2. Sync: ship data per release (A) now, the import string (B) next; C and D stay in FAL-94.
+2. Sync: ship data per release (A) now, the import string (B) next; C and D stay in AGB-94.
 3. Build order: slices 0 and 1 first.

@@ -1,5 +1,5 @@
 ---
-name: Forever Auctionator Ledger
+name: Auctionator Goblin
 description: A WoW addon ledger window with live-switchable skins (Stone, Classic, Terminal, EllesmereUI) inside a Blizzard frame.
 colors:
   stone-bg: "#2a2d33"
@@ -141,9 +141,9 @@ components:
     textColor: "{colors.terminal-text}"
 ---
 
-# Design System: Forever Auctionator Ledger
+# Design System: Auctionator Goblin
 
-Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/design.md](docs/design.md). This file records the visual rules. Theme data is plain Lua in `ForeverAuctionatorLedger/Source/UI/Themes.lua`; metrics and components are built in `ForeverAuctionatorLedger/Source/UI/Skin.lua`. There is no CSS; the Lua tables are the tokens.
+Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/design.md](docs/design.md). This file records the visual rules. Theme data is plain Lua in `AuctionatorGoblin/Source/UI/Themes.lua`; metrics and components are built in `AuctionatorGoblin/Source/UI/Skin.lua`. There is no CSS; the Lua tables are the tokens.
 
 ## Overview
 
@@ -219,7 +219,7 @@ Terminal's flags, layout and compact tables in neutral greys: border #333333, te
 
 ## Typography
 
-Fonts are Blizzard font objects owned by the addon (names `FALFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
+Fonts are Blizzard font objects owned by the addon (names `AGBFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
 
 **Roles:** base (`GameFontHighlight`; raised and flat button text), small (`GameFontHighlightSmall`; KPI captions, range chips), label (`GameFontNormalSmall`; small headings, column heads, badges), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values, 2 pt larger through the `kpi` font), title (`GameFontNormalLarge`), normal (`GameFontNormal`; native button text, flat title bar and panel text), disable and disableSmall (list empty text).
 

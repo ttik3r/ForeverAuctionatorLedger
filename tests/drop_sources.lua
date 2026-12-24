@@ -1,4 +1,4 @@
--- Tests for Ledger/DropSources.lua and its generated data (FAL-390): lookup by item, search by name, the build
+-- Tests for Ledger/DropSources.lua and its generated data (AGB-390): lookup by item, search by name, the build
 -- filter on the real data. Loaded by tests/run.lua; `lua5.1 tests/drop_sources.lua` (scripts/test.sh) runs it alone.
 local function suite(A, eq)
   local DS = A.DropSources
@@ -93,14 +93,14 @@ local function suite(A, eq)
   end
 end
 
-if rawget(_G, "FAL") then return suite end
+if rawget(_G, "AGB") then return suite end
 
 -- Standalone (scripts/test.sh): just the two files, no addon around them.
-FAL = {}
-dofile("ForeverAuctionatorLedger/Source/Data/DropSources.lua")
-dofile("ForeverAuctionatorLedger/Source/Ledger/DropSources.lua")
+AGB = {}
+dofile("AuctionatorGoblin/Source/Data/DropSources.lua")
+dofile("AuctionatorGoblin/Source/Ledger/DropSources.lua")
 local failures = 0
-suite(FAL, function(got, want, what)
+suite(AGB, function(got, want, what)
   if got ~= want then failures = failures + 1; print("FAIL " .. tostring(what) .. ": got " .. tostring(got) .. ", want " .. tostring(want)) end
 end)
 if failures > 0 then os.exit(1) end

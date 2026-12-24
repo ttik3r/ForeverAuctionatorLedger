@@ -23,13 +23,13 @@ function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpac
 do
   local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true, ["UI/WindowFade"] = true,
     ["UI/Nameplates"] = true }
-  for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+  for line in io.lines("AuctionatorGoblin/AuctionatorGoblin.toc") do
     local f = line:match("^Source/(.+)%.lua%s*$")
-    if f and (not f:match("^UI/") or offlineUI[f]) then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
+    if f and (not f:match("^UI/") or offlineUI[f]) then dofile("AuctionatorGoblin/Source/" .. f .. ".lua") end
   end
 end
 
-local A = FAL
+local A = AGB
 local fails, count = 0, 0
 local function eq(got, want, label)
   count = count + 1
@@ -38,10 +38,10 @@ end
 
 -- ADDON_LOADED only fires with the folder name; it must match or the DB never initialises.
 do
-  local tocs = io.popen("ls ForeverAuctionatorLedger/*.toc"):read("*l")
+  local tocs = io.popen("ls AuctionatorGoblin/*.toc"):read("*l")
   eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
 end
-local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {}; A.Mail.Reset() end
+local function fresh() AGB_DB = nil; AGB_META = nil; AGB_BAK = nil; A.DB.Init(); inbox = {}; A.Mail.Reset() end
 
 -- Pattern building
 fresh()
@@ -83,12 +83,12 @@ do
   local b = post(2452, sw)
   A.Posting.OnCreated(1001)
   eq(b.state, "open", "failed post: the next post opens"); eq(b.auctionID, 1001, "failed post: the next post keeps its auction id")
-  eq(AHLEDGER_DB.postings[a.id], nil, "failed post: dropped")
+  eq(AGB_DB.postings[a.id], nil, "failed post: dropped")
   -- both error events for one failure drop one post
   clock = 60
   local c, d = post(2453, link), post(2452, sw)
   A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR"); A.Posting.OnPostError()
-  eq(AHLEDGER_DB.postings[c.id], nil, "one failure: its post dropped"); eq(d.state, "pending", "one failure: the later post stays")
+  eq(AGB_DB.postings[c.id], nil, "one failure: its post dropped"); eq(d.state, "pending", "one failure: the later post stays")
   A.Posting.OnCreated(1003)
   eq(d.auctionID, 1003, "one failure: the next auction goes to the later post")
   -- an error code only bids produce drops no post; another code does
@@ -98,17 +98,17 @@ do
   local g = post(2453, link)
   A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 3)
   clock = 71; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 5)
-  eq(AHLEDGER_DB.postings[g.id], g, "bid-only error: the post stays")
+  eq(AGB_DB.postings[g.id], g, "bid-only error: the post stays")
   clock = 72; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 1)
-  eq(AHLEDGER_DB.postings[g.id], nil, "post error code: the post is dropped")
+  eq(AGB_DB.postings[g.id], nil, "post error code: the post is dropped")
   Enum = savedEnum
   -- a SHOW_ERROR 5 s after a post is about something else (a failed buy or cancel); a POST_ERROR still counts
   clock = 80
   local h = post(2453, link)
   NOW = NOW + 5; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
-  eq(AHLEDGER_DB.postings[h.id], h, "show error 5 s after a post: the post stays")
+  eq(AGB_DB.postings[h.id], h, "show error 5 s after a post: the post stays")
   clock = 81; A.Posting.OnPostError()
-  eq(AHLEDGER_DB.postings[h.id], nil, "post error 5 s after a post: the post is dropped")
+  eq(AGB_DB.postings[h.id], nil, "post error 5 s after a post: the post is dropped")
   NOW = NOW - 5
   -- the AH names the auction's item: the auction goes to a post of that item
   fresh()
@@ -125,23 +125,23 @@ local sw = "|cff1eff00|Hitem:2452::::::::|h[Swiftthistle]|h|r"
 local post = A.Posting.Add({ itemID = 2452, link = sw, qty = 3, unit = 830, duration = 2, deposit = 2 })
 A.Posting.OnCreated(1)
 A.Events.Dispatch("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of " .. sw .. ".")
-AHLEDGER_DB.soldNotices[1].t = NOW - 600
+AGB_DB.soldNotices[1].t = NOW - 600
 inbox = { { subject = "Auction successful: Swiftthistle (3)", money = 2368, daysLeft = 30, wasRead = false,
   invoice = { "seller", "Swiftthistle", nil, 2490, 3, 2, 124, 0, 0, 0, 3, false } } }
 A.Mail.Scan()
-local s = AHLEDGER_DB.sales[1]
-eq(#AHLEDGER_DB.sales, 1, "one sale")
+local s = AGB_DB.sales[1]
+eq(#AGB_DB.sales, 1, "one sale")
 eq(s.gross, 2490, "gross"); eq(s.cut, 124, "cut"); eq(s.depositBack, 2, "depositBack"); eq(s.qty, 3, "qty")
 eq(s.postingId, post.id, "postingId"); eq(post.state, "sold", "post sold"); eq(post.remaining, 0, "remaining")
-eq(s.t, NOW - 600, "time from notice"); eq(#AHLEDGER_DB.soldNotices, 0, "notice consumed")
+eq(s.t, NOW - 600, "time from notice"); eq(#AGB_DB.soldNotices, 0, "notice consumed")
 eq(s.moneyMismatch, nil, "money sane")
 -- Dedupe on rescan
 A.Mail.Scan(); A.Mail.Scan()
-eq(#AHLEDGER_DB.sales, 1, "dedupe rescan")
+eq(#AGB_DB.sales, 1, "dedupe rescan")
 -- Time passes: daysLeft shrinks, still deduped
 NOW = NOW + 5 * 86400; inbox[1].daysLeft = 25
 A.Mail.Scan()
-eq(#AHLEDGER_DB.sales, 1, "dedupe later")
+eq(#AGB_DB.sales, 1, "dedupe later")
 NOW = 1800000000
 
 -- Mass opener: mails are taken in a burst and leave the inbox before MAIL_INBOX_UPDATE fires
@@ -168,16 +168,16 @@ do
   TakeInboxMoney(1); AutoLootMailItem(2); TakeInboxMoney(3)
   inbox = {}
   A.Events.Dispatch("MAIL_INBOX_UPDATE")
-  eq(#AHLEDGER_DB.sales, 3, "mass opener: every mail recorded")
+  eq(#AGB_DB.sales, 3, "mass opener: every mail recorded")
   local gross = 0
-  for _, r in ipairs(AHLEDGER_DB.sales) do gross = gross + r.gross end
+  for _, r in ipairs(AGB_DB.sales) do gross = gross + r.gross end
   eq(gross, 600, "mass opener: amounts")
   -- the same mails appearing again (a failed take) are not recorded twice
   inbox = { sale("Mass A", 100), sale("Mass B", 200), sale("Mass C", 300) }
   clock = clock + 5
   TakeInboxMoney(1)
   A.Events.Dispatch("MAIL_INBOX_UPDATE")
-  eq(#AHLEDGER_DB.sales, 3, "mass opener: recorded once")
+  eq(#AGB_DB.sales, 3, "mass opener: recorded once")
   -- a burst is scanned once (the first take), later takes within the gap are skipped
   local scans = 0
   local realScan = A.Mail.Scan
@@ -200,16 +200,16 @@ local inv = { "seller", "Silk Cloth", "Bob", 1000, 17, 10, 50, 0, 0, 0, 17, fals
 local one = { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv }
 inbox = { one, one }
 A.Mail.Scan(); A.Mail.Scan()
-eq(#AHLEDGER_DB.sales, 2, "identical x2")
-eq(AHLEDGER_DB.sales[1].postingId, nil, "unmatched")
-eq(AHLEDGER_DB.sales[1].buyer, "Bob", "buyer")
+eq(#AGB_DB.sales, 2, "identical x2")
+eq(AGB_DB.sales[1].postingId, nil, "unmatched")
+eq(AGB_DB.sales[1].buyer, "Bob", "buyer")
 
 -- Sale with no invoice yet: not seen, retried
 fresh()
 inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 1, daysLeft = 30, wasRead = false, invoice = {} } }
 A.Mail.Scan()
-eq(#AHLEDGER_DB.sales, 0, "no invoice no sale")
-eq(next(AHLEDGER_DB.seenMail), nil, "not marked seen")
+eq(#AGB_DB.sales, 0, "no invoice no sale")
+eq(next(AGB_DB.seenMail), nil, "not marked seen")
 
 -- AHL-162: a mail is its character, content and send time, so identical mails sent apart each record once
 do
@@ -221,45 +221,45 @@ do
   NOW = NOW + 4500 -- an identical sale 75 minutes later
   inbox = { silk(30) }
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 2, "identical sales 75 min apart, first taken: both recorded")
+  eq(#AGB_DB.sales, 2, "identical sales 75 min apart, first taken: both recorded")
   A.Mail.Scan(); NOW = NOW + 600; inbox[1].daysLeft = 30 - 600 / 86400; A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 2, "rescans of the second: deduped")
+  eq(#AGB_DB.sales, 2, "rescans of the second: deduped")
   -- a client that refreshes daysLeft only on an inbox reload: the estimate moves with the clock
   NOW = NOW + 1800; A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 2, "stale daysLeft within a visit: deduped")
+  eq(#AGB_DB.sales, 2, "stale daysLeft within a visit: deduped")
   -- a new visit reads fresh values
   A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 86400; inbox[1].daysLeft = 30 - (86400 + 2400) / 86400
   A.Events.Dispatch("MAIL_SHOW")
-  eq(#AHLEDGER_DB.sales, 2, "next visit: deduped")
+  eq(#AGB_DB.sales, 2, "next visit: deduped")
   -- an alt gets an identical mail sent at the same moment
   local realName = UnitName
   UnitName = function() return "Alt" end; A.Util.ResetCharCache()
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 3, "an alt's identical mail: recorded")
-  eq(AHLEDGER_DB.sales[3] and AHLEDGER_DB.sales[3].char, "Alt-Realm", "an alt's identical mail: on the alt")
+  eq(#AGB_DB.sales, 3, "an alt's identical mail: recorded")
+  eq(AGB_DB.sales[3] and AGB_DB.sales[3].char, "Alt-Realm", "an alt's identical mail: on the alt")
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 3, "an alt's mail rescanned: deduped")
+  eq(#AGB_DB.sales, 3, "an alt's mail rescanned: deduped")
   UnitName = realName; A.Util.ResetCharCache()
   NOW = 1800000000
   -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
   fresh()
   local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
-  AHLEDGER_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
+  AGB_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
   A.DB.Init()
-  eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
-  eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
+  eq(AGB_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
+  eq(AGB_DB.seenMailOld and AGB_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
   inbox = { silk(30 - 3600 / 86400) }
   A.Mail.Scan(); A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 0, "old-format key still dedupes")
-  eq(AHLEDGER_DB.seenMailOld, nil, "old key replaced by the new form")
+  eq(#AGB_DB.sales, 0, "old-format key still dedupes")
+  eq(AGB_DB.seenMailOld, nil, "old key replaced by the new form")
   inbox = { silk(30 - 3600 / 86400), silk(30 - 3600 / 86400) }
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
+  eq(#AGB_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
   -- old keys age out after the mail lifetime
   fresh()
-  AHLEDGER_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
+  AGB_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
   A.DB.Init(); A.Mail.Scan()
-  eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
+  eq(AGB_DB.seenMailOld, nil, "expired old keys pruned")
 end
 
 -- AHL-162: a revisit 5-30 min later whose first scans get the cached inbox (old daysLeft) records nothing
@@ -268,24 +268,24 @@ do
   fresh()
   inbox = { mail }
   A.Events.Dispatch("MAIL_SHOW")
-  eq(#AHLEDGER_DB.sales, 1, "revisit: the first visit records")
+  eq(#AGB_DB.sales, 1, "revisit: the first visit records")
   A.Events.Dispatch("MAIL_CLOSED")
   NOW = NOW + 1200 -- the inbox is not loaded at MAIL_SHOW, then arrives with daysLeft from the first visit
   inbox = {}; A.Events.Dispatch("MAIL_SHOW")
   inbox = { mail }; A.Events.Dispatch("MAIL_INBOX_UPDATE")
-  eq(#AHLEDGER_DB.sales, 1, "revisit 20 min later, stale daysLeft: nothing recorded")
+  eq(#AGB_DB.sales, 1, "revisit 20 min later, stale daysLeft: nothing recorded")
   A.Events.Dispatch("MAIL_CLOSED")
   NOW = NOW + 600; A.Events.Dispatch("MAIL_SHOW")
-  eq(#AHLEDGER_DB.sales, 1, "revisit 30 min later, stale daysLeft at MAIL_SHOW: nothing recorded")
+  eq(#AGB_DB.sales, 1, "revisit 30 min later, stale daysLeft at MAIL_SHOW: nothing recorded")
   mail.daysLeft = 30 - 1800 / 86400; A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 1, "revisit, fresh daysLeft: nothing recorded")
+  eq(#AGB_DB.sales, 1, "revisit, fresh daysLeft: nothing recorded")
   -- an identical sale sent after that visit arrives while the first is still listed: its own row and send time
   A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 2700
   mail.daysLeft = 30 - 4500 / 86400
   local newer = { subject = mail.subject, money = 960, daysLeft = 30 - 2500 / 86400, wasRead = true, invoice = inv }
   inbox = { newer, mail }; A.Events.Dispatch("MAIL_SHOW")
-  eq(#AHLEDGER_DB.sales, 2, "identical sale while the first is listed: recorded")
-  eq(AHLEDGER_DB.sales[2] and AHLEDGER_DB.sales[2].t, NOW - 2500, "identical sale while the first is listed: at its own send time")
+  eq(#AGB_DB.sales, 2, "identical sale while the first is listed: recorded")
+  eq(AGB_DB.sales[2] and AGB_DB.sales[2].t, NOW - 2500, "identical sale while the first is listed: at its own send time")
   A.Events.Dispatch("MAIL_CLOSED")
   NOW = 1800000000
 end
@@ -294,7 +294,7 @@ end
 fresh()
 inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 5, daysLeft = 30, wasRead = false, invoice = inv } }
 A.Mail.Scan()
-eq(AHLEDGER_DB.sales[1].moneyMismatch, 5, "mismatch flagged")
+eq(AGB_DB.sales[1].moneyMismatch, 5, "mismatch flagged")
 
 -- Failures: cancelled / expired match open posting, partial deposit loss
 fresh()
@@ -305,32 +305,32 @@ local other = A.Posting.Add({ itemID = 2318, link = ll, qty = 10, unit = 10, dur
 A.Posting.OnCreated(6)
 inbox = { { subject = "Auction canceled: Light Leather (68)", money = 0, daysLeft = 30, invoice = {} } }
 A.Mail.Scan()
-local f = AHLEDGER_DB.failures[1]
+local f = AGB_DB.failures[1]
 eq(f.kind, "cancelled", "kind"); eq(f.qty, 68, "fqty"); eq(f.depositLost, 34, "lost full")
 eq(f.postingId, lp.id, "oldest matched"); eq(lp.state, "cancelled", "post cancelled")
 inbox[2] = { subject = "Auction expired: Light Leather (4)", money = 0, daysLeft = 30, invoice = {} }
 A.Mail.Scan()
-f = AHLEDGER_DB.failures[2]
+f = AGB_DB.failures[2]
 eq(f.kind, "expired", "kind2"); eq(f.postingId, other.id, "match other"); eq(f.depositLost, 2, "lost partial (5*4/10)")
 eq(other.state, "open", "still open"); eq(other.remaining, 6, "remaining 6")
 -- qty bigger than any one posting -> spills over the open postings, oldest first
 inbox[3] = { subject = "Auction expired: Light Leather (50)", money = 0, daysLeft = 30, invoice = {} }
 A.Mail.Scan()
-f = AHLEDGER_DB.failures[3]
+f = AGB_DB.failures[3]
 eq(f.postingId, other.id, "spill first posting"); eq(f.depositLost, 3, "spill deposit share (6*5/10)")
 eq(other.state, "expired", "spilled posting closed"); eq(other.remaining, 0, "spilled remaining 0")
-eq(#AHLEDGER_DB.failures, 3, "3 failures")
+eq(#AGB_DB.failures, 3, "3 failures")
 
 -- Other character's posting is not matched
 fresh()
 A.Posting.Add({ itemID = 1, link = "[x]|h[Rosecap]|h", qty = 1, unit = 1, duration = 1, deposit = 1 })
 A.Posting.OnCreated(1)
-AHLEDGER_DB.postings[1].char = "Other-Realm"
+AGB_DB.postings[1].char = "Other-Realm"
 inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} } }
 A.Mail.Scan()
-eq(AHLEDGER_DB.failures[1].postingId, nil, "other char unmatched")
+eq(AGB_DB.failures[1].postingId, nil, "other char unmatched")
 
--- FAL-380: a player can type an AH subject, but can't send mail that cannot be answered (canReply false, the AH's
+-- AGB-380: a player can type an AH subject, but can't send mail that cannot be answered (canReply false, the AH's
 -- own). A player's "expired" or "sold" mail records nothing; the same mail from the AH does.
 do
   local header, canReply = GetInboxHeaderInfo, true
@@ -346,12 +346,12 @@ do
   A.Mail.Scan()
   inbox = {}
   A.Mail.Scan() -- the "sold" mail left unread: an AH one would now be recorded from its subject
-  eq(#AHLEDGER_DB.failures, 0, "a player's mail with an expired subject records no expiry")
-  eq(#AHLEDGER_DB.sales, 0, "a player's mail with a sold subject records no sale")
+  eq(#AGB_DB.failures, 0, "a player's mail with an expired subject records no expiry")
+  eq(#AGB_DB.sales, 0, "a player's mail with a sold subject records no sale")
   canReply = false
   inbox = { { subject = "Auction expired: Rosecap", money = 0, daysLeft = 30, invoice = {} } }
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.failures, 1, "the AH's expired mail records the expiry")
+  eq(#AGB_DB.failures, 1, "the AH's expired mail records the expiry")
   GetInboxHeaderInfo = header
 end
 
@@ -360,9 +360,9 @@ fresh()
 inbox = { { subject = "Auction won: Silk Cloth (5)", money = 0, daysLeft = 30,
   invoice = { "buyer", "Silk Cloth", "Seller", 500, 5, 0, 0, 0, 0, 0, 5, false } } }
 A.Mail.Scan()
-eq(#AHLEDGER_DB.purchases, 1, "purchase"); eq(AHLEDGER_DB.purchases[1].price, 500, "price"); eq(AHLEDGER_DB.purchases[1].qty, 5, "pqty")
+eq(#AGB_DB.purchases, 1, "purchase"); eq(AGB_DB.purchases[1].price, 500, "price"); eq(AGB_DB.purchases[1].qty, 5, "pqty")
 A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
-eq(#AHLEDGER_DB.pendingPurchase, 1, "pendingPurchase")
+eq(#AGB_DB.pendingPurchase, 1, "pendingPurchase")
 
 -- Purchase item ids: ITEM_PURCHASED arg, commodity confirm hook, cached-name fallback
 do
@@ -374,7 +374,7 @@ do
   fresh()
   A.Events.Dispatch("ITEM_PURCHASED", 101)
   inbox = { invoice("Auction Sword") }; A.Mail.Scan()
-  eq(AHLEDGER_DB.purchases[1].itemID, 101, "ITEM_PURCHASED id reaches the mail purchase")
+  eq(AGB_DB.purchases[1].itemID, 101, "ITEM_PURCHASED id reaches the mail purchase")
   -- commodity path through the confirm hook
   fresh()
   C_AuctionHouse = { ConfirmCommoditiesPurchase = function() end }
@@ -386,18 +386,18 @@ do
   eq(type(hook), "function", "confirm hook installed")
   hook(202, 20)
   A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
-  eq(AHLEDGER_DB.pendingPurchase[1].itemID, 202, "commodity id stored on the pending purchase")
+  eq(AGB_DB.pendingPurchase[1].itemID, 202, "commodity id stored on the pending purchase")
   inbox = { invoice("Peacebloom") }; A.Mail.Scan()
-  eq(AHLEDGER_DB.purchases[1].itemID, 202, "commodity id reaches the mail purchase")
+  eq(AGB_DB.purchases[1].itemID, 202, "commodity id reaches the mail purchase")
   -- a pending purchase of another item does not match
   fresh()
   A.Events.Dispatch("ITEM_PURCHASED", 101)
   inbox = { invoice("Peacebloom") }; A.Mail.Scan()
-  eq(AHLEDGER_DB.purchases[1].itemID, nil, "no id when nothing matches by name")
+  eq(AGB_DB.purchases[1].itemID, nil, "no id when nothing matches by name")
   -- name-only fallback from the client cache
   fresh()
   inbox = { invoice("Bag Item") }; A.Mail.Scan()
-  eq(AHLEDGER_DB.purchases[1].itemID, 303, "GetItemInfoInstant fallback")
+  eq(AGB_DB.purchases[1].itemID, 303, "GetItemInfoInstant fallback")
   C_Item, C_AuctionHouse = nil, nil
 end
 
@@ -405,7 +405,7 @@ end
 fresh()
 local Q = A.Query
 local D = 86400
-local function rec(list, r) r.id = AHLEDGER_DB.nextId; AHLEDGER_DB.nextId = r.id + 1; table.insert(AHLEDGER_DB[list], r) end
+local function rec(list, r) r.id = AGB_DB.nextId; AGB_DB.nextId = r.id + 1; table.insert(AGB_DB[list], r) end
 -- the "today" records sit after local midnight in any time zone (NOW is local midnight in UTC-8)
 local recent = math.max(NOW - 200, Q.RangeStart("today", NOW))
 rec("sales", { itemName = "Swiftthistle", qty = 3, gross = 2490, cut = 124, depositBack = 2, char = "Hero-Realm", t = recent + 100 })
@@ -414,42 +414,42 @@ rec("sales", { itemName = "Old", qty = 1, gross = 500, cut = 25, depositBack = 1
 rec("failures", { itemName = "Rosecap", qty = 2, kind = "expired", depositLost = 6, char = "Hero-Realm", t = recent })
 rec("failures", { itemName = "Light Leather", qty = 8, kind = "cancelled", char = "Hero-Realm", t = NOW - 5 * D })
 rec("purchases", { itemName = "Silk Cloth", qty = 5, price = 500, unit = 100, seller = "Bob", char = "Hero-Realm", t = NOW - 300 })
-local T = Q.Totals(AHLEDGER_DB, "all", nil, NOW)
+local T = Q.Totals(AGB_DB, "all", nil, NOW)
 eq(T.gross, 3990, "q gross"); eq(T.cut, 199, "q cut"); eq(T.netSales, 3791, "q netSales")
 eq(T.depositBack, 3, "q depBack"); eq(T.depositLost, 6, "q depLost"); eq(T.spent, 500, "q spent")
 eq(T.netCash, 3791 - 6 - 500, "q netCash")
 eq(T.soldQty, 21, "q soldQty"); eq(T.expiredQty, 2, "q expiredQty"); eq(T.cancelledQty, 8, "q cancelledQty")
 eq(T.saleRate, 21 / 23, "q saleRate: sold / (sold + expired), a cancel is no failure")
-T = Q.Totals(AHLEDGER_DB, "today", nil, NOW)
+T = Q.Totals(AGB_DB, "today", nil, NOW)
 eq(T.gross, 2490, "q today gross"); eq(T.depositLost, 6, "q today lost"); eq(T.cancelledQty, 0, "q today cancelled")
-T = Q.Totals(AHLEDGER_DB, "7d", nil, NOW)
+T = Q.Totals(AGB_DB, "7d", nil, NOW)
 eq(T.gross, 3490, "q 7d gross"); eq(T.cancelledQty, 8, "q 7d cancelled")
-T = Q.Totals(AHLEDGER_DB, "30d", "Other-Realm", NOW)
+T = Q.Totals(AGB_DB, "30d", "Other-Realm", NOW)
 eq(T.gross, 1000, "q char gross"); eq(T.spent, 0, "q char spent"); eq(T.soldQty, 17, "q char soldQty")
-T = Q.Totals(AHLEDGER_DB, "today", "Other-Realm", NOW)
+T = Q.Totals(AGB_DB, "today", "Other-Realm", NOW)
 eq(T.saleRate, nil, "q empty saleRate"); eq(T.netCash, 0, "q empty netCash")
-local chars = Q.Chars(AHLEDGER_DB)
+local chars = Q.Chars(AGB_DB)
 eq(#chars, 2, "q chars"); eq(chars[1], "Hero-Realm", "q chars sorted")
-local ev = Q.Activity(AHLEDGER_DB, "30d", nil, NOW)
+local ev = Q.Activity(AGB_DB, "30d", nil, NOW)
 eq(#ev, 5, "q events filtered"); eq(ev[1].itemName, "Swiftthistle", "q events newest first"); eq(ev[1].kind, "sold", "q kind")
 eq(ev[1].unit, 830, "q unit"); eq(ev[1].amount, 2368, "q sold amount = in - cut"); eq(ev[1].inn, 2492, "q sold in")
-local all = Q.Activity(AHLEDGER_DB, "all", nil, NOW)
+local all = Q.Activity(AGB_DB, "all", nil, NOW)
 eq(#all, 6, "q events all")
 Q.Sort(all, "amount", true)
 eq(all[1].kind, "bought", "q sort amount asc"); eq(all[1].amount, -500, "q purchase signed out"); eq(all[6].amount, nil, "q nil amount last")
 Q.Sort(all, "itemName", true)
 eq(all[1].itemName, "Light Leather", "q sort name")
-local fail = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { expired = true })
+local fail = Q.FilterKinds(Q.Activity(AGB_DB, "all", nil, NOW), { expired = true })
 eq(#fail, 1, "q kind filter"); eq(fail[1].depositLost, 6, "q fail deposit lost"); eq(fail[1].amount, nil, "q fail no amount")
 eq(#Q.FilterKinds(all, nil), 6, "q kind filter nil keeps all")
-eq(#Q.Activity(AHLEDGER_DB, "all", "Hero-Realm", NOW), 5, "q events char")
-local buy = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", "Hero-Realm", NOW), { bought = true })
+eq(#Q.Activity(AGB_DB, "all", "Hero-Realm", NOW), 5, "q events char")
+local buy = Q.FilterKinds(Q.Activity(AGB_DB, "all", "Hero-Realm", NOW), { bought = true })
 eq(#buy, 1, "q purchases"); eq(buy[1].out, 500, "q purchase out"); eq(buy[1].seller, "Bob", "q seller")
 eq(A.Util.SignedMoney(-150), "-" .. A.Util.Coins(150, true), "signed money")
 -- Cash flow: In = gross + deposits refunded; Out = cut + deposits paid + purchases.
 -- Deposits lost (expired/cancelled) are informational and never added to Out.
 local function post(id, name, dep, state, t, char, house)
-  AHLEDGER_DB.postings[id] = { id = id, itemName = name, qty = 1, unit = 10, deposit = dep, state = state,
+  AGB_DB.postings[id] = { id = id, itemName = name, qty = 1, unit = 10, deposit = dep, state = state,
     t = t, char = char or "Hero-Realm", house = house or "Realm-Alliance" }
   A.Data.Changed() -- direct DB edits tell the query caches, as the recorders do
 end
@@ -458,7 +458,7 @@ post(102, "Rosecap", 10, "expired", NOW - 300)
 post(103, "Old", 3, "sold", NOW - 41 * D)
 post(104, "Never", 99, "pending", NOW - 10)
 post(105, "Silk Cloth", 4, "open", NOW - 2 * D, "Other-Realm", "Realm-Horde")
-T = Q.Totals(AHLEDGER_DB, "all", nil, NOW)
+T = Q.Totals(AGB_DB, "all", nil, NOW)
 eq(T.depositPaid, 19, "flow depositPaid (pending excluded)")
 eq(T.inflow, 3990 + 3, "flow in"); eq(T.outflow, 199 + 19 + 500, "flow out")
 eq(T.net, T.inflow - T.outflow, "flow net")
@@ -467,7 +467,7 @@ eq(T.depositLostExpired, 6, "lost expired"); eq(T.depositLostCancelled, 0, "lost
 eq(T.outflow, T.cut + T.depositPaid + T.spent, "lost deposits not double counted")
 do -- events add up to the totals; every grouping does too
   local sum = 0
-  local events = Q.Activity(AHLEDGER_DB, "all", nil, NOW)
+  local events = Q.Activity(AGB_DB, "all", nil, NOW)
   for _, e in ipairs(events) do sum = sum + (e.amount or 0) end
   eq(sum, T.net, "event amounts add up to net")
   for _, mode in ipairs({ "type", "char", "day", "month" }) do
@@ -490,9 +490,9 @@ do -- events add up to the totals; every grouping does too
   eq(Q.GroupCSV(bt):find("^Group,Events,In,Out,Net\nSold,3,"), 1, "group csv")
 end
 -- search, realm, postings
-eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "silk" }), 3, "search events")
-eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "zzz" }), 0, "search none")
-T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { search = "swift" })
+eq(#Q.Activity(AGB_DB, "all", nil, NOW, { search = "silk" }), 3, "search events")
+eq(#Q.Activity(AGB_DB, "all", nil, NOW, { search = "zzz" }), 0, "search none")
+T = Q.Totals(AGB_DB, "all", nil, NOW, { search = "swift" })
 eq(T.gross, 2490, "search totals gross"); eq(T.depositPaid, 2, "search totals deposit")
 eq(Q.RealmOf("Normal-Alliance"), "Normal", "realm of house"); eq(Q.RealmOf("RPPvP-Horde"), "RPPvP", "realm of house rp-pvp")
 eq(Q.RealmOf(nil), nil, "realm of no house")
@@ -509,15 +509,15 @@ do -- realm scope: records on another realm drop out with their characters; reco
   eq(table.concat(Q.Chars(rdb, "Normal"), ","), "Ann-Normal,Bo-Normal,Di-Normal", "chars on the realm")
   eq(table.concat(Q.Chars(rdb, "PvP"), ","), "Cy-PvP,Di-Normal", "chars on another realm (houseless records stay)")
 end
-local posted = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { posted = true })
+local posted = Q.FilterKinds(Q.Activity(AGB_DB, "all", nil, NOW), { posted = true })
 eq(#posted, 4, "posting events (pending left out)"); eq(posted[1].itemName, "Swiftthistle", "posting newest first")
 eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amount")
-eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
-eq(Q.Chars(AHLEDGER_DB)[1], "Hero-Realm", "chars still sorted")
+eq(#Q.Activity(AGB_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
+eq(Q.Chars(AGB_DB)[1], "Hero-Realm", "chars still sorted")
 eq(Q.RangeStart("1d", NOW), NOW - D, "1d covers the last 24 hours")
 eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
 -- items
-local items = Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "itemName", true)
+local items = Q.Items(AGB_DB, "all", nil, NOW, nil, "itemName", true)
 local byName = {}
 for _, it in ipairs(items) do byName[it.itemName] = it end
 eq(byName["Swiftthistle"].avgPrice, 830, "item avg"); eq(byName["Swiftthistle"].net, 2366, "item net")
@@ -526,10 +526,10 @@ eq(byName["Rosecap"].saleRate, 0, "item rate 0"); eq(byName["Rosecap"].depositLo
 eq(byName["Rosecap"].net, -6, "item net loss"); eq(byName["Rosecap"].avgPrice, nil, "item no sales")
 eq(byName["Silk Cloth"].soldQty, 17, "item sold"); eq(byName["Silk Cloth"].boughtQty, 5, "item bought")
 eq(byName["Silk Cloth"].avgBuy, 100, "item avg buy"); eq(items[1].itemName, "Light Leather", "item sort name asc")
-eq(Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "net", false)[1].itemName, "Swiftthistle", "item sort net")
+eq(Q.Items(AGB_DB, "all", nil, NOW, nil, "net", false)[1].itemName, "Swiftthistle", "item sort net")
 -- csv + formatting helpers
 eq(Q.CSV({ "a", "b" }, { { 1, 'x,"y"' }, { nil, "z" } }), 'a,b\n1,"x,""y"""\n,z', "csv")
-do -- FAL-253: a list past Lua 5.1's unpack limit (~8000 values) still exports, one line per row
+do -- AGB-253: a list past Lua 5.1's unpack limit (~8000 values) still exports, one line per row
   local many = {}
   for i = 1, 12000 do many[i] = { i, "r" .. i } end
   local big = Q.CSV({ "n", "r" }, many)
@@ -555,13 +555,13 @@ fresh()
 local sp = A.Posting.Add({ itemID = 1, link = "|h[A]|h", qty = 1, unit = 1, duration = 1, deposit = 1 })
 NOW = NOW + 500
 A.Posting.OnCreated(1)
-eq(AHLEDGER_DB.postings[sp.id], nil, "stale dropped")
+eq(AGB_DB.postings[sp.id], nil, "stale dropped")
 NOW = 1800000000
 print = print
 A.SlashHandler("dump 5"); A.SlashHandler("stats"); A.SlashHandler("reset")
-eq(AHLEDGER_DB.nextId > 1, true, "reset needs confirm")
+eq(AGB_DB.nextId > 1, true, "reset needs confirm")
 A.SlashHandler("reset confirm")
-eq(AHLEDGER_DB.nextId, 1, "reset done")
+eq(AGB_DB.nextId, 1, "reset done")
 
 -- Journalator import (made-up, already-decoded data)
 local function src(char) return { character = char or "Hero", realm = "Realm", faction = "Alliance" } end
@@ -594,7 +594,7 @@ local plan = J.Map(fixture())
 eq(plan.stats.sales, 1, "j sales"); eq(plan.stats.purchases, 1, "j purchases")
 eq(plan.stats.postings, 4, "j postings"); eq(plan.stats.failures, 3, "j failures")
 J.Import(fixture())
-local db = AHLEDGER_DB
+local db = AGB_DB
 eq(#db.sales, 1, "j db sales"); eq(#db.purchases, 1, "j db purchases"); eq(#db.failures, 3, "j db failures")
 local sale = db.sales[1]
 eq(sale.gross, 1000, "j gross"); eq(sale.cut, 50, "j cut"); eq(sale.depositBack, 20, "j depositBack")
@@ -681,23 +681,23 @@ eq(J.Map(bad).stats.invalid, 3, "j invalid entries")
 fresh()
 A.Match.RecordSale({ itemName = "Native", qty = 1, gross = 5, cut = 0, depositBack = 0, t = NOW - 100 })
 J.Import(fixture())
-eq(#AHLEDGER_DB.sales, 2, "undo setup sales"); eq(#AHLEDGER_DB.imports, 1, "import logged"); eq(AHLEDGER_DB.imports[1].n, 9, "import log count")
-eq(A.ImportLog.Describe(A.ImportLog.Last(AHLEDGER_DB)):find("Journalator, 9 records", 1, true) ~= nil, true, "import log text")
+eq(#AGB_DB.sales, 2, "undo setup sales"); eq(#AGB_DB.imports, 1, "import logged"); eq(AGB_DB.imports[1].n, 9, "import log count")
+eq(A.ImportLog.Describe(A.ImportLog.Last(AGB_DB)):find("Journalator, 9 records", 1, true) ~= nil, true, "import log text")
 do
-  local keys = 0; for _ in pairs(AHLEDGER_DB.importedKeys) do keys = keys + 1 end
+  local keys = 0; for _ in pairs(AGB_DB.importedKeys) do keys = keys + 1 end
   eq(keys, 9, "import keys stored")
-  local c = A.ImportLog.Undo(AHLEDGER_DB)
+  local c = A.ImportLog.Undo(AGB_DB)
   eq(c.sales, 1, "undo removed sales"); eq(c.purchases, 1, "undo removed purchases"); eq(c.failures, 3, "undo removed failures"); eq(c.postings, 4, "undo removed postings")
-  eq(#AHLEDGER_DB.sales, 1, "undo keeps native records"); eq(AHLEDGER_DB.sales[1].itemName, "Native", "undo kept the native sale")
-  keys = 0; for _ in pairs(AHLEDGER_DB.importedKeys) do keys = keys + 1 end
-  eq(keys, 0, "undo forgets keys"); eq(#AHLEDGER_DB.imports, 0, "undo pops the log"); eq(A.ImportLog.Undo(AHLEDGER_DB), nil, "undo with nothing")
-  J.Import(fixture()); eq(#AHLEDGER_DB.sales, 2, "re-import after undo")
+  eq(#AGB_DB.sales, 1, "undo keeps native records"); eq(AGB_DB.sales[1].itemName, "Native", "undo kept the native sale")
+  keys = 0; for _ in pairs(AGB_DB.importedKeys) do keys = keys + 1 end
+  eq(keys, 0, "undo forgets keys"); eq(#AGB_DB.imports, 0, "undo pops the log"); eq(A.ImportLog.Undo(AGB_DB), nil, "undo with nothing")
+  J.Import(fixture()); eq(#AGB_DB.sales, 2, "re-import after undo")
   -- archived imported records are undone too
-  A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
-  eq(#AHLEDGER_DB.sales, 0, "archived for the test")
-  A.ImportLog.Undo(AHLEDGER_DB)
+  A.Archive.Run(AGB_DB, 1, NOW + 400 * 86400)
+  eq(#AGB_DB.sales, 0, "archived for the test")
+  A.ImportLog.Undo(AGB_DB)
   local left = 0
-  for _, m in pairs(AHLEDGER_DB.archive) do left = left + #m.sales + #m.purchases + #m.failures end
+  for _, m in pairs(AGB_DB.archive) do left = left + #m.sales + #m.purchases + #m.failures end
   eq(left, 1, "undo reaches the archive (only the native sale stays)")
 end
 
@@ -711,20 +711,20 @@ do
   J.Apply(plan("first"), function() end)
   A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
   J.Apply(plan("second"), function() end)
-  eq(AHLEDGER_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
-  eq(#AHLEDGER_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
-  local res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(AGB_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
+  eq(#AGB_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
+  local res = A.ImportLog.Undo(AGB_DB)
   eq(res and res.other, 1, "undo after restore: removes only the last import")
-  eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")
-  eq(AHLEDGER_DB.other[1] and AHLEDGER_DB.other[1].source, "first", "undo after restore: the earlier record")
-  res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(#AGB_DB.other, 1, "undo after restore: the earlier import stays")
+  eq(AGB_DB.other[1] and AGB_DB.other[1].source, "first", "undo after restore: the earlier record")
+  res = A.ImportLog.Undo(AGB_DB)
   eq(res and res.other, 1, "the restored log still undoes the earlier import")
 end
 
 -- AHL-179: running a stopped import again keeps the first safety copy, taken before any record was added
 do
   fresh()
-  AHLEDGER_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Hero-Realm" }
+  AGB_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Hero-Realm" }
   local function rec(n, key)
     return { kind = "quest", amount = 100, source = "q" .. n, t = NOW - 100 - n, char = "Hero-Realm",
       house = "Realm-Alliance", src = "journalator", key = key }
@@ -733,13 +733,13 @@ do
   local finished
   J.Apply(plan, function(ok) finished = ok end)
   eq(finished, false, "a failing batch stops the import")
-  eq(#AHLEDGER_DB.other, 2, "the records before the failure are kept")
-  eq(AHLEDGER_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
+  eq(#AGB_DB.other, 2, "the records before the failure are kept")
+  eq(AGB_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
   J.Apply({ other = { rec(3, "k3"), rec(4, "k4") } }, function() end)
-  eq(#AHLEDGER_DB.other, 4, "the second run adds the rest")
-  eq(AHLEDGER_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
+  eq(#AGB_DB.other, 4, "the second run adds the rest")
+  eq(AGB_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
   J.Apply({ other = { rec(5, "k5") } }, function() end)
-  eq(AHLEDGER_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
+  eq(AGB_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
 end
 
 -- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
@@ -747,11 +747,11 @@ do
   fresh()
   inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv } }
   A.Mail.Scan()
-  local str = A.Export.Build(AHLEDGER_DB, NOW)
+  local str = A.Export.Build(AGB_DB, NOW)
   A.Export.Import(str, "replace")
-  eq(#AHLEDGER_DB.sales, 1, "replace import: the sale comes back from the string")
+  eq(#AGB_DB.sales, 1, "replace import: the sale comes back from the string")
   A.Mail.Scan()
-  eq(#AHLEDGER_DB.sales, 1, "replace import, then the mailbox: nothing added")
+  eq(#AGB_DB.sales, 1, "replace import, then the mailbox: nothing added")
   inbox = {}
 end
 
@@ -793,11 +793,11 @@ do
   eq(T.ParseDate("2000-03-01 00:00:00"), 951868800, "tsm date math leap year")
   -- import, dedupe, undo
   local st = T.Run(csv, "sale")
-  eq(#AHLEDGER_DB.sales, 2, "tsm import writes"); eq(AHLEDGER_DB.sales[1].imp, 1, "tsm records carry the import id")
-  eq(AHLEDGER_DB.imports[1].source, "tsm", "tsm logged")
-  T.Run(csv, "sale"); eq(#AHLEDGER_DB.sales, 2, "tsm re-import adds nothing"); eq(#AHLEDGER_DB.imports, 1, "empty import not logged")
+  eq(#AGB_DB.sales, 2, "tsm import writes"); eq(AGB_DB.sales[1].imp, 1, "tsm records carry the import id")
+  eq(AGB_DB.imports[1].source, "tsm", "tsm logged")
+  T.Run(csv, "sale"); eq(#AGB_DB.sales, 2, "tsm re-import adds nothing"); eq(#AGB_DB.imports, 1, "empty import not logged")
   eq(T.Map(csv, "sale").stats.dup, 2, "tsm re-import counted as dup")
-  A.ImportLog.Undo(AHLEDGER_DB); eq(#AHLEDGER_DB.sales, 0, "tsm undo"); T.Run(csv, "sale"); eq(#AHLEDGER_DB.sales, 2, "tsm import after undo")
+  A.ImportLog.Undo(AGB_DB); eq(#AGB_DB.sales, 0, "tsm undo"); T.Run(csv, "sale"); eq(#AGB_DB.sales, 2, "tsm import after undo")
   -- identical rows in one file stay distinct
   fresh()
   local twin = "item,quantity,price,time\nTin Ore,2,50,1799990000\nTin Ore,2,50,1799990000"
@@ -849,12 +849,12 @@ do
   eq(po.stats.otherSkipped, 1, "jo skipped unknown/untracked")
   J.Import(ofix())
   local by = {}
-  for _, r in ipairs(AHLEDGER_DB.other) do
+  for _, r in ipairs(AGB_DB.other) do
     by[r.kind .. ":" .. r.source] = r
     eq(r.src, "journalator", "jo src"); eq(r.char, "Hero-Realm", "jo char"); eq(r.house, "Realm-Alliance", "jo house")
-    eq(r.imp, 1, "jo imp"); eq(AHLEDGER_DB.importedKeys[r.key], true, "jo key")
+    eq(r.imp, 1, "jo imp"); eq(AGB_DB.importedKeys[r.key], true, "jo key")
   end
-  eq(#AHLEDGER_DB.other, 16, "jo records")
+  eq(#AGB_DB.other, 16, "jo records")
   eq(by["vendor:Junk"].amount, 5, "jo vendor sell"); eq(by["vendor:Cloth × 4"].amount, 100, "jo vendor sell stack")
   eq(by["vendor:Thread × 2"].amount, -20, "jo vendor purchase"); eq(by["vendor:Buyback: Sword"].amount, -90, "jo vendor buyback")
   eq(by["vendor:Cloth × 4"].itemID, 2589, "jo vendor sell keeps the item id from the link"); eq(by["vendor:Cloth × 4"].itemCount, 4, "jo vendor sell keeps the count")
@@ -870,32 +870,32 @@ do
   eq(by["mail:Postage to Pal"].amount, -30, "jo postage")
   eq(by["trade:Dealer"] ~= nil, true, "jo trade")
   local tin, tout = 0, 0
-  for _, r in ipairs(AHLEDGER_DB.other) do if r.kind == "trade" then if r.amount > 0 then tin = r.amount else tout = r.amount end end end
+  for _, r in ipairs(AGB_DB.other) do if r.kind == "trade" then if r.amount > 0 then tin = r.amount else tout = r.amount end end end
   eq(tin, 1000, "jo trade received"); eq(tout, -400, "jo trade given")
   -- re-import adds nothing
   local rp = J.Map(ofix())
   eq(rp.stats.dup, 16, "jo rerun dup"); eq(#rp.other, 0, "jo rerun none")
-  J.Import(ofix()); eq(#AHLEDGER_DB.other, 16, "jo rerun count")
+  J.Import(ofix()); eq(#AGB_DB.other, 16, "jo rerun count")
   -- undo removes them, and the keys
-  local c = A.ImportLog.Undo(AHLEDGER_DB)
-  eq(c.other, 16, "jo undo count"); eq(#AHLEDGER_DB.other, 0, "jo undo removed"); eq(next(AHLEDGER_DB.importedKeys), nil, "jo undo keys")
+  local c = A.ImportLog.Undo(AGB_DB)
+  eq(c.other, 16, "jo undo count"); eq(#AGB_DB.other, 0, "jo undo removed"); eq(next(AGB_DB.importedKeys), nil, "jo undo keys")
   -- skip what our own recorder has (same char, kind, amount, within a minute); one native absorbs one
   fresh()
-  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "quest", amount = 500, source = "Own", t = NOW - 1000 + 45 }))
-  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "loot", amount = 120, source = "Own", t = NOW - 900 + 90 }))
+  table.insert(AGB_DB.other, A.DB.Stamp({ kind = "quest", amount = 500, source = "Own", t = NOW - 1000 + 45 }))
+  table.insert(AGB_DB.other, A.DB.Stamp({ kind = "loot", amount = 120, source = "Own", t = NOW - 900 + 90 }))
   local pn2 = J.Map(ofix())
   eq(pn2.stats.native, 1, "jo native skipped"); eq(pn2.stats.other.quest, 0, "jo native quest")
   eq(pn2.stats.other.loot, 1, "jo outside 60s imported")
   -- archived native records count too
   fresh()
-  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "trade", amount = 1000, source = "Own", t = NOW - 600 }))
-  A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
+  table.insert(AGB_DB.other, A.DB.Stamp({ kind = "trade", amount = 1000, source = "Own", t = NOW - 600 }))
+  A.Archive.Run(AGB_DB, 1, NOW + 400 * 86400)
   eq(J.Map(ofix()).stats.other.trade, 1, "jo archived native skipped")
   -- undo also reaches archived imported records
-  fresh(); J.Import(ofix()); A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
-  eq(#AHLEDGER_DB.other, 0, "jo archived for the test")
-  eq(A.ImportLog.Undo(AHLEDGER_DB).other, 16, "jo archived undo")
-  eq(#A.Archive.OtherList(AHLEDGER_DB), 0, "jo archived gone")
+  fresh(); J.Import(ofix()); A.Archive.Run(AGB_DB, 1, NOW + 400 * 86400)
+  eq(#AGB_DB.other, 0, "jo archived for the test")
+  eq(A.ImportLog.Undo(AGB_DB).other, 16, "jo archived undo")
+  eq(#A.Archive.OtherList(AGB_DB), 0, "jo archived gone")
   -- an entry with no source is unusable, not fatal
   fresh()
   eq(J.Map({ { id = "x", logs = { Questing = { { rewardMoney = 5, time = NOW }, "junk" } } } }).stats.invalid, 2, "jo invalid")
@@ -909,17 +909,17 @@ do
   fresh()
   J.Import(gfix())
   local post, items
-  for _, r in ipairs(AHLEDGER_DB.other) do
+  for _, r in ipairs(AGB_DB.other) do
     if r.source == "Postage to Brynna Vale" then post = r elseif r.source == "Postage to Corin Duskmane" then items = r end
   end
   eq(post and post.amount, -30, "jo postage holding the gold: the postage alone")
   eq(items and items.amount, -390, "jo postage with no gold sent: kept")
-  local n = #AHLEDGER_DB.other
+  local n = #AGB_DB.other
   post.amount = -7000 -- what an import before the fix saved
-  if AHLEDGER_DB.applied then AHLEDGER_DB.applied.sendPostage2 = nil end
+  if AGB_DB.applied then AGB_DB.applied.sendPostage2 = nil end
   A.DB.Init()
   eq(post.amount, -30, "jo old import line repaired on load")
-  J.Import(gfix()); eq(#AHLEDGER_DB.other, n, "jo re-import after the repair adds nothing")
+  J.Import(gfix()); eq(#AGB_DB.other, n, "jo re-import after the repair adds nothing")
 end
 
 -- Availability messages without Journalator
@@ -931,22 +931,22 @@ eq(okA, false, "j unavailable"); eq(why:find("not loaded") ~= nil, true, "j reas
 fresh()
 JOURNALATOR_LOGS = fixture()[1].logs
 J.Run()
-eq(#AHLEDGER_DB.sales, 1, "j run legacy sales"); eq(J.running, false, "j run finished")
+eq(#AGB_DB.sales, 1, "j run legacy sales"); eq(J.running, false, "j run finished")
 J.Run()
-eq(#AHLEDGER_DB.sales, 1, "j run twice")
+eq(#AGB_DB.sales, 1, "j run twice")
 -- Encoded archive without libraries: stops with a message, imports nothing
 fresh()
 JOURNALATOR_LOGS = nil
 JOURNALATOR_ARCHIVE = { stores = { SometimesLocked = { ["Logs-1"] = { data = "abc" } } } }
 J.Run()
-eq(#AHLEDGER_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
+eq(#AGB_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
 JOURNALATOR_ARCHIVE = nil
 
 -- ## Archive
 do
   local AR = A.Archive
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local DAY = 86400
   local function post(age, state, name)
     local id = A.DB.NextId()
@@ -1004,16 +1004,16 @@ do
   -- erase clears the archive too
   AR.Run(db, 3, NOW)
   A.DB.EraseRecords()
-  eq(next(AHLEDGER_DB.archive), nil, "erase clears the archive")
+  eq(next(AGB_DB.archive), nil, "erase clears the archive")
 end
 
 -- ## Public API v1
 do
-  local V1 = FAL.API.v1
+  local V1 = AGB.API.v1
   A.DB.ready = false
   eq(V1.GetItemStats(100), nil, "api not ready returns nil")
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   db.sales[1] = { id = 1, t = NOW - 100, qty = 4, gross = 800, cut = 40, itemID = 100, itemName = "Foo", char = "A-R" }
   db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 1, gross = 300, cut = 15, itemID = 100, itemName = "Foo", char = "A-R" }
   db.failures[1] = { id = 3, t = NOW - 90, qty = 1, kind = "expired", depositLost = 3, itemID = 100, itemName = "Foo", char = "A-R" }
@@ -1171,7 +1171,7 @@ do
 
   -- net curve (In - Out as Query defines them)
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   db.sales[1] = { id = 1, t = day(20) + 10, qty = 1, gross = 1000, cut = 50, depositBack = 20, itemName = "A" }
   db.purchases[1] = { id = 2, t = day(21) + 10, qty = 1, price = 300, itemName = "A" }
   db.postings[1] = { id = 3, t = day(20) + 5, deposit = 20, state = "sold", itemName = "A", qty = 1 }
@@ -1185,7 +1185,7 @@ do
   eq(net[#net].cum, T.net, "net curve matches Totals")
 
   -- default watchlist + pinning
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   local function sale(name, id, qty, ago) db.sales[#db.sales + 1] = { id = #db.sales + 1, itemName = name, itemID = id, qty = qty, gross = 10, t = NOW - ago * 86400 } end
   sale("Rose", 11, 5, 1); sale("Rose", 11, 3, 2); sale("Iron", 22, 9, 3); sale("Old", 33, 99, 40); sale("Tin", nil, 2, 1)
   db.purchases[1] = { id = 50, itemName = "Rose", qty = 1, price = 5, t = NOW }
@@ -1205,7 +1205,7 @@ do
   local st = M.ItemStats(irec)
   eq(st.soldQty, 8, "stats sold"); eq(st.avgSell, 2, "stats avg sell"); eq(st.avgBuy, 5, "stats avg buy")
   eq(st.saleRate, 1, "stats rate"); eq(st.lastT, NOW - 86400, "stats last sold")
-  -- FAL-383: the character, AH and realm picked in Filters narrow an item's records (Market's Sold, Net, detail)
+  -- AGB-383: the character, AH and realm picked in Filters narrow an item's records (Market's Sold, Net, detail)
   db.sales[#db.sales + 1] = { id = 90, itemName = "Rose", itemID = 11, qty = 4, gross = 40, t = NOW - 3600, char = "Alt-Realm",
     house = "Hardcore-Horde", ah = "faction" }
   db.sales[1].char, db.sales[1].house, db.sales[1].ah = "Main-Realm", "Normal-Alliance", "faction"
@@ -1336,7 +1336,7 @@ do
     NOW = NOW - 6
   end
 
-  -- search filters (FAL-448)
+  -- search filters (AGB-448)
   do
     local function fact(t) t.full = t.full ~= false; return t end
     local gear = { kind = "gear" }
@@ -1443,7 +1443,7 @@ do
     eq(ok, true, "facts and tree run on a client that answers: " .. tostring(err))
   end
 
-  -- gear versions of an item (FAL-449)
+  -- gear versions of an item (AGB-449)
   do
     local list = { "100", "g:7:60", "g:7:45", "gr:7:12", "gr:7:3", "gr:7:x", "g:8:20", "p:5", "gr:abc:1", "n:Thing" }
     local i = 0
@@ -1497,7 +1497,7 @@ do -- own price recorder
 
   -- tracked keys, sampling and coalescing with a synchronous queue
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }
   db.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "gr:200:5", "100", "n:Foo" } } }
   local keys = P.TrackedKeys(db, db.settings, NOW)
@@ -1528,14 +1528,14 @@ do -- own price recorder
   prices["100"] = 10; P.Run(); drain()
   eq(db.candles["100"][day].l, 10, "the next pass records")
   eq(P.CandleDays(), 365, "default candle days")
-  fresh(); eq(next(AHLEDGER_DB.candles), nil, "fresh DB has candles table")
-  AHLEDGER_DB = { sales = {} }; A.DB.Init(); eq(type(AHLEDGER_DB.candles), "table", "old saves gain candles")
+  fresh(); eq(next(AGB_DB.candles), nil, "fresh DB has candles table")
+  AGB_DB = { sales = {} }; A.DB.Init(); eq(type(AGB_DB.candles), "table", "old saves gain candles")
 end
 
 do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local IS, T, Q = A.ItemStats, A.Tooltip, A.Query
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local function sale(t, qty, gross, cut, extra)
     local r = { id = #db.sales + 1, t = t, qty = qty, gross = gross, cut = cut, itemID = 100, itemName = "Foo", char = "A-R" }
     for k, v in pairs(extra or {}) do r[k] = v end
@@ -1609,9 +1609,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   pi, pv = Co.ParseCommand("Silk Cloth clear")
   eq(pv, false, "cmd clear"); eq(Co.ParseCommand("Silk Cloth"), nil, "cmd needs amount")
   A.SlashHandler("cost Silk Cloth 1g")
-  eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], 10000, "slash sets override")
+  eq(AGB_DB.costOverrides["n:Silk Cloth"], 10000, "slash sets override")
   A.SlashHandler("cost Silk Cloth clear")
-  eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], nil, "slash clears override")
+  eq(AGB_DB.costOverrides["n:Silk Cloth"], nil, "slash clears override")
   db.sales[#db.sales + 1] = { id = 99, t = NOW, qty = 1, gross = 50, cut = 0, itemName = "Baz", char = "A-R" }
   eq(IS.Compute(db, { name = "Baz" }, nil).soldQty, 1, "is name-only match")
   eq(IS.Compute(db, { itemID = 5, name = "Baz" }, nil).soldQty, 1, "is id item matches name-only record")
@@ -1691,17 +1691,17 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(date("!%w %H:%M", reset), "2 15:00", "fallback reset is Tuesday 15:00 UTC")
     eq(Q3.LastWeeklyReset(T0, 3600), T0 + 3600 - 7 * 86400, "reset from the client's seconds until reset")
     eq(Q3.LastWeeklyReset(T0, 99 * 86400), reset, "bad seconds until reset falls back")
-    fresh(); AHLEDGER_DB.sessionStart = NOW - 600
+    fresh(); AGB_DB.sessionStart = NOW - 600
     eq(Q3.RangeStart("session", NOW), NOW - 600, "session start from the db")
     eq(Q3.RangeStart("reset", NOW) <= NOW, true, "reset range start")
-    AHLEDGER_DB.sales[1] = { id = 1, t = NOW - 300, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
-    AHLEDGER_DB.sales[2] = { id = 2, t = NOW - 3000, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
-    eq(Q3.Totals(AHLEDGER_DB, "session", nil, NOW).soldCount, 1, "session range filters records")
+    AGB_DB.sales[1] = { id = 1, t = NOW - 300, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
+    AGB_DB.sales[2] = { id = 2, t = NOW - 3000, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
+    eq(Q3.Totals(AGB_DB, "session", nil, NOW).soldCount, 1, "session range filters records")
     eq(A.Market.StartT("session", NOW), NOW - 600, "market start for session")
     eq(A.Market.StartT("bogus", NOW), nil, "market start unknown")
     -- wallet
     fresh()
-    local g = AHLEDGER_DB
+    local g = AGB_DB
     local d0 = math.floor(NOW / 86400)
     W.Record(g, "A-R", 1000, (d0 - 4) * 86400 + 100); W.Record(g, "A-R", 1500, (d0 - 4) * 86400 + 5000)
     W.Record(g, "A-R", 2000, (d0 - 2) * 86400); W.Record(g, "B-R", 300, (d0 - 1) * 86400)
@@ -1717,7 +1717,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local sm = W.Summary(W.Series(g, nil, nil, NOW))
     eq(sm.high, 2300, "wallet high"); eq(sm.low, 1800, "wallet low"); eq(sm.diff, 500, "wallet diff")
     eq(#W.Series({ gold = {} }, nil, nil, NOW), 0, "wallet empty")
-    do -- FAL-639: past W.MAX_BREAKDOWN characters the hover keeps the richest and sums the rest
+    do -- AGB-639: past W.MAX_BREAKDOWN characters the hover keeps the richest and sums the rest
       local m = { gold = {}, settings = {} }
       local n = W.MAX_BREAKDOWN + 3
       for i = 1, n do W.Record(m, "C" .. i .. "-R", i * 100, NOW - 60) end
@@ -1734,22 +1734,22 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     fresh(); GetMoney = function() return 4242 end
     -- the client's order: PLAYER_LOGIN (no payload), then PLAYER_ENTERING_WORLD (isInitialLogin, isReloadingUi)
     A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", true, false)
-    eq(AHLEDGER_DB.gold["Hero-Realm"][math.floor(NOW / 86400)], 4242, "gold snapshot on login")
-    eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
-    AHLEDGER_DB.sessionStart = NOW - 99
+    eq(AGB_DB.gold["Hero-Realm"][math.floor(NOW / 86400)], 4242, "gold snapshot on login")
+    eq(AGB_DB.sessionStart, NOW, "login starts a session")
+    AGB_DB.sessionStart = NOW - 99
     A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true)
-    eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    eq(AGB_DB.sessionStart, NOW - 99, "reload keeps the session")
     A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, false)
-    eq(AHLEDGER_DB.sessionStart, NOW - 99, "a loading screen keeps the session")
+    eq(AGB_DB.sessionStart, NOW - 99, "a loading screen keeps the session")
     -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
     local today = math.floor(NOW / 86400)
     GetMoney = function() return 0 end
     A.Events.Dispatch("PLAYER_LOGIN"); A.Events.Dispatch("PLAYER_ENTERING_WORLD", false, true); A.Events.Dispatch("PLAYER_LOGOUT")
-    eq(AHLEDGER_DB.gold["Hero-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
+    eq(AGB_DB.gold["Hero-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
     A.Events.Dispatch("PLAYER_MONEY")
-    eq(AHLEDGER_DB.gold["Hero-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
+    eq(AGB_DB.gold["Hero-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
     GetMoney = function() return 777 end; A.Events.Dispatch("PLAYER_ENTERING_WORLD")
-    eq(AHLEDGER_DB.gold["Hero-Realm"][today], 777, "entering the world writes the balance")
+    eq(AGB_DB.gold["Hero-Realm"][today], 777, "entering the world writes the balance")
     GetMoney = nil; fresh()
   end
 
@@ -1757,7 +1757,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   do
     local Cr = A.Crafting
     fresh()
-    local d7 = AHLEDGER_DB
+    local d7 = AGB_DB
     eq(Cr.Add(d7, 1, { o = 100, q = 2, r = { { 10, 3 }, { 11, 1 } }, n = "Potion", p = "Alchemy" }), true, "recipe added")
     eq(Cr.Add(d7, 2, { o = 100, r = {} }), false, "recipe without reagents"); eq(Cr.Add(d7, "x", {}), false, "recipe bad id")
     eq(Cr.Add(d7, 3, { o = 101, r = { { 10, 0 }, { "bad", 1 } } }), false, "recipe with unusable reagents")
@@ -1796,7 +1796,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     prices[200] = 900
     local items = { { itemName = "Potion", itemID = 100, saleRate = 0.8, perDay = 1.5, soldQty = 12, gross = 1200, cut = 120 } }
     local rows, rst = Cr.Rows(d7, po, items, function(id) return id == 10 and 7 or 0 end, function(id) return id == 100 and "Potion" or nil end, mkt)
-    eq(#rows, 1, "a craft that loses money is no row (FAL-344)"); eq(rst.noData, 0, "every price trusted")
+    eq(#rows, 1, "a craft that loses money is no row (AGB-344)"); eq(rst.noData, 0, "every price trusted")
     eq(rows[1].itemName, "Potion", "the paying craft"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
     eq(rows[1].sell, 1900, "sells within the day: expected = after the cut of the item's AH (faction 5%)"); eq(rows[1].canCraft, 0, "can make needs every reagent")
     -- Plan weighs every priced recipe at its own horizon: the losing craft too, the deal's row the same table
@@ -1805,7 +1805,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     prices[200] = 1200
     local paid = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(paid[2] and paid[2].itemName, "Other", "name falls back to the recipe name"); eq(paid[2].profit, 1140 - 1000, "row profit uses the default cut")
-    -- a cooldown craft (Transmute: Arcanite, Mooncloth) is the Cooldowns list's alone: no row, not priced, not unlearned (FAL-614)
+    -- a cooldown craft (Transmute: Arcanite, Mooncloth) is the Cooldowns list's alone: no row, not priced, not unlearned (AGB-614)
     Cr.Add(d7, 17187, { o = 200, q = 1, r = { { 11, 1 } }, n = "Transmute" })
     local cdLearn = { list = { { id = 18560, itemID = 9001, row = {}, recipe = { o = 200, q = 1, r = { { 11, 1 } } } },
       { id = 3, itemID = 9002, row = {}, recipe = { o = 200, q = 1, r = { { 11, 2 } } } } }, offer = function() return {} end }
@@ -1813,7 +1813,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#cdRows == 2 and #cdSt.priced, 2, "a cached cooldown craft is neither a row nor priced")
     eq(#cdSt.unlearned == 1 and cdSt.unlearned[1].recipeID, 3, "an unlearned cooldown craft is no row, an unlearned craft is")
     d7.recipes[17187] = nil
-    -- data DealMath does not trust, a material's or the product's: no row, counted (FAL-344)
+    -- data DealMath does not trust, a material's or the product's: no row, counted (AGB-344)
     distrust[10] = true
     local nd, ndst = Cr.Rows(d7, po, items, function() return 0 end, nil, mkt)
     eq(#nd == 0 and ndst.noData, 2, "an untrusted material: both crafts are not enough data")
@@ -1892,7 +1892,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
         eq(r.sell, b.expected, "list sell equals the breakdown expected: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
       end
     end
-    -- Known recipes only off: the recipes no character knows join as unlearned rows (FAL-447)
+    -- Known recipes only off: the recipes no character knows join as unlearned rows (AGB-447)
     do
       local none = function() return 0 end
       eq(table.concat(Cr.KnownBy({ knownRecipes = { ["A-R"] = { [7] = true } } }, 7, { kb = { ["B-R"] = true } }), ","), "A-R,B-R",
@@ -2002,10 +2002,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       GetRecipeInfo = function(id) return { name = "R" .. id, learned = id ~= 2 } end,
       GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end }
     eq(RC.Scan(), true, "scan runs")
-    local kr = AHLEDGER_DB.knownRecipes["Hero-Realm"] or {}
+    local kr = AGB_DB.knownRecipes["Hero-Realm"] or {}
     eq(kr[1] == true and kr[2] == nil and kr[3] == true, true, "scan records learned recipes, those with no materials too, not unlearned ones")
-    eq(Cr.Count(AHLEDGER_DB), 1, "scan keeps learned recipes with reagents only"); eq(AHLEDGER_DB.recipes[1].n, "R1", "scan stores the name")
-    eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
+    eq(Cr.Count(AGB_DB), 1, "scan keeps learned recipes with reagents only"); eq(AGB_DB.recipes[1].n, "R1", "scan stores the name")
+    eq(AGB_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
     C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
     eq((RC.Scan()), false, "scan survives a failing recipe list")
     -- a recipe that throws is skipped and logged; the scan still ends, so the next scan runs
@@ -2020,7 +2020,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     C_TradeSkillUI.GetAllRecipeIDs = function() return { 2 } end
     C_TradeSkillUI.GetRecipeInfo = function() error("no info") end
     eq(RC.Scan(), true, "a scan with failing recipe info runs")
-    eq((AHLEDGER_DB.knownRecipes["Hero-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
+    eq((AGB_DB.knownRecipes["Hero-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end
@@ -2029,7 +2029,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   do
     local Tg = A.Tags
     fresh()
-    local d6 = AHLEDGER_DB
+    local d6 = AGB_DB
     eq(Tg.Create(d6, "  Herbs  "), "Herbs", "tag create trims"); eq(Tg.Create(d6, "herbs"), nil, "tag names are unique ignoring case")
     eq(select(2, Tg.Create(d6, "   ")), "A tag needs a name.", "tag needs a name")
     eq(Tg.Clean(string.rep("x", 40)), string.rep("x", 24), "tag name capped"); eq(Tg.Clean("a|cffff0000b"), "acffff0000b", "tag name strips pipes")
@@ -2050,7 +2050,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(Tg.Rename(d6, "Quick flips", "QUICK FLIPS"), "QUICK FLIPS", "rename to another case of itself")
     -- filter through Query
     fresh()
-    d6 = AHLEDGER_DB
+    d6 = AGB_DB
     d6.sales[1] = { id = 1, t = NOW - 100, qty = 10, gross = 1000, cut = 50, itemID = 2771, itemName = "Tin Ore", char = "A-R" }
     d6.sales[2] = { id = 2, t = NOW - 90, qty = 5, gross = 300, cut = 15, itemName = "Linen Cloth", char = "A-R" }
     d6.sales[3] = { id = 3, t = NOW - 80, qty = 1, gross = 77, cut = 3, itemID = 999, itemName = "Other", char = "A-R" }
@@ -2074,7 +2074,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
-    A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
+    A.DB.EraseRecords(); eq(AGB_DB.tags.Mats ~= nil, true, "tags survive erase records")
     fresh()
   end
 
@@ -2108,7 +2108,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   do
     local I, W, R = A.Inventory, A.Wallet, A.InventoryRecorder
     fresh()
-    local d4 = AHLEDGER_DB
+    local d4 = AGB_DB
     I.Set(d4, "A-R", "bags", { [100] = 5, [200] = 0, [300] = 2, bad = 3 }, NOW)
     I.Set(d4, "A-R", "bank", { [100] = 20 }, NOW)
     I.Set(d4, "B-R", "bags", { [100] = 7 }, NOW); I.Set(d4, "B-R", "mail", { [100] = 1, [300] = 4 }, NOW)
@@ -2143,7 +2143,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Other" }), "Aldric-Realm", "full name across realms")
     -- net worth series
     fresh()
-    local d5 = AHLEDGER_DB
+    local d5 = AGB_DB
     local u0 = math.floor(NOW / 86400)
     W.Record(d5, "A-R", 1000, (u0 - 2) * 86400); W.Record(d5, "A-R", 1200, (u0 - 1) * 86400); W.Record(d5, "A-R", 1100, u0 * 86400)
     I.RecordWorth(d5, "A-R", 500, (u0 - 1) * 86400); I.RecordWorth(d5, "A-R", 700, u0 * 86400)
@@ -2180,19 +2180,19 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     R.after = function(_, fn) fn() end
     R.state.lastWorthT = 0
     R.ScanBags()
-    eq(AHLEDGER_DB.inv["Hero-Realm"].bags[100], 8, "scan bags writes counts")
-    eq(AHLEDGER_DB.inv["Hero-Realm"].bank, nil, "bank not scanned while closed")
-    R.ScanBank(); eq(AHLEDGER_DB.inv["Hero-Realm"].bank, nil, "bank scan needs the window")
-    R.BankOpened(); eq(AHLEDGER_DB.inv["Hero-Realm"].bank ~= nil, true, "bank scanned when opened")
+    eq(AGB_DB.inv["Hero-Realm"].bags[100], 8, "scan bags writes counts")
+    eq(AGB_DB.inv["Hero-Realm"].bank, nil, "bank not scanned while closed")
+    R.ScanBank(); eq(AGB_DB.inv["Hero-Realm"].bank, nil, "bank scan needs the window")
+    R.BankOpened(); eq(AGB_DB.inv["Hero-Realm"].bank ~= nil, true, "bank scanned when opened")
     R.BankClosed(); eq(R.state.bankOpen, false, "bank closed")
-    R.state.mailOpen = false; R.ScanMail(); eq(AHLEDGER_DB.inv["Hero-Realm"].mail, nil, "mail not scanned while closed")
+    R.state.mailOpen = false; R.ScanMail(); eq(AGB_DB.inv["Hero-Realm"].mail, nil, "mail not scanned while closed")
     local oldInboxN = GetInboxNumItems
     GetInboxNumItems = function() return 1 end
     GetInboxItem = function(i, j) if j == 1 then return "Foo", 100, "tex", 4 end end
-    R.MailOpened(); eq(AHLEDGER_DB.inv["Hero-Realm"].mail[100], 4, "mail attachments counted")
+    R.MailOpened(); eq(AGB_DB.inv["Hero-Realm"].mail[100], 4, "mail attachments counted")
     GetInboxNumItems, GetInboxItem = oldInboxN, nil; R.MailClosed()
-    eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "scan records worth")
-    -- gold waiting in the mailbox (FAL-435): the money of the inbox headers, COD ignored, read again at every inbox update
+    eq(AGB_DB.worth["Hero-Realm"] ~= nil, true, "scan records worth")
+    -- gold waiting in the mailbox (AGB-435): the money of the inbox headers, COD ignored, read again at every inbox update
     do
       local function mailGold(db, char, now) -- the mailbox part of net worth, summed as the title bar does
         local s = 0
@@ -2203,21 +2203,21 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       local box = { { money = 5000 }, { money = 2500, cod = 900 }, { money = 0, cod = 300 } }
       GetInboxNumItems = function() return #box end
       GetInboxHeaderInfo = function(i) return nil, nil, "Someone", "Subject", box[i].money, box[i].cod or 0, 20, 0, false end
-      local hero = function() return AHLEDGER_DB.inv["Hero-Realm"] end
+      local hero = function() return AGB_DB.inv["Hero-Realm"] end
       local stored = function() local m = hero().mailGold; return m and m[math.floor(time() / 86400)] end
       local cash = 100000
-      local function record() W.Record(AHLEDGER_DB, "Hero-Realm", cash, time()) end
+      local function record() W.Record(AGB_DB, "Hero-Realm", cash, time()) end
       R.state.mailOpen = false; R.ScanMail(); eq(hero().mailGold, nil, "mail gold not read while the mailbox is closed")
       eq(select(3, R.CountMail()), 7500, "the inbox gold adds the headers' money, not the COD")
       R.MailOpened()
       eq(stored(), 7500, "opening the mailbox records the inbox gold"); eq(type(hero().mailGold), "table", "inbox gold is kept per day")
       record()
-      local function worth() local pc = W.PerChar(AHLEDGER_DB, "Hero-Realm", time()); return pc[1] end
+      local function worth() local pc = W.PerChar(AGB_DB, "Hero-Realm", time()); return pc[1] end
       eq(worth().mail, 7500, "net worth lists the mailbox gold"); eq(worth().gold, 100000, "cash stays cash")
       local items = worth().items
       eq(worth().value, 100000 + items + 7500, "net worth adds the mailbox gold to cash and items")
-      eq(mailGold(AHLEDGER_DB, "Hero-Realm", time()), 7500, "mailbox gold of one character"); eq(mailGold(AHLEDGER_DB, nil, time()), 7500, "mailbox gold of the account")
-      local ws = W.Series(AHLEDGER_DB, "Hero-Realm", nil, time()); eq(ws[#ws].value, 100000, "the gold curve stays cash")
+      eq(mailGold(AGB_DB, "Hero-Realm", time()), 7500, "mailbox gold of one character"); eq(mailGold(AGB_DB, nil, time()), 7500, "mailbox gold of the account")
+      local ws = W.Series(AGB_DB, "Hero-Realm", nil, time()); eq(ws[#ws].value, 100000, "the gold curve stays cash")
       -- taking the first mail's money: cash up, the inbox update reads the rest, the total does not change
       box[1].money = 0; cash = cash + 5000; record()
       R.state.mailOpen = true; R.ScanMail()
@@ -2225,7 +2225,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       -- taking the rest empties the inbox: the reading is 0 and the net worth is the cash
       box[2].money = 0; cash = cash + 2500; record(); R.ScanMail()
       eq(stored(), 0, "an emptied inbox reads 0"); eq(worth().mail, 0, "no mailbox gold left in net worth"); eq(worth().value, 100000 + items + 7500, "the cash holds what the mail did")
-      eq(mailGold(AHLEDGER_DB, nil, time()), 0, "no mailbox gold to show")
+      eq(mailGold(AGB_DB, nil, time()), 0, "no mailbox gold to show")
       -- the first read after opening, with nothing loaded yet, keeps the last reading; a header that does not read does too
       box[1].money = 4000; R.ScanMail(); eq(stored(), 4000, "new mail gold is recorded")
       box[1].money = 0; local keepN = #box; box[1], box[2], box[3] = nil, nil, nil
@@ -2242,7 +2242,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       R.ScanMail(); eq(stored(), 900, "a secret money keeps the last reading")
       issecretvalue = secret
       -- the series: a day takes the last reading at or before it; taking the gold later leaves the days before as they were
-      local d6, u = AHLEDGER_DB, math.floor(NOW / 86400)
+      local d6, u = AGB_DB, math.floor(NOW / 86400)
       d6.gold["Hero-Realm"] = { [u - 5] = 1000, [u - 4] = 1000, [u - 3] = 1000, [u - 2] = 1000, [u - 1] = 1000, [u] = 1000 }; d6.worth = {}
       d6.inv["Hero-Realm"].mailGold = nil
       local rev = I.Stamp()
@@ -2267,8 +2267,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       A.Query.SetIgnored(d6.settings, "Hero-Realm", true)
       eq(mailGold(d6, nil, NOW), 0, "an ignored character's mailbox is not counted"); A.Query.SetIgnored(d6.settings, "Hero-Realm", false)
       -- a mail scan values the holdings again soon, past the worth throttle
-      AHLEDGER_DB.worth = {}; R.state.lastWorthT = time(); R.ScanMail()
-      eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "a mail scan forces the holdings value")
+      AGB_DB.worth = {}; R.state.lastWorthT = time(); R.ScanMail()
+      eq(AGB_DB.worth["Hero-Realm"] ~= nil, true, "a mail scan forces the holdings value")
       GetInboxHeaderInfo, GetInboxNumItems = oldHeader, oldNum; R.MailClosed()
     end
     C_Container = nil; fresh()
@@ -2281,7 +2281,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(Q2.PerDay(3, nil, NOW - 86400 / 2, NOW), 3, "per day at least one day")
     eq(Q2.PerDay(0, NOW - 86400, nil, NOW), nil, "per day without units"); eq(Q2.PerDay(4, nil, nil, NOW), nil, "per day without start")
     fresh()
-    local d3 = AHLEDGER_DB
+    local d3 = AGB_DB
     d3.sales[1] = { id = 1, t = NOW - 5 * 86400, qty = 10, gross = 1000, cut = 50, itemID = 100, itemName = "Foo", char = "A-R" }
     local rows = Q2.Items(d3, "30d", nil, NOW, nil, "net", false)
     eq(math.abs(rows[1].perDay - 10 / 30) < 1e-9, true, "items per day 30d")
@@ -2317,7 +2317,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(A.Tooltip.HintText(h)[1].text:find("Post near", 1, true) ~= nil, true, "hint text")
     -- through the db: postings and sales of the item in the last 90 days
     fresh()
-    local d2 = AHLEDGER_DB
+    local d2 = AGB_DB
     d2.postings[1] = { id = 1, itemID = 100, itemName = "Foo", t = NOW - 7200, unit = 100, qty = 2, state = "sold", char = "A-R" }
     d2.sales[1] = { id = 1, t = NOW - 3600, qty = 2, gross = 220, itemID = 100, itemName = "Foo", postingId = 1, char = "A-R" }
     local hh = A.ItemStats.Hint(d2, { itemID = 100, name = "Foo" }, NOW)
@@ -2406,7 +2406,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, false, "config repairs last trades")
 
   -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
-  fresh(); db = AHLEDGER_DB; IS.Invalidate()
+  fresh(); db = AGB_DB; IS.Invalidate()
   db.sales[1] = { id = 1, t = NOW - 50 * 86400, qty = 1, gross = 999, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
   db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 2, gross = 300, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
   db.sales[3] = { id = 3, t = NOW - 60, qty = 1, gross = 5, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
@@ -2445,7 +2445,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   end
 
   -- ignored characters
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   db.sales[1] = { id = 1, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
   db.sales[2] = { id = 2, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
   eq(#Q.Filter(db.sales, "all", nil, NOW), 2, "no ignored chars")
@@ -2461,11 +2461,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   -- erase keeps settings and candles
   db.settings.modules = { minimap = false }; db.candles["100"] = { [1] = { n = 1 } }
   A.DB.EraseRecords()
-  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.modules.minimap, false, "erase keeps settings")
-  eq(AHLEDGER_DB.candles["100"] ~= nil, true, "erase keeps candles")
+  eq(#AGB_DB.sales, 0, "erase records"); eq(AGB_DB.settings.modules.minimap, false, "erase keeps settings")
+  eq(AGB_DB.candles["100"] ~= nil, true, "erase keeps candles")
 
   -- recorder switch
-  AHLEDGER_DB.settings.recordPrices = false
+  AGB_DB.settings.recordPrices = false
   local before = A.Prices.state.passes
   A.Prices.Run()
   eq(A.Prices.state.running, false, "recorder off does not start a pass"); eq(A.Prices.state.passes, before, "recorder off no pass")
@@ -2480,16 +2480,16 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   sale(1000, 50, 0, NOW - 2 * D); sale(400, 20, 0, NOW - 9 * D); sale(200, 10, 0, NOW - 20 * D)
   local R = Q.PrevRange("7d", NOW)
   eq(R.start, NOW - 14 * D, "prev range start"); eq(R.stop, NOW - 7 * D, "prev range stop"); eq(Q.PrevRange("all", NOW), nil, "no prev for all")
-  eq(#Q.Filter(AHLEDGER_DB.sales, R, nil, NOW), 1, "filter by window")
-  local ch = A.DeskData.Tiles(AHLEDGER_DB, "7d", nil, NOW).range
+  eq(#Q.Filter(AGB_DB.sales, R, nil, NOW), 1, "filter by window")
+  local ch = A.DeskData.Tiles(AGB_DB, "7d", nil, NOW).range
   eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(ch.pct, nil, "no pct against a previous net under 1 gold")
-  eq(A.DeskData.Tiles(AHLEDGER_DB, "all", nil, NOW).range.prev, nil, "net all has no prev")
-  eq(A.DeskData.Tiles(AHLEDGER_DB, "90d", nil, NOW).range.pct, nil, "empty prev gives no pct")
-  eq(A.DeskData.Tiles(AHLEDGER_DB, "7d", "B-R", NOW).range.net, 0, "net other char")
-  eq(#Q.Scoped(AHLEDGER_DB, "B-R", NOW).sales, 0, "scoped char"); eq(#Q.Scoped(AHLEDGER_DB, nil, NOW).sales, 3, "scoped all")
+  eq(A.DeskData.Tiles(AGB_DB, "all", nil, NOW).range.prev, nil, "net all has no prev")
+  eq(A.DeskData.Tiles(AGB_DB, "90d", nil, NOW).range.pct, nil, "empty prev gives no pct")
+  eq(A.DeskData.Tiles(AGB_DB, "7d", "B-R", NOW).range.net, 0, "net other char")
+  eq(#Q.Scoped(AGB_DB, "B-R", NOW).sales, 0, "scoped char"); eq(#Q.Scoped(AGB_DB, nil, NOW).sales, 3, "scoped all")
   -- open listings: duration 1/2/3 = 2/8/24 h on Forever
   local function open(id, dur, ageH, unit, qty, remaining, state)
-    AHLEDGER_DB.postings[id] = { id = id, itemName = "P" .. id, qty = qty, remaining = remaining, unit = unit, duration = dur,
+    AGB_DB.postings[id] = { id = id, itemName = "P" .. id, qty = qty, remaining = remaining, unit = unit, duration = dur,
       deposit = 0, state = state or "open", t = NOW - ageH * 3600, char = "A-R", house = "Realm-Alliance" }
   end
   open(201, 2, 7.5, 100, 5, 3)        -- 30 min left: counts, expires soon
@@ -2497,10 +2497,10 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   open(203, 3, 1, 50, 2, 2)           -- 23 h left
   open(204, 2, 1, 7, 1, 1, "sold")    -- not open
   open(205, 3, 23, 10, 1, 1)         -- 1 h left: soon
-  local L = Q.OpenListings(AHLEDGER_DB, NOW)
+  local L = Q.OpenListings(AGB_DB, NOW)
   eq(L.count, 3, "open count"); eq(L.gold, 300 + 100 + 10, "open gold uses remaining"); eq(L.qty, 6, "open qty")
   eq(L.soon, 2, "expire within 2h"); eq(L.overdue, 1, "overdue not listed")
-  eq(Q.OpenListings(AHLEDGER_DB, NOW, "B-R").count, 0, "open listings char filter")
+  eq(Q.OpenListings(AGB_DB, NOW, "B-R").count, 0, "open listings char filter")
   eq(Q.DURATION_HOURS[1], 2, "2h"); eq(Q.DURATION_HOURS[2], 8, "8h"); eq(Q.DURATION_HOURS[3], 24, "24h")
 end
 
@@ -2531,7 +2531,7 @@ do -- movers, settings migration
     eq(M.ComputeValue({}, nil, nil, now, day0).value, nil, "nothing known, no value")
     eq(M.ComputeValue({ h(1, 100), h(2, 100), h(3, 100) }, nil, 50, now, day0).source, "current", "days outside the window do not count")
     eq(M.ComputeValue({ h(98, 100), h(99, 100), h(100, 100) }, nil, nil, now, day0).volatility, 0, "flat prices have zero volatility")
-    -- a price step (FAL-645): the latest 3+ priced days all more than 40% from the 14-day median, on one side, are the
+    -- a price step (AGB-645): the latest 3+ priced days all more than 40% from the 14-day median, on one side, are the
     -- value; a one- or two-day spike and noise are not, nor a step down on a market of under 5 listed a day
     local function series(...) local s = { ... } local out = {} for i, p in ipairs(s) do out[i] = h(100 - #s + i, p, 20) end return out end
     local function listedLast(hist, n) for i = #hist - 2, #hist do hist[i].available = n end return hist end
@@ -2588,8 +2588,8 @@ do -- movers, settings migration
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
-  AHLEDGER_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
-  eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
+  AGB_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
+  eq(AGB_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 
 do -- skins: theme lookup and the settings.skin migration
@@ -2628,12 +2628,12 @@ do -- skins: theme lookup and the settings.skin migration
   eq(E.Loaded(), false, "EllesmereUI absent: not loaded"); eq(E.FontPath(), nil, "EllesmereUI absent: the game font")
   eq(E.SkinName("ellesmere"), "stone", "EllesmereUI absent: a saved EllesmereUI skin draws as the default")
   eq(E.SkinName("terminal"), "terminal", "EllesmereUI absent: other skins draw as saved"); eq(E.SkinName(nil), nil, "no saved skin")
-  fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
+  fresh(); eq(AGB_DB.settings.skin, "stone", "fresh DB defaults to stone")
 end
 
 do -- Stats: money, listings, losses, records and patterns on synthetic records
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local function at(day, hour, min) return os.time({ year = 2027, month = 1, day = day, hour = hour, min = min or 0 }) end
   local function post(id, t, qty, unit, deposit, name, char)
     db.postings[id] = { id = id, t = t, qty = qty, unit = unit, deposit = deposit, itemName = name, char = char, state = "sold", remaining = 0 }
@@ -2693,7 +2693,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(R.busiestDay.date, os.date("%Y-%m-%d", at(12, 12)), "stats most active day"); eq(R.busiestDay.events, 6, "stats most active day events")
   eq(R.streak, 3, "stats longest sale streak"); eq(R.streakEnd, os.date("%Y-%m-%d", at(12, 12)), "stats streak end")
   eq(R.distinctItems, 3, "stats distinct items"); eq(R.activeChars, 2, "stats characters active")
-  -- FAL-628: By item lists every item with a record (an expired-only item too), so its count is the table's, not the traded one
+  -- AGB-628: By item lists every item with a record (an expired-only item too), so its count is the table's, not the traded one
   eq(R.itemRows, #A.Query.Items(db, "all", nil, NOW, nil), "stats item rows are By item's rows")
   eq(R.itemRows > R.distinctItems, true, "an item that only expired is a row of By item but not a traded item")
   eq((A.Stats.Headline("items", st)), tostring(R.itemRows), "the items headline counts the table's rows")
@@ -2746,7 +2746,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
     for _, d in ipairs(A.Wallet.PerChar(g, nil, time())) do sum = sum + d.value end
     eq(sum >= 42000, true, "net worth covers both characters")
     local t2, c2 = head("chars"); eq(t2, A.Util.CoinsShort(sum), "characters headline is the net worth total"); eq(c2, "gold", "characters headline colour")
-    -- FAL-628: the headline follows the character picked, as the pane does
+    -- AGB-628: the headline follows the character picked, as the pane does
     eq((A.Stats.Headline("chars", st, "Beta-R")), A.Util.CoinsShort(A.Wallet.PerChar(g, "Beta-R", time())[1].value), "characters headline follows the character filter")
     eq(A.Stats.Shows("chars", { empty = true }), true, "Characters shows its net worth in an empty range")
   end
@@ -2769,7 +2769,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(csv:find("Top deposits lost,Linen,70", 1, true) ~= nil, true, "stats csv top deposits row")
 
   fresh()
-  local none = A.Stats.Compute(AHLEDGER_DB, "all", nil, NOW, nil)
+  local none = A.Stats.Compute(AGB_DB, "all", nil, NOW, nil)
   eq(none.empty, true, "stats empty db"); eq(none.money.avgNetPerDay, nil, "stats empty avg"); eq(none.records.streak, 0, "stats empty streak")
   eq(none.listings.saleRate, nil, "stats empty sale rate"); eq(#none.chars, 0, "stats empty chars")
   eq((A.Stats.Headline("listings", none)), "-", "empty listings headline"); eq((A.Stats.Headline("timing", none)), "-", "empty timing headline")
@@ -2796,7 +2796,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
     eq(SE.SectionKey("goblinomics"), "market", "a stored Goblinomics section goes to Prices and deals in either mode")
-    -- FAL-623: Tooltips is a group of its own after Prices and deals, with one tab, Tooltip Editor
+    -- AGB-623: Tooltips is a group of its own after Prices and deals, with one tab, Tooltip Editor
     do
       local keys = {}
       for _, d in ipairs(SE.SECTIONS) do keys[#keys + 1] = d.key end
@@ -2842,7 +2842,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     for _, m in ipairs(A.Modules.LIST) do eq(onCard[m.key], true, "module " .. m.key .. " has a card") end
   end
-  do -- ## FAL-605: the groups -> tabs model
+  do -- ## AGB-605: the groups -> tabs model
     for _, d in ipairs(SE.SECTIONS) do
       local inTab = {}
       for _, t in ipairs(d.tabs or {}) do
@@ -2904,15 +2904,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(old.settingsExpand, nil, "migration drops the gone Expand less common settings switch"); eq(old.skin, "stone", "and keeps the rest")
 
   fresh()
-  local st = AHLEDGER_DB.settings
+  local st = AGB_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "market"; st.settingsGoblinTab = "vendor"
-  AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
+  AGB_DB.sales[1] = { id = 1 }; AGB_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
-  eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
+  eq(same, AGB_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
   eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip == nil or next(st.tooltip) == "linesV" and st.tooltip.linesV == A.DB.TOOLTIP_LINES_V, true, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
@@ -2921,7 +2921,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "market", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
-  eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
+  eq(#AGB_DB.sales, 1, "reset keeps records"); eq(AGB_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
   SE.Reset(st, true)
   eq(st.ignoredChars, nil, "reset everything clears ignored characters")
@@ -2930,7 +2930,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     "reset everything clears the markers and mode")
   eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
   eq(st.settingsSection == "market" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
-  eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
+  eq(#AGB_DB.sales, 1, "reset everything keeps records")
 
   -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
   -- Cleared, kept exactly when it is in Kept, and no line stands for nothing
@@ -2961,45 +2961,45 @@ do -- settings logic: scale, text size, sections, reset, key strings
   -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
   -- the records, the shared data settings or the safety slot
   fresh()
-  AHLEDGER_DB.sales[1] = { id = 1 }
+  AGB_DB.sales[1] = { id = 1 }
   local migrationCopy = { t = 1, reason = "before migration", counts = { total = 1 }, keepUntil = time() + 86400, data = {} }
-  AHLEDGER_BAK = { safety = migrationCopy }
-  st = AHLEDGER_DB.settings
+  AGB_BAK = { safety = migrationCopy }
+  st = AGB_DB.settings
   st.skin = "terminal"; st.goblinomics = true; st.candleDays = 90; st.candleWeeks = 40; st.archiveMonths = 6
   SE.ResetNow(false)
-  eq(AHLEDGER_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
+  eq(AGB_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
   eq(st.skin == "stone" and st.goblinomics == true, true, "reset settings: skin back, mode kept")
   eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset settings keeps the shared data settings")
   eq(SE.UndoInfo().profile, "Default", "the undo copy names the profile")
-  AHLEDGER_DB.sales[2] = { id = 2 } -- a sale made after the reset
+  AGB_DB.sales[2] = { id = 2 } -- a sale made after the reset
   A.DB.Init() -- a /reload: the undo copy is saved with the db
   eq(SE.UndoInfo() ~= nil, true, "the undo copy survives a reload")
   eq(SE.UndoReset(), true, "restore works")
-  eq(AHLEDGER_DB.settings, st, "restore refills the same settings table")
+  eq(AGB_DB.settings, st, "restore refills the same settings table")
   eq(st.skin == "terminal" and st.goblinomics == true, true, "restore brings the skin back")
-  eq(#AHLEDGER_DB.sales, 2, "restore keeps the sale made after the reset")
+  eq(#AGB_DB.sales, 2, "restore keeps the sale made after the reset")
   eq(SE.UndoInfo(), nil, "restore uses the copy up")
-  eq(AHLEDGER_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
+  eq(AGB_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
   st.setupDone = true
   SE.ResetNow(true)
-  eq(AHLEDGER_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
+  eq(AGB_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
   eq(st.goblinomics == nil and st.setupDone == nil, true, "reset everything clears the mode and setup done")
   eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset everything keeps the shared data settings")
   A.DB.Safety("test copy")
-  eq(AHLEDGER_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
-  AHLEDGER_BAK.safety = migrationCopy
+  eq(AGB_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
+  AGB_BAK.safety = migrationCopy
   -- another profile active: restore is refused and nothing changes
   eq(A.Profiles.Create("Other", "blank"), true, "a second profile")
   eq(A.Profiles.Switch("Other"), true, "switch profile")
   local ok, why = SE.UndoReset()
   eq(ok, nil, "restore is refused on another profile"); eq(why:find("Default", 1, true) ~= nil, true, "the refusal names the profile")
-  eq(AHLEDGER_DB.settings.goblinomics == nil and AHLEDGER_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
+  eq(AGB_DB.settings.goblinomics == nil and AGB_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
   eq(A.Profiles.Switch("Default"), true, "switch back")
-  eq(AHLEDGER_DB.profiles.Other ~= nil and AHLEDGER_DB.settings.goblinomics == nil, true, "the other profile is still stored, Default still reset")
+  eq(AGB_DB.profiles.Other ~= nil and AGB_DB.settings.goblinomics == nil, true, "the other profile is still stored, Default still reset")
   eq(SE.UndoReset(), true, "restore on the profile that was reset")
-  eq(AHLEDGER_DB.settings.goblinomics == true and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the mode and setup done back")
+  eq(AGB_DB.settings.goblinomics == true and AGB_DB.settings.setupDone == true, true, "restore brings the mode and setup done back")
 
-  -- a page's own reset (the footer's Reset <page>, FAL-299), on every page: it clears exactly that page's SE.WHERE keys
+  -- a page's own reset (the footer's Reset <page>, AGB-299), on every page: it clears exactly that page's SE.WHERE keys
   -- less what Reset settings keeps, leaves every other setting (what you made, the mode, the shared data settings,
   -- the other pages) as it was, stores the undo copy, and Restore brings the page back
   local function dcopy(v)
@@ -3027,7 +3027,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     eq(table.concat(keys, ","), table.concat(want, ","), "Reset " .. d.key .. ": its own keys less the kept ones")
     if #keys > 0 then pagesWithKeys = pagesWithKeys + 1 end
     fresh()
-    st = AHLEDGER_DB.settings
+    st = AGB_DB.settings
     local def = dcopy(st)
     st.watchGroups = { { name = "Herbs", items = { [2447] = true } } }
     st.ignoredChars = { ["Alt-Realm"] = true }
@@ -3100,7 +3100,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.KeyString("LSHIFT", true, false, false), nil, "bare modifier waits"); eq(SE.KeyString("RCTRL", false, true, false), nil, "bare right ctrl waits")
   eq(SE.KeyString("", false, false, false), nil, "empty key"); eq(SE.KeyString(nil, false, false, false), nil, "nil key")
   eq(SE.KeyString("ALT", false, false, true), nil, "bare alt waits")
-  eq(SE.ACTION, "FAL_TOGGLE", "binding action name")
+  eq(SE.ACTION, "AGB_TOGGLE", "binding action name")
 end
 
 do -- Sniper engine
@@ -3128,7 +3128,7 @@ do -- Sniper engine
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
     close(); fresh(); calls = {}; throttledNow = false; rows = {}
-    AHLEDGER_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
+    AGB_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
   end
 
@@ -3145,7 +3145,7 @@ do -- Sniper engine
   eq(SN.Add(100), true, "add default")
   eq(SN.List()[1].pct, 0.7, "default pct 0.7")
   eq(SN.Threshold(100), 700, "pct threshold")
-  AHLEDGER_DB.settings.sniperDefaultPct = 0.5
+  AGB_DB.settings.sniperDefaultPct = 0.5
   eq(SN.Add(200), true, "add 2"); eq(SN.Threshold(200), 2500, "setting default pct")
   eq(SN.Add(300, { mode = "max", max = 150 }), true, "add max")
   eq(SN.Threshold(300), 150, "max threshold")
@@ -3216,7 +3216,7 @@ do -- Sniper engine
   eq(SN.Start({ 555 }), true, "start only unpriced")
   ok, why = SN.Step(); eq(ok, false, "nothing to search"); eq(why, "done", "finished without search"); eq(#calls, 1, "no extra search")
 
-  -- ignored items (FAL-294) leave the snipe list, the scan and the hits (the entry stays stored)
+  -- ignored items (AGB-294) leave the snipe list, the scan and the hits (the entry stays stored)
   reset(); open()
   SN.Add(100); SN.Add(200)
   local dbi = A.DB.Get()
@@ -3225,7 +3225,7 @@ do -- Sniper engine
   eq(#dbi.sniper, 2, "the entry stays stored")
   A.IgnoredItems.Set(dbi, 300, true, NOW)
   ok, why = SN.Add(300)
-  eq(ok == false and why:find("/fal unignore", 1, true) ~= nil, true, "can't add an ignored item; says how to bring it back")
+  eq(ok == false and why:find("/agb unignore", 1, true) ~= nil, true, "can't add an ignored item; says how to bring it back")
   eq(#dbi.sniper, 2, "the ignored addition didn't change the list")
   A.IgnoredItems.Set(dbi, 300, false)
   eq(SN.Start({ 200, 100 }), true, "start with an ignored item queued")
@@ -3350,15 +3350,15 @@ do -- Sniper engine
   ok = SN.Buy(chit, 1); eq(ok, false, "missing API handled"); eq(SN.Pending(), nil, "nothing pending")
   C_AuctionHouse.StartCommoditiesPurchase = sp
   -- the ledger is not written by the sniper
-  eq(#AHLEDGER_DB.purchases, 0, "no purchase recorded by the sniper")
+  eq(#AGB_DB.purchases, 0, "no purchase recorded by the sniper")
 
   -- seeds
   reset(); open()
-  AHLEDGER_DB.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "100", "gr:200:5", "n:Some Name" } }, { id = "g2", name = "G2", items = { "p:9", "100", 300 } } }
+  AGB_DB.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "100", "gr:200:5", "n:Some Name" } }, { id = "g2", name = "G2", items = { "p:9", "100", 300 } } }
   local wl = SN.FromWatchlist()
   eq(#wl, 3, "watchlist: items and gear kept, dupes/names/pets dropped"); eq(wl[1], 100, "wl 1"); eq(wl[2], 200, "wl 2"); eq(wl[3], 300, "wl 3")
-  AHLEDGER_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
-  AHLEDGER_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
+  AGB_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
+  AGB_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
 
   -- garbage into Start and the events
   reset(); open()
@@ -3504,31 +3504,31 @@ dofile("tests/char_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/surname_realm_key.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
-  local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="FAL_TOGGLE" header="FAL" category="ADDONS">FAL_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
-  eq(x:find('<Binding name="CLICK FALDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
+  local x = io.open("AuctionatorGoblin/Bindings.xml"):read("*a")
+  eq(x:find('<Binding name="AGB_TOGGLE" header="AGB" category="ADDONS">AGB_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
+  eq(x:find('<Binding name="CLICK AGBDEButton:LeftButton" category="ADDONS"></Binding>', 1, true) ~= nil, true,
     "bindings.xml has Disenchant next click the helper's secure button (no Lua body: a body cannot press it)")
-  local win = io.open("ForeverAuctionatorLedger/Source/UI/Window.lua"):read("*a")
-  eq(win:find("\nfunction FAL_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
-  local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
+  local win = io.open("AuctionatorGoblin/Source/UI/Window.lua"):read("*a")
+  eq(win:find("\nfunction AGB_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
+  local toc = io.open("AuctionatorGoblin/AuctionatorGoblin.toc"):read("*a")
   eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
-  -- FAL-490: one binding per helper window, named after its key, toggling it through a global Helpers.lua defines
-  local helpers = io.open("ForeverAuctionatorLedger/Source/UI/Helpers.lua"):read("*a")
-  eq(helpers:find("\nfunction FAL_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
+  -- AGB-490: one binding per helper window, named after its key, toggling it through a global Helpers.lua defines
+  local helpers = io.open("AuctionatorGoblin/Source/UI/Helpers.lua"):read("*a")
+  eq(helpers:find("\nfunction AGB_ToggleHelper(key)", 1, true) ~= nil, true, "helper toggle global is defined")
   local n = 0
-  for name, key in x:gmatch('<Binding name="FAL_HELPER_(%u+)" category="ADDONS">FAL_ToggleHelper%("(%l+)"%)</Binding>') do
+  for name, key in x:gmatch('<Binding name="AGB_HELPER_(%u+)" category="ADDONS">AGB_ToggleHelper%("(%l+)"%)</Binding>') do
     n = n + 1
     eq(name, key:upper(), "helper binding " .. name .. " toggles its own helper")
   end
-  eq(n >= 1 and x:find('FAL_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
+  eq(n >= 1 and x:find('AGB_ToggleHelper("disenchanting")', 1, true) ~= nil, true, "bindings.xml toggles the Disenchanting window")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
   local defined, ok = {}, true
-  for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+  for line in io.lines("AuctionatorGoblin/AuctionatorGoblin.toc") do
     local path = line:match("^(Source/.-%.lua)%s*$")
     if path then
-      local src = io.open("ForeverAuctionatorLedger/" .. path):read("*a")
+      local src = io.open("AuctionatorGoblin/" .. path):read("*a")
       for mod in src:gmatch("\nlocal %w+ = A%.(%u%w*)%s*\n") do
         if not defined[mod] and mod ~= "UI" then ok = false; print("  load order: " .. path .. " uses A." .. mod .. " before it is defined") end
       end
@@ -3559,9 +3559,9 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   fresh()
   A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 2 Silver, 15 Copper")
   A.Events.Dispatch("CHAT_MSG_MONEY", "Your share of the loot is 40 Copper.")
-  eq(#AHLEDGER_DB.other, 2, "two loot records")
-  eq(AHLEDGER_DB.other[1].kind, "loot", "loot kind"); eq(AHLEDGER_DB.other[1].amount, 215, "loot recorded")
-  eq(AHLEDGER_DB.other[2].source, "group share", "split source")
+  eq(#AGB_DB.other, 2, "two loot records")
+  eq(AGB_DB.other[1].kind, "loot", "loot kind"); eq(AGB_DB.other[1].amount, 215, "loot recorded")
+  eq(AGB_DB.other[2].source, "group share", "split source")
   local lt = O.NewLootTracker()
   eq(lt:Chat(215, false, "Wolf", 100) ~= nil, true, "tracker chat records")
   lt:Slot(215, "Wolf", 100.2)
@@ -3573,7 +3573,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   lt:Slot(50, "Wolf", 300)
   eq(lt:Chat(50, false, "Wolf", 300.5) ~= nil, true, "chat after slot records")
   eq(#lt:Flush(310), 0, "slot dropped when chat arrived after it")
-  -- in a group the slot shows the corpse's whole coin and the line the player's share: only the share books (FAL-379)
+  -- in a group the slot shows the corpse's whole coin and the line the player's share: only the share books (AGB-379)
   lt:Slot(600, "Wolf", 400)
   eq(lt:Chat(120, true, "Wolf", 400.3).amount, 120, "group share recorded")
   eq(#lt:Flush(410), 0, "the slot's whole coin is not booked beside the share")
@@ -3603,7 +3603,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(qt:Money(700, 401), nil, "money after turn-in is a duplicate")
   fresh()
   A.Events.Dispatch("QUEST_TURNED_IN", 12, 100, 4500)
-  eq(AHLEDGER_DB.other[1].kind, "quest", "recorder quest"); eq(AHLEDGER_DB.other[1].amount, 4500, "recorder quest amount")
+  eq(AGB_DB.other[1].kind, "quest", "recorder quest"); eq(AGB_DB.other[1].amount, 4500, "recorder quest amount")
 
   -- mail: money, COD, AH mail skipped, sending, dedupe
   local m = { sender = "Tharok", subject = "Herbs", money = 50000, cod = 0 }
@@ -3636,43 +3636,43 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   OG.InstallHooks()
   eq(#OG.hooked, 4, "four mail hooks installed")
   hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1)
-  eq(#AHLEDGER_DB.other, 1, "taking twice records once")
+  eq(#AGB_DB.other, 1, "taking twice records once")
   inbox[1] = { subject = "Auction successful: Silk Cloth (17)", money = 5000, daysLeft = 20 }
   hooks.TakeInboxMoney(1)
-  eq(#AHLEDGER_DB.other, 1, "AH mail not recorded by the other recorder")
+  eq(#AGB_DB.other, 1, "AH mail not recorded by the other recorder")
   inbox[1] = { subject = "Outbid on Silk Cloth", money = 7000, daysLeft = 20 }
   hooks.TakeInboxMoney(1)
-  eq(#AHLEDGER_DB.other, 1, "an outbid refund taken from the mailbox is not mail income")
+  eq(#AGB_DB.other, 1, "an outbid refund taken from the mailbox is not mail income")
   inbox[1] = { subject = "Pay up", money = 0, cod = 400, daysLeft = 20 }
   hooks.TakeInboxItem(1); hooks.AutoLootMailItem(1)
-  eq(#AHLEDGER_DB.other, 2, "cod recorded once across openers"); eq(AHLEDGER_DB.other[2].amount, -400, "cod amount")
+  eq(#AGB_DB.other, 2, "cod recorded once across openers"); eq(AGB_DB.other[2].amount, -400, "cod amount")
   function GetSendMailMoney() return 1000 end
   function GetSendMailCOD() return 0 end
   function GetSendMailPrice() return 30 end
   hooks.SendMail("Bob", "gold"); hooks.SendMail("Bob", "gold")
-  eq(#AHLEDGER_DB.other, 4, "send records gold and postage once")
+  eq(#AGB_DB.other, 4, "send records gold and postage once")
   A.Events.Dispatch("MAIL_FAILED")
-  eq(#AHLEDGER_DB.other, 2, "failed send retracts its records")
-  -- FAL-329: a take the server has to refuse books nothing, and the retry that gets through books once
+  eq(#AGB_DB.other, 2, "failed send retracts its records")
+  -- AGB-329: a take the server has to refuse books nothing, and the retry that gets through books once
   local rawMoney, cap = GetMoney, A.MailHelper.GoldCap()
   GetMoney = function() return cap - 100 end
   inbox[1] = { subject = "Tip", money = 200, daysLeft = 19 }
   hooks.TakeInboxMoney(1); hooks.AutoLootMailItem(1)
-  eq(#AHLEDGER_DB.other, 2, "gold cap: a take past the cap books nothing")
+  eq(#AGB_DB.other, 2, "gold cap: a take past the cap books nothing")
   GetMoney = function() return cap - 300 end
   hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1)
-  eq(#AHLEDGER_DB.other, 3, "gold cap: the retry with room books once"); eq(AHLEDGER_DB.other[3].amount, 200, "gold cap: its gold")
+  eq(#AGB_DB.other, 3, "gold cap: the retry with room books once"); eq(AGB_DB.other[3].amount, 200, "gold cap: its gold")
   GetMoney = function() return cap - 200 end
   inbox[1] = { subject = "Tip again", money = 200, daysLeft = 18 }
   hooks.TakeInboxMoney(1)
-  eq(#AHLEDGER_DB.other, 4, "gold cap: gold that fills the wallet to the cap exactly books")
+  eq(#AGB_DB.other, 4, "gold cap: gold that fills the wallet to the cap exactly books")
   GetMoney = function() return 300 end
   inbox[1] = { subject = "Dues", money = 0, cod = 400, daysLeft = 17 }
   hooks.TakeInboxItem(1)
-  eq(#AHLEDGER_DB.other, 4, "a C.O.D. above the money on hand books nothing")
+  eq(#AGB_DB.other, 4, "a C.O.D. above the money on hand books nothing")
   GetMoney = function() return 400 end
   hooks.TakeInboxItem(1)
-  eq(#AHLEDGER_DB.other, 5, "the C.O.D. books once it can be paid"); eq(AHLEDGER_DB.other[5].amount, -400, "C.O.D. amount")
+  eq(#AGB_DB.other, 5, "the C.O.D. books once it can be paid"); eq(AGB_DB.other[5].amount, -400, "C.O.D. amount")
   GetMoney = rawMoney
   GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, GetInboxHeaderInfo, GetInboxInvoiceInfo, hooksecurefunc = nil, nil, nil, nil, nil, nil
   TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail = nil, nil, nil, nil
@@ -3699,7 +3699,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   A.Events.Dispatch("TRADE_CLOSED")
   A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
   A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
-  eq(#AHLEDGER_DB.other, 1, "trade recorded once"); eq(AHLEDGER_DB.other[1].amount, 7000, "trade amount")
+  eq(#AGB_DB.other, 1, "trade recorded once"); eq(AGB_DB.other[1].amount, 7000, "trade amount")
 
   -- vendors: sells, buys, buybacks, repairs, unattributed gold, window handling
   local vt = O.NewVendorTracker()
@@ -3770,12 +3770,12 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   OG.InstallHooks()
   local function pm(delta) money = money + delta; A.Events.Dispatch("PLAYER_MONEY") end
   A.Events.Dispatch("PLAYER_LOGIN")
-  local function last() return AHLEDGER_DB.other[#AHLEDGER_DB.other] end
+  local function last() return AGB_DB.other[#AGB_DB.other] end
   rh.UseContainerItem(0, 1); pm(25)
-  eq(#AHLEDGER_DB.other, 0, "no vendor record without a merchant window")
+  eq(#AGB_DB.other, 0, "no vendor record without a merchant window")
   A.Events.Dispatch("MERCHANT_SHOW"); T = 501
   rh.UseContainerItem(0, 1); rh.UseContainerItem(0, 1); pm(25)
-  eq(#AHLEDGER_DB.other, 1, "sell records once even when hooked twice")
+  eq(#AGB_DB.other, 1, "sell records once even when hooked twice")
   eq(last().kind, "vendor", "sell kind"); eq(last().amount, 25, "sell amount"); eq(last().source, "Linen Cloth \195\151 5", "sell source")
   eq(last().itemID, 2589, "sell keeps the item id from the bag link"); eq(last().itemCount, 5, "sell keeps the stack count")
   T = 502; rh.BuyMerchantItem(3, 5); pm(-100)
@@ -3799,18 +3799,18 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   T = 508; InRepairMode = function() return true end
   rh.UseContainerItem(0, 2); pm(-50)
   eq(last().source, "Repair", "per-item repair"); InRepairMode = function() return false end
-  local nVendor = #AHLEDGER_DB.other
+  local nVendor = #AGB_DB.other
   A.Events.Dispatch("MERCHANT_CLOSED"); T = 520
   pm(-9)
-  eq(#AHLEDGER_DB.other, nVendor, "money after the window closes is not vendor gold")
+  eq(#AGB_DB.other, nVendor, "money after the window closes is not vendor gold")
   T = 530; rh.TakeTaxiNode(7); pm(-600)
   eq(last().kind, "taxi", "taxi recorded"); eq(last().amount, -600, "taxi amount"); eq(last().source, "Thorium Point, Searing Gorge", "taxi source")
   T = 540; rh.TakeTaxiNode(7); T = 560; pm(-600)
-  eq(last().kind, "taxi", "late drop is not matched again"); eq(#AHLEDGER_DB.other, nVendor + 1, "unconfirmed flight records nothing")
+  eq(last().kind, "taxi", "late drop is not matched again"); eq(#AGB_DB.other, nVendor + 1, "unconfirmed flight records nothing")
   T = 570; rh.BuyTrainerService(2); pm(-100)
   eq(last().kind, "trainer", "trainer recorded"); eq(last().amount, -100, "trainer amount"); eq(last().source, "Apprentice Cooking", "trainer source")
   T = 580; rh.BuyTrainerService(2); pm(-250)
-  eq(last().kind, "trainer", "unmatched drop is not the training"); eq(#AHLEDGER_DB.other, nVendor + 2, "no extra record for an unrelated drop")
+  eq(last().kind, "trainer", "unmatched drop is not the training"); eq(#AGB_DB.other, nVendor + 2, "no extra record for an unrelated drop")
   GetTime, GetMoney, hooksecurefunc = nil, nil, nil
   GetContainerItemInfo, GetItemInfo, GetMerchantItemInfo, GetBuybackItemInfo, GetRepairAllCost, InRepairMode = nil, nil, nil, nil, nil, nil
   GetMerchantItemID, GetItemInfoInstant, GetBuybackItemLink = nil, nil, nil
@@ -3820,7 +3820,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
 
   -- queries, totals, csv, archive, erase
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local function rec(kind, amount, ago, char, source)
     OG.Add({ kind = kind, amount = amount, t = NOW - ago, char = char or "Hero-Realm", source = source or "s" })
   end
@@ -3841,7 +3841,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   eq(A.Archive.Counts(db).other, 1, "archive counts other")
   eq(A.Archive.Restore(db).other, 1, "restore other"); eq(#db.other, 4, "restored")
   A.DB.EraseRecords()
-  eq(#AHLEDGER_DB.other, 0, "erase clears other records")
+  eq(#AGB_DB.other, 0, "erase clears other records")
   local ms = { activityView = "junk" }; A.DB.MigrateSettings(ms); eq(ms.activityView, nil, "bad activityView reset")
   ms = { activityView = "other" }; A.DB.MigrateSettings(ms); eq(ms.activityView, "other", "activityView other kept")
   ms = { bagsChar = "X-Y" }; A.DB.MigrateSettings(ms); eq(ms.bagsChar, nil, "a saved bagsChar is cleared")
@@ -3851,7 +3851,7 @@ end
 do -- gold flow by source (AHL-41)
   local O, OG = A.Other, A.OtherGold
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local GF = A.StatsMore.GoldFlow
   local e0 = GF(db, "all", nil, NOW)
   eq(#e0.rows, 1 + #O.KINDS, "goldflow empty keeps one row per source"); eq(e0.total.inn, 0, "goldflow empty total in")
@@ -3882,12 +3882,12 @@ do -- gold flow by source (AHL-41)
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
-  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, FAL = true, SLASH_FALEDGER1 = true,
-    FAL_ToggleWindow = true, FAL_ToggleHelper = true, FAL_SnipeScan = true, FAL_SnipeBuy = true,
-    FAL_MassBuy = true,
-    BINDING_HEADER_FAL = true, BINDING_NAME_FAL_TOGGLE = true,
-    BINDING_NAME_FAL_SNIPE_SCAN = true, BINDING_NAME_FAL_SNIPE_BUY = true, BINDING_NAME_FAL_MASS_BUY = true,
-    BINDING_NAME_FAL_HELPER_DISENCHANTING = true, BINDING_NAME_FAL_HELPER_SERVICES = true }
+  local allowed = { AGB_DB = true, AGB_META = true, AGB_BAK = true, AGB = true, SLASH_AGB1 = true,
+    AGB_ToggleWindow = true, AGB_ToggleHelper = true, AGB_SnipeScan = true, AGB_SnipeBuy = true,
+    AGB_MassBuy = true,
+    BINDING_HEADER_AGB = true, BINDING_NAME_AGB_TOGGLE = true,
+    BINDING_NAME_AGB_SNIPE_SCAN = true, BINDING_NAME_AGB_SNIPE_BUY = true, BINDING_NAME_AGB_MASS_BUY = true,
+    BINDING_NAME_AGB_HELPER_DISENCHANTING = true, BINDING_NAME_AGB_HELPER_SERVICES = true }
   local function reads(cmd)
     -- Lua 5.1 doesn't report the child exit status through pipe:close().
     local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
@@ -3947,7 +3947,7 @@ do -- never assign Blizzard globals (taint): only our own names may be written
   end
   assert(compiler, "taint check needs luac5.1, luajit, or a luac 5.4/5.5 whose listing it reads, on PATH")
   local bad = {}
-  local files = assert(reads("find ForeverAuctionatorLedger/Source -name '*.lua'"))
+  local files = assert(reads("find AuctionatorGoblin/Source -name '*.lua'"))
   assert(files:find("%.lua"), "taint check found no addon source files")
   for path in files:gmatch("[^\n]+") do
     local listing = assert(reads(compiler .. " '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
@@ -3967,7 +3967,7 @@ do
   UnitName = function() return nm end
   GetRealmName = function() return rl end
   UnitFullName = nil
-  AHLEDGER_DB = nil; A.DB.Init(); U.ResetCharCache()
+  AGB_DB = nil; A.DB.Init(); U.ResetCharCache()
   eq(U.Char():sub(-1) ~= "-", true, "unprimed empty realm: no trailing dash")
   eq(U.House():sub(1, 1) ~= "-", true, "unprimed empty realm: house has no leading dash")
   nm, rl = "Aldric Stonehand", "PvP"
@@ -3978,31 +3978,31 @@ do
   eq(U.House(), "PvP-Alliance", "empty realm uses cached house")
   nm, rl = "Aldric", "PvP"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname wins over bare first name")
-  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "key persisted")
+  eq(AGB_DB.lastChar, "Aldric Stonehand-PvP", "key persisted")
   U.ResetCharCache(); nm, rl = "Aldric", ""
   eq(U.Char(), "Aldric Stonehand-PvP", "saved key used after reload")
   nm, rl = "Aldric", "Stonehand"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname answered as realm keeps the full key")
-  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "bogus key not persisted")
+  eq(AGB_DB.lastChar, "Aldric Stonehand-PvP", "bogus key not persisted")
   U.ResetCharCache(); nm, rl = "Aldric", "Stonehand"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm after reload uses saved key")
   -- lastChar is another character: the recorded "First Surname" key still wins over "First-Surname"
-  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
-  AHLEDGER_DB.gold = { ["Aldric Stonehand-PvP"] = { [1] = 5 } }; nm, rl = "Aldric", "Stonehand"
+  U.ResetCharCache(); AGB_DB.lastChar, AGB_DB.lastRealm = "Brynna Vale-PvP", "PvP"
+  AGB_DB.gold = { ["Aldric Stonehand-PvP"] = { [1] = 5 } }; nm, rl = "Aldric", "Stonehand"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm, other lastChar: the recorded full key")
-  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "and it is saved for the next load")
+  eq(AGB_DB.lastChar, "Aldric Stonehand-PvP", "and it is saved for the next load")
   -- several recorded realms: this client's ruleset first, else the only real one ("Unknown" is not one)
-  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm, AHLEDGER_DB.lastRuleset = "Brynna Vale-PvP", "PvP", "PvP"
-  AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-Unknown"] = { [1] = 1 } }
-  AHLEDGER_DB.inv = { ["Aldric Stonehand-PvP"] = { t = {} } }
+  U.ResetCharCache(); AGB_DB.lastChar, AGB_DB.lastRealm, AGB_DB.lastRuleset = "Brynna Vale-PvP", "PvP", "PvP"
+  AGB_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-Unknown"] = { [1] = 1 } }
+  AGB_DB.inv = { ["Aldric Stonehand-PvP"] = { t = {} } }
   eq(U.Char(), "Aldric Stonehand-PvP", "several recorded realms: this client's ruleset")
-  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"; AHLEDGER_DB.inv = {}
+  U.ResetCharCache(); AGB_DB.lastChar, AGB_DB.lastRealm = "Brynna Vale-PvP", "PvP"; AGB_DB.inv = {}
   eq(U.Char(), "Aldric Stonehand-Hardcore", "one real realm recorded (Unknown skipped): that one")
-  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
-  AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-RP"] = { [1] = 1 } }
-  eq(U.Char(), "Aldric Stonehand-PvP", "two other realms recorded: no guess among them, this client's ruleset (FAL-593)")
-  U.ResetCharCache(); AHLEDGER_DB.gold = {}; AHLEDGER_DB.lastChar = nil
-  eq(U.Char(), "Aldric Stonehand-PvP", "no record of the full name: the surname joins the first name on this ruleset (FAL-593)")
+  U.ResetCharCache(); AGB_DB.lastChar, AGB_DB.lastRealm = "Brynna Vale-PvP", "PvP"
+  AGB_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-RP"] = { [1] = 1 } }
+  eq(U.Char(), "Aldric Stonehand-PvP", "two other realms recorded: no guess among them, this client's ruleset (AGB-593)")
+  U.ResetCharCache(); AGB_DB.gold = {}; AGB_DB.lastChar = nil
+  eq(U.Char(), "Aldric Stonehand-PvP", "no record of the full name: the surname joins the first name on this ruleset (AGB-593)")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
@@ -4109,9 +4109,9 @@ do
   eq(db.gold["Ann-Stonehand"][1], 1, "two full keys: the split key stays"); eq(db.sales[1].char, "Ann-Stonehand", "and its records")
   eq(db.sales[1].house, "Stonehand-Alliance", "and their house"); eq(db.recipes[50].kb["Ann-Stonehand"], true, "and its recipe knowers")
   -- old repair lines (vendor kind, source "Repair") move to the repair kind on load
-  AHLEDGER_DB = { other = { { kind = "vendor", source = "Repair", amount = -5 }, { kind = "vendor", source = "Junk", amount = 3 } } }
+  AGB_DB = { other = { { kind = "vendor", source = "Repair", amount = -5 }, { kind = "vendor", source = "Junk", amount = 3 } } }
   A.DB.Init()
-  eq(AHLEDGER_DB.other[1].kind, "repair", "old repair migrated"); eq(AHLEDGER_DB.other[2].kind, "vendor", "vendor sale stays")
+  eq(AGB_DB.other[1].kind, "repair", "old repair migrated"); eq(AGB_DB.other[2].kind, "vendor", "vendor sale stays")
   -- ambiguous: two known characters share the first name; two known houses share the faction
   db = { sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann One-PvP", house = "PvP-Alliance" },
     { char = "Ann Two-PvP", house = "Other-Alliance" } } }

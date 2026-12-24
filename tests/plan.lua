@@ -4,7 +4,7 @@ return function(A, eq, fresh, NOW)
   local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
 
   -- ## Settings: invest amount, horizon
-  eq(P.Reserve, nil, "Plan has no reserve (FAL-367)")
+  eq(P.Reserve, nil, "Plan has no reserve (AGB-367)")
   eq(P.Budget(10000), 10000, "budget = all the gold on hand"); eq(P.Budget(-5), 0, "budget never negative")
   eq(P.Budget(nil), nil, "unknown gold: no cap")
   eq(P.Invest({}), nil, "no invest amount by default"); eq(P.Invest({ planInvest = 0 }), nil, "zero is no amount")
@@ -207,7 +207,7 @@ return function(A, eq, fresh, NOW)
   local kindOf = {}
   for _, a in ipairs(fin.actions) do kindOf[a.itemID] = (kindOf[a.itemID] and (kindOf[a.itemID] .. ",") or "") .. a.kind end
   eq(kindOf[601], "de", "the disenchant nets more: it stays alone"); eq(kindOf[605], "vendor", "the vendor pays more: it stays alone")
-  -- a Disenchant the filters hide leaves its item to the vendor deal, which the Vendor chip counts (FAL-443)
+  -- a Disenchant the filters hide leaves its item to the vendor deal, which the Vendor chip counts (AGB-443)
   fin = P.Finish({ actions = {} }, { de = deRows, deSkill = 27, marketOf = dctx.marketOf, hours = 48, cut = 0.05, gold = 1e9,
     filters = P.Filters({ planKindsOff = { de = true } }),
     vendor = { { key = "x", itemID = 601, kind = "under", price = 3 * G, vendor = 4 * G, profit = G },
@@ -320,7 +320,7 @@ return function(A, eq, fresh, NOW)
   local rm = { [731] = market({ sell = 6 * G }), [732] = rich, [733] = rich, [734] = rich, [735] = rich, [736] = rich,
     [737] = market({ flooded = true }), [738] = rich, [739] = rich }
   local bigShare = P.BIG_SHARE
-  P.BIG_SHARE = 0 -- the cap itself here; the buy that may go over it is tested below (FAL-548)
+  P.BIG_SHARE = 0 -- the cap itself here; the buy that may go over it is tested below (AGB-548)
   local why = P.Finish({ actions = {} }, { gold = 8 * G, cut = 0.05, hours = 48, minProfit = G, marketOf = function(id) return rm[id] end,
     picks = { pick(731, 24000), pick(732, 19000), pick(733, 19000), pick(734, 19000), pick(735, 19000), pick(736, 19000),
       pick(737), pick(738, 39000), pick(739, 30000) } })
@@ -350,7 +350,7 @@ return function(A, eq, fresh, NOW)
     crafts = { { recipeID = 27, itemID = 427, cost = G, canCraft = 0 } } })
   eq(#fits.steps, 1, "5g of a 20g amount is a quarter: funded")
 
-  -- ## FAL-548: the selling window of an item (P.Window), and the one buy that may go over the cap (P.Convinced)
+  -- ## AGB-548: the selling window of an item (P.Window), and the one buy that may go over the cap (P.Convinced)
   do
     eq(P.Window(market({ demand = 1 }), 48), 168, "1 sold a day (gear, a recipe): a week to sell")
     eq(P.Window(market({ demand = 0.2 }), 48), 168, "slower still: never more than a week")
@@ -444,11 +444,11 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(order, ","), "5,2,4,1,6,3", "gold-free first by net, then the net of the trade (500 > 300 = 300 > 100), ties by item id")
   r = P.Rank({ act("buy", 200, 400, 1, 1, nil, 0.5), act("buy", 200, 200, 1, 2, nil, 1) })
   eq(r[1].itemID, 2, "same net per trade: the bigger return first")
-  -- FAL-547: a copper-dust listing with a huge return ranks under a buy that nets 3g
+  -- AGB-547: a copper-dust listing with a huge return ranks under a buy that nets 3g
   r = P.Rank({ act("buy", 1200, 5, 1, 1, nil, 240), act("buy", 3 * G, 3 * G, 1, 2, nil, 1), act("buy", 2 * G, 10 * G, 1, 3, nil, 0.2) })
   eq(r[1].itemID, 2, "3g net on 3g ranks first, not the 5 copper at 24,000%"); eq(r[3].itemID, 1, "the dust listing ranks last")
 
-  -- ## FAL-547: a purchase costs a fixed trade, and one under the minimum cost is no trade at all
+  -- ## AGB-547: a purchase costs a fixed trade, and one under the minimum cost is no trade at all
   eq(P.TRADE_COST > 0 and P.MIN_COST > 0, true, "the trade cost and the minimum cost are set")
   local tctx = { stop = {}, cut = 0.05, hours = 48, marketOf = function() return deep end }
   local tb = P.FromBuys({ { itemID = 231, unitPrice = G, qty = 1, units = 1, commodity = true, score = 30 } }, tctx)[1]
@@ -501,7 +501,7 @@ return function(A, eq, fresh, NOW)
     buys = { { itemID = 238, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
   eq(#thin2.actions, 0, "14% profit on 10g is under the 10% floor once the trade is paid"); eq(thin2.dropped, 1, "and counted as under the return")
 
-  -- ## FAL-687: under P.BANKROLL the trade cost, the minimum cost and the default Min profit scale with the amount
+  -- ## AGB-687: under P.BANKROLL the trade cost, the minimum cost and the default Min profit scale with the amount
   do
     local S = 5 * 100 -- a starting player's 5 silver
     local base = P.Limits(nil)
@@ -564,7 +564,7 @@ return function(A, eq, fresh, NOW)
     crafts = { { recipeID = 9, itemID = 501, itemName = "Stopped", cost = G, canCraft = 0 } } })
   eq(#B.actions, 1, "a stop-posting craft is left out"); eq(B.steps[1].kind, "buy", "the buy stays")
 
-  -- ## Filters (FAL-443): tools and a confidence floor hide actions after they are computed
+  -- ## Filters (AGB-443): tools and a confidence floor hide actions after they are computed
   local function filters(s) return P.Filters(s) end
   eq(next(filters({}).off), nil, "no tool is off by default"); eq(filters({}).risk, nil, "any confidence by default")
   eq(P.FiltersOn(filters({})), false, "no filter set: none on")
@@ -630,7 +630,7 @@ return function(A, eq, fresh, NOW)
   eq(#HB.actions, 0, "Medium+: the low-trust hit and the lead of the item are both hidden")
   eq(HB.hidden, 2, "two hidden"); eq(HB.kinds.buy, nil, "the Buy chip counts none")
 
-  -- ## Cooldowns (FAL-455): a ready cooldown of a known recipe with a profit is a craft of its best recipe on that character
+  -- ## Cooldowns (AGB-455): a ready cooldown of a known recipe with a profit is a craft of its best recipe on that character
   do
     local function cd(o)
       o = o or {}
@@ -696,7 +696,7 @@ return function(A, eq, fresh, NOW)
     -- funded by the gold: over budget lands in the rest
     local D4 = build({ cd() }, { gold = G - 1 })
     eq(#D4.steps, 0, "gold short of the materials: not funded"); eq(#D4.rest, 1, "over budget")
-    -- FAL-616: a ready cooldown is the plan's first step, whatever its net
+    -- AGB-616: a ready cooldown is the plan's first step, whatever its net
     local dear = cd({ cost = 2 * G, itemID = 901 })
     local F1 = build({ dear }, { crafts = { { recipeID = 62, itemID = 902, itemName = "Bolt", cost = G, canCraft = 0 } } })
     local fc, ff
@@ -716,7 +716,7 @@ return function(A, eq, fresh, NOW)
     eq(F4.steps[1] and F4.steps[1].kind, "cooldown", "a cooldown with nothing to pay is first even with no gold")
   end
 
-  -- ## Crates (FAL-455): filling crates for Merchant's Favor, worth the recipes that Favor buys
+  -- ## Crates (AGB-455): filling crates for Merchant's Favor, worth the recipes that Favor buys
   do
     local sinks = P.FavorSinks({
       { itemID = 9001, status = "can", favor = 250, ah = 20 * G, profit = G },
@@ -774,7 +774,7 @@ return function(A, eq, fresh, NOW)
     eq(#tight.steps, 0, "gold short of the fills and crates: not funded"); eq(#tight.rest, 1, "over budget")
   end
 
-  -- ## Cross-AH flips (FAL-455): buy at the cheap AH, sell at the other on that AH's market, confidence from the row's trust
+  -- ## Cross-AH flips (AGB-455): buy at the cheap AH, sell at the other on that AH's market, confidence from the row's trust
   do
     local asked = {}
     local function at(m) return function(id, ah) asked[#asked + 1] = id .. "@" .. ah; return m end end
@@ -859,7 +859,7 @@ return function(A, eq, fresh, NOW)
   local q = plan({ planHorizon = nil })
   local wk = plan({ planHorizon = "week" })
   eq(wk.horizon, "week", "the result names its horizon"); eq(q.horizon, "quick", "quick by default")
-  eq(q.actions[1].hours, 168, "1 sold a day: Quick gives the item a week to sell (FAL-548)")
+  eq(q.actions[1].hours, 168, "1 sold a day: Quick gives the item a week to sell (AGB-548)")
   eq(q.actions[1].qty > 2, true, "so more than the 2 crafts that pay within 2 days"); eq(q.actions[1].qty, wk.actions[1].qty, "as many as Week does")
   eq(q.actions[1].net, wk.actions[1].net, "at the same expected net")
   -- 10 sold a day: Quick keeps 2 days; Week still takes a week
@@ -880,7 +880,7 @@ return function(A, eq, fresh, NOW)
   eq(iv.cheapest, q.actions[1].gold, "cheapest unfunded cost: the materials of the crafts of its week")
   db.settings.planInvest = nil
 
-  -- ## Filters in P.Refresh (FAL-443): read from the settings on every refresh, with no new prices
+  -- ## Filters in P.Refresh (AGB-443): read from the settings on every refresh, with no new prices
   local pf = plan({})
   eq(#pf.actions, 1, "no filter: the craft"); eq(pf.hidden, 0, "nothing hidden"); eq(pf.kinds.craft, 1, "the craft chip says 1")
   local netUnfiltered = pf.actions[1].net
@@ -958,7 +958,7 @@ return function(A, eq, fresh, NOW)
   Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
   eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
   eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
-  -- the profession list's Enchanting reading (t = 0, FAL-382) does not make Dee's other professions known
+  -- the profession list's Enchanting reading (t = 0, AGB-382) does not make Dee's other professions known
   db.profSkill["Dee-PvP"] = { Enchanting = { cur = 150, max = 225, t = 0 } }
   eq(Cr.Knower(db, "Dee-PvP")(52, db.recipes[52]), true, "profession list reading alone: other recipes stay")
   db.profSkill["Dee-PvP"].Mining = { cur = 50, max = 75, t = NOW }
@@ -978,13 +978,13 @@ return function(A, eq, fresh, NOW)
   -- ## Recommended picks through P.Refresh and when Auctionator saw them
   local house = A.ScanDiff.House("faction")
   -- "Today" is the player's local day (P.SeenOf), and NOW is local midnight in some zones (00:00 in Los Angeles):
-  -- these checks run at least 3 hours into NOW's local day, so their earlier-today sightings stay in today (FAL-654)
+  -- these checks run at least 3 hours into NOW's local day, so their earlier-today sightings stay in today (AGB-654)
   local lt = os.date("*t", NOW)
   local T = NOW + math.max(0, 3 * 3600 - (lt.hour * 3600 + lt.min * 60 + lt.sec))
   db.scanDiff = { [house] = { [761] = { { T - 2 * DAY, 5, G }, { T, 0 } }, [762] = { { T - 2 * DAY, 5, G }, { T, 4, G } },
     [764] = { { T - 2 * 3600, 5, G }, { T - 3600, 0 } }, [765] = { { T - 2 * DAY, 0 }, { T - 2 * 3600, 4, G } },
     [766] = { { T - 2 * DAY, 5, G }, { T - DAY, 0 } } } }
-  -- the game has no os library, only date and time (FAL-387)
+  -- the game has no os library, only date and time (AGB-387)
   local realOs = os
   os = nil
   local okSeen, seen = pcall(function()
@@ -1024,7 +1024,7 @@ return function(A, eq, fresh, NOW)
   local _, ns = refreshAt(nil, function() return { [762] = true } end)
   eq(ns, 0, "the item the scan searched: no pick through Refresh either")
 
-  -- ## Cooldowns and crates through P.Refresh (FAL-455): the real lists feed the plan, readiness is read on every refresh
+  -- ## Cooldowns and crates through P.Refresh (AGB-455): the real lists feed the plan, readiness is read on every refresh
   do
     fresh()
     db = A.DB.Get()
@@ -1089,7 +1089,7 @@ return function(A, eq, fresh, NOW)
     if FR then FR.FavorHeld = realHeld else A.FavorRec = nil end
   end
 
-  -- ## Flips through P.Refresh (FAL-455): the Blackwater flip rows are read once per cached hour, only with Sniper on and
+  -- ## Flips through P.Refresh (AGB-455): the Blackwater flip rows are read once per cached hour, only with Sniper on and
   -- Blackwater prices
   do
     fresh()

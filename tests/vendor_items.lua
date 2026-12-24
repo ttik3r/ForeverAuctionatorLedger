@@ -1,4 +1,4 @@
--- Tests for FAL-601: a vendor or mount line keeps the item it was about (itemID, and its count in itemCount) beside its
+-- Tests for AGB-601: a vendor or mount line keeps the item it was about (itemID, and its count in itemCount) beside its
 -- source text, so the Recent activity and Activity > Other lists show it like an auction row: icon, name, count. The
 -- stored text never changes. A line recorded before has only the text: Other.VendorItem reads the name and the count from
 -- it, and Other.RowItem finds the id by name. Loaded by tests/run.lua.

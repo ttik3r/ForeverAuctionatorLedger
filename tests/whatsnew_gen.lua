@@ -68,7 +68,7 @@ local function run(cmd, max)
   local fh = assert(io.open(path, "w"))
   fh:write(fixture)
   fh:close()
-  local p = assert(io.popen("FAL_CHANGELOG='" .. path .. "'" .. (max and (" FAL_WHATSNEW_MAX=" .. max) or "")
+  local p = assert(io.popen("AGB_CHANGELOG='" .. path .. "'" .. (max and (" AGB_WHATSNEW_MAX=" .. max) or "")
     .. " scripts/changelog.sh " .. cmd))
   local out = p:read("*a")
   p:close()
@@ -79,9 +79,9 @@ end
 local function generate(max)
   local chunk, err = loadstring(run("whatsnew", max))
   eq(err, nil, "the generated table is valid Lua 5.1")
-  local env = { FAL = {} }
+  local env = { AGB = {} }
   if chunk then setfenv(chunk, env)(); end
-  return env.FAL.WhatsNew or {}
+  return env.AGB.WhatsNew or {}
 end
 
 local notes = generate()

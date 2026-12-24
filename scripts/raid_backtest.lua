@@ -1,9 +1,9 @@
--- Raid checklist backtest (FAL-674): FAL's raid list (WorldEventData.RAID.ITEMS, keep = N) against what the prices did
+-- Raid checklist backtest (AGB-674): AGB's raid list (WorldEventData.RAID.ITEMS, keep = N) against what the prices did
 -- around the raid unlock, from your saves' Auctionator history and today's ahprice.com snapshot. docs/research-next.md
 -- ("Raid unlock") predicts: stockpile before, spike at the unlock (raid weeks 1 and 2), then a fade. This prints, per item,
 -- whether each step happened, whether holding keep = N units was worth it, and what Phases.Compare (Stats > Before & after)
 -- says for the same markers. See playground/README.md, "Live data".
---   scripts/fetch-live.sh                       # the snapshot (ahprice.com), into playground/data/live (or $FAL_LIVE)
+--   scripts/fetch-live.sh                       # the snapshot (ahprice.com), into playground/data/live (or $AGB_LIVE)
 --   lua5.1 scripts/raid_backtest.lua [saves dir]
 -- Days are Auctionator's (UTC, counted from PG.real.DAY0); a day's price is the mean of its lowest and highest scanned floor
 -- (one scan: that floor). Windows, in days from the unlock day U (the unlock instant, 23:00 UTC, falls late on U):
@@ -20,9 +20,9 @@ __read = function(path)
   local s = f:read("*a"); f:close(); return s
 end
 local savesDir = (arg or {})[1]
-local named = savesDir ~= nil or os.getenv("FAL_SAVES") ~= nil
-savesDir = (savesDir or os.getenv("FAL_SAVES") or "playground/data/real"):gsub("/*$", "") .. "/"
-local LIVE = (os.getenv("FAL_LIVE") or "playground/data/live"):gsub("/*$", "") .. "/"
+local named = savesDir ~= nil or os.getenv("AGB_SAVES") ~= nil
+savesDir = (savesDir or os.getenv("AGB_SAVES") or "playground/data/real"):gsub("/*$", "") .. "/"
+local LIVE = (os.getenv("AGB_LIVE") or "playground/data/live"):gsub("/*$", "") .. "/"
 local THRESH, CUT = 0.15, 0.95
 
 local function lines(path)
@@ -78,7 +78,7 @@ if not PG.real.available(savesDir) then
 end
 PG.boot({ seed = 1, real = true })
 if PG.realError then say("raid_backtest: " .. tostring(PG.realError)); os.exit(1) end
-local A = FAL
+local A = AGB
 local luaErrors = 0
 local function drain(where)
   for _, e in ipairs(PG.errors) do
@@ -147,7 +147,7 @@ local function window(e, a, b)
   return p, d, q
 end
 
--- The unlock and the hotfixes as Auctionator days. U: the day the unlock instant falls on (UTC), from the markers FAL draws.
+-- The unlock and the hotfixes as Auctionator days. U: the day the unlock instant falls on (UTC), from the markers AGB draws.
 local U, HOTFIX
 do
   for _, m in ipairs(A.WorldEvents.Markers(time())) do

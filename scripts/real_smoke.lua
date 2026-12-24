@@ -5,7 +5,7 @@
 -- Layout findings fail the run, on generated data (where tests/layout_known.lua lists what is allowed, and a stale
 -- entry fails too) and on real saves (reported by widget path, without drawn text). --report-layout (or
 -- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves. --list-layout lists each finding once with its cells
--- (and, on generated data, its text). FAL_LOCALE=<locale> runs the client in that locale (tests/ui_smoke.lua sweeps
+-- (and, on generated data, its text). AGB_LOCALE=<locale> runs the client in that locale (tests/ui_smoke.lua sweeps
 -- every locale the toc loads).
 -- Other problems (Lua errors, bad text and controls out of bounds) on real data still fail only if the generated
 -- data doesn't also show them. It also times the heavy refreshes for scripts/bench.lua to be compared with.
@@ -32,8 +32,8 @@ for _, a in ipairs(arg or {}) do
   else dir = a end
 end
 if quiet then say = function() end end
-local named = dir ~= nil or os.getenv("FAL_SAVES") ~= nil
-dir = dir or os.getenv("FAL_SAVES") or "playground/data/real"
+local named = dir ~= nil or os.getenv("AGB_SAVES") ~= nil
+dir = dir or os.getenv("AGB_SAVES") or "playground/data/real"
 
 dofile("playground/wow/load.lua")
 local PG = PG
@@ -77,14 +77,14 @@ if not generated then
   say(string.format("  %d price entries, %d named items, %d shopping lists", i.prices, i.namedItems, i.shoppingLists))
 end
 
-local A = FAL
+local A = AGB
 local function drain(where)
   for _, e in ipairs(PG.errors) do
     if not e.reported then
       e.reported = true
       local at = {}
       for line in (e.tb or ""):gmatch("[^\n]+") do
-        local f = line:match("(ForeverAuctionatorLedger/[%w_/]+%.lua:%d+)")
+        local f = line:match("(AuctionatorGoblin/[%w_/]+%.lua:%d+)")
         if f then at[#at + 1] = f; if #at == 3 then break end end
       end
       fail(where, "Lua error: " .. tostring(e.msg) .. (#at > 0 and ("  [" .. table.concat(at, " < ") .. "]") or ""))
@@ -258,7 +258,7 @@ win = A.UI.GetWindow()
 local view = win.view
 
 -- slash commands and a scan, as a player would do them
-for _, cmd in ipairs({ "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help" }) do
+for _, cmd in ipairs({ "/agb", "/agb stats", "/agb market", "/agb activity", "/agb bags", "/agb settings", "/agb help" }) do
   PG.slash(cmd); inspect("slash " .. cmd, true)
 end
 timed("scan (price database callbacks)", function() PG.data.fireScan(); tick(1) end)

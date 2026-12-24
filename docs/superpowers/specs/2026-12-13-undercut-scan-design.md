@@ -1,4 +1,4 @@
-# Undercut scan (FAL-474)
+# Undercut scan (AGB-474)
 
 The AH panel's Undercut tab tells the player which of their auctions another seller has undercut. Today it guesses. It compares each auction's unit price to Auctionator's price for the bare item id, and for random-suffix gear that price is the cheapest listing of any suffix or item level. It also counts the player's own listings and ignores how old the price is. So the tab marks auctions "Undercut" in red that Auctionator's Cancelling scan does not. The rework replaces the guess with a live check: an **Undercut scan** button searches the AH, and only a scan marks a row undercut. The **Cancel undercut** button cancels the most undercut auction it confirmed, one per press.
 

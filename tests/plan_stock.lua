@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/PlanStock.lua (FAL-688): Plan's Free up gold feed, held stock to sell to a vendor or relist.
+-- Tests for Source/Ledger/PlanStock.lua (AGB-688): Plan's Free up gold feed, held stock to sell to a vendor or relist.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local P, D, U, SA = A.Plan, A.PlanDetail, A.Util, A.SellAdvisor

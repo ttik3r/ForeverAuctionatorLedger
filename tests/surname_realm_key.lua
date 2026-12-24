@@ -1,4 +1,4 @@
--- Tests for FAL-593: a character whose surname the client reports as its realm ("Corin" / "Duskmane") is keyed
+-- Tests for AGB-593: a character whose surname the client reports as its realm ("Corin" / "Duskmane") is keyed
 -- "Corin Duskmane-<ruleset>", live (U.Refresh) and for a save that has "Corin-Duskmane" (DB.RenameSurnameKeys).
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -13,28 +13,28 @@ return function(A, eq, fresh, NOW)
     GetRealmName = function() return rl end
     UnitFullName = nil
     fresh(); U.ResetCharCache()
-    AHLEDGER_DB.lastRuleset = "PvP"
+    AGB_DB.lastRuleset = "PvP"
     eq(U.Char(), "Corin Duskmane-PvP", "surname as the realm, ruleset known: the full name on the ruleset")
     eq(U.Realm(), "PvP", "...and its realm is the ruleset")
     eq(U.House():sub(1, 4), "PvP-", "...and the house too")
-    eq(AHLEDGER_DB.lastChar, "Corin Duskmane-PvP", "...saved for the next load")
+    eq(AGB_DB.lastChar, "Corin Duskmane-PvP", "...saved for the next load")
     -- another ruleset
-    fresh(); U.ResetCharCache(); AHLEDGER_DB.lastRuleset = "Hardcore"
+    fresh(); U.ResetCharCache(); AGB_DB.lastRuleset = "Hardcore"
     eq(U.Char(), "Corin Duskmane-Hardcore", "the client's own ruleset, not a fixed one")
     -- the ruleset cannot be read at all: today's key
-    fresh(); U.ResetCharCache(); AHLEDGER_DB.lastRuleset = nil
+    fresh(); U.ResetCharCache(); AGB_DB.lastRuleset = nil
     eq(U.Char(), "Corin-Duskmane", "ruleset unknown: today's key")
-    eq(AHLEDGER_DB.lastRuleset, nil, "...and nothing invented")
+    eq(AGB_DB.lastRuleset, nil, "...and nothing invented")
     -- a real "First Surname" / "PvP" and a bare first name on a ruleset
-    fresh(); U.ResetCharCache(); AHLEDGER_DB.lastRuleset = "PvP"
+    fresh(); U.ResetCharCache(); AGB_DB.lastRuleset = "PvP"
     nm, rl = "Corin Duskmane", "PvP"
     eq(U.Char(), "Corin Duskmane-PvP", "the full name on a ruleset: unchanged")
-    fresh(); U.ResetCharCache(); AHLEDGER_DB.lastRuleset = "PvP"
+    fresh(); U.ResetCharCache(); AGB_DB.lastRuleset = "PvP"
     nm, rl = "Corin", "PvP"
     eq(U.Char(), "Corin-PvP", "a first name on a ruleset: unchanged")
     -- a recorded full key still wins where it did before (knownFull)
-    fresh(); U.ResetCharCache(); AHLEDGER_DB.lastRuleset = "PvP"
-    AHLEDGER_DB.gold = { ["Corin Duskmane-Hardcore"] = { [D] = 1 } }
+    fresh(); U.ResetCharCache(); AGB_DB.lastRuleset = "PvP"
+    AGB_DB.gold = { ["Corin Duskmane-Hardcore"] = { [D] = 1 } }
     nm, rl = "Corin", "Duskmane"
     eq(U.Char(), "Corin Duskmane-Hardcore", "the one recorded full key (another ruleset) still decides, as before")
     UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
@@ -122,12 +122,12 @@ return function(A, eq, fresh, NOW)
 
   -- ## The login step runs it, once, before the key merge
   fresh()
-  for k, v in pairs(save()) do AHLEDGER_DB[k] = v end
-  AHLEDGER_DB.applied = nil
-  AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = nil, nil
+  for k, v in pairs(save()) do AGB_DB[k] = v end
+  AGB_DB.applied = nil
+  AGB_DB.lastChar, AGB_DB.lastRealm = nil, nil
   DB.Init()
-  eq(AHLEDGER_DB.gold["Corin-Duskmane"], nil, "login: the step renamed the key")
-  eq(AHLEDGER_DB.applied.surnameRealmKeys, true, "login: the step is marked")
+  eq(AGB_DB.gold["Corin-Duskmane"], nil, "login: the step renamed the key")
+  eq(AGB_DB.applied.surnameRealmKeys, true, "login: the step is marked")
 
   -- ## Own-character matching: the alt is still yours after the rename, and its mail pairs with the new key
   local function kinds(d)
@@ -171,10 +171,10 @@ return function(A, eq, fresh, NOW)
   do
     local oRealm = GetRealmName
     fresh(); U.ResetCharCache()
-    AHLEDGER_DB.lastRuleset, AHLEDGER_DB.applied = "Hardcore", { surnameRealmKeys = true }
+    AGB_DB.lastRuleset, AGB_DB.applied = "Hardcore", { surnameRealmKeys = true }
     GetRealmName = function() return "PvP" end
     U.Ruleset()
-    eq(AHLEDGER_DB.applied.surnameRealmKeys, nil, "a ruleset change clears the surname-key mark with the others")
+    eq(AGB_DB.applied.surnameRealmKeys, nil, "a ruleset change clears the surname-key mark with the others")
     GetRealmName = oRealm
     U.ResetCharCache()
   end

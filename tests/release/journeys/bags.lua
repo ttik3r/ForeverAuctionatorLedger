@@ -76,7 +76,7 @@ return {
   {
     name = "bags-columns",
     title = "Bags columns, the item peek, and a kept stack's tooltip",
-    covers = { "fal-226-bag-keep" },
+    covers = { "agb-226-bag-keep" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -110,7 +110,7 @@ return {
       P.eq(peek:Key(), nil, "the drawer closes")
 
       P.step("keep the stack and read the tooltip verdict")
-      P.slash("/fal kept Linen Cloth")
+      P.slash("/agb kept Linen Cloth")
       P.wait(1)
       P.type(market.searchBox.edit, "linen cloth", { enter = true })
       hoverItem(P, { text = "Linen Cloth", within = market.results.frame }, LINEN)
@@ -121,7 +121,7 @@ return {
       P.eq(row(cols, LINEN), nil, "none of Linen Cloth is suggested for sale")
       P.eq(keptCount(P, LINEN), original, "the whole bag stack is kept")
       P.expect(total(P) < before, "the kept stack is out of the sell total")
-      P.slash("/fal kept Linen Cloth")
+      P.slash("/agb kept Linen Cloth")
       P.wait(1)
       P.eq(keptCount(P, LINEN), 0, "clearing the mark releases the stack")
       P.eq(total(P), before, "the sale total returns to its starting value")
@@ -130,7 +130,7 @@ return {
   {
     name = "bags-marks",
     title = "Keep and ignore replace each other and survive a reload",
-    covers = { "fal-294-ignored-items" },
+    covers = { "agb-294-ignored-items" },
     features = { "Selling" },
     boot = { pro = false },
     phases = {
@@ -144,13 +144,13 @@ return {
         P.expect(keptCount(P, LINEN) > 0 and total(P) < before, "the kept stack is counted only in Keep")
         P.see("kept")
         local mark = #P.PG.chat
-        P.slash("/fal kept")
+        P.slash("/agb kept")
         local listed
         for i = mark + 1, #P.PG.chat do
           local line = P.Ids.plain(tostring(P.PG.chat[i]))
           if line:find("kept (1):", 1, true) and line:find("Linen Cloth", 1, true) then listed = true end
         end
-        P.expect(listed, "/fal kept lists the one kept item, Linen Cloth")
+        P.expect(listed, "/agb kept lists the one kept item, Linen Cloth")
 
         P.step("replace Keep with Ignore in Market")
         P.open("market")
@@ -184,7 +184,7 @@ return {
         P.eq(row(cols, LINEN), nil, "the kept item stays out of sell ways")
         P.eq(row(cols, 14047), nil, "the ignored item stays out of sell ways")
         P.look("bags after reloading the marks")
-        P.slash("/fal unignore 14047")
+        P.slash("/agb unignore 14047")
         P.wait(1)
         P.expect(row(cols, 14047) ~= nil, "Runecloth can still be unignored after a reload")
       end,
@@ -193,7 +193,7 @@ return {
   {
     name = "bags-tooltips",
     title = "Read disenchant materials and the value of the stack under the cursor",
-    covers = { "fal-292-tooltip-disenchant" },
+    covers = { "agb-292-tooltip-disenchant" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -257,7 +257,7 @@ return {
   {
     name = "bags-price-per-slot",
     title = "Read bag prices per slot while item data and different price windows load",
-    covers = { "fal-229-bagslots-followups" },
+    covers = { "agb-229-bagslots-followups" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -364,7 +364,7 @@ return {
   {
     name = "bags-suffix-price",
     title = "Random-suffix gear is priced for its own suffix in Bags and its tooltip, never from another suffix",
-    covers = { "fal-350-suffix-price", "fal-539-suffix-items" },
+    covers = { "agb-350-suffix-price", "agb-539-suffix-items" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -375,7 +375,7 @@ return {
       end
       local BEAR, OWL = link("of the Bear", 12722), link("of the Owl", 12691)
       local GR, BEAR_PRICE = "gr:" .. SWORD .. ":7", 250000
-      -- The sword's row that `want` picks: the player wheels each column until it shows. Since #566 (FAL-603) a My Bags row
+      -- The sword's row that `want` picks: the player wheels each column until it shows. Since #566 (AGB-603) a My Bags row
       -- counts only the units expected to sell at the AH price, so a rarely selling sword lists last in a long AH column.
       local function rowOf(cols, want)
         for _, col in ipairs(cols.cols) do

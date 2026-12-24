@@ -201,7 +201,7 @@ return function(A, eq, fresh, NOW)
   eq(out.deals.lots, 0, "DE buy: not a calibration deal"); eq(out.levels.medium.lots, 0, "DE buy: not in its trust level")
   classes[14] = nil
 
-  -- ## Stock you no longer hold is not stuck (FAL-531): units bought and then used up (crafted, vendored, mailed on) were
+  -- ## Stock you no longer hold is not stuck (AGB-531): units bought and then used up (crafted, vendored, mailed on) were
   -- never resold, and a record that counts them as stuck reads "resold 0 of 100" for every crafter. Only the units still
   -- held (opts.heldOf; the inventory when it has any) can be stuck, taken from the newest lots first.
   fresh(); db = A.DB.Get()

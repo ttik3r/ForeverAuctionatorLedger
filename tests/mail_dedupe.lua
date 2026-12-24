@@ -1,4 +1,4 @@
--- FAL-588: identical AH mails (buyout invoices, sales, expiries) sent within a minute of each other are each recorded
+-- AGB-588: identical AH mails (buyout invoices, sales, expiries) sent within a minute of each other are each recorded
 -- once, however they are taken and scanned. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local saved = { time = time, n = GetInboxNumItems, h = GetInboxHeaderInfo, i = GetInboxInvoiceInfo, g = GetTime }

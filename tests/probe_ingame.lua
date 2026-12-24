@@ -1,5 +1,5 @@
--- FALProbe's in-game probes, offline with stubs: glyph widths (FAL-192), AuctionMaster next to the ledger (FAL-325)
--- and the random-suffix search (FAL-522). Loads FALProbe.lua, AuctionMaster.lua and Suffix.lua as the .toc does.
+-- AGBProbe's in-game probes, offline with stubs: glyph widths (AGB-192), AuctionMaster next to the ledger (AGB-325)
+-- and the random-suffix search (AGB-522). Loads AGBProbe.lua, AuctionMaster.lua and Suffix.lua as the .toc does.
 -- Run from the repo root.
 local failed, total = 0, 0
 local function check(ok, msg) total = total + 1; if not ok then failed = failed + 1; print("FAIL " .. msg) end end
@@ -104,7 +104,7 @@ env = setmetatable({
   GetBuildInfo = function() return "1.60.1", "70500", "Dec 1 2026", 16001 end,
 }, { __index = function() return nil end })
 env._G = env
-env.FAL_PROBE = {}
+env.AGB_PROBE = {}
 env.UIParent = create("Frame", "UIParent")
 env.UIParent._rect = { 0, 1920, 1080, 0 }
 
@@ -117,7 +117,7 @@ env.GameFontHighlight = gfh
 local function fn() return 1 end
 env.AuctionMaster = { API = { GetUsualPrice = fn, GetMarketPrice = fn, GetLowestPrice = fn, GetDataAge = fn } }
 env.C_AddOns = {
-  IsAddOnLoaded = function(n) return n == "AuctionMaster" or n == "Auctionator" or n == "ForeverAuctionatorLedger" end,
+  IsAddOnLoaded = function(n) return n == "AuctionMaster" or n == "Auctionator" or n == "AuctionatorGoblin" end,
   GetAddOnMetadata = function(n, k) if n == "AuctionMaster" and k == "Version" then return "v12.1.9" end end,
 }
 env.AuctionMasterDB = { global = { settings = { data = { bagIcons = "icons", bagIconSize = 24 } } } }
@@ -126,7 +126,7 @@ env.AuctionMasterDB = { global = { settings = { data = { bagIcons = "icons", bag
 local postings, nextId, double = {}, 1, false
 local panel = create("Frame", nil, env.UIParent)
 panel._rect = { 900, 1200, 700, 300 }
-env.FAL = {
+env.AGB = {
   L = setmetatable({}, { __index = function(_, k) return k end }),
   DB = { ready = true, Get = function() return { postings = postings, settings = {} } end },
   UI = { AHPanelFrame = function() return panel end },
@@ -170,8 +170,8 @@ local function load(path)
   return chunk
 end
 local ns = {}
-for _, path in ipairs({ "FALProbe/FALProbe.lua", "FALProbe/AuctionMaster.lua", "FALProbe/Suffix.lua" }) do
-  load(path)("FALProbe", ns)
+for _, path in ipairs({ "AGBProbe/AGBProbe.lua", "AGBProbe/AuctionMaster.lua", "AGBProbe/Suffix.lua" }) do
+  load(path)("AGBProbe", ns)
 end
 local function fire(e, ...)
   for _, f in ipairs(all) do
@@ -179,14 +179,14 @@ local function fire(e, ...)
     if h then h(f, e, ...) end
   end
 end
-local slash = env.SlashCmdList.AHLPROBE
-local p = env.FAL_PROBE
+local slash = env.SlashCmdList.AGBPROBE
+local p = env.AGB_PROBE
 fire("PLAYER_LOGIN")
 
--- ## FAL-192: glyphs cover the Latin-1 letters the Spanish text draws; a glyph the font lacks is left out
+-- ## AGB-192: glyphs cover the Latin-1 letters the Spanish text draws; a glyph the font lacks is left out
 slash("glyphs")
 local g = p.glyphs
-check(g and g.em and g.em[12], "/ahlprobe glyphs saves widths at the base size")
+check(g and g.em and g.em[12], "/agbprobe glyphs saves widths at the base size")
 local row12 = g and g.em and g.em[12] or {}
 check(row12[65] == 500, "A is 6 px at 12 = 500/1000 em (" .. tostring(row12[65]) .. ")")
 check(row12["\195\169"] == 500, "é is measured")
@@ -195,7 +195,7 @@ check(row12["\226\132\150"] == nil, "a glyph measuring 0 (not in the font) is le
 local Conv = dofile("scripts/glyphs_from_probe.lua")
 check(Conv.convert(p) ~= nil, "the converter takes the new table")
 
--- ## FAL-325: AuctionMaster
+-- ## AGB-325: AuctionMaster
 local am = p.am
 check(am and am.login and am.login.atLogin and am.login.atLogin.usualPrice == true,
   "AuctionMaster.API.GetUsualPrice is seen at PLAYER_LOGIN")
@@ -245,8 +245,8 @@ local function button(l, t)
   local btn = create("Button", nil, cf)
   btn._rect, btn._level = { l, l + 37, t, t - 37 }, 5
   local fs = btn:CreateFontString()
-  fs._rect, fs.falCorner, fs._text = { l + 20, l + 35, t - 2, t - 12 }, "TOPRIGHT", "AH"
-  btn.falBadge = fs
+  fs._rect, fs.agbCorner, fs._text = { l + 20, l + 35, t - 2, t - 12 }, "TOPRIGHT", "AH"
+  btn.agbBadge = fs
   return btn
 end
 local b1 = button(10, 100)
@@ -263,7 +263,7 @@ check(br and br.corner == "TOPRIGHT" and br.hosts.ContainerFrame1 and br.hosts.C
   "corner and host are saved")
 
 -- posts: a post from AuctionMaster's Sell form, recorded once, then a double record
-stack = "Interface/AddOns/FALProbe/AuctionMaster.lua:10: in function <x>\n"
+stack = "Interface/AddOns/AGBProbe/AuctionMaster.lua:10: in function <x>\n"
   .. "Interface/AddOns/AuctionMaster/src/sell/SellForm.lua:120: in function <y>\n"
 env.C_AuctionHouse.PostItem({ id = 4576 }, 1, 1, 0, 100)
 runTimers()
@@ -280,21 +280,21 @@ double = false
 
 -- watch: the Sniper searches, AuctionMaster browses before the answer, a query is dropped
 slash("am watch on")
-stack = "Interface/AddOns/ForeverAuctionatorLedger/Source/Ledger/Sniper.lua:465: in function <z>\n"
+stack = "Interface/AddOns/AuctionatorGoblin/Source/Ledger/Sniper.lua:465: in function <z>\n"
 env.C_AuctionHouse.SendSearchQuery({ itemID = 2589 }, {}, false)
 stack = "Interface/AddOns/AuctionMaster/src/scan/Scan.lua:80: in function <w>\n"
 env.C_AuctionHouse.SendSellSearchQuery({ itemID = 2770 }, {}, false)
 fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
 fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
 local s = ns.amWatchSummary and ns.amWatchSummary()
-check(s and s.calls.ForeverAuctionatorLedger == 1 and s.calls.AuctionMaster == 1, "calls counted per addon")
+check(s and s.calls.AuctionatorGoblin == 1 and s.calls.AuctionMaster == 1, "calls counted per addon")
 check(s and s.overlaps == 1, "AuctionMaster's query while the Sniper's waits is an overlap")
 check(s and s.events.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED == 1, "a dropped query is counted")
 slash("am watch off")
 env.C_AuctionHouse.SendSearchQuery({ itemID = 1 }, {}, false)
 check(ns.amWatchSummary().calls.AuctionMaster == 1 and #am.watch.log == 4, "nothing logged with the watch off")
 
--- ## FAL-522: the bare-key search against the variants the AH lists
+-- ## AGB-522: the bare-key search against the variants the AH lists
 AH.sent, AH.browseSent = {}, {}
 ah._shown = false
 slash("suffix 4576")

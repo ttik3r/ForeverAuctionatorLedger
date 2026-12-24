@@ -1,11 +1,11 @@
-# Services pages (FAL-523)
+# Services pages (AGB-523)
 
-Helpers > Services (FAL-284, [2026-12-13-services-design.md](2026-12-13-services-design.md)) covers enchants only: one
-price list, one Post to Trade. FAL-523 gives every service a page of its own, with prices the player sets and posts
+Helpers > Services (AGB-284, [2026-12-13-services-design.md](2026-12-13-services-design.md)) covers enchants only: one
+price list, one Post to Trade. AGB-523 gives every service a page of its own, with prices the player sets and posts
 the same way, for Mage water and food and portals, Warlock summons and Rogue lockboxes. It keeps the helper's place
 (Helpers > Services, with Pop out) and its range and character filters.
 
-Scope, from ttik3r on FAL-523: a row of sub-tabs, **Overview** plus one page per offer, all with the same layout;
+Scope, from ttik3r on AGB-523: a row of sub-tabs, **Overview** plus one page per offer, all with the same layout;
 a page shows only for characters who can offer it; all five pages ship together; the addon suggests a price
 (materials now + your average tip) and the player sets the final one.
 
@@ -118,7 +118,7 @@ the text after the portal prefix that `O.ServiceCast` already finds.
   - Mats now drops out on Water and food, Summons and Lockboxes, which have no materials.
 - Overview has the cards, a Service list with one row per page (Times, Tips earned), and the feed of every
   service across the full width. A click on a Service row opens that page.
-- The (?) beside Pop out (FAL-530) describes the picked page: one help spec per page, plus Overview's.
+- The (?) beside Pop out (AGB-530) describes the picked page: one help spec per page, plus Overview's.
 - Pop out shows the same sub-tabs; the window and the tab keep their own picked page.
 - Empty states, one per page: "No tips in this range." as today, and when the price list has no rows, what
   fills it: open your Enchanting window once (enchants), or learn a conjure or portal spell.

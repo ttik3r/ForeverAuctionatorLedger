@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build dist/ForeverAuctionatorLedger-vX.Y.Z-forever.zip from git HEAD.
+# Build dist/AuctionatorGoblin-vX.Y.Z-forever.zip from git HEAD.
 # Usage: scripts/package.sh [--version X.Y.Z] [--skip-tests] [--allow-dirty]
 set -euo pipefail
 
-ADDON=ForeverAuctionatorLedger
+ADDON=AuctionatorGoblin
 VERSION=""; SKIP_TESTS=0; ALLOW_DIRTY=0
 while [ $# -gt 0 ]; do
   case "$1" in

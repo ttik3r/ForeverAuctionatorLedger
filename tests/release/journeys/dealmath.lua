@@ -48,7 +48,7 @@ local function worthRow(P)
 end
 
 -- A sword's row in Stats > Capital's item list, after opening the section afresh: the version's (vk) or the plain
--- sword's (nil). Each random-suffix version is a row of its own (FAL-540).
+-- sword's (nil). Each random-suffix version is a row of its own (AGB-540).
 local function capitalRow(P, vk)
   P.open("stats")
   local page = P.view().pages.stats
@@ -62,7 +62,7 @@ return {
   {
     name = "dealmath-suffix-stock",
     title = "Gear held in the bags counts at its suffix's own price in net worth and Stats > Capital, never at another's",
-    covers = { "fal-358-suffix-stock", "fal-539-suffix-items", "fal-540-suffix-stats" },
+    covers = { "agb-358-suffix-stock", "agb-539-suffix-items", "agb-540-suffix-stats" },
     features = { "Stats", "What gets counted" },
     boot = { pro = true },
     run = function(P)
@@ -141,7 +141,7 @@ return {
   {
     name = "dealmath-suffix-trade",
     title = "Suffix gear looted counts at its suffix's price in gold per hour, never at another's, and suffix gear bought is valued at it in Flips",
-    covers = { "fal-358-suffix-stock", "fal-539-suffix-items", "fal-540-suffix-stats" },
+    covers = { "agb-358-suffix-stock", "agb-539-suffix-items", "agb-540-suffix-stats" },
     features = { "Activity", "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -216,7 +216,7 @@ return {
   {
     name = "dealmath-suffix-history",
     title = "Selling suffix gear keeps each version's sales apart: the Market lists the Bear, the Owl and the plain sword as items of their own",
-    covers = { "fal-540-suffix-stats" },
+    covers = { "agb-540-suffix-stats" },
     features = { "How it works" },
     boot = { pro = false },
     run = function(P)
@@ -309,7 +309,7 @@ return {
   {
     name = "dealmath-own-sell-rate",
     title = "Disenchant and Crafts weigh your own sell rate by how often you posted: a few unsold postings barely move a chance to sell, many make it yours",
-    covers = { "fal-359-own-sell-rate" },
+    covers = { "agb-359-own-sell-rate" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -401,7 +401,7 @@ return {
   {
     name = "dealmath-posting-list-frames",
     title = "After a sale or posting with the Auction House open, the Ledger panel and the deal tabs keep up on a big ledger, a build at a time",
-    covers = { "fal-363-posting-list-frames" },
+    covers = { "agb-363-posting-list-frames" },
     features = { "Selling", "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)

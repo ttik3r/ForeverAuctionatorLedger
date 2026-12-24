@@ -2,7 +2,7 @@
 return function(A, eq, fresh, NOW)
   local DB, X, Mode = A.DB, A.Export, A.Mode
 
-  local function load(tbl) AHLEDGER_DB = tbl; DB.Init() end
+  local function load(tbl) AGB_DB = tbl; DB.Init() end
   -- A version 1 save: old key names, the flat watchlist, a few records.
   local function v1(settings, extra)
     local t = { version = 1, settings = settings or {}, sales = {}, purchases = {}, failures = {}, other = {}, postings = {} }
@@ -18,16 +18,16 @@ return function(A, eq, fresh, NOW)
     local t = v1(settings, extra)
     local before = DB.Counts(t)
     load(t)
-    return AHLEDGER_DB, before
+    return AGB_DB, before
   end
 
   -- fresh save: off, no migration ran, Ungrouped exists
   fresh()
   eq(Mode.Pro(), false, "fresh save is Ledger mode")
-  eq(AHLEDGER_DB.settings.goblinomics, nil, "fresh save stores nothing")
-  eq(AHLEDGER_DB.version, DB.VERSION, "fresh save is the current version")
-  eq(AHLEDGER_DB.settings.watchGroups[1].id, "ungrouped", "fresh save has an Ungrouped group")
-  eq(#A.Market.WatchItems(AHLEDGER_DB.settings), 0, "fresh save watches nothing")
+  eq(AGB_DB.settings.goblinomics, nil, "fresh save stores nothing")
+  eq(AGB_DB.version, DB.VERSION, "fresh save is the current version")
+  eq(AGB_DB.settings.watchGroups[1].id, "ungrouped", "fresh save has an Ungrouped group")
+  eq(#A.Market.WatchItems(AGB_DB.settings), 0, "fresh save watches nothing")
 
   -- v1 saves: on only when they already use goldmaking
   local db, before = loadV1({ skin = "blizzard" }, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
@@ -35,10 +35,10 @@ return function(A, eq, fresh, NOW)
   eq(db.version, DB.VERSION, "v1 save migrated")
   local after = DB.Counts(db)
   for _, k in ipairs({ "total", "sales", "purchases", "failures", "other", "postings", "archive" }) do eq(after[k], before[k], "count " .. k .. " equal after migration") end
-  eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before migration", "safety backup taken before the migration")
-  eq(AHLEDGER_BAK.safety.counts.total, before.total, "safety backup holds every record")
-  eq(AHLEDGER_BAK.safety.data.settings.goblinomics, nil, "safety backup is the pre-migration state")
-  eq(AHLEDGER_BAK.safety.data.version, 1, "safety backup remembers version 1")
+  eq(AGB_BAK.safety and AGB_BAK.safety.reason, "before migration", "safety backup taken before the migration")
+  eq(AGB_BAK.safety.counts.total, before.total, "safety backup holds every record")
+  eq(AGB_BAK.safety.data.settings.goblinomics, nil, "safety backup is the pre-migration state")
+  eq(AGB_BAK.safety.data.version, 1, "safety backup remembers version 1")
 
   -- no version key and no records, but goldmaking data: still a v1 save
   fresh()
@@ -59,7 +59,7 @@ return function(A, eq, fresh, NOW)
   eq(Mode.Pro(), true, "v1 save with a Sniper mode starts in Goblinomics")
   loadV1({ skin = "stone", defaultTab = "desk" }, { sniper = {}, craftStock = {} })
   eq(Mode.Pro(), false, "plain v1 save starts in Ledger mode")
-  eq(AHLEDGER_DB.settings.goblinomics, false, "plain v1 save stores false")
+  eq(AGB_DB.settings.goblinomics, false, "plain v1 save stores false")
 
   -- a second Init (reload) keeps the value, whatever the data says
   loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
@@ -85,8 +85,8 @@ return function(A, eq, fresh, NOW)
   for i = 1, 3 do eq(flat[i], old[i], "flat watchlist item " .. i) end
   eq(#db.settings.watchGroups[1].items, 4, "the old list moved as it was")
   DB.Init()
-  eq(#AHLEDGER_DB.settings.watchGroups, 1, "watchlist migration is idempotent")
-  eq(#AHLEDGER_DB.settings.watchGroups[1].items, 4, "watchlist migration does not repeat items")
+  eq(#AGB_DB.settings.watchGroups, 1, "watchlist migration is idempotent")
+  eq(#AGB_DB.settings.watchGroups[1].items, 4, "watchlist migration does not repeat items")
   -- groups: the accessor is the union, in group order
   db.settings.watchGroups[2] = { id = "g2", name = "Raid prep", items = { "7", "100", "8" } }
   flat = A.Market.WatchItems(db.settings)
@@ -121,7 +121,7 @@ return function(A, eq, fresh, NOW)
   eq(Mode.Pro(), false, "import target starts in Ledger mode")
   local res = X.Import(str, "replace")
   eq(res and res.replaced, true, "old string imported")
-  db = AHLEDGER_DB
+  db = AGB_DB
   eq(db.version, DB.VERSION, "imported db at the current version")
   eq(Mode.Pro(), true, "an old string that used the Sniper turns Goblinomics on")
   eq(db.settings.defaultTab, "goldmaking", "imported defaultTab mapped"); eq(db.settings.goldTab, "sniper", "imported sniperMode mapped")
@@ -134,27 +134,27 @@ return function(A, eq, fresh, NOW)
   eq(Mode.Pro(), false, "a plain old string imports in Ledger mode")
   -- merge: the current mode stays, the old keys are migrated into the current settings
   fresh()
-  AHLEDGER_DB.settings.watchGroups[1].items = { "9" }
+  AGB_DB.settings.watchGroups[1].items = { "9" }
   X.Import(str, "merge")
   eq(Mode.Pro(), false, "merging an old string never flips the mode")
-  eq(AHLEDGER_DB.settings.watchlist, nil, "merge leaves no flat watchlist")
-  eq(table.concat(A.Market.WatchItems(AHLEDGER_DB.settings), ","), "9,5,6", "merge adds the old pins to Ungrouped")
+  eq(AGB_DB.settings.watchlist, nil, "merge leaves no flat watchlist")
+  eq(table.concat(A.Market.WatchItems(AGB_DB.settings), ","), "9,5,6", "merge adds the old pins to Ungrouped")
   -- a current export round-trips the mode
   fresh(); Mode.Set(true)
-  local mine = X.Build(AHLEDGER_DB, NOW)
+  local mine = X.Build(AGB_DB, NOW)
   fresh()
   X.Import(mine, "replace")
   eq(Mode.Pro(), true, "export string carries the mode")
   fresh(); Mode.Set(false)
-  mine = X.Build(AHLEDGER_DB, NOW)
+  mine = X.Build(AGB_DB, NOW)
   fresh(); Mode.Set(true)
   X.Import(mine, "replace")
   eq(Mode.Pro(), false, "export string carries Ledger mode")
 
   -- backups: restoring the previous-session copy of a v1 save migrates it too
   loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
-  AHLEDGER_BAK.prev.data.version = nil -- a backup written before version 2
-  AHLEDGER_BAK.prev.data.settings.goblinomics = nil
+  AGB_BAK.prev.data.version = nil -- a backup written before version 2
+  AGB_BAK.prev.data.settings.goblinomics = nil
   Mode.Set(false)
   DB.Restore("prev")
   eq(Mode.Pro(), true, "an old backup that used the Sniper restores in Goblinomics")
@@ -164,18 +164,18 @@ return function(A, eq, fresh, NOW)
   local seen = {}
   Mode.Subscribe(function(pro) seen[#seen + 1] = pro end)
   local ver = A.Data.version
-  local nid = AHLEDGER_DB.nextId
+  local nid = AGB_DB.nextId
   Mode.Set(true)
   eq(#seen, 1, "subscriber called synchronously"); eq(seen[1], true, "subscriber gets the new mode")
-  eq(Mode.Pro(), true, "Set(true)"); eq(AHLEDGER_DB.settings.goblinomics, true, "stored as a boolean")
+  eq(Mode.Pro(), true, "Set(true)"); eq(AGB_DB.settings.goblinomics, true, "stored as a boolean")
   Mode.Set(false)
   eq(#seen, 2, "subscriber called again"); eq(seen[2], false, "subscriber gets off")
   eq(A.Data.version, ver, "Mode.Set does not bump Data.version")
-  eq(AHLEDGER_DB.nextId, nid, "Mode.Set creates no records")
+  eq(AGB_DB.nextId, nid, "Mode.Set creates no records")
   Mode.Set(1)
-  eq(AHLEDGER_DB.settings.goblinomics, true, "Set takes any truthy value as on")
+  eq(AGB_DB.settings.goblinomics, true, "Set takes any truthy value as on")
   Mode.Set(nil)
-  eq(AHLEDGER_DB.settings.goblinomics, false, "Set(nil) is off")
+  eq(AGB_DB.settings.goblinomics, false, "Set(nil) is off")
   local broken = false
   Mode.Subscribe(function() broken = true; error("boom") end)
   Mode.Subscribe(function(pro) seen[#seen + 1] = pro end)
@@ -186,7 +186,7 @@ return function(A, eq, fresh, NOW)
 
   -- Reset settings keeps the mode and watch groups; Reset everything I made goes back to Ledger mode; both keep records
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   db.sales[1] = { id = 1, t = NOW }
   Mode.Set(true)
   db.settings.watchGroups[1].items = { "1", "2" }
@@ -209,7 +209,7 @@ return function(A, eq, fresh, NOW)
 
   -- Mode.Used (the window's first-run pointer): set by turning it on with no window, kept by Reset settings
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   eq(Mode.Used(), false, "a fresh save has not used Goblinomics")
   Mode.Set(true); Mode.Set(false)
   eq(db.settings.goblinHintSeen, true, "turning it on marks it used, with no window open")
@@ -217,39 +217,39 @@ return function(A, eq, fresh, NOW)
   A.Settings.Reset(db.settings)
   eq(db.settings.goblinHintSeen, true, "Reset settings keeps it used")
   fresh()
-  AHLEDGER_DB.settings.goldTab = "sniper"
+  AGB_DB.settings.goldTab = "sniper"
   eq(Mode.Used(), true, "a Goldmaking tool pick counts as used")
   fresh()
-  AHLEDGER_DB.settings.settingsGoblinTab = "sniper"
+  AGB_DB.settings.settingsGoblinTab = "sniper"
   eq(Mode.Used(), true, "a Goblinomics settings tab counts as used")
   -- a save already in Goblinomics from before the flag: login marks it used, so neither turning it off nor Reset
   -- settings (which clears goblinomics without Mode.Set) shows the pointer
   for _, path in ipairs({ "off", "reset" }) do
     fresh()
-    AHLEDGER_DB = { version = 3, settings = { goblinomics = true } }
+    AGB_DB = { version = 3, settings = { goblinomics = true } }
     DB.Init()
-    eq(AHLEDGER_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
-    if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings, true) end
+    eq(AGB_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
+    if path == "off" then Mode.Set(false) else A.Settings.Reset(AGB_DB.settings, true) end
     eq(Mode.Pro() == false and Mode.Used(), true, "still used after " .. path)
   end
   local migrated = loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
   eq(migrated.settings.goblinomics == true and migrated.settings.goblinHintSeen, true, "a v1 Goldmaking save migrates into Goblinomics, used")
 
-  -- slash: /fal pro
+  -- slash: /agb pro
   fresh()
   local out = {}
   local realPrint = A.Print
   A.Print = function(m) out[#out + 1] = m end
-  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/fal pro on"); eq(out[#out], "Goblinomics on", "pro on confirms")
-  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/fal pro toggles off"); eq(out[#out], "Goblinomics off", "pro off confirms")
-  A.SlashHandler("pro"); eq(Mode.Pro(), true, "/fal pro toggles on")
-  A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/fal pro off")
-  A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/fal pro with nonsense changes nothing"); eq(out[#out]:find("/fal pro on", 1, true) ~= nil, true, "pro usage")
+  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/agb pro on"); eq(out[#out], "Goblinomics on", "pro on confirms")
+  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/agb pro toggles off"); eq(out[#out], "Goblinomics off", "pro off confirms")
+  A.SlashHandler("pro"); eq(Mode.Pro(), true, "/agb pro toggles on")
+  A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/agb pro off")
+  A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/agb pro with nonsense changes nothing"); eq(out[#out]:find("/agb pro on", 1, true) ~= nil, true, "pro usage")
   for _, cmd in ipairs({ "sniper", "goldmaking", "plan" }) do
     out = {}
     A.SlashHandler(cmd)
-    eq(Mode.Pro(), false, "/fal " .. cmd .. " never flips the mode")
-    eq(out[1], "Goblinomics only: click the goblin to turn it on.", "/fal " .. cmd .. " says how to turn it on")
+    eq(Mode.Pro(), false, "/agb " .. cmd .. " never flips the mode")
+    eq(out[1], "Goblinomics only: click the goblin to turn it on.", "/agb " .. cmd .. " says how to turn it on")
   end
   A.Print = realPrint
   fresh()
@@ -260,19 +260,19 @@ return function(A, eq, fresh, NOW)
   eq(g.gold["Bob-Realm"][12], 0, "v3 keeps an all-0 history (an item mule)")
   fresh()
   load({ version = DB.VERSION, gold = { ["Ann-Realm"] = { [10] = 0 } } })
-  eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "a current save keeps a 0 balance")
+  eq(AGB_DB.gold["Ann-Realm"][10], 0, "a current save keeps a 0 balance")
   DB.ApplyData({ version = 2, records = {} })
-  eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
+  eq(AGB_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
 
-  -- FAL-290: Goblinomics while the AH is open (settings.ahGoblinomics, off by default)
+  -- AGB-290: Goblinomics while the AH is open (settings.ahGoblinomics, off by default)
   local function openAH() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
   local function closeAH() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
-  eq(AHLEDGER_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")
+  eq(AGB_DB.settings.ahGoblinomics, nil, "the AH switch is off in a fresh save")
   openAH(); eq(Mode.Pro(), false, "off: opening the AH leaves Ledger mode"); closeAH(); eq(Mode.Pro(), false, "off: closing changes nothing")
   Mode.Set(true); openAH(); closeAH(); eq(Mode.Pro(), true, "off: a manual Goblinomics stays through a visit")
   Mode.Set(false)
-  AHLEDGER_DB.settings.ahGoblinomics = true
+  AGB_DB.settings.ahGoblinomics = true
   openAH(); eq(Mode.Pro(), true, "on: opening the AH switches to Goblinomics")
   closeAH(); eq(Mode.Pro(), false, "on: closing the AH switches back")
   closeAH(); eq(Mode.Pro(), false, "a second close does nothing")
@@ -287,16 +287,16 @@ return function(A, eq, fresh, NOW)
   Mode.Set(false)
   fresh()
 
-  -- FAL-314: a profile switch, a settings reset or an import during the visit is the player's: closing does not flip back
+  -- AGB-314: a profile switch, a settings reset or an import during the visit is the player's: closing does not flip back
   local P = A.Profiles
   for _, case in ipairs({
     { "a profile switch", function() P.Create("Other", "copy"); eq(P.Switch("Other"), true, "switch profile") end },
     { "a settings reset", function() A.Settings.ResetNow(false) end },
-    { "an import", function() eq(A.Export.Import(A.Export.Build(AHLEDGER_DB, NOW), "replace") ~= nil, true, "import") end },
+    { "an import", function() eq(A.Export.Import(A.Export.Build(AGB_DB, NOW), "replace") ~= nil, true, "import") end },
     { "a plain Notify", function() Mode.Notify() end },
   }) do
     fresh()
-    local s = AHLEDGER_DB.settings
+    local s = AGB_DB.settings
     s.ahGoblinomics = true
     openAH(); eq(Mode.Pro(), true, case[1] .. ": the AH switched on")
     case[2]()

@@ -1,0 +1,121 @@
+-- The addon's Blizzard Options page (Game Menu > Options > AddOns): a small launcher. The real
+-- settings live on the Settings page (UI/SettingsPage.lua).
+local A = AGB
+local L = A.L
+local UI = A.UI
+local SE = A.Settings
+local O = {}
+A.Options = O
+
+local NAME = "Auctionator Goblin"
+
+-- Strings the key binding screen reads (Bindings.xml).
+BINDING_HEADER_AGB = NAME
+BINDING_NAME_AGB_TOGGLE = L["Open or close the Ledger window"]
+BINDING_NAME_AGB_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
+BINDING_NAME_AGB_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
+BINDING_NAME_AGB_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
+_G["BINDING_NAME_CLICK AGBDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
+BINDING_NAME_AGB_HELPER_DISENCHANTING = L["Services: open or close the Disenchanting window"]
+BINDING_NAME_AGB_HELPER_SERVICES = L["Services: open or close the Services window"]
+
+local function bindingText(key)
+  local ok, txt = pcall(GetBindingText, key)
+  return (ok and txt and txt ~= "") and txt or key
+end
+
+local function redButton(parent, text, w)
+  local ok, b = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
+  if not (ok and b) then b = CreateFrame("Button", nil, parent) end
+  b:SetSize(w, 26)
+  UI.Skin.ButtonText(b, GameFontNormal, text)
+  return b
+end
+
+-- Fills the canvas `panel`. Safe to call once per panel.
+function O.Build(panel)
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText(NAME)
+  local ver = A.Version()
+  if ver then
+    local v = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    v:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
+    v:SetText(L["Version %s"]:format(ver))
+  end
+
+  local open = redButton(panel, L["Open the window"], 150)
+  open:SetPoint("TOPLEFT", 16, -60)
+  open:SetScript("OnClick", function()
+    local w = UI.GetWindow()
+    if w then w:Show() end
+    if HideUIPanel and SettingsPanel then pcall(HideUIPanel, SettingsPanel) end
+  end)
+  local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+  hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
+  hint:SetText(L["or type /agb"])
+
+  local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  gcb:SetSize(26, 26)
+  gcb:SetPoint("TOPLEFT", 12, -106)
+  local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
+  gcl:SetText(L["Goblinomics"])
+  gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
+  A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
+
+  local kl = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  kl:SetPoint("TOPLEFT", 16, -150)
+  kl:SetText(L["Key binding"])
+  local key = redButton(panel, L["Not Bound"], 170)
+  key:SetPoint("LEFT", kl, "RIGHT", 16, 0)
+  local clear = redButton(panel, L["Clear"], 70)
+  clear:SetPoint("LEFT", key, "RIGHT", 8, 0)
+  if clear:GetFontString() then clear:GetFontString():SetTextColor(0.62, 0.62, 0.62) end
+
+  local cap
+  local function show()
+    local keys = SE.BoundKeys()
+    key:SetText(cap and cap.active and L["Press a key..."] or (keys[1] and bindingText(keys[1]) or L["Not Bound"]))
+  end
+  cap = SE.Capture(key, show)
+  key:SetScript("OnClick", function() cap:Toggle() end)
+  key:SetScript("OnKeyDown", function(self, k) cap:Key(self, k) end)
+  clear:SetScript("OnClick", function() cap:Clear() end)
+
+  panel:SetScript("OnShow", function()
+    gcb:SetChecked(A.Mode.Pro())
+    show()
+  end)
+  gcb:SetChecked(A.Mode.Pro())
+  show()
+  O.keyButton, O.clearButton, O.openButton, O.modeCheck = key, clear, open, gcb
+end
+
+function O.Register()
+  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+  local ok, err = pcall(function()
+    local panel = CreateFrame("Frame")
+    panel.name = NAME
+    -- Built up front: no reliance on the Settings window calling Show() on canvas frames.
+    -- A parentless, sizeless frame draws nothing until the Settings window adopts it.
+    local okb, e = pcall(O.Build, panel)
+    if not okb then UI.LogOnce("options", "options page failed: " .. tostring(e)) end
+    local cat = Settings.RegisterCanvasLayoutCategory(panel, NAME)
+    Settings.RegisterAddOnCategory(cat)
+    O.panel, O.category = panel, cat
+    O.categoryID = (cat.GetID and cat:GetID()) or cat.ID
+  end)
+  if not ok then UI.LogOnce("options-reg", "could not register the settings page: " .. tostring(err)) end
+end
+
+-- The Blizzard Options page (/agb config).
+function O.Open()
+  if Settings and Settings.OpenToCategory and O.categoryID then
+    local ok = pcall(Settings.OpenToCategory, O.categoryID)
+    if ok then return end
+  end
+  A.Print(L["options page not available"])
+end
+
+A.OnReady(O.Register)

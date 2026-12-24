@@ -128,7 +128,7 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].profit, 900, "profit per craft"); eq(rows[2].profit, 100, "bolt profit")
   eq(math.abs(rows[2].margin - 0.25) < 1e-9, true, "margin = profit / cost")
   eq(st.seen, 5, "all recipes seen"); eq(st.rows, 2, "two rows"); eq(st.noData, 0, "every material trusted")
-  -- a material priced from the AH that DealMath does not trust (old, thin or volatile): counted, never a row (FAL-344)
+  -- a material priced from the AH that DealMath does not trust (old, thin or volatile): counted, never a row (AGB-344)
   distrust[11] = true
   local trows, tst = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
   eq(#trows == 1 and trows[1].recipeID == 1 and tst.noData, 1, "the pair on an untrusted material is no row, counted as not enough data")
@@ -170,7 +170,7 @@ return function(A, eq, fresh, NOW)
   eq(#VD.CraftCompute({}), 1, "page CraftCompute: min deal profit 101 drops the bolt without a data change")
   db.settings.dealMinProfit = nil
   eq(#VD.CraftCompute({}), 2, "page CraftCompute: minimum off again, the bolt is back")
-  -- the Vendor page's own filters (FAL-609): Max price on the materials of one craft, Min profit per craft
+  -- the Vendor page's own filters (AGB-609): Max price on the materials of one craft, Min profit per craft
   db.settings.vendorMaxPrice = 499
   local cheap = VD.CraftCompute({})
   eq(#cheap == 1 and cheap[1].recipeID == 1, true, "page Max price 499: the pair (materials 500) goes, the bolt (400) stays")

@@ -4,7 +4,7 @@
 -- Skin.lua sizes the texture so it covers the client's own ring art (Skin.lua PORTRAIT_RING_OUT).
 --
 --   lua5.1 scripts/goblin_ring.lua                 # from the repo root
---   ffmpeg -y -i ForeverAuctionatorLedger/Media/GoblinRing.tga playground/media/goblin-ring.png
+--   ffmpeg -y -i AuctionatorGoblin/Media/GoblinRing.tga playground/media/goblin-ring.png
 local SIZE = 128
 local RING_IN = 0.80 / 1.03 -- the band's inner radius over its outer: 0.80 of the portrait's half width over Skin.lua PORTRAIT_RING_OUT
 local SS = 4 -- supersamples per axis
@@ -67,7 +67,7 @@ end
 
 local header = string.char(0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, SIZE % 256, math.floor(SIZE / 256), SIZE % 256,
   math.floor(SIZE / 256), 32, 8)
-local out = assert(io.open("ForeverAuctionatorLedger/Media/GoblinRing.tga", "wb"))
+local out = assert(io.open("AuctionatorGoblin/Media/GoblinRing.tga", "wb"))
 out:write(header, table.concat(px))
 out:close()
-print("wrote ForeverAuctionatorLedger/Media/GoblinRing.tga")
+print("wrote AuctionatorGoblin/Media/GoblinRing.tga")

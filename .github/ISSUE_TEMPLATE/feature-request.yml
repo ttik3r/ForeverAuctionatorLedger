@@ -13,7 +13,7 @@ body:
     attributes:
       label: Before you post
       options:
-        - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no request like this.
+        - label: I searched the [open and closed issues](https://github.com/ttik3r/AuctionatorGoblin/issues?q=is%3Aissue) and found no request like this.
           required: true
   - type: textarea
     id: idea

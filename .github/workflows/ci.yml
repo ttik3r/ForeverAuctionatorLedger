@@ -48,7 +48,7 @@ jobs:
         run: scripts/ci-apt.sh lua5.1 luajit
 
       - name: Syntax
-        run: find ForeverAuctionatorLedger FALProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+        run: find AuctionatorGoblin AGBProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Unit tests (Lua 5.1 and LuaJIT)
         run: |

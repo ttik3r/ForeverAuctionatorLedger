@@ -13,7 +13,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Steps: Alts only when the ledger knows another character on the realm
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   eq(steps(), "mode,addons,start", "no alts and no import source: Alts and Data are left out")
   db.gold = db.gold or {}
   db.gold["Ann-Realm"] = {}
@@ -34,7 +34,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Use the usual: defaults only for what is still open
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   db.gold = { ["Ann-Realm"] = {} }
   Setup.SetAlt(2, "Ann")
   st = Setup.NewState()
@@ -53,14 +53,14 @@ return function(A, eq, fresh, NOW)
 
   -- ## Skip and Finish
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   said = {}
   Setup.Skip()
   eq(db.settings.setupDone, true, "Skip sets the profile up")
-  eq(said[1] ~= nil and said[1]:find("/fal setup", 1, true) ~= nil, true, "Skip says how to open setup again")
+  eq(said[1] ~= nil and said[1]:find("/agb setup", 1, true) ~= nil, true, "Skip says how to open setup again")
 
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local ran, lines, finished = {}, {}, 0
   local function fake(key, stats)
     return { key = key, label = key, run = function(done) ran[#ran + 1] = key; done(stats) end,
@@ -76,11 +76,11 @@ return function(A, eq, fresh, NOW)
   fresh()
   Setup.Finish({}, nil, function() finished = finished + 1 end)
   eq(finished, 2, "Finish without imports is done at once")
-  eq(AHLEDGER_DB.settings.setupDone, true, "Finish without imports sets the profile up")
+  eq(AGB_DB.settings.setupDone, true, "Finish without imports sets the profile up")
 
   -- ## Journalator: the dry run counts without importing; the import list and its line
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   JOURNALATOR_ARCHIVE, JOURNALATOR_LOGS = nil, legacyLogs()
   local got
   local safety0, safetyCalls = A.DB.Safety, 0
@@ -204,7 +204,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Copy another profile's settings
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local s = db.settings
   eq(P.Create("Main", "blank"), true, "create the source profile")
   eq(Setup.First(), false, "two profiles: not the first run")

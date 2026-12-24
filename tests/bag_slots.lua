@@ -285,9 +285,9 @@ return function(A, eq, fresh, NOW)
   db = A.DB.Get(); db.bagSlots[100] = 16
   A.DB.EraseRecords()
   eq(A.DB.Get().bagSlots[100], 16, "erase records keeps the bag sizes")
-  AHLEDGER_DB.bagSlots = nil
+  AGB_DB.bagSlots = nil
   A.DB.Init()
-  eq(type(AHLEDGER_DB.bagSlots), "table", "a save without bag sizes gets the table at login")
+  eq(type(AGB_DB.bagSlots), "table", "a save without bag sizes gets the table at login")
 
   CONTAINER_SLOTS, issecretvalue, GetItemInfoInstant = saved.CONTAINER_SLOTS, saved.issecretvalue, saved.GetItemInfoInstant
   C_Container, GetInventoryItemID, C_TooltipInfo = saved.C_Container, saved.GetInventoryItemID, saved.C_TooltipInfo

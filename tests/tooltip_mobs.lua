@@ -1,4 +1,4 @@
--- Tests for FAL-545: the mob and node tooltip lines (Skinning, Herbs and Mining have a line each): the builders' rows and
+-- Tests for AGB-545: the mob and node tooltip lines (Skinning, Herbs and Mining have a line each): the builders' rows and
 -- counts, which lines each tooltip kind takes, and the world object hook. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T, F, U = A.Tooltip, A.Farming, A.Util
@@ -126,7 +126,7 @@ return function(A, eq, fresh, NOW)
     local function tip(title, o)
       o = o or {}
       local t = { lines = {}, shown = 0 }
-      function t:GetName() return "FalNodeTip" end
+      function t:GetName() return "AgbNodeTip" end
       function t:IsForbidden() return false end
       function t:GetUnit() if o.unit then return o.unit, "mouseover" end end
       function t:GetItem() if o.item then return "Linen Cloth", "|Hitem:2589|h" end end
@@ -134,7 +134,7 @@ return function(A, eq, fresh, NOW)
       function t:AddLine(l) self.lines[#self.lines + 1] = l end
       function t:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. " " .. r end
       function t:Show() self.shown = self.shown + 1 end
-      _G.FalNodeTipTextLeft1 = { GetText = function() return title end }
+      _G.AgbNodeTipTextLeft1 = { GetText = function() return title end }
       return t
     end
     local function text(t) return table.concat(t.lines, "\n") end
@@ -143,7 +143,7 @@ return function(A, eq, fresh, NOW)
     eq(text(t):find("Ledger", 1, true) ~= nil and text(t):find("Per gather", 1, true) ~= nil and text(t):find("(3 gathers)", 1, true) ~= nil, true,
       "a node you gathered: the Ledger header and Per gather: " .. text(t))
     eq(text(t):find(T.HeadText("mobs", "node"), 1, true) ~= nil and text(t):find("Ledger Mobs", 1, true) == nil, true,
-      "FAL-682: a node's header names Nodes, not Mobs: " .. text(t))
+      "AGB-682: a node's header names Nodes, not Mobs: " .. text(t))
     eq(t.shown, 1, "the tooltip is shown again to fit the rows")
     local n = #t.lines
     T.ProcessNode(t)

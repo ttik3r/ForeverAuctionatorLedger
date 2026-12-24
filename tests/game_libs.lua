@@ -1,4 +1,4 @@
--- The game has no os, io or debug library (FAL-389): an add-on file may use one only behind a guard on the same line,
+-- The game has no os, io or debug library (AGB-389): an add-on file may use one only behind a guard on the same line,
 -- "(os and os.time) or time", as the tests run in plain Lua where they exist and would never fail on it.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq)
@@ -19,7 +19,7 @@ return function(A, eq)
   eq(#unguarded('print("os.date") -- os.time'), 0, "strings and comments do not count")
 
   local bad = {}
-  local p = assert(io.popen("find ForeverAuctionatorLedger -name '*.lua'"))
+  local p = assert(io.popen("find AuctionatorGoblin -name '*.lua'"))
   for file in p:lines() do
     local n = 0
     for line in io.lines(file) do

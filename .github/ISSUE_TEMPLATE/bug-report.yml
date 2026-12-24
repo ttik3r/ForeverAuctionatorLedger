@@ -5,19 +5,19 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. The quickest way: type `/fal bug` in game, pick where the bug is and what happens,
+        Thanks for the report. The quickest way: type `/agb bug` in game, pick where the bug is and what happens,
         and copy the GitHub link into your browser. It opens this form with the report filled in (versions,
         settings, facts about that part of the addon, the last errors; names, realms and gold amounts left out).
 
-        Keep private data off this public page: no SavedVariables files, no `/fal dump` or `/fal export` text,
+        Keep private data off this public page: no SavedVariables files, no `/agb dump` or `/agb export` text,
         and crop character names out of screenshots. Report a problem that could spend, post or mail without
-        your press privately, through [Security](https://github.com/ttik3r/ForeverAuctionatorLedger/security/advisories/new).
+        your press privately, through [Security](https://github.com/ttik3r/AuctionatorGoblin/security/advisories/new).
   - type: checkboxes
     id: searched
     attributes:
       label: Before you post
       options:
-        - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no report of this.
+        - label: I searched the [open and closed issues](https://github.com/ttik3r/AuctionatorGoblin/issues?q=is%3Aissue) and found no report of this.
           required: true
   - type: textarea
     id: steps
@@ -29,8 +29,8 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: /fal bug report
-      description: Filled in by the link from `/fal bug`, or paste its Discord line here. Read it first; nothing is sent by the addon.
+      label: /agb bug report
+      description: Filled in by the link from `/agb bug`, or paste its Discord line here. Read it first; nothing is sent by the addon.
       render: text
   - type: textarea
     id: error
@@ -42,7 +42,7 @@ body:
     id: version
     attributes:
       label: Addon version
-      description: Filled in by the `/fal bug` link, or see the AddOns list. "Latest" doesn't tell which one.
+      description: Filled in by the `/agb bug` link, or see the AddOns list. "Latest" doesn't tell which one.
       placeholder: "0.1.0"
     validations:
       required: true

@@ -62,7 +62,7 @@ return function(A, eq, fresh, NOW)
   eq(s.decides, true, "the verdict decides")
   eq(ids(s.routes[1].items), "101", "items best posted go on the AH route")
   eq(ids(s.routes[2].items), "102", "items best disenchanted go on the Disenchant route; soulbound skipped")
-  -- a profession tool this character uses stays in the bags (FAL-311)
+  -- a profession tool this character uses stays in the bags (AGB-311)
   local oldGP, oldGPI = GetProfessions, GetProfessionInfo
   local line = 393
   GetProfessions = function() return 1 end
@@ -73,7 +73,7 @@ return function(A, eq, fresh, NOW)
   eq(ids(MH.Scan().routes[1].items), "101,7005", "a miner's goes with the AH items")
   bag[5], best[7005] = nil, nil
   GetProfessions, GetProfessionInfo = oldGP, oldGPI
-  -- an item Polestar says a quest or guide step needs stays in the bags too (FAL-499)
+  -- an item Polestar says a quest or guide step needs stays in the bags too (AGB-499)
   do
     local savedP = Polestar
     bag[5], best[108] = { id = 108, name = "Gnoll Paw" }, "ah"
@@ -83,13 +83,13 @@ return function(A, eq, fresh, NOW)
     eq(ids(MH.Scan().routes[1].items), "101,108", "without Polestar it goes with them")
     bag[5], best[108], Polestar = nil, nil, savedP
   end
-  -- an item marked Keep never goes (FAL-312); the rest route as before
+  -- an item marked Keep never goes (AGB-312); the rest route as before
   bag[5], bag[6], bag[7] = { id = 105, name = "Kept Silk" }, { id = 106, name = "Held Silk", count = 3 }, { id = 107, name = "Free Silk" }
   bag[8] = { id = 106, name = "Held Silk", count = 2 }
   best[105], best[106], best[107] = "ah", "ah", "ah"
   A.Kept.Set(A.DB.Get(), 105, true, 1)
   eq(ids(MH.Scan().routes[1].items), "101,106,107,106", "a kept item is not mailed")
-  -- the reagents a tracked SkillUp route needs stay in the bags too (FAL-504): even a part-held stack
+  -- the reagents a tracked SkillUp route needs stay in the bags too (AGB-504): even a part-held stack
   local oldRoute = A.SkillUp.RouteHold
   A.SkillUp.RouteHold = function(id) if id == 106 or id == 107 then return 1, "Tailoring", 150 end end
   eq(ids(MH.Scan().routes[1].items), "101", "a tracked SkillUp route's reagents are not mailed")
@@ -231,7 +231,7 @@ return function(A, eq, fresh, NOW)
   eq(MH.SameName("goldbank-Realm", "Goldbank"), true, "Name-Realm names the alt")
   eq(MH.SameName("Goldbanker", "Goldbank"), false, "a longer name is someone else")
 
-  -- FAL-362: the paper plane and the To: menu write only To:; the attachments stay, no bag item is used
+  -- AGB-362: the paper plane and the To: menu write only To:; the attachments stay, no bag item is used
   A.Events.Dispatch("MAIL_SHOW"); sendTab()
   attach, to, used = { "Silk" }, "Someone", {}
   eq(MH.ToAlt(1), "Goldbank", "the AH route's paper plane writes its alt")
@@ -253,7 +253,7 @@ return function(A, eq, fresh, NOW)
   eq(to, "Dustmancer", "closed mailbox: To: left alone")
   MH.SetAlt(2, "Dustmancer")
 
-  -- Class colours (FAL-362): login records the class; names on this realm are coloured by it
+  -- Class colours (AGB-362): login records the class; names on this realm are coloured by it
   local rawCC, rawUC = rawget(_G, "RAID_CLASS_COLORS"), rawget(_G, "UnitClass")
   rawset(_G, "UnitClass", function() return "Priest", "PRIEST", 5 end)
   A.Gold.RecordClass()
@@ -272,7 +272,7 @@ return function(A, eq, fresh, NOW)
   eq(MH.ClassName("Goldbank"), "Goldbank", "no class colour table: plain")
   rawset(_G, "RAID_CLASS_COLORS", rawCC); rawset(_G, "UnitClass", rawUC)
 
-  -- Take gold (FAL-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
+  -- Take gold (AGB-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
   -- first; items, letters and C.O.D. mail stay in the inbox. The next take waits for the server's answer.
   fresh()
   local rawG = { GetInboxNumItems = rawget(_G, "GetInboxNumItems"), GetInboxHeaderInfo = rawget(_G, "GetInboxHeaderInfo"),
@@ -500,7 +500,7 @@ return function(A, eq, fresh, NOW)
   eq(MH.goldLast.why, "done", "gold only: the unread sale taken")
   A.Events.Dispatch("MAIL_CLOSED")
   eq(saleRows(), byHand, "gold only: an unread sale taken by the button records the same row as one opened by hand")
-  -- FAL-380: a player's mail (canReply) with a sale subject is not opened like an AH sale: its gold is taken at once
+  -- AGB-380: a player's mail (canReply) with a sale subject is not opened like an AH sale: its gold is taken at once
   fresh()
   takes = {}
   inbox = { { sender = "Griefer", subject = "Auction successful: Copper Ore (2)", money = 195, daysLeft = 29.5, canReply = true } }

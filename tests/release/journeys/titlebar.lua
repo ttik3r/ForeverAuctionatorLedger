@@ -1,4 +1,4 @@
--- The window's title bar: the last scan (FAL-378), on the line of the gold, ? and cog (FAL-405).
+-- The window's title bar: the last scan (AGB-378), on the line of the gold, ? and cog (AGB-405).
 local function lastScan(P)
   local ls = P.window().lastScan
   return ls and ls:IsVisible() and ls.text:GetText() or ""
@@ -8,7 +8,7 @@ return {
   {
     name = "titlebar-last-scan",
     title = "A player sees in the title bar how long ago Auctionator scanned, at every skin, window size and text size",
-    covers = { "fal-378-last-scan", "fal-405-titlebar" },
+    covers = { "agb-378-last-scan", "agb-405-titlebar" },
     features = { "How it works" },
     boot = { pro = false },
     run = function(P)

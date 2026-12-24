@@ -28,14 +28,14 @@ Guard.CODE = { "loadstring", "load", "RunScript", "RunMacroText", "dostring" }
 -- base name -> fn() true when a call outside a press continues one the player started
 Guard.CONTINUES = {
   TakeInboxMoney = function()
-    local MH = FAL and FAL.MailHelper
+    local MH = AGB and AGB.MailHelper
     return Guard.goldPress and MH and MH.GoldRunning and MH.GoldRunning() or false
   end,
 }
 
 local function addonFrame(tb)
   for line in (tb or ""):gmatch("[^\n]+") do
-    local f = line:match("(ForeverAuctionatorLedger/[%w_/]+%.lua:%d+)")
+    local f = line:match("(AuctionatorGoblin/[%w_/]+%.lua:%d+)")
     if f then return f end
   end
 end
@@ -106,7 +106,7 @@ end
 
 -- Runs fn as a player's press (input reaches the client during it).
 function Guard.press(fn, ...)
-  local mh = FAL and FAL.MailHelper
+  local mh = AGB and AGB.MailHelper
   if not Guard.goldHook and mh and mh.GoldStart then
     local start = mh.GoldStart
     mh.GoldStart = function(...)

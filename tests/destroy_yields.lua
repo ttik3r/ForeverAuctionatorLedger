@@ -33,7 +33,7 @@ return function(A, eq, fresh, NOW)
     M.FairPrice = oldFair
     table.remove(db.destroys)
   end
-  do -- an essence is worth the better of its two sizes, in what the cast was worth then and what the materials are worth today (FAL-560)
+  do -- an essence is worth the better of its two sizes, in what the cast was worth then and what the materials are worth today (AGB-560)
     local M, oldFair = A.Market, A.Market.FairPrice
     local fair = { [10938] = 100, [10939] = 1500 }
     M.FairPrice = function(id) return fair[id] end

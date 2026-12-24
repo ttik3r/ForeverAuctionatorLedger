@@ -1,7 +1,7 @@
 # The CurseForge listing
 
 Everything the CurseForge project needs, in one folder. The project is
-[forever-auctionator-ledger](https://www.curseforge.com/wow/addons/forever-auctionator-ledger) (ID 1862614).
+[auctionator-goblin](https://www.curseforge.com/wow/addons/auctionator-goblin) (ID 1862614).
 
 | File | What it is |
 |---|---|
@@ -10,7 +10,7 @@ Everything the CurseForge project needs, in one folder. The project is
 | `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data, except `05-ah-panel.jpg`, an in-game screenshot (`tools/readme/gallery/ah-panel-ingame.png`). Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
 The description's pictures are the gallery JPGs, loaded from `next` on GitHub
-(`https://raw.githubusercontent.com/ttik3r/ForeverAuctionatorLedger/next/docs/curseforge/gallery/...`), each `img`
+(`https://raw.githubusercontent.com/ttik3r/AuctionatorGoblin/next/docs/curseforge/gallery/...`), each `img`
 with its width and height. Links point at GitHub,
 never at a download: CurseForge does not allow downloads hosted elsewhere. The editor keeps headings, paragraphs,
 lists, tables, links, `code`, `blockquote`, `hr` and `img`. Moderation rules:
@@ -37,24 +37,24 @@ Gold-making plugin for Auctionator: it records what you sell, buy and post, and 
 
 ## Project settings
 
-- **Name:** Forever Auctionator Ledger
+- **Name:** Auctionator Goblin
 - **Logo:** `logo-400.png`
 - **Summary:** the text above
 - **Main category:** Auction & Economy; **additional:** Tooltip
 - **Allow comments:** on; **Unlisted:** off
-- **Social links:** GitHub, https://github.com/ttik3r/ForeverAuctionatorLedger
+- **Social links:** GitHub, https://github.com/ttik3r/AuctionatorGoblin
 - **Description:** [description.html](description.html)
 - **Licence:** MIT License
 - **Distribution:** allow distribution to third parties
-- **Source:** GitHub, `ttik3r/ForeverAuctionatorLedger`; "No automatic packaging", so CurseForge's own packager stays off and releases are uploaded by hand
+- **Source:** GitHub, `ttik3r/AuctionatorGoblin`; "No automatic packaging", so CurseForge's own packager stays off and releases are uploaded by hand
 - **Default relations:** Auctionator, required dependency. Journalator is only an import source, so it is not listed.
 
 ## Uploading a release
 
-- **File:** `dist/ForeverAuctionatorLedger-v<version>-forever.zip` from `scripts/package.sh`
-  ([docs/RELEASING.md](../RELEASING.md)). Its one `ForeverAuctionatorLedger/` folder sits at the top level, as
+- **File:** `dist/AuctionatorGoblin-v<version>-forever.zip` from `scripts/package.sh`
+  ([docs/RELEASING.md](../RELEASING.md)). Its one `AuctionatorGoblin/` folder sits at the top level, as
   CurseForge and its app expect.
-- **Display name:** `Forever Auctionator Ledger <version>`
+- **Display name:** `Auctionator Goblin <version>`
 - **Release type:** Release. The CurseForge app lists a project only once it has a Release file and offers Beta
   files only to players who opt in; the 0.x version says it is early.
 - **Game version:** WoW: Forever 1.60.1 (Interface 16001; match the `.toc`)

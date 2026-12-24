@@ -21,7 +21,7 @@ done
 if [ $# -gt 0 ]; then files=("$@"); else files=(tests/*.lua); fi
 for t in "${files[@]}"; do [ -f "$t" ] || { echo "error: no test file $t" >&2; exit 2; }; done
 
-logs=$(mktemp -d "${TMPDIR:-/tmp}/fal-tests.XXXXXX") || exit 2
+logs=$(mktemp -d "${TMPDIR:-/tmp}/agb-tests.XXXXXX") || exit 2
 trap 'rm -rf "$logs"' EXIT
 # The longest runs first: ui_layout's locale processes and ui_smoke's functional checks take minutes, the rest seconds.
 LONG=" tests/ui_smoke.lua tests/ui_layout.lua tests/run.lua "

@@ -1,4 +1,4 @@
--- A click on an item in Crafts and Bags opens the item peek, not the Market tab (FAL-469): a Crafts > Cooldowns row, the
+-- A click on an item in Crafts and Bags opens the item peek, not the Market tab (AGB-469): a Crafts > Cooldowns row, the
 -- craft detail's Market graph button, and a Bags row each show the item beside the window and the page stays.
 local MOON, FELCLOTH, BOLT = 18560, 14256, 14342
 local PRICE = { [FELCLOTH] = 20000, [BOLT] = 120000 }
@@ -25,7 +25,7 @@ end
 return {
   name = "peek-clicks",
   title = "A player clicks an item in Crafts Cooldowns, a craft's detail and Bags and the item peek opens beside the window",
-  covers = { "peek-clicks", "fal-612-market-graph" },
+  covers = { "peek-clicks", "agb-612-market-graph" },
   features = { "Goblinomics tools", "Activity" },
   boot = { pro = true },
   run = function(P)

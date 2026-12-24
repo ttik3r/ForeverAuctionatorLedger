@@ -184,7 +184,7 @@ return function(A, eq, fresh, NOW)
   eq(cats.classes[3].name, "Unknown", "unknown category"); eq(cats.classes[3].spent, 100, "unknown spent")
   eq(SM.Categories(db, "all", "A-R", NOW, nil, function() error("no item info") end).classes[1].name, "Unknown", "category pcall guard")
   eq(#SM.Categories(db, "all", nil, NOW, tagB, classOf).classes, 1, "categories tag filter")
-  -- FAL-628: a sale with only a name (a mail sale has no item id) takes the category of the item id seen under that name
+  -- AGB-628: a sale with only a name (a mail sale has no item id) takes the category of the item id seen under that name
   do
     local qt = d0 + 4 * DAY
     local qp = post("A-R", 400, "Qux", qt - 3600, 1, 700, "sold") -- the posting that knows the id, outside the range below
@@ -248,7 +248,7 @@ return function(A, eq, fresh, NOW)
   local st = A.Stats.Compute(db, "all", "A-R", NOW)
   eq(SM.Overview(db, "all", "A-R", NOW, nil, st).net, st.money.net, "ov reuses a given stats result")
 
-  -- ## FAL-383: a range with other gold but no AH record shows Money and Overview (their all-gold numbers)
+  -- ## AGB-383: a range with other gold but no AH record shows Money and Overview (their all-gold numbers)
   local ST = A.Stats
   fresh()
   db = A.DB.Get()
@@ -266,7 +266,7 @@ return function(A, eq, fresh, NOW)
   eq(ST.Shows("money", A.Stats.Compute(db, "all", "B-R", NOW)), true, "its older loot in a longer range")
   eq(ST.Shows("money", A.Stats.Compute(db, "7d", nil, NOW, { realm = "Hardcore" })), true, "other gold has no house: kept on every realm")
 
-  -- ## FAL-630: relists are counted per sale from the item's sorted failure times, the same numbers as walking every failure
+  -- ## AGB-630: relists are counted per sale from the item's sorted failure times, the same numbers as walking every failure
   fresh()
   db = A.DB.Get()
   local base = NOW - 100 * DAY

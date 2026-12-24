@@ -1,4 +1,4 @@
--- Tests for FAL-565: a purchase of more than about 3 days of the item's sales shows a warning. The pure days figure and
+-- Tests for AGB-565: a purchase of more than about 3 days of the item's sales shows a warning. The pure days figure and
 -- warning decision (DealMath.BuyDays / BuyWarn), then the Sniper's quote and the Mass buy step carrying it. The quantity
 -- is never changed and nothing is blocked. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -129,7 +129,7 @@ return function(A, eq, fresh, NOW)
 
   -- the confirmation window carries it when the quote asks for one
   reset()
-  AHLEDGER_DB.settings.sniperAsk = "always"
+  AGB_DB.settings.sniperAsk = "always"
   rows[100] = { { unitPrice = 600, quantity = 100, auctionID = 11 } }
   perDay[100] = 10
   hit = scan(100, true)

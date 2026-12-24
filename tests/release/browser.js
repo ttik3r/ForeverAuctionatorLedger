@@ -43,7 +43,7 @@ async page => {
 
   // ---- the Lua side: finds a control, says where a click on it lands, reads what the window shows -----------------------
   const HELPERS = `
-local A = FAL
+local A = AGB
 local function win() return A.UI.GetWindow() end
 local function view() local w = win(); return w and w.view end
 local function under(f, anc) while f do if f == anc then return true end; f = f._parent end; return false end
@@ -81,7 +81,7 @@ local function resolve(spec)
   end
 end
 -- where (screen units) a click on the control lands, and whether it would reach the control and not something over it
-function FALB_pt(spec)
+function AGBB_pt(spec)
   local ok, f = pcall(resolve, spec)
   if not ok or not f then return PG.json({ ok = false, why = "no such control" }) end
   PG.tick(0)
@@ -93,9 +93,9 @@ function FALB_pt(spec)
   if not (hit and under(hit, f)) then return PG.json({ ok = false, why = "covered or scrolled out of view" }) end
   return PG.json({ ok = true, x = sx, y = sy })
 end
-function FALB_version() return PG.version end
-function FALB_sv() local v = view(); local s = v and v.pages.settings and v.pages.settings.scroll; return s and s:GetVerticalScroll() or -1 end
-function FALB_state()
+function AGBB_version() return PG.version end
+function AGBB_sv() local v = view(); local s = v and v.pages.settings and v.pages.settings.scroll; return s and s:GetVerticalScroll() or -1 end
+function AGBB_state()
   local w, v, S = win(), view(), A.UI.Skin
   local panel, tab = A.UI.AHPanelFrame(), nil
   if panel then for _, t in ipairs(panel.tabs) do if t.sel:IsShown() then tab = t.key end end end
@@ -110,12 +110,12 @@ function FALB_state()
     text = A.Settings.TextSize(A.UI.Settings()).key, ah = (AuctionHouseFrame and AuctionHouseFrame:IsShown()) == true,
     panel = (panel and panel:IsShown()) == true, panelTab = tab, menu = (PG.menu and PG.menu:IsShown()) == true, texts = texts })
 end
-function FALB_panelTabs()
+function AGBB_panelTabs()
   local p, out = A.UI.AHPanelFrame(), {}
   for _, t in ipairs(p and p.tabs or {}) do if t:IsVisible() then out[#out + 1] = t.key end end
   return PG.json(out)
 end
-function FALB_labels()
+function AGBB_labels()
   local L, out = A.L, { reset = A.L["Reset window"], sizes = {}, skins = {}, tabs = {}, trade = {} }
   for _, t in ipairs(A.Settings.TEXT_SIZES) do out.sizes[t.key] = t.label end
   for _, k in ipairs(A.DB.SKIN_KEYS) do out.skins[k] = A.UI.Themes[k].label end
@@ -125,7 +125,7 @@ function FALB_labels()
   return PG.json(out)
 end
 -- EllesmereUI hands over its look, as the game does when that add-on is loaded (the skin is offered only then)
-function FALB_attach()
+function AGBB_attach()
   A.Ellesmere.Attach({
     GetFont = function() return "Fonts\\\\FRIZQT__.TTF", "" end,
     GetAccentColor = function() return 0.9, 0.3, 0.6 end,
@@ -142,8 +142,8 @@ return true`;
     pg.fns = null;
     try { await pg.lua.doString(code); } finally { pg.fns = fns; }
   }, HELPERS);
-  const call = async (fn, arg) => JSON.parse(await page.evaluate(([f, a]) => window.pg.state.lua.global.get('FALB_' + f)(a), [fn, arg]));
-  const version = () => page.evaluate(() => window.pg.state.lua.global.get('FALB_version')());
+  const call = async (fn, arg) => JSON.parse(await page.evaluate(([f, a]) => window.pg.state.lua.global.get('AGBB_' + f)(a), [fn, arg]));
+  const version = () => page.evaluate(() => window.pg.state.lua.global.get('AGBB_version')());
   const canvas = page.locator('#screen');
 
   const report = { skins: [], shots: 0, warns: 0, errors: 0 };
@@ -171,7 +171,7 @@ return true`;
     if (status.startsWith('Running')) {
       try {
         await install();
-        // Scripted checks run Lua through doString many times over: the page must keep its Lua state (FAL-352)
+        // Scripted checks run Lua through doString many times over: the page must keep its Lua state (AGB-352)
         const stack = await page.evaluate(async () => {
           const lua = window.pg.state.lua, top = lua.global.getTop();
           for (let i = 0; i < 100; i++) await lua.doString('return 1');
@@ -241,7 +241,7 @@ return true`;
           return r;
         };
         const slash = async cmd => {
-          await page.fill('#slash', `/fal ${cmd}`);
+          await page.fill('#slash', `/agb ${cmd}`);
           await page.press('#slash', 'Enter');
           await settle();
         };
@@ -311,7 +311,7 @@ return true`;
         // ---- the pages --------------------------------------------------------------------------------------------------
         const viaSlash = async list => {
           for (const [cmd, want] of list) {
-            // /fal options toggles Settings: leave it first so the command opens it
+            // /agb options toggles Settings: leave it first so the command opens it
             if (cmd === 'options' && (await st()).page === 'settings') await slash('ledger');
             await slash(cmd);
             await shoot(`slash-${cmd}`, want);
@@ -359,7 +359,7 @@ return true`;
         for (const wantPro of [false, true]) {
           await slash(`pro ${wantPro ? 'on' : 'off'}`);
           pro = wantPro;
-          expect((await st()).pro === wantPro, `/fal pro ${wantPro ? 'on' : 'off'} switches Goblinomics ${wantPro ? 'on' : 'off'}`);
+          expect((await st()).pro === wantPro, `/agb pro ${wantPro ? 'on' : 'off'} switches Goblinomics ${wantPro ? 'on' : 'off'}`);
           for (const [name, win, text] of CONFIGS) {
             cfg = name;
             await setWindow(win);

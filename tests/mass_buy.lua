@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/MassBuy.lua (FAL-489): the order, the next purchase, and the run through the Sniper with the AH,
+-- Tests for Source/Ledger/MassBuy.lua (AGB-489): the order, the next purchase, and the run through the Sniper with the AH,
 -- gold and bags mocked. Every purchase step needs a press. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local MB, SN = A.MassBuy, A.Sniper
@@ -385,9 +385,9 @@ return function(A, eq, fresh, NOW)
   for _, k in ipairs(names) do _G[k] = saved[k] end
 
   -- the key: Bindings.xml calls the pane's global, the key binding screen has its name
-  local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="FAL_MASS_BUY" category="ADDONS">FAL_MassBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Mass buy next")
-  local pane = io.open("ForeverAuctionatorLedger/Source/UI/MassBuyPane.lua"):read("*a")
-  eq(pane:find("\nfunction FAL_MassBuy()", 1, true) ~= nil, true, "the Mass buy key's global is defined")
-  eq(io.open("ForeverAuctionatorLedger/Source/UI/Options.lua"):read("*a"):find("BINDING_NAME_FAL_MASS_BUY", 1, true) ~= nil, true, "the Mass buy key has a name")
+  local x = io.open("AuctionatorGoblin/Bindings.xml"):read("*a")
+  eq(x:find('<Binding name="AGB_MASS_BUY" category="ADDONS">AGB_MassBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Mass buy next")
+  local pane = io.open("AuctionatorGoblin/Source/UI/MassBuyPane.lua"):read("*a")
+  eq(pane:find("\nfunction AGB_MassBuy()", 1, true) ~= nil, true, "the Mass buy key's global is defined")
+  eq(io.open("AuctionatorGoblin/Source/UI/Options.lua"):read("*a"):find("BINDING_NAME_AGB_MASS_BUY", 1, true) ~= nil, true, "the Mass buy key has a name")
 end

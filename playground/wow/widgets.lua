@@ -78,7 +78,7 @@ function Texture:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; 
 function Texture:SetAtlas(name) self._atlas = name; self._file, self._color = nil, nil; PG.touch() end
 function Texture:GetAtlas() return self._atlas end
 -- A texture has one alpha: SetVertexColor's replaces what SetAlpha set and SetAlpha replaces the vertex colour's, so
--- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (FAL-484). A colour texture
+-- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (AGB-484). A colour texture
 -- keeps its own alpha apart.
 function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; self._alpha = nil; PG.touch() end
 function Texture:SetAlpha(a)

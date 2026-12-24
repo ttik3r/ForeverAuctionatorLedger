@@ -19,7 +19,7 @@ return function(A, eq, fresh, NOW)
     ["9"] = { 690, 0, 1000, 14, 20 },             -- 69%: cheap, but 950 - 690 = 260 profit
     ["11"] = { 650, 0, 1000, 14, 50 },            -- picked: profit 300, high volume
     ["12"] = { 600, 0, 1000, 14, 20, true },      -- as cheap as 1: but yesterday's low was already that low (held 2 days)
-    ["13"] = { 600, 0, 1000, 14, 20, false, 3 },  -- as cheap as 1: but the 3 days before today had no scan (FAL-670)
+    ["13"] = { 600, 0, 1000, 14, 20, false, 3 },  -- as cheap as 1: but the 3 days before today had no scan (AGB-670)
   }
   -- DealMath.Quality's fields the picks read: a steady price (sigma 0), so the safe price is the usual one
   local function qualityOf(key)
@@ -65,11 +65,11 @@ return function(A, eq, fresh, NOW)
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
   eq(by[1] == nil, true, "picks: profit 350 fails a 351 minimum")
-  -- the default min listed a day (FAL-678: 3, backtested in docs/deal-math.md) takes a thin item listed 4 a day
+  -- the default min listed a day (AGB-678: 3, backtested in docs/deal-math.md) takes a thin item listed 4 a day
   _, by = run({ minVolume = P.MinVolume({}) })
   eq(by[6] ~= nil and by[7] == nil, true, "picks: 4 listed a day passes the default min listed; unknown volume does not")
 
-  -- ## Shown (FAL-531): the deals the Deals list, the Plan, the chime and the Ledger card may show. Low-trust deals are
+  -- ## Shown (AGB-531): the deals the Deals list, the Plan, the chime and the Ledger card may show. Low-trust deals are
   -- left out unless Show low-trust is on (settings.sniperShowRisky) and counted; each shown row carries its trust.
   do
     local ctxKept, assessKept = A.Trust.Context, A.Trust.Assess
@@ -179,7 +179,7 @@ return function(A, eq, fresh, NOW)
   SN.Start()
   for _ = 1, 4 do SN.Step(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", calls[#calls]) end
   eq(table.concat(calls, ","), "400,500,300,600", "scan: snipe list first, then recommendations in rank order")
-  -- what a scan searched stays searched for the day at that AH, after the AH closes (FAL-382): Plan does not offer
+  -- what a scan searched stays searched for the day at that AH, after the AH closes (AGB-382): Plan does not offer
   -- those Recommended picks again on the next visit
   local function searched() local s = SN.Searched(); local out = {}; for id in pairs(s) do out[#out + 1] = id end; table.sort(out); return table.concat(out, ",") end
   local s0 = SN.Searched()

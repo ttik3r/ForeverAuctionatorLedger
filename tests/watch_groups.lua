@@ -127,10 +127,10 @@ return function(A, eq, fresh, NOW)
   eq(W.Find(s, "Farm Hills"), nil, "slash delete removes the group")
   eq(W.GroupOf(s, "300"), "ungrouped", "slash delete moves items to Ungrouped")
   A.SlashHandler("group delete Ungrouped")
-  eq(said[#said], "/fal group delete: Ungrouped cannot be deleted", "slash delete refuses Ungrouped")
+  eq(said[#said], "/agb group delete: Ungrouped cannot be deleted", "slash delete refuses Ungrouped")
   A.Print = oldPrint
 
-  -- FAL-481: a group made for a material kind stores it; it is found by it, and renaming or reordering keeps it
+  -- AGB-481: a group made for a material kind stores it; it is found by it, and renaming or reordering keeps it
   fresh()
   s = DB.Get().settings
   local mine = W.Create(s, "Targets")

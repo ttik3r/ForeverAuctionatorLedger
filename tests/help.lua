@@ -33,7 +33,7 @@ return function(A, eq, fresh, NOW)
   eq(SE.SearchPlace(index[4]), "Prices and deals > Deals and the Sniper", "a Goblinomics row's place names its card")
   eq(SE.SearchPlace({ section = "about", text = "x" }), "About", "a row of a section with no card is placed by the section")
 
-  -- ## FAL-299: hits grouped by place, in the order each place first comes, with the sidebar heading
+  -- ## AGB-299: hits grouped by place, in the order each place first comes, with the sidebar heading
   local places = SE.SearchPlaces({ index[1], index[3], index[5], index[2], index[4] })
   eq(#places, 3, "three places")
   eq(places[1].place .. "|" .. #places[1].rows .. "|" .. tostring(places[1].sec == index[5]),
@@ -102,7 +102,7 @@ return function(A, eq, fresh, NOW)
   eq(H.CheckNews(db, "1.0.0", false, notes), nil, "the same version says nothing")
   eq(H.CheckNews(db, "1.1.0", true, notes), nil, "while setup is to do, nothing")
   eq(db.whatsNewSeen, "1.0.0", "and the line waits")
-  eq(H.CheckNews(db, "1.1.0", false, notes), "Updated to 1.1.0. /fal new shows what changed.", "an update says so")
+  eq(H.CheckNews(db, "1.1.0", false, notes), "Updated to 1.1.0. /agb new shows what changed.", "an update says so")
   eq(H.CheckNews(db, "1.1.0", false, notes), nil, "once")
   eq(H.CheckNews(db, nil, false, notes), nil, "no version from the client: nothing")
   eq(db.whatsNewSeen, "1.1.0", "and nothing is written")
@@ -143,7 +143,7 @@ return function(A, eq, fresh, NOW)
   end
   db = { whatsNewSeen = "1.1.0" }
   local line, since = H.CheckNews(db, "1.3.0", false, notes)
-  eq(line, "Updated to 1.3.0. /fal new shows what changed.", "two releases at once still say so")
+  eq(line, "Updated to 1.3.0. /agb new shows what changed.", "two releases at once still say so")
   local rows = H.NewsRows(since)
   eq(rowText(rows), "version:Version 1.3.0 (2027-01-03)|group:New features|item:A1.|group:Changes|item:C1.|fixes:Plus 2 fixes."
     .. "|version:Version 1.2.0|group:Removed|item:R1.|fixes:Plus 1 fix.",
@@ -163,12 +163,12 @@ return function(A, eq, fresh, NOW)
   local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
   A.WhatsNew = { { version = "2.1.0", items = { { group = "added", subject = "A change.", text = "" } } } }
   fresh()
-  AHLEDGER_DB.settings.setupDone = true
+  AGB_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
   eq(A.Version(), nil, "no metadata API: no version")
   H.Notice()
   eq(#said, 0, "no version: no line")
-  eq(AHLEDGER_DB.whatsNewSeen, nil, "and nothing stored")
+  eq(AGB_DB.whatsNewSeen, nil, "and nothing stored")
   GetAddOnMetadata = function() error("boom") end
   eq(A.Version(), nil, "an API that fails: no version")
   C_AddOns = { GetAddOnMetadata = function(name, field) return name == A.name and field == "Version" and "2.0.0" or nil end }
@@ -179,7 +179,7 @@ return function(A, eq, fresh, NOW)
   GetAddOnMetadata = function() return "2.1.0" end
   eq(A.Version(), "2.1.0", "an empty field falls through to the global API")
   H.Notice()
-  eq(said[1], "Updated to 2.1.0. /fal new shows what changed.", "the update line")
+  eq(said[1], "Updated to 2.1.0. /agb new shows what changed.", "the update line")
   H.Notice()
   eq(#said, 1, "printed once")
   GetAddOnMetadata = function() return "2.2.0" end
@@ -195,12 +195,12 @@ return function(A, eq, fresh, NOW)
   H.Notice()
   eq(#said, 1, "the window, no line")
   eq(shown and #shown, 1, "with the releases since the one seen")
-  eq(AHLEDGER_DB.whatsNewSeen, "2.3.0", "and the version is seen")
-  AHLEDGER_DB.whatsNewSeen, shown = "2.2.0", nil
-  AHLEDGER_DB.settings.whatsNewPopup = false
+  eq(AGB_DB.whatsNewSeen, "2.3.0", "and the version is seen")
+  AGB_DB.whatsNewSeen, shown = "2.2.0", nil
+  AGB_DB.settings.whatsNewPopup = false
   H.Notice()
   eq(shown, nil, "turned off: no window")
-  eq(said[2], "Updated to 2.3.0. /fal new shows what changed.", "the line instead")
+  eq(said[2], "Updated to 2.3.0. /agb new shows what changed.", "the line instead")
   A.UI.ShowWhatsNew = ui0
   C_AddOns, GetAddOnMetadata, A.WhatsNew = addons0, meta0, news0
   A.Print = print0

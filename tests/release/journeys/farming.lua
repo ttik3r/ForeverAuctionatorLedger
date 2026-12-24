@@ -1,4 +1,4 @@
--- The Farming tab (FAL-285, FAL-390): Gathering by zone and subzone, then Mobs & Drops (the mobs by gold per hour, their
+-- The Farming tab (AGB-285, AGB-390): Gathering by zone and subzone, then Mobs & Drops (the mobs by gold per hour, their
 -- loot and runs, who dropped an item, Find loot and the Classic drop data), read off the loot the client reports.
 local SPELL_HERB = 2366 -- Herb Gathering
 local DREAMFOIL, SANSAM, DUST, ESSENCE = 13463, 13464, 10940, 10998
@@ -92,8 +92,8 @@ end
 return {
   {
     name = "farming-tab",
-    title = "/fal farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
-    covers = { "fal-285-farming-tab", "fal-390-mobs-loot", "fal-429-world-drop-plural", "fal-377-place-keys", "farming-item-drops-sort" },
+    title = "/agb farming opens the Farming tab: gold per hour by zone and subzone with items and trips, then mobs ranked by gold per hour, their loot, and Find loot with the Classic drop data",
+    covers = { "agb-285-farming-tab", "agb-390-mobs-loot", "agb-429-world-drop-plural", "agb-377-place-keys", "farming-item-drops-sort" },
     features = { "What gets counted" },
     boot = { pro = false, size = "840x498", data = "empty" },
     run = function(P)
@@ -116,11 +116,11 @@ return {
       end
       loot { zone = "Azshara", mob = VILEBRANCH, level = 52, id = 8497, n = 1, items = { { ESSENCE, 1 } } }
 
-      P.step("/fal farming opens the Farming page on Gathering")
-      P.slash("/fal farming")
+      P.step("/agb farming opens the Farming page on Gathering")
+      P.slash("/agb farming")
       local fp = P.view().pages.farming
-      if not P.expect(fp and P.view().page == "farming" and fp.frame:IsVisible(), "/fal farming opens the Farming page") then return end
-      -- The tile captions and panel titles are sentence case since FAL-459/FAL-460; the detail's figures stay capitals.
+      if not P.expect(fp and P.view().page == "farming" and fp.frame:IsVisible(), "/agb farming opens the Farming page") then return end
+      -- The tile captions and panel titles are sentence case since AGB-459/AGB-460; the detail's figures stay capitals.
       for _, s in ipairs({ "Gathering", "Mobs & Drops", "Gathers", "Value got", "Gold per hour", "Best place", "Items got", "Trips", "What to gather" }) do
         P.see(s, "the Farming page shows \"" .. s .. "\"")
       end
