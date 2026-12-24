@@ -66,7 +66,7 @@ local function lineEnter(self)
   end
   if #r.items == 0 then tip:Line(L["None in your bags."], "dim") end
   local from = scan.source and L["From your %s."]:format(MH.SOURCE_LABEL[scan.source])
-    or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
+    or (scan.decides and L["No bag addon: the AGB sell verdict picks."] or L["No bag addon found."])
   tip:Foot(from)
   if self.action == "alt" then tip:Hint("click", L["pick the alt in Settings"])
   else tip:Hint("click", L["Fill the mail"], true) end
@@ -97,7 +97,7 @@ local function labelWidth(b)
 end
 
 local function build()
-  local f = UI.MailPanel(L["Ledger Mail"], TOP)
+  local f = UI.MailPanel(L["AGB Mail"], TOP)
   local inset = f.Inset or f
   if f.CloseButton then f.CloseButton:SetScript("OnClick", function() dismissed = true; UI.UpdateMailHelper() end) end
   f:SetWidth(W)

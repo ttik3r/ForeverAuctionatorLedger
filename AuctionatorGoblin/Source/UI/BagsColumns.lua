@@ -116,7 +116,7 @@ function UI.ShowStashTooltip(owner, anchor, it, name, prices, all, picked)
     tip:Gap()
     for _, c in ipairs(list) do tip:Data(A.Inventory.ShortName(c, all), it.chars[c]) end
   end
-  tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
+  tip:Hint("right", L["AGB Shopping List, Watchlist, keep or ignore"])
   tip:Show()
 end
 

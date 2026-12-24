@@ -912,7 +912,7 @@ local function shoppingPass(ctx, cell)
       ctx.tick(1)
       local f = UIx.ShoppingFrame()
       if not (f and f:IsVisible()) then
-        ctx.fail("shopping list", "the Ledger Shopping List window did not open")
+        ctx.fail("shopping list", "the AGB Shopping List window did not open")
       else
         PG.mouseMove(2, 2)
         ctx.state({ page = (state == 1 and "shopping list (empty)" or "shopping list") .. (ah and " (AH open)" or ""), skin = cell.skin, size = cell.size, textSize = cell.textSize }, { f })

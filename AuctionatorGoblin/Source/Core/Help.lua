@@ -13,8 +13,8 @@ H.TOPICS = {
   { key = "start", title = L["Getting started"], q = {
     { q = L["What does the addon do?"],
       a = L["It records your AH posts, sales, buys, cancels and expiries.\nProfit counts the real AH cut and deposits."] },
-    { q = L["Ledger or Goblinomics?"],
-      a = L["Ledger (default): your records, Activity, Market, Bags and Stats."] .. "\nGoblinomics: " .. A.Mode.ABOUT,
+    { q = L["Ledger mode or Goblinomics?"],
+      a = L["Ledger mode (default): your records, Activity, Market, Bags and Stats."] .. "\nGoblinomics: " .. A.Mode.ABOUT,
       link = { settings = "everyday", tab = "mode" } },
     { q = L["Where do I start?"],
       a = L["Post and sell as usual. Open the Ledger page (minimap button or /agb) to see what came in and went out."],

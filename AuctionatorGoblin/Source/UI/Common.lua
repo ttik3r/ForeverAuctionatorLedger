@@ -366,11 +366,11 @@ function UI.ToggleShoppingItem(itemID, name)
   local label = real or L["item %s"]:format(itemID)
   if S.Has(db, itemID) then
     S.Remove(db, itemID)
-    return A.Print(L["%s taken off the Ledger Shopping List"]:format(label))
+    return A.Print(L["%s taken off the AGB Shopping List"]:format(label))
   end
   local added, why = S.Add(db, itemID, real)
-  if added == nil then return A.Print(L["%s: not added to the Ledger Shopping List: %s"]:format(label, tostring(why))) end
-  A.Print(L["%s added to the Ledger Shopping List (/agb shopping opens it)"]:format(label))
+  if added == nil then return A.Print(L["%s: not added to the AGB Shopping List: %s"]:format(label, tostring(why))) end
+  A.Print(L["%s added to the AGB Shopping List (/agb shopping opens it)"]:format(label))
 end
 
 UI.AH_LIST_NAME = A.ListNames.PANEL -- the AH panel's Auctionator list (UI/AHPanel.lua): its Recent and Undercut rows shift-clicked
@@ -383,7 +383,7 @@ UI.AH_LIST_NAME = A.ListNames.PANEL -- the AH panel's Auctionator list (UI/AHPan
 function UI.SendToShoppingList(listName, keys, confirmed)
   local S = A.Shopping
   if S.OwnList(listName) then
-    return A.Print(L["Auctionator List not saved: %s"]:format(L["that name is used by the Ledger Shopping List"]))
+    return A.Print(L["Auctionator List not saved: %s"]:format(L["that name is used by the AGB Shopping List"]))
   end
   local specs, skipped, seen = {}, 0, {}
   for _, key in ipairs(keys) do
@@ -440,7 +440,7 @@ function UI.AddItemEntries(root, itemID, opts)
   local name = (opts and opts.name) or A.Market.NameOf(itemID)
   if A.Modules.On("shopping") then
     local on = A.Shopping.Has(A.DB.Get(), itemID)
-    root:CreateButton(on and L["Remove from Ledger Shopping List"] or L["Add to Ledger Shopping List"], function()
+    root:CreateButton(on and L["Remove from AGB Shopping List"] or L["Add to AGB Shopping List"], function()
       UI.ToggleShoppingItem(itemID, name)
     end)
   end

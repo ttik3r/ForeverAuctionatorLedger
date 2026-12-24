@@ -64,7 +64,7 @@ local function newFrame()
   local ok, f = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
   if ok and f then
     if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
-    if f.SetTitle then f:SetTitle("Ledger") end
+    if f.SetTitle then f:SetTitle("AGB") end
     local inset = f.Inset
     if inset then
       inset:ClearAllPoints()
@@ -78,7 +78,7 @@ local function newFrame()
     end
     return f, inset
   end
-  f = S.Panel(UIParent, { title = A.L["Ledger"], tex = true })
+  f = S.Panel(UIParent, { title = "AGB", tex = true })
   local inset = CreateFrame("Frame", nil, f)
   inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -26)
   inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 30)
@@ -99,7 +99,7 @@ local function newOpenTab(f)
     local ok, t = pcall(CreateFrame, "Button", nil, f, tpl)
     if ok and t then
       t.isTab = true
-      t:SetText(A.L["Open Ledger"])
+      t:SetText(A.L["Open AGB"])
       local function size(self)
         if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, self, 0, TAB_W) else self:SetWidth(TAB_W) end
         if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, self) end
@@ -112,7 +112,7 @@ local function newOpenTab(f)
   end
   local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   b:SetHeight(BTN_H)
-  b:SetText(A.L["Open Ledger"])
+  b:SetText(A.L["Open AGB"])
   b:SetScript("OnClick", function() UI.Toggle() end)
   return b
 end
@@ -154,7 +154,7 @@ local TAB_INFO = {
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
   crates = { "Interface\\Icons\\INV_Crate_01", A.L["Cheapest fill per Favor"] },
   massbuy = { "Interface\\Icons\\INV_Misc_Bag_10_Blue" }, -- no description: the pane writes the run's state on that line
-  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the Ledger Shopping List in this panel; click again to go back"] },
+  shopping = { "Interface\\Minimap\\Tracking\\Auctioneer", A.L["Show the AGB Shopping List in this panel; click again to go back"] },
   gob = { UI.GOBLIN },
 }
 -- size: the tab's side, SIDE_TAB unless given; the art scales with it.
@@ -269,7 +269,7 @@ local function rowEnter(self)
   if (e.specs or e.spec or not TOOLS[tab]) and tab ~= "shopping" then
     tip:Hint("shift", A.L["add %s to the Auctionator List \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
   end
-  tip:Hint("ctrl", A.L["open it in the Ledger"])
+  tip:Hint("ctrl", A.L["open it in Auctionator Goblin"])
   if e.itemID then tip:Hint("right", A.L["open the item menu"]) end
   tip:Show()
 end
@@ -401,7 +401,7 @@ local function build()
   defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
-  f.shopTab = newSideTab(f, "shopping", A.L["Ledger Shopping List"], SHOP_TAB)
+  f.shopTab = newSideTab(f, "shopping", A.L["AGB Shopping List"], SHOP_TAB)
   f.shopTab:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -4)
   f.shopTab:SetScript("OnClick", function()
     if tab == "shopping" then pickTab(back or "bags") else back = tab; pickTab("shopping") end
@@ -733,7 +733,7 @@ local function render(f)
       if r.skip:IsShown() then r.skip:SetOn(e.skipped) end
     end
   end
-  f.empty:SetText(shop and A.L["Nothing on the Ledger Shopping List"]
+  f.empty:SetText(shop and A.L["Nothing on the AGB Shopping List"]
     or tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty)
     or tab == "undercut" and A.L["No open postings recorded"] or A.L["No activity recorded yet"])
   f.empty:SetShown(#f.events == 0)
@@ -1132,7 +1132,7 @@ local function placeReopen(ah, show)
   end
   if not reopen then
     reopen = CreateFrame("Button", nil, UIParent, "PanelTabButtonTemplate")
-    reopen:SetText(A.L["Ledger"])
+    reopen:SetText("AGB")
     PanelTemplates_TabResize(reopen, 20)
     PanelTemplates_DeselectTab(reopen)
     reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)

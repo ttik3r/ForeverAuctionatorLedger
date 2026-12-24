@@ -84,7 +84,7 @@ return function(A, eq, fresh, NOW)
   eq(joined:find("verdict", 1, true) == 1, true, "the header carries the verdict: " .. joined)
   eq(joined:find("rate", 1, true) ~= nil and joined:find("market", 1, true) ~= nil, true, "the rows are marked: " .. joined)
   eq(joined:find("hint", 1, true), nil, "the hint row has no mark")
-  eq(added[marks[1].line]:find("Ledger", 1, true) ~= nil, true, "the first mark is the header line")
+  eq(added[marks[1].line]:find("AGB", 1, true) ~= nil, true, "the first mark is the header line")
 
   -- ## AGB-682: each topic under its own "Ledger <topic>" header, the rows indented; Off: the one Ledger header
   eq(T.Defaults().groupHeads, true, "topic headers on by default")
@@ -310,6 +310,6 @@ return function(A, eq, fresh, NOW)
     T.Process(tip, nil)
     return table.concat(texts, "\n")
   end
-  eq(hooked(false):find("Ledger", 1, true) ~= nil, true, "a regular tooltip gets the block")
+  eq(hooked(false):find("AGB", 1, true) ~= nil, true, "a regular tooltip gets the block")
   eq(hooked(true), "", "the preview tooltip gets nothing from the hook")
 end

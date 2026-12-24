@@ -224,7 +224,7 @@ local function registerBaganator()
   if not api then return end
   hooked.baganator = true
   local corner = BI.BAGANATOR_CORNER[A.BagBadges.Corner(settings())]
-  pcall(api.RegisterCornerWidget, L["Ledger sell badge"], BI.BAGANATOR_ID, function(fs, details)
+  pcall(api.RegisterCornerWidget, L["AGB sell badge"], BI.BAGANATOR_ID, function(fs, details)
     if not A.BagBadges.On() or type(details) ~= "table" or type(details.itemLink) ~= "string" then return false end
     local way = A.BagBadges.Action(details.itemLink, details.isBound == true)
     local b = way and A.BagBadges.Badge(way, A.Util.AH())

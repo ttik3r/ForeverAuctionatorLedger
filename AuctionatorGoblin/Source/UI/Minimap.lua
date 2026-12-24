@@ -49,9 +49,9 @@ local function create()
     if mouse == "RightButton" then
       UI.OpenMenu(self, function(_, root)
         root:CreateTitle("Auctionator Goblin")
-        root:CreateButton(L["Ledger"], function() UI.Toggle() end)
+        root:CreateButton("Auctionator Goblin", function() UI.Toggle() end)
         root:CreateButton(L["Disenchant helper"], function() UI.OpenDisenchant() end)
-        if A.Modules.On("shopping") then root:CreateButton(L["Ledger Shopping List"], function() UI.OpenShopping() end) end
+        if A.Modules.On("shopping") then root:CreateButton(L["AGB Shopping List"], function() UI.OpenShopping() end) end
         for _, h in ipairs(UI.Helpers.Shown()) do -- each helper's own window (UI/Helpers.lua)
           root:CreateButton(h.label, function() UI.OpenHelperWindow(h.key) end)
         end
@@ -87,7 +87,7 @@ local function create()
         end
       end
     end
-    tip:Hint("click", L["open the Ledger"])
+    tip:Hint("click", L["open Auctionator Goblin"])
     tip:Hint("shift", L["settings"])
     tip:Hint("right", L["menu"])
     tip:Hint("drag", L["move this button"])

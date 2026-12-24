@@ -320,7 +320,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to the Ledger Shopping List"] },
+          { key = "shift", text = L["add to the AGB Shopping List"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },

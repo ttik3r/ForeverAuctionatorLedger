@@ -117,9 +117,9 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   end
   if sell then
     tip:Hint("click", L["post it"])
-    tip:Hint("ctrl", L["open it in the Ledger"])
+    tip:Hint("ctrl", L["open it in Auctionator Goblin"])
   end
-  tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
+  tip:Hint("right", L["AGB Shopping List, Watchlist, keep or ignore"])
   tip:Show()
 end
 

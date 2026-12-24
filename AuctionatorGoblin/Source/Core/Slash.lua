@@ -68,7 +68,7 @@ local USAGE = {
   L["/agb setup: run setup again"],
   L["/agb help: questions and answers"],
   L["/agb new: what changed"],
-  L["/agb shopping: open the Ledger Shopping List"],
+  L["/agb shopping: open the AGB Shopping List"],
   L["/agb kept [<item>|clear]: items never suggested for sale"],
   L["/agb ignore [<item>|clear], unignore <item>: hide or show items in tool lists"],
   L["/agb levelup [<profession>] [<target skill>] [list|replan]: leveling plan"],

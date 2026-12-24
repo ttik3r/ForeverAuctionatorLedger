@@ -213,7 +213,7 @@ function X.Parse(str)
   if type(str) ~= "string" then return nil, L["nothing to import"] end
   str = str:gsub("%s", "")
   local ver, sum, len, body = str:match("^" .. X.PREFIX .. "(%d+):(%x+):(%d+):(.*)$")
-  if not ver then return nil, L["this is not a Auctionator Goblin export string"] end
+  if not ver then return nil, L["this is not an Auctionator Goblin export string"] end
   ver = tonumber(ver)
   if ver ~= X.VERSION then
     return nil, L["export version %d is not supported (this addon reads version %d)"]:format(ver, X.VERSION)
@@ -563,7 +563,7 @@ function X.Import(str, mode)
 end
 
 function X.Describe(res)
-  if res.replaced then return L["replaced the Ledger: %d records now"]:format(res.counts.total) end
+  if res.replaced then return L["replaced the Auctionator Goblin data: %d records now"]:format(res.counts.total) end
   local parts = {}
   local NAMES = { postings = L["%s postings"], sales = L["%s sales"], purchases = L["%s purchases"], failures = L["%s failures"],
     other = L["%s other"], loot = L["%s loot"], sessions = L["%s sessions"], crafts = L["%s crafts"] }

@@ -415,7 +415,7 @@ local function checkItemMenu(f, what, itemID, o)
   check(not A.Shopping.Has(db, itemID), what .. ": the item should start off the shopping list")
   -- the entries, in order: shopping list, Watchlist, search, Open in Market, then Keep / Ignore; no Snipe entry
   local es = rightClickMenu(f, what)
-  local want = { "Add to Ledger Shopping List", w0 and "Remove from Watchlist" or "Add to Watchlist", o.ah and "Search on the AH now" or "Search on the AH now (AH closed)", "Open in Market" }
+  local want = { "Add to AGB Shopping List", w0 and "Remove from Watchlist" or "Add to Watchlist", o.ah and "Search on the AH now" or "Search on the AH now (AH closed)", "Open in Market" }
   local last = 0
   for _, w in ipairs(want) do
     local at
@@ -446,16 +446,16 @@ local function checkItemMenu(f, what, itemID, o)
   local before, created = #PG.chat, 0
   local create = api.CreateShoppingList
   api.CreateShoppingList = function(c, n, s) created = created + 1; return create(c, n, s) end
-  pickEntry(f, what, "Add to Ledger Shopping List")
+  pickEntry(f, what, "Add to AGB Shopping List")
   api.CreateShoppingList = create
   local said = table.concat(PG.chat, "\n", before + 1)
-  check(said:find("added to the Ledger Shopping List", 1, true), what .. ": no chat line for the add")
+  check(said:find("added to the AGB Shopping List", 1, true), what .. ": no chat line for the add")
   check(A.Shopping.Has(db, itemID) and created == 0 and PG.data.shoppingLists["Ledger Shopping"] == nil,
-    what .. ": Add to Ledger Shopping List must only change the Ledger's list (" .. created .. " Auctionator Lists written)")
-  check(menuEntry(rightClickMenu(f, what), "Remove from Ledger Shopping List") and not menuEntry(itemMenuRows(), "Add to Ledger Shopping List"), what .. ": the entry should now say Remove")
+    what .. ": Add to AGB Shopping List must only change the Ledger's list (" .. created .. " Auctionator Lists written)")
+  check(menuEntry(rightClickMenu(f, what), "Remove from AGB Shopping List") and not menuEntry(itemMenuRows(), "Add to AGB Shopping List"), what .. ": the entry should now say Remove")
   PG.closeMenu()
-  pickEntry(f, what, "Remove from Ledger Shopping List")
-  check(not A.Shopping.Has(db, itemID), what .. ": Remove from Ledger Shopping List left the item on the list")
+  pickEntry(f, what, "Remove from AGB Shopping List")
+  check(not A.Shopping.Has(db, itemID), what .. ": Remove from AGB Shopping List left the item on the list")
   -- Watchlist
   if not o.skipWatch then
     local on, off = "Add to Watchlist", "Remove from Watchlist"
@@ -3136,7 +3136,7 @@ do -- an item whose name the client has not loaded is not put on the shopping li
   local said = table.concat(PG.chat, "\n", n + 1)
   check(not A.Shopping.Has(A.DB.Get(), 987654),
     "an item with no name yet must not go on the shopping list as \"item 987654\"")
-  check(said:find("item 987654: not added to the Ledger Shopping List: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
+  check(said:find("item 987654: not added to the AGB Shopping List: name not loaded yet", 1, true), "the chat should say why the item was not added: " .. said)
 end
 do -- AGB-482: the Ledger Shopping list button's count badge and the pop on an add, through the Market row's own menu
   local Sh, db, Sk = A.Shopping, A.DB.Get(), A.UI.Skin
@@ -3163,10 +3163,10 @@ do -- AGB-482: the Ledger Shopping list button's count badge and the pop on an a
   Sh.Clear(db); tickSeconds(0.3)
   check(not badge:IsShown() and badge.count == 0, "an empty shopping list shows no badge")
   hover(shop)
-  check(tipText():find("The list is empty", 1, true), "the Ledger Shopping List button's tooltip should say the list is empty: " .. tipText())
+  check(tipText():find("The list is empty", 1, true), "the AGB Shopping List button's tooltip should say the list is empty: " .. tipText())
   shop:GetScript("OnLeave")(shop)
   check(not badge.pop:IsPlaying(), "no pop without an add")
-  pickEntry(itemRow, "Market row", "Add to Ledger Shopping List"); PG.tick(0.05)
+  pickEntry(itemRow, "Market row", "Add to AGB Shopping List"); PG.tick(0.05)
   check(badgeText() == "1", "adding an item from Market should show 1 on the badge, got " .. tostring(badgeText()))
   check(badge.pop:IsPlaying() and badge.flash:IsPlaying(), "an add should play the pop")
   badgeInside("one item")
@@ -3196,11 +3196,11 @@ do -- AGB-482: the Ledger Shopping list button's count badge and the pop on an a
   check(badgeText() == "6" and not badge.pop:IsPlaying(), "a page switch must not pop")
   badgeInside("Ledger page")
   -- removing in the Ledger Shopping list window: 1 and no pop
-  click(shop, "Ledger Shopping List button"); tickSeconds(0.3)
+  click(shop, "AGB Shopping List button"); tickSeconds(0.3)
   local sw = A.UI.ShoppingFrame()
   click(sw.rows[1].remove, "shopping row x"); tickSeconds(0.3)
   check(badgeText() == "5" and not badge.pop:IsPlaying(), "removing the first item leaves the one with five and does not pop, got " .. tostring(badgeText()))
-  click(shop, "Ledger Shopping List button"); tickSeconds(0.3)
+  click(shop, "AGB Shopping List button"); tickSeconds(0.3)
   -- 100 items read 99+
   for i = 1, 99 do Sh.Add(db, 900000 + i, "Test item " .. i) end
   tickSeconds(0.3)
@@ -3858,12 +3858,12 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       local function rowTip() return tipText(hoverLines()) end
       cfg.listRows, cfg.lines.sold, cfg.lines.sellThrough = true, "always", "always"
       local on = rowTip()
-      check(on:find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
+      check(on:find("AGB", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on: " .. on)
       check(on:find("Your postings", 1, true) and on:find(" sold", 1, true), "a list row's item tooltip lacks the sell-through row with its line on: " .. on)
       check(not on:find("Dropped by", 1, true), "Dropped by is off by default but the tooltip shows it: " .. on)
       cfg.lines.sellThrough = "off"
       local off = rowTip()
-      check(off:find("Ledger", 1, true) and not off:find("Your postings", 1, true), "Your postings stays with its line off, or the block is gone: " .. off)
+      check(off:find("AGB", 1, true) and not off:find("Your postings", 1, true), "Your postings stays with its line off, or the block is gone: " .. off)
       cfg.lines.sellThrough = "always"
       do -- AGB-583: the Owned block, with the line On: a row for each character holding the item, an icon and count for each place with units
         local id = tonumber(tostring(linkRow._pgData.link):match("item:(%d+)"))
@@ -3873,7 +3873,7 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
         local me = A.Util.Char()
         cfg.lines.owned = "off"; A.ItemStats.Invalidate()
         local offLines = hoverLines()
-        check(tipText(offLines):find("Ledger", 1, true) and #ownedRows(offLines) == 0, "the Owned line is Off but its rows show, or the block is gone: " .. tipText(offLines))
+        check(tipText(offLines):find("AGB", 1, true) and #ownedRows(offLines) == 0, "the Owned line is Off but its rows show, or the block is gone: " .. tipText(offLines))
         cfg.lines.owned = "always"; A.ItemStats.Invalidate()
         local rows = ownedRows(hoverLines())
         check(tonumber(tostring(rows[1]):match("^Owned | (%d+)$") or 0) >= 1009, "the Owned header does not carry the total, 1009 and more: " .. tostring(rows[1]))
@@ -3891,9 +3891,9 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
         undo()
         cfg.lines.owned = "off"; A.ItemStats.Invalidate()
       end
-      check(rowTip():find("Ledger", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on")
+      check(rowTip():find("AGB", 1, true), "a list row's item tooltip lacks the Ledger block with the setting on")
       cfg.listRows = false
-      check(not rowTip():find("Ledger", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
+      check(not rowTip():find("AGB", 1, true), "a list row's item tooltip has the Ledger block with the setting off")
       -- holding Shift re-runs the post call outside the row's call (RefreshData clears the tooltip and fills it again, as the
       -- client's does): the block stays with the setting on, and stays off with it off
       local lastLink
@@ -3911,8 +3911,8 @@ do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no
       local held = shiftTip()
       GameTooltip.SetHyperlink = wrapped
       rawset(GameTooltip, "RefreshData", nil)
-      check(kept:find("Ledger", 1, true), "holding Shift over a list row with the setting on took the Ledger block off: " .. kept)
-      check(not held:find("Ledger", 1, true), "holding Shift over a list row brought the Ledger block back: " .. held)
+      check(kept:find("AGB", 1, true), "holding Shift over a list row with the setting on took the Ledger block off: " .. kept)
+      check(not held:find("AGB", 1, true), "holding Shift over a list row brought the Ledger block back: " .. held)
       cfg.listRows = true; cfg.lines.sold = "shift"
     end
     undoPost()
@@ -6827,7 +6827,7 @@ do
     check(not menuEntry(rightClickMenu(row, "can learn row"), GUIDE_ME), "no Polestar: the Can learn menu has no Guide me")
     PG.closeMenu()
     local calls = polestarStub(function(kind, id) return { id = "lookup/recipe/" .. id } end)
-    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to Ledger Shopping List") or menuEntry(itemMenuRows(), "Remove from Ledger Shopping List"),
+    check(menuEntry(rightClickMenu(row, "can learn row (Polestar)"), "Add to AGB Shopping List") or menuEntry(itemMenuRows(), "Remove from AGB Shopping List"),
       "the shared item entries stay in the Can learn menu")
     PG.closeMenu()
     pickEntry(row, "can learn row", GUIDE_ME)
@@ -8053,7 +8053,7 @@ do
     for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
     local tt = table.concat(lines, "\n")
     check(tt:find("Lesser Astral Essence: 75.0%", 1, true) and tt:find("Strange Dust: 15.0%", 1, true), "row tooltip lacks the material chances: " .. tt)
-    check(tt:find("estimate", 1, true) and tt:find("Ledger Shopping List", 1, true), "row tooltip lacks the yield source or the click hint")
+    check(tt:find("estimate", 1, true) and tt:find("AGB Shopping List", 1, true), "row tooltip lacks the yield source or the click hint")
     GameTooltip:Hide()
     -- AGB-480: a click peeks at the item (the market helper drawer) and adds nothing to the shopping list
     PG.data.shoppingLists["(AGB) Disenchant"] = nil
@@ -8099,7 +8099,7 @@ do
     local v1 = Auctionator.API.v1
     local create, made = v1.CreateShoppingList, 0
     v1.CreateShoppingList = function(c, n, sp) made = made + 1; return create(c, n, sp) end
-    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to Ledger Shopping List"); tickSeconds(0.2)
+    pickEntry(srow, "Disenchant row (AH open, then closed)", "Add to AGB Shopping List"); tickSeconds(0.2)
     check(A.Shopping.Has(A.DB.Get(), 15210) and made == 0 and not PG.data.shoppingLists["Ledger Shopping"], "AH open: the add stays on the Ledger's list")
     AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") -- the playground's AH frame fires no events itself
     PG.tick(0.1) -- one frame
@@ -9220,9 +9220,9 @@ do
     check(not any, "the typed filter does not hide the lines that do not match")
     ctl.search.edit:SetText(""); ctl.search.edit:ClearFocus(); tickSeconds(0.2)
     check(visible(TE.Rows().market.frame), "an empty filter does not bring the lines back")
-    click(ctl.master, "Show Ledger lines on item tooltips"); tickSeconds(0.2)
+    click(ctl.master, "Show AGB lines on item tooltips"); tickSeconds(0.2)
     check(not A.Modules.On("tooltip") and not overlayOf("verdict") and #TE.Overlays() >= 0, "the master switch unticked keeps the block in the preview")
-    click(ctl.master, "Show Ledger lines on item tooltips (on)"); tickSeconds(0.2)
+    click(ctl.master, "Show AGB lines on item tooltips (on)"); tickSeconds(0.2)
     check(A.Modules.On("tooltip") and overlayOf("verdict"), "the master switch ticked does not bring the block back")
 
     -- a drag moves a line inside its block on the gear: Disenchant dragged above the runner-up lands above it (the verdict
@@ -10338,7 +10338,7 @@ do
     A.Modules.Set("tooltip", false); open("tooltips", "tooltip")
     -- AGB-552: the Tooltip Editor's button stays live with the module off (the editor holds the sell price line, which
     -- works with the Ledger lines off); the rows under it grey
-    local listRows = checkBox("Ledger rows in the item tooltips of Ledger's own lists")
+    local listRows = checkBox("AGB rows in the item tooltips of AGB's own lists")
     check(sp.tipEditorBtn and sp.tipEditorBtn:IsEnabled(), "Open Tooltip Editor should stay live with the Tooltips module off")
     check(listRows and not listRows:IsEnabled(), "the Ledger rows check should grey out with the Tooltips module off")
     check(not visibleTexts():find("VENDOR PRICE", 1, true), "no Vendor price heading on the Item tooltip lines card")
@@ -10392,11 +10392,11 @@ do
       local soldMode = cfg.lines.sold
       cfg.lines.sold = "always"
       local first = itemTip()
-      check(first:find("Ledger", 1, true), "an item hover lacks the Ledger block with the switch on: " .. first)
+      check(first:find("AGB", 1, true), "an item hover lacks the Ledger block with the switch on: " .. first)
       click(reveal(sp, master), "Item tooltip lines switch")
       check(not Mod.On("tooltip") and not master:GetChecked(), "the switch did not turn the Item tooltip lines module off")
-      check(not itemTip():find("Ledger", 1, true), "the Ledger block stays on an item hover with the switch off")
-      local listRows = checkBox("Ledger rows in the item tooltips of Ledger's own lists")
+      check(not itemTip():find("AGB", 1, true), "the Ledger block stays on an item hover with the switch off")
+      local listRows = checkBox("AGB rows in the item tooltips of AGB's own lists")
       check(listRows and not listRows:IsEnabled(), "the rows under the switch stay live with the switch off")
       check(sp.tipEditorBtn:IsEnabled(), "the editor's button should stay live with the switch off")
       check(not visibleTexts():find("Item tooltip lines is off", 1, true), "the page says the module is off in a banner as well as on its switch")
@@ -10404,8 +10404,8 @@ do
       open("tooltips", "tooltip")
       check(not sp.cards.tooltip.switch:GetChecked(), "the switch is not off when the card is opened again")
       Mod.Set("tooltip", true); tickSeconds(0.3) -- turned on from elsewhere (a command, a profile)
-      check(sp.cards.tooltip.switch:GetChecked() and checkBox("Ledger rows in the item tooltips of Ledger's own lists"):IsEnabled(), "the switch and the rows do not follow the module")
-      check(itemTip():find("Ledger", 1, true), "the Ledger block is not back on an item hover with the module on")
+      check(sp.cards.tooltip.switch:GetChecked() and checkBox("AGB rows in the item tooltips of AGB's own lists"):IsEnabled(), "the switch and the rows do not follow the module")
+      check(itemTip():find("AGB", 1, true), "the Ledger block is not back on an item hover with the module on")
       cfg.lines.sold = soldMode
       undoPost()
       checkNoErrors("tooltip master switch")
@@ -10677,7 +10677,7 @@ do
     check(visible(card.switch) and card.switch:GetChecked() and card.name:GetAlpha() == 1, "the Item tooltip lines card lacks its lit switch")
     click(reveal(sp, card.switch), "Item tooltip lines switch off"); tickSeconds(0.3)
     check(not A.Modules.On("tooltip") and not card.switch:GetChecked() and card.name:GetAlpha() < 1 and card.summary:GetText() == "Off", "the switch did not turn the module off and grey its card")
-    local last = checkBox("Ledger rows in the item tooltips of Ledger's own lists")
+    local last = checkBox("AGB rows in the item tooltips of AGB's own lists")
     check(last and not last:IsEnabled(), "the Item tooltip lines rows stay live with the module off")
     click(reveal(sp, card.switch), "Item tooltip lines switch on"); tickSeconds(0.3)
     check(A.Modules.On("tooltip") and card.switch:GetChecked() and card.name:GetAlpha() == 1 and last:IsEnabled(), "the switch did not bring the card back")
@@ -11443,20 +11443,20 @@ do
   local realPrice = A.History.HomePriceOf
   local PRICES = { [2589] = 5500, [14047] = nil } -- Linen Cloth has a price, Runecloth has none
   A.History.HomePriceOf = function(id) return PRICES[id] end
-  local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu"), "Ledger Shopping List")
-  check(entry, "the minimap menu lacks Ledger Shopping List")
+  local entry = menuEntry(rightClickMenu(mm, "minimap right-click menu"), "AGB Shopping List")
+  check(entry, "the minimap menu lacks AGB Shopping List")
   if entry then PG.clickFrame(entry) end
   tickSeconds(0.3)
   local sw = A.UI.ShoppingFrame()
-  check(sw and sw:IsShown(), "Ledger Shopping List in the minimap menu did not open the window")
+  check(sw and sw:IsShown(), "AGB Shopping List in the minimap menu did not open the window")
   if sw and sw:IsShown() then
-    check(visibleTexts():find("Nothing on the Ledger Shopping List", 1, true), "the empty window should say so")
+    check(visibleTexts():find("Nothing on the AGB Shopping List", 1, true), "the empty window should say so")
     check(not sw.search:IsEnabled() and not sw.clear:IsEnabled(), "with nothing on the list Search on AH and Clear are greyed out")
     Sh.Add(db, 2589); Sh.Add(db, 14047); tickSeconds(0.3)
     local r1, r2 = sw.rows[1], sw.rows[2]
     check(r1:IsShown() and r2:IsShown() and not sw.rows[3]:IsShown(), "the window should show one row per item")
     check(r1.name:GetText():find("Linen Cloth", 1, true) and r2.name:GetText():find("Runecloth", 1, true), "rows show the names in the order they were added")
-    check(not visibleTexts():find("Nothing on the Ledger Shopping List", 1, true), "the empty text should go once there are items")
+    check(not visibleTexts():find("Nothing on the AGB Shopping List", 1, true), "the empty text should go once there are items")
     check(not sw.hint, "the window has no help text any more")
     -- quantity, unit price and total
     check(r1.qty.edit:GetText() == "1" and r1.unit:GetText() == SK.Money(5500) and r1.total:GetText() == SK.Money(5500), "a row starts at one: unit price and total are the price")
@@ -11543,7 +11543,7 @@ do
     if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED") end; tickSeconds(0.5)
     local nx, ny = r2.name:GetCenter()
     PG.mouseMove(nx, PG.SH - ny); PG.clickAt(nx, ny, 2)
-    check(menuEntry(itemMenuRows(), "Remove from Ledger Shopping List"), "a right-click on a row opens the item menu with Remove from Ledger Shopping List")
+    check(menuEntry(itemMenuRows(), "Remove from AGB Shopping List"), "a right-click on a row opens the item menu with Remove from AGB Shopping List")
     PG.closeMenu()
     click(r1.remove, "shopping row x"); tickSeconds(0.3)
     check(not Sh.Has(db, 2589) and r1.name:GetText():find("Runecloth", 1, true) and not r2:IsShown(), "x should take the item off and close the gap")
@@ -11560,7 +11560,7 @@ do
     StaticPopup_Show = realShow
     check(popup and popup.which == "AGB_CLEAR_SHOPPING" and Sh.Count(db) == 1, "Clear should ask before it empties the list")
     StaticPopupDialogs["AGB_CLEAR_SHOPPING"].OnAccept(); tickSeconds(0.3)
-    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the Ledger Shopping List", 1, true), "accepting Clear should empty the window")
+    check(Sh.Count(db) == 0 and not r1:IsShown() and visibleTexts():find("Nothing on the AGB Shopping List", 1, true), "accepting Clear should empty the window")
     check(not sw.search:IsEnabled(), "with the list empty Search on AH is greyed out")
     sw:Hide()
     PG.slash("/agb shopping"); tickSeconds(0.5)
@@ -11649,7 +11649,7 @@ do
     check(pl >= al + aw and pl - (al + aw) <= 8, "AH panel is not docked to the right of the AH frame")
     check(math.abs(ph - ah3) < 1 and math.abs(pb - ab) < 1, "AH panel height differs from the AH frame")
     local txt = visibleTexts()
-    check(txt:find("Today", 1, true) and txt:find("on the AH", 1, true) and txt:find("Ledger", 1, true), "AH panel headings missing")
+    check(txt:find("Today", 1, true) and txt:find("on the AH", 1, true) and txt:find("AGB", 1, true), "AH panel headings missing")
     local rows = 0
     for _, r in ipairs(panel.rows) do
       if r:IsShown() then
@@ -11769,10 +11769,10 @@ do
       api.MultiSearchExact = oldSearch
       checkItemMenu(first, "AH panel row", first.e.itemID, { open = true })
     end
-    -- Open Ledger
+    -- Open AGB
     win:Hide()
-    click(visibleButton("Open Ledger"), "Open Ledger")
-    check(win:IsShown(), "Open Ledger did not open the window")
+    click(visibleButton("Open AGB"), "Open AGB")
+    check(win:IsShown(), "Open AGB did not open the window")
     win:Hide()
     -- every skin
     local S = A.UI.Skin
@@ -12020,11 +12020,11 @@ do
         check(math.abs(rl - (pl + pw)) < 1 and rl >= xl + xw - 0.5 and rb < xb + xh and rb + rh > xb and rw < 32,
           mode .. ": the shopping ribbon should hang off the panel's edge right of the X, smaller than the side tabs")
         hover(rib)
-        check(tipText():find("Ledger Shopping List", 1, true) and tipText():find("click again to go back", 1, true), mode .. ": shopping ribbon tooltip")
+        check(tipText():find("AGB Shopping List", 1, true) and tipText():find("click again to go back", 1, true), mode .. ": shopping ribbon tooltip")
         GameTooltip:Hide()
         click(rib, mode .. " shopping ribbon")
-        check(panel.section.name:GetText() == "Ledger Shopping List" and panel.empty:IsShown()
-          and panel.empty:GetText():find("Nothing on the Ledger Shopping List", 1, true), mode .. ": the ribbon did not show the empty shopping list")
+        check(panel.section.name:GetText() == "AGB Shopping List" and panel.empty:IsShown()
+          and panel.empty:GetText():find("Nothing on the AGB Shopping List", 1, true), mode .. ": the ribbon did not show the empty shopping list")
         Sh.Add(db, 2589, "Linen Cloth"); Sh.SetQty(db, 2589, 3); tickSeconds(0.5)
         local r = panel.rows[1]
         check(r:IsShown() and r.name:GetText():find("Linen Cloth", 1, true) and r.kind:GetText():find("x3", 1, true)
@@ -12043,7 +12043,7 @@ do
         checkNoErrors(mode .. " shopping ribbon")
       end
       A.Modules.Set("shopping", false); tickSeconds(0.3)
-      check(not rib:IsShown(), "the shopping ribbon stays with the Ledger Shopping List module off")
+      check(not rib:IsShown(), "the shopping ribbon stays with the AGB Shopping List module off")
       A.Modules.Set("shopping", true)
       db.shopping = savedList; A.Mode.Set(wasPro); tickSeconds(0.3)
     end
@@ -12054,8 +12054,8 @@ do
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
     A.UI.UpdateAHPanel()
     check(not panel:IsShown(), "panel came back without a new AH visit")
-    local back = visibleButton("Ledger")
-    check(back ~= nil, "no Ledger tab in the AH tab row after the panel's X")
+    local back = visibleButton("AGB")
+    check(back ~= nil, "no AGB tab in the AH tab row after the panel's X")
     if back then
       click(back, "Ledger tab in the AH tab row")
       check(panel:IsShown() and not visible(back), "the Ledger tab did not bring the panel back")
@@ -12688,7 +12688,7 @@ do
       if row then
         hover(row)
         local tip = tipText()
-        check(tip:find("Click post it", 1, true) and tip:find("Ctrl-click open it in the Ledger", 1, true), "bag row hover lacks the click lines: " .. tip)
+        check(tip:find("Click post it", 1, true) and tip:find("Ctrl-click open it in Auctionator Goblin", 1, true), "bag row hover lacks the click lines: " .. tip)
         -- every hint reads "<Key> action" and comes last, after one blank line
         check(tip:find("\n  \nClick post it", 1, true) and not tip:find("Click:", 1, true), "the bag row hints should follow one blank line, as Key action: " .. tip)
         GameTooltip:Hide()
@@ -13857,7 +13857,7 @@ do
     PG.clickFrame(opens)
     check(not opens:IsEnabled() and not (PG.menu and PG.menu:IsShown()), "Opens on should be disabled and open no menu in Goblinomics mode")
   end
-  check(labelTip(sp, A.L["Opens on (Ledger)"]):gsub("%s+", " "):find("always opens on the Ledger page", 1, true), "Window does not say Goblinomics opens on Ledger")
+  check(labelTip(sp, A.L["Opens on (Ledger mode)"]):gsub("%s+", " "):find("always opens on the Ledger page", 1, true), "Window does not say Goblinomics opens on Ledger")
   GameTooltip:Hide()
   local proGap = topGap(sp.secs.everyday)
   check(proGap and proGap < 8, "Everyday's first card should sit at the top in Goblinomics mode")
@@ -14491,9 +14491,9 @@ do
         local boxes = { { "today label", panel.todayLabel }, { "today", panel.today }, { "listed label", panel.onAHLabel },
           { "listed", panel.onAH }, { "rule", panel.rule }, { "section", panel.section } }
         if panel.open.isTab then
-          -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
+          -- Open AGB hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
-          check(r and r[1] >= pr[1] - 1 and r[3] <= pr[3] + 1 and r[2] < pr[2], where .. ": the Open Ledger tab does not hang under the panel")
+          check(r and r[1] >= pr[1] - 1 and r[3] <= pr[3] + 1 and r[2] < pr[2], where .. ": the Open AGB tab does not hang under the panel")
         else
           boxes[#boxes + 1] = { "open button", panel.open }
         end
@@ -14692,7 +14692,7 @@ do
           -- and what cannot fit (no DeleteShoppingList) is reported, not counted
           PG.data.shoppingLists[L] = { api.ConvertToSearchString("test", { searchString = "Stale Seed", isExact = true }) }
           printed = {}
-          click(panel.listBtn, where .. " Ledger Shopping List")
+          click(panel.listBtn, where .. " AGB Shopping List")
           local msg = printed[1] or ""
           local got = PG.data.shoppingLists[L]
           local said = tonumber(msg:match('^Auctionator List ".-": (%d+) items'))
@@ -14772,53 +14772,53 @@ do
   do -- AGB-365/371: Ledger Shopping list at the right end of the nav row opens and closes the Ledger Shopping list window, both modes
     local shop, sw0 = view.shopBtn, A.UI.ShoppingFrame()
     if sw0 then sw0:Hide() end
-    check(visible(shop) and tostring(shop.icon:GetTexture()):find("Tracking\\Auctioneer", 1, true), "Goblinomics should show the Ledger Shopping List button with the auctioneer icon")
+    check(visible(shop) and tostring(shop.icon:GetTexture()):find("Tracking\\Auctioneer", 1, true), "Goblinomics should show the AGB Shopping List button with the auctioneer icon")
     if shop then
       hover(shop)
-      check(tipText():find("Ledger Shopping List", 1, true) and tipText():find("/agb shopping", 1, true), "the Ledger Shopping List button's tooltip should name it: " .. tipText())
+      check(tipText():find("AGB Shopping List", 1, true) and tipText():find("/agb shopping", 1, true), "the AGB Shopping List button's tooltip should name it: " .. tipText())
       shop:GetScript("OnLeave")(shop)
     end
     -- a themed button like Filters and the range: same frame and height, the icon inside its face
     local _, _, bw, bh = shop:GetRect()
     local _, _, _, fh = view.filters:GetRect()
-    check(bh and fh and math.abs(bh - fh) < 0.5 and bw > bh, "the Ledger Shopping List button should be a button as tall as Filters, got " .. tostring(bw) .. "x" .. tostring(bh))
-    check(shop.bg and shop.edge and shop.Restyle, "the Ledger Shopping List button should use the theme's button look")
+    check(bh and fh and math.abs(bh - fh) < 0.5 and bw > bh, "the AGB Shopping List button should be a button as tall as Filters, got " .. tostring(bw) .. "x" .. tostring(bh))
+    check(shop.bg and shop.edge and shop.Restyle, "the AGB Shopping List button should use the theme's button look")
     local il, ib, iw, ih = shop.icon:GetRect()
     local bl, bb = shop:GetRect()
-    check(il and il > bl and ib > bb and il + iw < bl + bw and ib + ih < bb + bh, "the Ledger Shopping List icon should sit inside the button's face")
+    check(il and il > bl and ib > bb and il + iw < bl + bw and ib + ih < bb + bh, "the AGB Shopping List icon should sit inside the button's face")
     PG.fire(shop, "OnMouseDown", "LeftButton")
     local pl, pb = shop.icon:GetRect()
-    check(shop.mode == "flat" or (pl > il and pb < ib), "the Ledger Shopping List icon should sink while the button is pressed")
+    check(shop.mode == "flat" or (pl > il and pb < ib), "the AGB Shopping List icon should sink while the button is pressed")
     PG.fire(shop, "OnMouseUp", "LeftButton")
     local ul, ub = shop.icon:GetRect()
-    check(ul == il and ub == ib, "the Ledger Shopping List icon should come back up on release")
+    check(ul == il and ub == ib, "the AGB Shopping List icon should come back up on release")
     local sl, stats = shop and shop:GetRect(), view.tradeTabs.stats
     local more = view.tradeFlow.more
     local lastTab = visible(more) and more or stats
     local tl, _, tw = lastTab:GetRect()
-    check(sl and tl and sl >= tl + tw, "the Ledger Shopping List button should sit right of the last tab")
+    check(sl and tl and sl >= tl + tw, "the AGB Shopping List button should sit right of the last tab")
     local nl, _, nw = view.nav:GetRect()
     local _, _, sw = shop:GetRect()
-    check(sl and sl + sw <= nl + nw + 0.5, "the Ledger Shopping List button should stay inside the nav")
-    click(shop, "Ledger Shopping List button"); tickSeconds(0.2); checkNoErrors("Ledger Shopping List button")
+    check(sl and sl + sw <= nl + nw + 0.5, "the AGB Shopping List button should stay inside the nav")
+    click(shop, "AGB Shopping List button"); tickSeconds(0.2); checkNoErrors("AGB Shopping List button")
     local swin = A.UI.ShoppingFrame()
-    check(swin and swin:IsShown(), "the Ledger Shopping List button should open the Ledger Shopping List window")
-    click(shop, "Ledger Shopping List button again"); tickSeconds(0.2)
-    check(swin and not swin:IsShown(), "a second click on the Ledger Shopping List button should close the window")
+    check(swin and swin:IsShown(), "the AGB Shopping List button should open the AGB Shopping List window")
+    click(shop, "AGB Shopping List button again"); tickSeconds(0.2)
+    check(swin and not swin:IsShown(), "a second click on the AGB Shopping List button should close the window")
     click(view.tradeTabs.market, "Market trading tab"); tickSeconds(0.3)
-    check(view.page == "market" and visible(shop), "the Ledger Shopping List button should stay on Market")
-    check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= shop:GetRect(), "Filters should sit left of the Ledger Shopping List button")
+    check(view.page == "market" and visible(shop), "the AGB Shopping List button should stay on Market")
+    check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= shop:GetRect(), "Filters should sit left of the AGB Shopping List button")
     A.Modules.Set("shopping", false); tickSeconds(0.2)
-    check(not visible(shop), "the Ledger Shopping List button should hide with the shopping module off")
+    check(not visible(shop), "the AGB Shopping List button should hide with the shopping module off")
     A.Modules.Set("shopping", true); tickSeconds(0.2)
-    check(visible(shop), "the Ledger Shopping List button should return with the shopping module on")
+    check(visible(shop), "the AGB Shopping List button should return with the shopping module on")
     A.Mode.Set(false); tickSeconds(0.2)
-    check(visible(shop), "Ledger mode should show the Ledger Shopping List button too")
+    check(visible(shop), "Ledger mode should show the AGB Shopping List button too")
     do
       local sl2, _, sw2 = shop:GetRect()
       local nl2, _, nw2 = view.nav:GetRect()
-      check(sl2 and sl2 + sw2 <= nl2 + nw2 + 0.5, "Ledger mode: the Ledger Shopping List button should stay inside the nav")
-      check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= sl2, "Ledger mode: Filters should sit left of the Ledger Shopping List button")
+      check(sl2 and sl2 + sw2 <= nl2 + nw2 + 0.5, "Ledger mode: the AGB Shopping List button should stay inside the nav")
+      check(not visible(view.filters) or view.filters:GetRect() + view.filters:GetWidth() <= sl2, "Ledger mode: Filters should sit left of the AGB Shopping List button")
       local leftmost = visible(view.rangeDrop) and view.rangeDrop or visible(view.filters) and view.filters or shop
       for key, tb in pairs(view.tabs) do
         if visible(tb) then
@@ -14827,16 +14827,16 @@ do
         end
       end
     end
-    click(shop, "Ledger Shopping List button, Ledger mode"); tickSeconds(0.2); checkNoErrors("Ledger Shopping List button, Ledger mode")
-    check(A.UI.ShoppingFrame() and A.UI.ShoppingFrame():IsShown(), "Ledger mode: the Ledger Shopping List button should open the Ledger Shopping List window")
-    click(shop, "Ledger Shopping List button again, Ledger mode"); tickSeconds(0.2)
-    check(not A.UI.ShoppingFrame():IsShown(), "Ledger mode: a second click should close the Ledger Shopping List window")
+    click(shop, "AGB Shopping List button, Ledger mode"); tickSeconds(0.2); checkNoErrors("AGB Shopping List button, Ledger mode")
+    check(A.UI.ShoppingFrame() and A.UI.ShoppingFrame():IsShown(), "Ledger mode: the AGB Shopping List button should open the AGB Shopping List window")
+    click(shop, "AGB Shopping List button again, Ledger mode"); tickSeconds(0.2)
+    check(not A.UI.ShoppingFrame():IsShown(), "Ledger mode: a second click should close the AGB Shopping List window")
     A.Modules.Set("shopping", false); tickSeconds(0.2)
-    check(not visible(shop), "Ledger mode: the Ledger Shopping List button should hide with the shopping module off")
+    check(not visible(shop), "Ledger mode: the AGB Shopping List button should hide with the shopping module off")
     A.Modules.Set("shopping", true); tickSeconds(0.2)
     A.Mode.Set(true); tickSeconds(0.2)
-    check(visible(shop), "the Ledger Shopping List button should return with Goblinomics")
-    checkNoErrors("Ledger Shopping List button modes")
+    check(visible(shop), "the AGB Shopping List button should return with Goblinomics")
+    checkNoErrors("AGB Shopping List button modes")
   end
   local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
@@ -15042,7 +15042,7 @@ do
     pickEntry(rowWhere(function(d) return d.id == "all" end), "All watched row", SEND)
     local all = PG.data.shoppingLists["All watched"]
     check(all and #all == total, "the \"All watched\" list should hold every watched item, has " .. (all and #all or "nothing") .. " of " .. total)
-    check(not A.Shopping.Has(A.DB.Get(), tonumber(moveKey)), "sending a group must not touch the Ledger Shopping List")
+    check(not A.Shopping.Has(A.DB.Get(), tonumber(moveKey)), "sending a group must not touch the AGB Shopping List")
     -- without Auctionator's shopping list API the entry is greyed out and does nothing
     local H, can = A.History, A.History.CanCreateShoppingList
     H.CanCreateShoppingList = function() return false end

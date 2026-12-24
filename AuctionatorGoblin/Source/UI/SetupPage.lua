@@ -15,10 +15,10 @@ local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's 
 local MAX_CHIPS = 7 -- alts with a chip of their own; the rest are in More...
 
 local MODES = {
-  { pro = false, title = L["Ledger"], badge = L["Most players"], desc = L["A record of your AH gold."],
+  { pro = false, title = L["Ledger mode"], badge = L["Most players"], desc = L["A record of your AH gold."],
     bullets = { L["What you sold, bought, posted and lost"], L["Gold from mail"], L["Profit per item"] },
     tabs = { L["Ledger"], L["Activity"], L["Market"], L["Stats"] } },
-  { pro = true, title = "Goblinomics", desc = L["The Ledger plus gold-making tools."],
+  { pro = true, title = "Goblinomics", desc = L["Ledger mode plus gold-making tools."],
     bullets = { L["Tool tabs on the AH panel"], L["What to buy, craft and disenchant"], L["Sniper, craft and vendor lists"] },
     tabs = { L["Ledger"], L["Plan"], L["Market"], L["Activity"], L["Sniper"], L["Crafts..."] } },
 }
@@ -196,7 +196,7 @@ function UI.CreateSetupPage(parent, ctx)
   end)
   local usual = S.FitWidth(S.Button(foot, L["Use the usual for the rest"], 170, nil, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
-  tip(usual, L["Unanswered: Ledger, no alts, imports with data."])
+  tip(usual, L["Unanswered: Ledger mode, no alts, imports with data."])
 
   local function stepFrame(key)
     local s = CreateFrame("Frame", nil, f)
@@ -508,7 +508,7 @@ function UI.CreateSetupPage(parent, ctx)
   local sumRows = {}
   local SUMMARY = {
     { key = "mode", label = L["Mode"], step = "mode",
-      value = function() return A.Mode.Pro() and "Goblinomics" or L["Ledger"] end },
+      value = function() return A.Mode.Pro() and "Goblinomics" or L["Ledger mode"] end },
     { key = "ah", label = L["AH alt"], step = "alts", value = function() return MH.Alt(1) or L["Not yet"] end },
     { key = "de", label = L["Disenchanter"], step = "alts", value = function() return MH.Alt(2) or L["Not yet"] end },
     { key = "addons", label = L["Add-ons"], step = "addons", value = function()
@@ -546,7 +546,7 @@ function UI.CreateSetupPage(parent, ctx)
   goDesc:SetPoint("TOPLEFT", goBox, "TOPLEFT", 14, -14)
   goDesc:SetPoint("RIGHT", goBox, "RIGHT", -14, 0)
   -- 28 high on purpose: the one primary action of the finish screen, larger than a toolbar button
-  local goBtn = S.FitWidth(S.ActionButton(goBox, L["Open the Ledger"], 160, 28, function() page:Start() end), 160)
+  local goBtn = S.FitWidth(S.ActionButton(goBox, L["Open AGB"], 160, 28, function() page:Start() end), 160)
   goBtn:SetPoint("TOPLEFT", goDesc, "BOTTOMLEFT", 0, -12)
   local progress = {}
   for i = 1, #Setup.IMPORTS do
@@ -578,9 +578,9 @@ function UI.CreateSetupPage(parent, ctx)
     local pro = A.Mode.Pro()
     local n = #Setup.ImportList(state)
     goDesc:SetText(page.running and L["Importing. The window can close; the imports go on."]
-      or (n > 0 and (pro and L["Runs the imports, then opens Plan."] or L["Runs the imports, then opens the Ledger."])
-        or (pro and L["Opens Plan."] or L["Opens the Ledger."])))
-    goBtn:SetLabel(page.running and L["Close"] or (pro and L["Open Plan"] or L["Open the Ledger"]))
+      or (n > 0 and (pro and L["Runs the imports, then opens Plan."] or L["Runs the imports, then opens Auctionator Goblin."])
+        or (pro and L["Opens Plan."] or L["Opens Auctionator Goblin."])))
+    goBtn:SetLabel(page.running and L["Close"] or (pro and L["Open Plan"] or L["Open AGB"]))
     for i, fs in ipairs(progress) do fs:SetText(page.lines[i] or "") end
     goBox:ClearAllPoints()
     goBox:SetPoint("TOPLEFT", startF, "TOPLEFT", left + 24, 0)
@@ -738,16 +738,16 @@ function UI.CreateSetupPage(parent, ctx)
       layoutMode()
     elseif step == "alts" then
       title:SetText(L["Alts for this profile"])
-      sub:SetText(first and L["The characters the Ledger has seen on this realm. Click one in each row."]
+      sub:SetText(first and L["The characters Auctionator Goblin has seen on this realm. Click one in each row."]
         or L["Which alts %s mails to. Click one in each row."]:format(name))
       layoutAlts()
     elseif step == "addons" then
       title:SetText(L["Add-ons"])
-      sub:SetText(L["Add-ons the Ledger keeps reading from."])
+      sub:SetText(L["Add-ons Auctionator Goblin keeps reading from."])
       layoutAddons()
     elseif step == "data" then
       title:SetText(L["Past records"])
-      sub:SetText(L["One-time imports into the Ledger. They run when you finish setup."])
+      sub:SetText(L["One-time imports into Auctionator Goblin. They run when you finish setup."])
       layoutData()
     else
       title:SetText(L["You're set"])

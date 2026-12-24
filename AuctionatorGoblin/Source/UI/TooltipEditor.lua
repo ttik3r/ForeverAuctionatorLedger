@@ -736,9 +736,9 @@ local function buildList()
   extras.groupHeads = newRow("groupHeads", L["Category headers"], L["A header for each category: Ledger Market, Ledger Values and so on"],
     L["Off puts every line under the one Ledger header."], two)
   extras.sellPrice = newRow("sellPrice", L["Game sell price line"], L["Game sell price line"],
-    L["The game's own Sell Price line. Off takes it off every item tooltip, with the Ledger lines off too."], two)
+    L["The game's own Sell Price line. Off takes it off every item tooltip, with the AGB lines off too."], two)
   extras.verdictAt = newDropdown("verdictAt", "verdict", L["Sell verdict goes"],
-    L["Where the sell verdict word goes: on the Ledger header or on a line of its own."], T.VERDICT_AT,
+    L["Where the sell verdict word goes: on the AGB header or on a line of its own."], T.VERDICT_AT,
     function() return T.Config().verdictAt end, function(v) T.Config().verdictAt = v end)
   local ahs = {}
   for _, a in ipairs(T.DE_AH) do ahs[#ahs + 1] = { value = a.key, text = a.label } end
@@ -1290,7 +1290,7 @@ local function build()
   rule:SetPoint("BOTTOM", left, "BOTTOMRIGHT", GAP / 2, 0)
 
   -- left: the master switch, presets, filter, list, footer
-  master = S.Check(left, L["Show Ledger lines on item tooltips"], function(self)
+  master = S.Check(left, L["Show AGB lines on item tooltips"], function(self)
     A.Modules.Set("tooltip", not self:GetChecked())
     edited()
   end, nil, 300)

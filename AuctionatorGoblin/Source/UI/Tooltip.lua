@@ -1,6 +1,6 @@
 -- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
 -- Auctionator's own price lines (settings.tooltip.lastTrades), then, last on the tooltip after a blank line,
--- the "Ledger" block with rows of market data and our own trade stats. Each Ledger line is On / Shift / Alt / Off
+-- the "AGB" block with rows of market data and our own trade stats. Each AGB line is On / Shift / Alt / Off
 -- (settings.tooltip.lines) and is followed as set; by default only the verdict shows with no key held, the market lines wait
 -- for Shift and the crafting lines for Alt (AGB-537). Every row is a label left and a value right.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom. A mob's tooltip gets a Ledger block of its
@@ -19,8 +19,8 @@ A.Tooltip = T
 -- is the line's topic, the heading it sits under in Settings; help what the (?) beside it says: what it shows, in one line.
 -- def = the mode with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and
 -- volume), so one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
--- head: the topic's short name on its "Ledger <head>" header in the tooltip (settings.tooltip.groupHeads, AGB-682); the
--- advice topic, first, has none: its header reads "Ledger" (the verdict, disenchant and convert lines fit no one name).
+-- head: the topic's short name on its "AGB <head>" header in the tooltip (settings.tooltip.groupHeads, AGB-682); the
+-- advice topic, first, has none: its header reads "AGB" (the verdict, disenchant and convert lines fit no one name).
 T.GROUPS = {
   { key = "advice", label = L["Advice"] },
   { key = "market", label = L["Market"], head = L["Market"] },
@@ -121,8 +121,8 @@ T.LINES = {
 T.DE_AH = { { key = "home", label = L["Current AH"] }, { key = "blackwater", label = L["Blackwater AH"] }, { key = "best", label = L["Best of both AHs"] } }
 T.MODES = { "always", "shift", "alt", "off" }
 T.MODE_LABEL = { always = L["On"], shift = L["Shift"], alt = L["Alt"], off = L["Off"] }
--- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
-T.VERDICT_AT = { { value = "header", text = L["On the Ledger header line"] }, { value = "line", text = L["On its own line"] } }
+-- Where the sell verdict goes: right side of the "AGB" header, or a line of its own.
+T.VERDICT_AT = { { value = "header", text = L["On the AGB header line"] }, { value = "line", text = L["On its own line"] } }
 
 -- Each line by key, each group by key, and each group's keys in T.LINES order: the default order of the lines in its block
 -- (settings.tooltip.order).
@@ -735,7 +735,7 @@ function T.DroppedByText(rows)
 end
 function builders.droppedBy(S) return T.DroppedByText(S.drops) end
 
--- One word for each way to sell (and for the two ways not to), in its colour: the "Ledger" header's verdict, the verdict
+-- One word for each way to sell (and for the two ways not to), in its colour: the "AGB" header's verdict, the verdict
 -- row and the runner-up row all use it. WAY_NAME is the same way in a sentence.
 local WAY_NAME = { ah = L["AH"], vendor = L["vendor"], de = L["disenchant"] }
 local VERDICT_WORD = { ah = C_UP .. L["AH"], vendor = C_LOW .. L["VENDOR"], de = "|cffa335ee" .. L["DISENCHANT"], keep = "|cff80c0ff" .. L["KEEP"],
@@ -1307,11 +1307,11 @@ function T.Sample(now)
   return S, Mk
 end
 
--- The text of a block header: "Ledger <topic>" for group g (a node tooltip's mob lines say Nodes), "Ledger" without one
+-- The text of a block header: "AGB <topic>" for group g (a node tooltip's mob lines say Nodes), "AGB" without one
 -- or for a topic without a head.
 function T.HeadText(g, unit)
   local head = g and (unit == "node" and L["Nodes"] or T.GROUP[g].head)
-  return C_BRAND .. (head and "Ledger " .. head or "Ledger") .. C_END
+  return C_BRAND .. (head and "AGB " .. head or "AGB") .. C_END
 end
 T.HEAD_INDENT = "  " -- a row under a topic header (a sub-row's T.DE_INDENT comes after it)
 
@@ -1323,8 +1323,8 @@ T.HEAD_INDENT = "  " -- a row under a topic header (a sub-row's T.DE_INDENT come
 -- the hint row included (key "hint").
 -- With cfg.groupHeads (AGB-682) each topic's rows (T.GROUPS) come under a header of their own (T.HeadText), indented;
 -- the verdict on the header sits on the advice one, and the hint (no topic) follows the last, not indented. A block of the
--- hint alone gets the one "Ledger" header. In the edit view a topic header whose rows are all dimmed is drawn grey too.
--- Without groupHeads one "Ledger" header sits over every row.
+-- hint alone gets the one "AGB" header. In the edit view a topic header whose rows are all dimmed is drawn grey too.
+-- Without groupHeads one "AGB" header sits over every row.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
   local all = opts and opts.all
   local lines = T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
@@ -1344,7 +1344,7 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
       if def and not l.dim then lit[def.group] = true end
     end
   end
-  local cur -- the header drawn last: its topic, or true for the one "Ledger" header
+  local cur -- the header drawn last: its topic, or true for the one "AGB" header
   -- right: the verdict word (h), or nil; dimRight: it is dimmed
   local function header(g, right, dimRight)
     local text = T.HeadText(g, unit)

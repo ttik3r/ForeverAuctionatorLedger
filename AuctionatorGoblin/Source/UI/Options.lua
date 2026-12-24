@@ -11,7 +11,7 @@ local NAME = "Auctionator Goblin"
 
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AGB = NAME
-BINDING_NAME_AGB_TOGGLE = L["Open or close the Ledger window"]
+BINDING_NAME_AGB_TOGGLE = L["Open or close the Auctionator Goblin window"]
 BINDING_NAME_AGB_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
 BINDING_NAME_AGB_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
 BINDING_NAME_AGB_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]

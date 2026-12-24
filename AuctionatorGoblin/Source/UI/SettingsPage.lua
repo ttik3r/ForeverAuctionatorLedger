@@ -1227,7 +1227,7 @@ local function buildSections(add, page)
         return L["Opens on %s, %s"]:format(where or name, range)
       end,
       top = function(o)
-        local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger)"], pages, opensOn,
+        local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger mode)"], pages, opensOn,
           function(v) st().defaultTab = v end, nil, function() return not A.Mode.Pro() end)
         dd.frame.isOpensOn = true
         o:sub(L["Goblinomics always opens on the Ledger page."])
@@ -1240,7 +1240,7 @@ local function buildSections(add, page)
           function(v) DD.SetSame(st(), v, A.Mode.Pro()) end, nil, true)
         local options = { { key = "simple", label = L["Simple"] }, { key = "detailed", label = L["Detailed"] } }
         page.homePicks = {}
-        for _, m in ipairs({ { false, L["Ledger"], "homeLedger" }, { true, L["Goblinomics"], "homeGob" } }) do
+        for _, m in ipairs({ { false, L["Ledger mode"], "homeLedger" }, { true, L["Goblinomics"], "homeGob" } }) do
           local pro = m[1]
           page.homePicks[m[3]] = o:key(m[3]):segments(m[2], options, function() return DD.Layout(st(), pro) end,
             function(v) DD.SetLayout(st(), pro, v) end)
@@ -1249,7 +1249,7 @@ local function buildSections(add, page)
         o:note(L["Detailed"] .. ": " .. L["Five tiles, wealth with held stock, sources by colour and linked hover."])
         o:head(L["Windows"])
         local WF = UI.WindowFade
-        o:key("fadeMoving"):check(L["Fade Ledger windows while your character moves"],
+        o:key("fadeMoving"):check(L["Fade AGB windows while your character moves"],
           function() return WF.Enabled(st()) end, function(v) st().fadeMoving = v and true or nil; WF.Update() end)
         o:key("fadeMovingPct"):dropdown(L["Opacity while moving"], choices(WF.PCT_CHOICES, function(n) return n .. "%" end),
           function() return WF.Pct(st()) end, function(v) st().fadeMovingPct = v; WF.Update() end, nil,
@@ -1594,9 +1594,9 @@ local function buildSections(add, page)
       end,
       fill = function(o)
         local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-        o:check(L["Ledger rows in the item tooltips of Ledger's own lists"], function() return T.Config().listRows end,
+        o:check(L["AGB rows in the item tooltips of AGB's own lists"], function() return T.Config().listRows end,
           tipSet(function(cfg, v) cfg.listRows = v end))
-        o:help(L["Off: hovering an item in a Ledger list shows only that list's own tip."])
+        o:help(L["Off: hovering an item in an AGB list shows only that list's own tip."])
         o:head(L["Numbers"])
         local periods = {}
         for _, p in ipairs(IS.PERIODS) do
@@ -2062,8 +2062,8 @@ local function buildSections(add, page)
         return function()
           local e = backupInfo()[which]
           if not e then return end
-          local keep = which == "safety" and L["The records and settings now in the Ledger are not kept."]
-            or L["The records and settings now in the Ledger go to the safety copy first."]
+          local keep = which == "safety" and L["The records and settings now in Auctionator Goblin are not kept."]
+            or L["The records and settings now in Auctionator Goblin go to the safety copy first."]
           popup("AGB_RESTORE_BACKUP", string.format(L["Restore the %s (%s)? It replaces all records and settings. Price history and inventory are kept. %s"], name, copyDetails(e), keep), which)
         end
       end
@@ -2151,7 +2151,7 @@ local function buildSections(add, page)
           after()
           A.Data.Changed()
         end)
-        o:sub(L["Off: the Ledger reads nothing from it, as if it were not installed."])
+        o:sub(L["Off: Auctionator Goblin reads nothing from it, as if it were not installed."])
       end
 
       local badges = { L["Bag badges"], "bags", "bags", "bags" }
@@ -2161,7 +2161,7 @@ local function buildSections(add, page)
         function() return A.History and A.History.Available() end)
       o:gap(6)
       page.addons.skillup = addon("SkillUp Forever", "SkillUpForever",
-        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. The Ledger sends it the AH prices you see."])
+        L["Optional. Trainer skill levels and fees, skill-up colours, what your alts know and the reagents of your tracked routes. Auctionator Goblin sends it the AH prices you see."])
       use("useSkillUp", L["Use SkillUp Forever"], function() A.SkillUp.Reset() end)
       o:gap(6)
       page.addons.polestar = addon("Polestar", "Polestar",
@@ -2175,7 +2175,7 @@ local function buildSections(add, page)
         { "baganator", "Baganator", "Baganator", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
         { "betterbags", "BetterBags", "BetterBags", L["Optional. Sell badges on its item buttons, and its categories for the mail helper."], { badges, mail } },
         { "bagnon", "Bagnon", "Bagnon", L["Optional. Its rules for the mail helper."], { mail } },
-        { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Ledger's windows take its font, accent colour and panel tone."], { { L["Look"], "everyday", "look" } } },
+        { "ellesmere", "EllesmereUI", "EllesmereUI", L["Optional. The Auctionator Goblin windows take its font, accent colour and panel tone."], { { L["Look"], "everyday", "look" } } },
       }) do
         o:gap(6)
         page.addons[a[1]] = addon(a[2], a[3], a[4], a[5])

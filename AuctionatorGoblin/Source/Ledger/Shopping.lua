@@ -181,7 +181,7 @@ end
 -- Puts the item on the list. name: its exact name (nil: the client's name for it). Returns true (added) or false (it was
 -- on it already); nil and a reason when the item has no name yet.
 function S.Add(db, itemID, name)
-  if type(itemID) ~= "number" then return nil, L["nothing to put on the Ledger Shopping List for %s"]:format(L["this row"]) end
+  if type(itemID) ~= "number" then return nil, L["nothing to put on the AGB Shopping List for %s"]:format(L["this row"]) end
   if indexOf(db, itemID) then return false end
   name = name or A.Market.NameOf(itemID)
   if type(name) ~= "string" or name == "" then return nil, L["name not loaded yet"] end

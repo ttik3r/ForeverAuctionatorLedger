@@ -36,6 +36,16 @@ N.RENAMES = {
   { "Ledger Vendor", N.VENDOR },
   { "Ledger Craft Vendor", N.CRAFT_VENDOR },
   { "AHLedger Level up", N.LEVEL_UP },
+  -- Before the rename to Auctionator Goblin every name started with "(FAL)".
+  { "(FAL) Plan", N.PLAN }, -- rename-agb: keep
+  { "(FAL) Sniper", N.SNIPER }, -- rename-agb: keep
+  { "(FAL) Crafts", N.CRAFTS }, -- rename-agb: keep
+  { "(FAL) Disenchant", N.DISENCHANT }, -- rename-agb: keep
+  { "(FAL) Crates", N.CRATES }, -- rename-agb: keep
+  { "(FAL) Writs", N.WRITS }, -- rename-agb: keep
+  { "(FAL) Vendor", N.VENDOR }, -- rename-agb: keep
+  { "(FAL) Craft Vendor", N.CRAFT_VENDOR }, -- rename-agb: keep
+  { "(FAL) Level up", N.LEVEL_UP }, -- rename-agb: keep
 }
 
 -- Is it the name of a list the Ledger fills on its own?
@@ -107,7 +117,7 @@ end
 -- tried again when the AH closes or at the next login: the AH open or Auctionator unable to tell whether the list
 -- exists (its lists not loaded yet) quietly; a deletion Auctionator refuses tells the player once a session to delete
 -- it by hand.
-N.GONE = { "(AGB) Targets", "Ledger Targets", "AHLedger Crafts" }
+N.GONE = { "(AGB) Targets", "(FAL) Targets", "Ledger Targets", "AHLedger Crafts" } -- rename-agb: keep
 N.toldGone = false
 function N.DropGone()
   if not (A.DB and A.DB.ready) then return end

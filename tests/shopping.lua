@@ -211,7 +211,7 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Raid prep", { "100", "101" })
     eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
     eq(joined():find('2 items sent to the Auctionator List "Raid prep"', 1, true) ~= nil, true, "the chat says what was sent")
-    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping List is made")
+    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no AGB Shopping List is made")
     A.UI.SendToShoppingList("Raid prep", { "102" })
     eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
 
@@ -229,7 +229,7 @@ return function(A, eq, fresh, NOW)
       said = {}
       A.UI.SendToShoppingList(own, { "100" })
       eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
-      eq(joined():find("used by the Ledger Shopping List", 1, true) ~= nil, true, "the chat says why for " .. own)
+      eq(joined():find("used by the AGB Shopping List", 1, true) ~= nil, true, "the chat says why for " .. own)
     end
     eq(asked, nil, "a list name new to Auctionator asks nothing")
 

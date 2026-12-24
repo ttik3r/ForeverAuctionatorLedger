@@ -68,7 +68,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
       end
       tip:Foot(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
         or L["Yield is an estimate from Classic's disenchanting table"])
-      tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
+      tip:Hint("right", L["AGB Shopping List, Watchlist, keep or ignore"])
       tip:Hint("shift", UI.ShiftHint(L["put it on the Auctionator List \"%s\""]:format(DD.LIST_NAME)))
     end,
     emptyText = EMPTY })
@@ -127,7 +127,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
         } },
         { heading = L["Filters and settings"], rows = filters },
         { heading = L["Clicks"], rows = {
-          { key = "shift", text = L["add to the Ledger Shopping List"] },
+          { key = "shift", text = L["add to the AGB Shopping List"] },
           { key = "right", text = L["open the item menu"] },
         } },
       },

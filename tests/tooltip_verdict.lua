@@ -65,7 +65,7 @@ return function(A, eq, fresh, NOW)
   local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
   eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
   eq(added[1], " ", "a blank line above the block")
-  eq(added[2]:find("Ledger", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
+  eq(added[2]:find("AGB", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
     "header is only Ledger and the verdict word")
   eq(added[3]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
@@ -201,12 +201,12 @@ return function(A, eq, fresh, NOW)
       tt:AddLine("Other addon")
     end
     set()
-    eq(find("Ledger"), nil, "the block waits for the next frame")
+    eq(find("AGB"), nil, "the block waits for the next frame")
     eq(find("Last sold") ~= nil and find("Last sold") < find("Other addon"), true,
       "last sold stays in the post call, above the other addon's line (Auctionator did not add it)")
     shows = 0
     scripts.OnUpdate(tt)
-    local at = find("Ledger")
+    local at = find("AGB")
     eq(at and at > find("Other addon") and texts[at - 1] == " ", true,
       "other lines, then a blank line and the block: " .. table.concat(texts, "\n"))
     eq(shows > 0, true, "the tooltip is resized after the deferred block")
@@ -222,13 +222,13 @@ return function(A, eq, fresh, NOW)
     set()
     tt.GetItem = function() return "Bar", "|cffffffff|Hitem:200::::::::70:::::|h[Bar]|h|r" end
     scripts.OnUpdate(tt)
-    eq(find("Ledger"), nil, "the tooltip shows another item by then: no block")
+    eq(find("AGB"), nil, "the tooltip shows another item by then: no block")
     tt.GetItem = FOO
     local plain = {}
     local tt2 = { GetItem = FOO, Show = function() end, AddLine = function(_, l) plain[#plain + 1] = l end,
       AddDoubleLine = function(_, l, r) plain[#plain + 1] = l .. "|" .. r end }
     post(tt2, { id = 100 })
-    eq(table.concat(plain, "\n"):find("Ledger", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
+    eq(table.concat(plain, "\n"):find("AGB", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
 
     -- An owner that re-sets the tooltip every frame after the tooltip's own OnUpdate (the profession window's
     -- crafted item icon): the deferred block would be wiped before it is drawn, so that item gets it at once.
@@ -241,7 +241,7 @@ return function(A, eq, fresh, NOW)
       post(tt, { id = id })
       tt:AddLine("Other addon")
     end
-    local function blocks() local c = 0; for _, l in ipairs(texts) do if l:find("Ledger", 1, true) then c = c + 1 end end; return c end
+    local function blocks() local c = 0; for _, l in ipairs(texts) do if l:find("AGB", 1, true) then c = c + 1 end end; return c end
     if scripts.OnHide then scripts.OnHide(tt) end
     fill(100) -- OnEnter
     for f = 2, 4 do
@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
     frame = 10; fill(100)
     frame = 11; scripts.OnUpdate(tt)
     frame = 20; fill(100); scripts.OnUpdate(tt) -- a bag's timed refresh: re-set inside the tooltip's own OnUpdate
-    eq(blocks() == 1 and find("Ledger") > find("Other addon"), true,
+    eq(blocks() == 1 and find("AGB") > find("Other addon"), true,
       "timed refresh keeps the block last: " .. table.concat(texts, "\n"))
     GetTime = saveGT
   end
@@ -438,7 +438,7 @@ return function(A, eq, fresh, NOW)
         GetItem = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end,
         AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, texts
     end
-    local function ledger(texts) return table.concat(texts, "\n"):find("Ledger", 1, true) ~= nil end
+    local function ledger(texts) return table.concat(texts, "\n"):find("AGB", 1, true) ~= nil end
     local t1, x1 = tip("GameTooltip"); post(t1, { id = 100 })
     eq(ledger(x1), true, "the item tooltip gets the block")
     for _, name in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2" }) do

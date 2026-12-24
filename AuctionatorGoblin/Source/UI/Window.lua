@@ -91,7 +91,7 @@ function fitTitle(f)
     if plaque then plaque:SetText(t) else fs:SetText(t) end
   end
   local pick = ""
-  for _, cand in ipairs({ full, (full:gsub("^Forever Auctionator ", "")), full:match(" %- (.+)$") or "" }) do
+  for _, cand in ipairs({ full, (full:gsub("^Auctionator Goblin", "AGB")), full:match(" %- (.+)$") or "" }) do
     if pill and plaque then plaque:SetText(cand) else fs:SetText(cand) end
     local width = pill and plaque and plaque:GetWidth() or fs:GetStringWidth()
     if cand ~= "" and (width or 0) <= room then pick = cand; break end
