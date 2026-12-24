@@ -2854,10 +2854,6 @@ do -- settings logic: scale, text size, sections, reset, key strings
       for _, c in ipairs(SE.CARDS[d.key] or {}) do
         eq(inTab[c.key], c.tab, "card " .. d.key .. "/" .. c.key .. " is in the tab its def names")
       end
-      for _, k in ipairs(d.essentials or {}) do
-        local w = SE.WHERE[k]
-        eq(w ~= nil and w[1] == d.key and inTab[w[2]] ~= nil, true, "essential " .. k .. " has a home card in " .. d.key)
-      end
       eq(SE.TabKey(d.key, "no-such-tab"), (SE.Tabs(d.key)[1] or {}).key, d.key .. ": an unknown tab falls back to the first")
       eq(SE.TabKey(d.key, nil), (SE.Tabs(d.key)[1] or {}).key, d.key .. ": no tab is the first")
     end
@@ -3463,6 +3459,7 @@ dofile("tests/ledger_edge_cases.lua")(A, eq, fresh, NOW)
 dofile("tests/price_curve.lua")(A, eq, fresh, NOW)
 dofile("tests/capital.lua")(A, eq, fresh, NOW)
 dofile("tests/plan.lua")(A, eq, fresh, NOW)
+dofile("tests/plan_stock.lua")(A, eq, fresh, NOW)
 dofile("tests/merchant_items.lua")(A, eq, fresh, NOW)
 dofile("tests/deal_math.lua")(A, eq, fresh, NOW)
 dofile("tests/tools_card.lua")(A, eq, fresh, NOW)

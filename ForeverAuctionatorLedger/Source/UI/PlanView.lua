@@ -4,7 +4,8 @@
 -- (settings.planInvest, copper; empty = all your gold on hand) for the horizon Quick (each item's own window, 2 to 7 days)
 -- or Week (7 days for all) (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
---   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g; 0 = no floor:
+--   * Top row: Invest box, Min profit box (settings.planMinProfit, copper; empty = the default, 1g, scaled under Plan.BANKROLL
+--     (Plan.Limits): the placeholder shows it; 0 = no floor:
 --     actions whose expected net is less are left out) and, at the right end, the gold on hand and the (?) with the
 --     page's explanation (view:SetHelp; the page has no info line of its own: the two rows are the whole header, FAL-486). The boxes read 2g, 50s,
 --     1g 50s or 12.5. Invest and Min profit are the gold filters; one item takes at most a quarter of the amount
@@ -15,7 +16,8 @@
 --     gold a hidden action would have taken goes to the next. The row wraps to more lines when it is too narrow.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
 --     expected gain and the number of actions; on the right what the filters hid and what was left out (under
---     Plan.MIN_RETURN, under Min profit, prices too thin or unsteady to trust: Plan's noData), and Reset filters
+--     Plan.MIN_RETURN, under Min profit, prices too thin or unsteady to trust: Plan's noData), the limits scaled to an
+--     amount under Plan.BANKROLL (trade cost, minimum cost, default Min profit), and Reset filters
 --     while a tool is off or a confidence floor is set.
 --   * Unused banner: shown when gold stays unused or there is no live Sniper scan: the unused gold with the reasons
 --     counted (over what is left, over a quarter of the amount on one item, no bag space, under Min profit, under
@@ -82,10 +84,12 @@ function UI.CreatePlanView(parent, ctx, opts)
   help:HookScript("OnEnter", function(self)
     if not view.helpSpec then return end
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Help(view.helpSpec):Show() end
+    if tip then tip:Help(view.helpSpec(view.result)):Show() end
   end)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   view.box, view.minBox, view.quick, view.week, view.hint, view.help = box, minBox, quick, week, hint, help
+  -- spec(result) -> the (?)'s help spec for the last refresh's result (nil before the first): built on hover, so it
+  -- names the limits of the amount in the box now (FAL-687)
   function view:SetHelp(spec) self.helpSpec = spec end
 
   -- ## Filter row: Quick | Week (time), a chip per tool, the lowest confidence
@@ -146,7 +150,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or a.step and tostring(a.step) or S.Color("-", "dim") end },
     { key = "kind", title = A.L["Action"], width = 112, nosort = true,
-      text = function(a) return a.divider and "" or S.Color(KINDS[a.kind].label, a.blocked and "dim" or KINDS[a.kind].color) end },
+      text = function(a) return a.divider and "" or S.Color(a.label or KINDS[a.kind].label, a.blocked and "dim" or KINDS[a.kind].color) end },
     { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true,
       text = function(a)
         if a.divider then return S.Color(a.text, "muted") end
@@ -269,7 +273,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     -- the item and what the action is
     dIcon:Set(a.itemID or a.link, a.itemName)
     dTitle:SetText(S.ItemName(a.itemName, a.itemID, a.link))
-    dSub:SetText(S.Color(k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
+    dSub:SetText(S.Color(a.label or k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
       .. (a.blocked and S.Color(" · " .. P.BLOCKED[a.blocked] .. (a.blocked == "gold" and ", " .. A.L["needs %s"]:format(money(a.gold)) or ""), "orange") or ""))
     dListed:SetText(m.listed and A.L["%d listed"]:format(m.listed) or "")
     -- what to do, and why the plan has it
@@ -544,14 +548,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     for _, k in ipairs(toolKeys) do any = any or P.KindOn(k) end
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
-    local minP = P.MinProfit(s)
+    local lim = res.limits
+    local minP = P.MinProfit(s, res.amount)
     local why = res.left.why or {}
     local reasons = {}
     for _, t in ipairs({
       { why.gold, A.L["%d over what is left"] }, { why.share, A.L["%d over a quarter of the amount on one item"] },
       { why.slots, A.L["%d with no bag space"] }, { res.hidden, A.L["%d hidden by filters"] },
       { minP and res.small, A.L["%d under Min profit %s"], minP and money(minP) },
-      { res.cheap, A.L["%d costing under %s"], money(P.MIN_COST) },
+      { res.cheap, A.L["%d costing under %s"], money(lim.minCost) },
       { res.dropped, A.L["%d under %s return"], pct(P.MIN_RETURN) },
       { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
       if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end
@@ -564,6 +569,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     banner:SetShown(any and (idle or noScan) and true or false)
     local rawMin = tonumber(s.planMinProfit)
     minBox.shown = rawMin and rawMin >= 0 and U.PlainMoney(rawMin) or ""
+    minBox.edit.placeholder:SetText(U.PlainMoney(lim.minProfit))
     local invest, default = P.Invest(s), P.Budget(gold)
     box.shown = invest and U.PlainMoney(invest) or ""
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
@@ -593,10 +599,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
     -- summary and table
-    local amount, T = res.amount, res.totals
+    local amount, T = res.amount and res.amount + res.freed, res.totals -- the gold vendor sales free counts in (FAL-688)
     local msg, listMsg, listReason
     if not any then
-      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start."]
+      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start."]
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
@@ -635,15 +641,18 @@ function UI.CreatePlanView(parent, ctx, opts)
       local label = P.WindowRange(res.steps, P.Hours(horizon))
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
-        (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
+        (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps))
+        .. (res.freed > 0 and S.Color(" · " .. A.L["%s freed"]:format(money(res.freed)), "muted") or ""))
       local why = res.dropped > 0 and A.L["%d under %s return"]:format(res.dropped, pct(P.MIN_RETURN))
         or A.L["Expected: each profit weighted by its sell chance"]
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
       local small = res.small > 0 and A.L["%d under Min profit %s"]:format(res.small, money(minP)) or nil
       local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady"]:format(res.noData) or nil
+      local scaled = amount and amount < P.BANKROLL and A.L["Scaled to %s: trade cost %s, min cost %s, default Min profit %s"]:format(
+        money(amount or 0), money(lim.trade), money(lim.minCost), money(lim.minProfit)) or nil
       local parts = {}
-      for _, t in ipairs({ hid or false, small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
-      view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData
+      for _, t in ipairs({ hid or false, small or false, noData or false, scaled or false, why }) do if t then parts[#parts + 1] = t end end
+      view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData or scaled
     end
     fitNote()
     list:SetEmptyText(listMsg or "", listReason)

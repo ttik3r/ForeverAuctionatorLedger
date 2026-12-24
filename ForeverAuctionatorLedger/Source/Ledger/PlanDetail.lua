@@ -43,7 +43,7 @@ end
 
 -- Why a vendor, merchant, disenchant or crate action is as sure as it is, as one check line ({ status, points, text }).
 local function reasonOf(a)
-  if a.kind == "vendor" then
+  if a.kind == "vendor" or a.way == "vendor" then
     return { status = "ok", points = 0, text = L["A vendor always pays its set price: nothing to sell on the AH."] }
   elseif a.kind == "merchant" then
     return { status = "ok", points = 0, text = L["The merchant sells it at a set price: the AH sale is the market's."] }
@@ -140,6 +140,14 @@ function D.Build(a, opts)
     parts()
     row(L["The Favor is worth"], nil, gain)
     m.what = L["Fill %d crates, turn them in for Favor"]:format(qty)
+  elseif kind == "stock" and a.way == "vendor" then
+    row(L["A vendor pays"], nil, a.vendor)
+    m.what = L["Sell %d to a vendor for %s"]:format(qty, coins(a.frees))
+  elseif kind == "stock" then
+    row(L["Market value"], nil, a.price)
+    cutRow(units)
+    deposit()
+    m.what = L["Post %d at %s"]:format(qty, coins(a.price))
   end
 
   -- Confidence: the Sniper's trust (a scan listing's and a flip's come with the action) with each check's reason; a
@@ -151,7 +159,7 @@ function D.Build(a, opts)
   end
   if trust then
     checks = trust.checks
-  elseif kind == "craft" or kind == "cooldown" then
+  elseif kind == "craft" or kind == "cooldown" or a.way == "relist" then
     checks = market(a, now, opts.ah)
   elseif kind == "merchant" then
     checks = { reasonOf(a) }

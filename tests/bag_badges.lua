@@ -175,6 +175,8 @@ return function(A, eq, fresh, NOW)
     function fs:SetPoint(p) self.point = p end
     function fs:Show() self.shown = true end
     function fs:Hide() self.shown = false end
+    function fs:GetFont() return self.face or "Fonts\\ARIALN.TTF", self.size or 10, self.flags or "" end
+    function fs:SetFont(face, size, flags) self.face, self.size, self.flags = face, size, flags end
     return fs
   end
   local function newItem()
@@ -200,6 +202,9 @@ return function(A, eq, fresh, NOW)
   local it = newItem()
   it:SetItemFromData({}, data(701, 0, 2)); settle()
   eq(badge(it), "AH", "a BetterBags draw gets the badge")
+  local _, size, flags = it.button.falBadge:GetFont()
+  eq(size, 8, "the badge is 20% smaller than its template")
+  eq(flags, "THICKOUTLINE", "and thick-outlined, so it reads bold")
   it.button.falBadge:Hide()
   it:SetItemFromData({}, data(701, 0, 2))
   eq(badge(it), "AH", "BetterBags drawing the button again keeps it")

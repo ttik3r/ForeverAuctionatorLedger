@@ -104,6 +104,7 @@ Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
 Source/Ledger/Plan.lua
 Source/Ledger/PlanDetail.lua
+Source/Ledger/PlanStock.lua
 Source/Ledger/ToolsCard.lua
 Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
