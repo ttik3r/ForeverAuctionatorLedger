@@ -80,7 +80,7 @@ do
   local y, mo, d, h, mi, s = newest:match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
   local from = y and os.date("%Y-%m-%dT%H:%M:%S", os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d),
     hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) }) - 86400) or ""
-  for _, r in ipairs(rows) do if r.seen >= from then AHNOW[r.id] = { name = r.name, floor = r.floor } end end
+  for _, r in ipairs(rows) do if r.seen >= from then AHNOW[r.id] = { name = r.name, floor = r.floor, seen = r.seen } end end
 end
 local APCRAFTS = {} -- ahprice.com's top trusted crafts
 for l in lines(LIVE .. "ahprice_crafts.tsv") do
@@ -262,7 +262,7 @@ end
 -- ## FAL's picks --------------------------------------------------------------------------------------------------------------
 local picks, pst = A.SniperPicks.Compute({ limit = 60 })
 drain("picks")
--- The calls this run makes, kept in the snapshot folder (calls.tsv) with the snapshot's scan time: a later run on a newer
+-- The calls this run makes, kept in the snapshot folder (calls.tsv) with when ahprice.com saw the floor: a later run on a newer
 -- snapshot scores them ("Past calls" below). tool: pick (Sniper picks: buy at today's price, resell at FAL's safe price)
 -- or doable (Doable now buys: at the floor, resold at True Value); fal: what FAL said of a doable buy (pick or skip).
 local CALLS = {}
@@ -847,33 +847,37 @@ end
 -- ## past calls -----------------------------------------------------------------------------------------------------------------
 -- The self-learning loop: every earlier run's calls (calls.tsv) scored on this snapshot's floors. A call made money when a
 -- unit bought at its price resells, at today's floor but never above the price it planned on, for more after the cut.
--- Not scored: an item not on the AH now (sold out or expired) and a floor still at the price paid (most likely the same
--- listing, unbought). Then this run's calls are added for the next one, except a call an earlier run already made at
--- the same price (the same listing): it stays once, with its first time.
+-- A call's time is when ahprice.com saw the floor it was made at: the snapshot is per item, most floors hours older than
+-- its scan time. Not scored: an item not on the AH now (sold out or expired), a floor ahprice.com has not seen again
+-- since the call, and a floor still at the price paid (most likely the same listing, unbought). Then this run's calls
+-- are added for the next one, except a call an earlier run already made at the same price (the same listing): it stays
+-- once, with its first time.
 do
   local function epoch(iso)
     local y, mo, d, h, mi, s = tostring(iso):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
     return y and os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) })
   end
   local stamp, path = tostring(META.scanned), LIVE .. "calls.tsv"
-  local nowT, kept, seen, groups, order, misses, gone, same = epoch(stamp), {}, {}, {}, {}, {}, 0, 0
+  local nowT, kept, seen, groups, order, misses, gone, unseen, same = epoch(stamp), {}, {}, {}, {}, {}, 0, 0, 0
   local function group(name)
     if not groups[name] then groups[name] = { n = 0, hit = 0, reached = 0, made = 0 }; order[#order + 1] = name end
     return groups[name]
   end
   for l in lines(path) do
     local st, tool, id, buy, sell, fal, flags = l:match("^(%S+)\t(%a+)\t(%d+)\t(%d+)\t(%d+)\t(%S+)\t(%S+)$")
-    if st and st ~= stamp then
+    if st then
       kept[#kept + 1] = l
       seen[tool .. "|" .. id .. "|" .. buy] = true
       local t = epoch(st)
       id, buy, sell = tonumber(id), tonumber(buy), tonumber(sell)
       local w = AHNOW[id]
+      local wT = w and epoch(w.seen)
       if t and nowT and t < nowT then
         if not w then gone = gone + 1
+        elseif not (wT and wT > t) then unseen = unseen + 1
         elseif w.floor == buy then same = same + 1
         else
-          local hours = (nowT - t) / 3600
+          local hours = (wT - t) / 3600
           local made = math.floor(math.min(w.floor, sell) * CUT) - buy
           local age = hours < 6 and "under 6 h" or hours < 24 and "6-24 h" or hours < 72 and "1-3 days" or "3 days+"
           for _, name in ipairs({ tool .. " (FAL: " .. fal .. ")", tool .. ", " .. age, flags ~= "-" and tool .. " flagged " .. flags or tool .. " no risk flag" }) do
@@ -887,7 +891,8 @@ do
       end
     end
   end
-  head(fmt("Past calls, scored on this snapshot (%s): %d not on the AH now, %d still at the price paid (not scored)", stamp, gone, same))
+  head(fmt("Past calls, scored on this snapshot (%s): %d not on the AH now, %d not seen again since the call, %d still at the price paid (not scored)",
+    stamp, gone, unseen, same))
   if #order == 0 then say("  none yet: this run's calls are kept for the next snapshot (scripts/fetch-live.sh, then run again)") end
   table.sort(order)
   row({ col("calls", -40), col("scored", 6), col("made $", 7), col("reached", 7), col("made", 10) })
@@ -907,7 +912,7 @@ do
     for _, c in ipairs(CALLS) do
       if not seen[c[1] .. "|" .. c[2] .. "|" .. c[3]] then
         n = n + 1
-        f:write(stamp, "\t", table.concat({ c[1], c[2], c[3], c[4], c[5], c[6] }, "\t"), "\n")
+        f:write(AHNOW[c[2]] and AHNOW[c[2]].seen or stamp, "\t", table.concat({ c[1], c[2], c[3], c[4], c[5], c[6] }, "\t"), "\n")
       end
     end
     f:close()

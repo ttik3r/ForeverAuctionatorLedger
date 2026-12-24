@@ -438,7 +438,8 @@ function UI.CreateMarketResults(parent, mv)
     row.note:SetShown(isNote)
     row.icon:SetShown(row.cellsShown)
     row.name:SetShown(row.cellsShown)
-    row.star:SetShown(data.kind == "item" and data.pinned == true)
+    -- the star tells a watched item apart from the rest: on a watch group's own rows it is on every one, so they have none
+    row.star:SetShown(data.kind == "item" and data.pinned == true and not data.fromList)
     local expandable = row.cellsShown and data.nVariants ~= nil
     row.expand:ClearAllPoints()
     row.expand:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -712,7 +713,10 @@ function UI.CreateMarketResults(parent, mv)
     else
       for _, key in ipairs(list) do
         local item = M.Resolve(key, ours)
-        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet)) end
+        if not keep or keep(item) then
+          item.fromList = true
+          add(rowFor(item, startT, pinnedSet))
+        end
       end
       header = group == "all" and L["Watchlist"] or (groupName(group) or L["Group"])
       if #items == 0 then
