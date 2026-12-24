@@ -105,6 +105,15 @@ return function(A, eq, fresh, NOW)
   local cr = D.Build({ kind = "crates", qty = 2, units = 2, cost = 3000, profit = 5000, net = 5000, ret = 1.6, chance = 1, deposit = 0,
     confidence = "low", parts = { { "Crate", 3000 } } }, { now = NOW })
   eq(price(cr, "Favor").copper, 8000, "crates: the Favor is worth what it costs plus the profit"); eq(cr.conf.checks[1].status, "warn", "crates: an estimated Favor warns")
+  -- FAL-689: bought from a merchant, posted on the AH
+  local mr = D.Build({ kind = "merchant", qty = 10, units = 10, cost = 40, sale = 120, cut = 5, profit = 75, net = 70, ret = 1.75,
+    chance = 1, deposit = 10, trade = 5, confidence = "medium", merchant = "Made-up Vendor", zone = "Made-up Town",
+    parts = { { "10 at 4c", 40 } } }, { now = NOW })
+  eq(labels(mr), "Merchant price|10 at 4c|Market value|AH cut|Net of the 4% AH cut|Deposit to post it|Time and effort",
+    "merchant: the merchant's price, the market's and the costs")
+  eq(price(mr, "Merchant price").copper == 4 and price(mr, "Merchant price").sub, "Made-up Vendor (Made-up Town)", "merchant: one unit's price, at whom")
+  eq(mr.conf.checks[1].status, "ok", "merchant: its price is set")
+  eq(mr.what, "Buy 10 from Made-up Vendor at " .. coins(4) .. ", post at " .. coins(12), "merchant: one action line naming the merchant")
 
   -- ## A flip names both AHs, with the age of its price
   local flip = D.Build({ kind = "flips", qty = 3, units = 3, cost = 3000, sale = 18000, cut = 900, profit = 14100, net = 13000, ret = 4,

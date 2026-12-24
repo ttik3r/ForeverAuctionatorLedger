@@ -153,6 +153,12 @@ The deep advisor: what to do with an amount of gold.
   (one unit at the price Auctionator saw, when the marginal rule says it pays; left out when ScanDiff saw it sold out
   since; not checked live: leads for a live Sniper scan, always low confidence, so a confidence floor hides them), crafts,
   disenchants and vendor deals.
+- **Merchant resale** (FAL-689): an item a merchant sells for gold (recorded when its window opens) whose sell price
+  after the cut beats its unit price `c / stack` (the purchase's price over the units it gives). Bought in whole
+  purchases while the next one's expected value is positive (the marginal rule, its units behind every other buy of the
+  item), at most the merchant's stock and `MERCHANT_MAX = 100` units. It pays the trade and `MIN_COST` like a buy.
+  Its confidence is the market's: the price paid is set. Items sold for another currency, and those under a standing
+  the character was not seen to have, are left out.
 - **Worth a click**: a purchase costs at least `MIN_COST = 50s` (a price that low is noise: a copper-dust listing shows a
   return of thousands of percent and earns nothing; counted in the banner as "costing under 50s"), then
   `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor), both after the trade. Below
