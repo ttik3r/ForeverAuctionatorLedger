@@ -282,8 +282,8 @@ return {
       P.step("a minimum nothing reaches")
       P.type(pv.minBox.edit, "9999g", { enter = true })
       P.eq(#planRows(pv), 0, "no action reaches 9999g")
-      P.see("Nothing makes 9,999", "the summary names the minimum nothing reaches")
-      P.see("profit or more right now.", "the summary says why the plan is empty")
+      P.see("Nothing to do right now", "the summary says there is nothing to do")
+      P.see("Lower Min profit to see smaller deals (now 9,999", "the empty list names the minimum nothing reaches")
       P.look("plan, nothing reaches the minimum")
 
       P.step("an empty box goes back to the default minimum, 0 takes it off")
@@ -326,7 +326,7 @@ return {
       P.open("snipe")
       local before = oneLine(P.text())
       P.see("Deals (0)", "the generated market has no deal")
-      P.see("No deals right now.")
+      P.see("none a deal", "Deals says why it has none")
       local base = {
         unsteady = countBefore(before, "with prices too unsteady"),
         stale = countBefore(before, "not seen today"),
@@ -872,14 +872,13 @@ return {
     boot = { pro = true },
     run = function(P)
       local A = P.A
-      local HINT = "scan the AH in Sniper for new buys"
       P.step("a Min profit nothing reaches")
       P.open("plan")
       P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
       local pv = sniperPage(P).planView
       P.type(pv.minBox.edit, "9999g", { enter = true })
       P.eq(#pv.result.steps, 0, "nothing reaches 9999g")
-      P.see("Lower Min profit, or " .. HINT .. ".", "the empty plan says where new buys come from")
+      P.see("Lower Min profit to see smaller deals", "the empty plan says how to see smaller deals")
       P.look("plan, nothing reaches the minimum")
       P.type(pv.minBox.edit, "", { enter = true })
 
@@ -892,8 +891,8 @@ return {
       P.eq(#pv.result.steps, 0, "there is nothing to invest in")
       -- Sniper's Flips feed the Plan (FAL-455): the playground holds Blackwater prices, whose flips all return under 10%
       P.expect(pv.result.dropped > 0, "the playground's Blackwater flips are in the plan, and under the return floor")
-      P.see("Nothing returns 10% or more right now. Scan the AH in Sniper for new buys, or check Crafts.",
-        "the empty plan names the scan as the way to new buys, and that the flips it found return too little")
+      P.see("Nothing to do right now",
+        "the empty plan says there is nothing to do")
       P.see(pv.result.dropped .. " under 10% return", "the note counts the flips the plan left out")
       P.see("Scan the AH in Sniper", "the banner points at the scan")
       P.look("plan, nothing returns enough")
@@ -907,8 +906,7 @@ return {
       P.open("plan")
       P.eq(#pv.result.steps, 0, "there is still nothing to invest in")
       P.eq(pv.result.dropped, 0, "no flip is left out for its return")
-      P.see("Nothing to invest in right now. Scan the AH in Sniper for new buys, or check Crafts.",
-        "the empty plan names the scan as the way to new buys")
+      P.see("Nothing to do right now", "the empty plan says there is nothing to do")
       P.see("Scan the AH in Sniper", "the banner points at the scan")
       P.look("plan, nothing to invest in")
       P.click("Open Sniper")

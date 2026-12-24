@@ -49,13 +49,15 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "under", label = L["Underwater"] },
   }, 22)
   -- What each label's qualifier says, as a tooltip on its row.
+  local kvTitle = { held = L["Held"], counted = L["Counted"], market = L["Latest price"], value = L["Value after AH cut"],
+    turn = L["Days to turn"], under = L["Underwater"] }
   for key, text in pairs({ held = L["Bags, bank, mail, postings"], counted = L["Price and cost known"], market = L["Held units at the latest price"], value = L["Held units at the market value, after the AH cut"],
     turn = L["Days your own sale rate needs to sell it all, weighted by gold"], under = L["Underwater: the value after the AH cut is under break-even, so selling now loses money"] }) do
     local row = kv[key]
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
       local tip = S.Tip(self, "ANCHOR_RIGHT")
-      if tip then tip:Line(text, "white", true):Show() end
+      if tip then tip:Title(kvTitle[key]):Line(text, "white", true):Show() end
     end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
@@ -79,7 +81,7 @@ function UI.BuildCapital(page, ctx, section, H)
     isSelected = function(r) return UI.state.char == r.char end,
     onTooltip = function(r, t)
       t = S.TipOn(t)
-      t:Line(" ")
+      t:Title(r.char)
       t:Data(L["Units held"], tostring(r.qty))
       t:Data(L["Items"], tostring(r.items))
       if r.costUnknownQty > 0 then t:Data(L["Units with no known cost"], tostring(r.costUnknownQty)) end
@@ -121,26 +123,27 @@ function UI.BuildCapital(page, ctx, section, H)
     emptyText = L["No stock recorded: open your bags, bank and mailbox"], emptyHint = emptyHint, emptyAction = showAll,
     onTooltip = function(r, t)
       t = S.TipOn(t)
+      t:Gap()
       if r.bound then t:Line(L["Soulbound"], "dim") end
-      t:Line(" ")
       local where = {}
       for _, loc in ipairs({ "bags", "bank", "mail", "ah" }) do
         if r[loc] > 0 then where[#where + 1] = r[loc] .. " " .. A.Inventory.LOC_LABEL[loc] end
       end
       t:Data(L["Held"], table.concat(where, ", "))
-      for i = 1, math.min(4, #r.chars) do t:Data("  " .. r.chars[i].char, tostring(r.chars[i].qty)) end
+      for i = 1, math.min(4, #r.chars) do t:Data(r.chars[i].char, tostring(r.chars[i].qty)) end
       if #r.chars > 4 then -- the other holders in one line, their units summed (FAL-639)
         local rest = 0
         for i = 5, #r.chars do rest = rest + r.chars[i].qty end
-        t:Data("  " .. L["+%s more"]:format(#r.chars - 4), tostring(rest))
+        t:Data(L["+%s more"]:format(#r.chars - 4), tostring(rest))
       end
-      t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.CoinsShort(r.unitCost), A.Cost.SOURCE_LABEL[r.costSource] or "?")
+      t:Gap()
+      t:Data(L["Cost per unit"], r.unitCost and L["%s (%s)"]:format(U.Coins(r.unitCost, true), A.Cost.SOURCE_LABEL[r.costSource] or "?")
         or L["unknown"])
       if r.bound then
-        if r.market then t:Data(L["Vendor price"], U.CoinsShort(r.market)) end
+        if r.market then t:Money(L["Vendor price"], r.market) end
       elseif r.market then
-        t:Data(L["Latest price"], U.CoinsShort(r.latest))
-        t:Data(L["Market value, after AH cut"], U.CoinsShort(r.marketNet))
+        t:Money(L["Latest price"], r.latest)
+        t:Money(L["Market value, after AH cut"], r.marketNet)
       end
       if not r.counted then t:Warn(r.market and L["Not counted: no cost"] or L["Not counted: no price"]) end
       if r.days then
@@ -148,16 +151,16 @@ function UI.BuildCapital(page, ctx, section, H)
         if r.inferred then t:Warn(L["Estimated rate: never posted"]) end
       end
       if r.breakEven then
-        t:Data(L["Break-even"], U.CoinsShort(r.breakEven))
+        t:Money(L["Break-even"], r.breakEven)
         if r.noData then -- the loss is the prior's: no sell chance percent to print
           t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss."]:format(
-            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss)), "white", true)
+            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss)), "calc", true)
         else
           t:Line(L["Recovers the cost net of the %d%% AH cut and %s expected deposit loss (%d%% sell chance)."]:format(
-            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "white", true)
+            math.floor(data().cut * 100 + 0.5), U.CoinsShort(r.depositLoss), math.floor(r.chance * 100 + 0.5)), "calc", true)
         end
       end
-      if r.underwater then t:Line(L["Underwater: %s lost if sold now at the market value, after the AH cut."]:format(U.CoinsShort(r.atRisk)), "red") end
+      if r.underwater then t:Gap():Line(L["Underwater: %s lost if sold now at the market value, after the AH cut."]:format(U.CoinsShort(r.atRisk)), "red", true) end
       if r.bucket then t:Data(L["Aging"], r.bucket) end
     end })
   cs.itemList = itemList

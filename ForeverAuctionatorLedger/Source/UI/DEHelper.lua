@@ -374,10 +374,11 @@ local function buttonTip(self)
   if target and not inCombat() then
     local ok = A.Tooltip.OwnRow(GameTooltip.SetBagItem, GameTooltip, target.bag, target.slot)
     if not ok and target.link then A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, target.link) end
-    tip:Line(" ")
+    tip:Gap()
     tip:Line(itemText(target), "white")
+    tip:Hint("click", L["disenchant it"])
   else
-    tip:Title(L["Disenchant next"], "gold")
+    tip:Title(L["Disenchant next"])
     tip:Line(inCombat() and L["In combat: it comes back when the fight ends."] or whyNot(), "white", true)
   end
   tip:Show()
@@ -407,7 +408,7 @@ local function build()
   cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5)
   cog:HookScript("OnEnter", function(self)
     if GameTooltip then
-      S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Show()
+      S.Tip(self, "ANCHOR_RIGHT"):Title(L["Disenchant helper settings"]):Hint("click", L["open the settings"]):Show()
     end
   end)
   cog:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -444,7 +445,7 @@ local function build()
   f.history = S.FitWidth(S.Button(inset, L["History"], 60, "compact", function() UI.OpenHelperWindow("disenchanting") end), 60)
   f.history:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
-    if tip then tip:Title(L["History"]):Line(L["What you disenchanted and what the materials are worth now (Services > Disenchanting)."], nil, true):Show() end
+    if tip then tip:Title(L["History"]):Line(L["What you disenchanted and what the materials are worth now (Services > Disenchanting)."], "white", true):Hint("click", L["open the history"]):Show() end
   end)
   f.history:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.probe = S.Text(inset, S.FONT_SMALL, "LEFT")

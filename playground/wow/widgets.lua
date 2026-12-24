@@ -606,6 +606,11 @@ function Tooltip:SetBagItem(bag, slot)
   local item = C_Container.GetContainerItemInfo(bag, slot)
   if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
 end
+-- A merchant slot's item (the merchant window's item buttons): the link GetMerchantItemLink gives.
+function Tooltip:SetMerchantItem(slot)
+  local link = GetMerchantItemLink and GetMerchantItemLink(slot)
+  if link then self:SetHyperlink(link) end
+end
 -- A unit's tooltip: its name as the header; GetUnit gives the name and the unit token back.
 function Tooltip:SetInventoryItem(unit, slot)
   local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)

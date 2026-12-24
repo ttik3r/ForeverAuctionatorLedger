@@ -268,7 +268,7 @@ function UI.CreateStatsPage(parent, ctx)
       local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(d.label)
       local head = (page.rail or not self.head:IsShown()) and self.head:GetText() -- the figure is on the row unless the list is the rail or it moved here
       if head and head ~= "" then tip:Line(head, "white") end
-      if self.headTip then tip:Line(self.headTip, "dim", true) end
+      if self.headTip then tip:Foot(self.headTip) end
       tip:Show()
     end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -1141,31 +1141,29 @@ function UI.CreateStatsPage(parent, ctx)
     end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
+      tip:Gap()
       if d.avgCost then
-        tip:Line(" ")
-        tip:Line(A.L["Cost basis %s (%s)"]:format(U.CoinsShort(d.avgCost), A.Cost.SOURCE_LABEL[d.costSource]), "white")
+        tip:Money(A.L["Cost basis"] .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", d.avgCost)
       end
       if d.sellChance then
-        tip:Line(" ")
         tip:Line(A.L["Sell chance %.0f%% in %dh (%s)"]:format(d.sellChance * 100,
           d.exposure.horizon, d.exposure.confidence), "white", true)
         if A.Mode.Pro() then
           tip:Line(A.L["Rate: %.2f sold per unit-day"]:format(d.exposure.lambda), "dim")
         end
       elseif d.exposure and d.exposure.noData then
-        tip:Line(" ")
-        tip:Data(A.L["Sell chance"], A.SellChance.NO_DATA, "muted")
+        tip:Data(A.L["Sell chance"], A.SellChance.NO_DATA, "dim")
       end
       local stop = stopOf(d)
-      if stop then tip:Line(A.L["Stop posting: %s (30d)"]:format(stop), "red", true) end
+      if stop then tip:Gap():Line(A.L["Stop posting: %s (30d)"]:format(stop), "red", true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, vk = d.vk, name = d.itemName }, time())
       local rows = A.Tooltip.HintText(h)
       if rows then
-        tip:Line(" ")
-        for _, r in ipairs(rows) do tip:Line(r.text .. "  " .. r.right, "white", true) end
+        tip:Gap()
+        for _, r in ipairs(rows) do tip:Data(r.text, r.right) end
       end
       local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
-      if #tags > 0 then tip:Line(A.L["Tags: %s"]:format(table.concat(tags, ", ")), "blue") end
+      if #tags > 0 then tip:Gap():Data(A.L["Tags"], table.concat(tags, ", ")) end
       tip:Hint("right", A.L["cost and tags"])
     end,
     emptyText = A.L["No items traded in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }) })

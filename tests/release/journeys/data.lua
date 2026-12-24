@@ -154,7 +154,7 @@ local function checkActivity(P, mode)
     P.unhover()
     return text
   end
-  local function lost(copper) return plain(A.L["Deposit lost %s"]:format(U.Coins(copper, true))) end
+  local function lost(copper) return A.L["Deposit lost"] .. "  " .. plain(U.Coins(copper, true)) end
 
   P.step(mode .. ": the expiry and the cancel lose their own post's deposit")
   local t = tip("expired", c.name)
@@ -165,7 +165,7 @@ local function checkActivity(P, mode)
   P.step(mode .. ": each sale and post is listed once")
   for _, it in ipairs({ { c, 400, 16, 20 }, { l, 1000, 30, 50 } }) do
     local sale = tip("sold", it[1].name)
-    local received = plain(A.L["Received %s, AH cut %s"]:format(U.Coins(it[2] + it[3], true), U.Coins(it[4], true)))
+    local received = A.L["Received"] .. "  " .. plain(U.Coins(it[2] + it[3], true)) .. "   " .. A.L["AH cut"] .. "  " .. plain(U.Coins(it[4], true))
     P.expect(sale:find(received, 1, true), mode .. ": the sale of " .. it[1].name .. " reads " .. received .. ": " .. sale)
   end
   local counts = {}

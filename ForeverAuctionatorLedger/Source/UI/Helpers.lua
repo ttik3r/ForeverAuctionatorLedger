@@ -71,7 +71,7 @@ function UI.CreateHelpersPage(parent)
   pop:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   pop:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOMLEFT")
-    if tip then tip:Title(L["Pop out"]):Line(L["Open this page in its own window. It follows the range and character picked here."], nil, true):Show() end
+    if tip then tip:Title(L["Pop out"]):Line(L["Open this page in its own window. It follows the range and character picked here."], "white", true):Show() end
   end)
   pop:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.popButton = pop
