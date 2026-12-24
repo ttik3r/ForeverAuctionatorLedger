@@ -19,13 +19,15 @@ A.Tooltip = T
 -- is the line's topic, the heading it sits under in Settings; help what the (?) beside it says: what it shows, in one line.
 -- def = the mode with no key held. A fact with sub-rows has a key for each (rate, market and its AH lowest, volatility and
 -- volume), so one can be hidden alone. A key missing from a save takes its def (T.Config): a new line needs no migration.
+-- head: the topic's short name on its "Ledger <head>" header in the tooltip (settings.tooltip.groupHeads, FAL-682); the
+-- advice topic, first, has none: its header reads "Ledger" (the verdict, disenchant and convert lines fit no one name).
 T.GROUPS = {
   { key = "advice", label = L["Advice"] },
-  { key = "market", label = L["Market"] },
-  { key = "trades", label = L["Your trades"] },
-  { key = "values", label = L["Values"] },
-  { key = "recipes", label = L["Recipes and crates"] },
-  { key = "mobs", label = L["Mobs"] },
+  { key = "market", label = L["Market"], head = L["Market"] },
+  { key = "trades", label = L["Your trades"], head = L["Trades"] },
+  { key = "values", label = L["Values"], head = L["Values"] },
+  { key = "recipes", label = L["Recipes and crates"], head = L["Recipes"] },
+  { key = "mobs", label = L["Mobs"], head = L["Mobs"] },
 }
 T.LINES = {
   -- advice
@@ -122,10 +124,11 @@ T.MODE_LABEL = { always = L["On"], shift = L["Shift"], alt = L["Alt"], off = L["
 -- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
 T.VERDICT_AT = { { value = "header", text = L["On the Ledger header line"] }, { value = "line", text = L["On its own line"] } }
 
--- Each line by key, and each group's keys in T.LINES order: the default order of the lines in its block (settings.tooltip.order).
-T.LINE = {}
+-- Each line by key, each group by key, and each group's keys in T.LINES order: the default order of the lines in its block
+-- (settings.tooltip.order).
+T.LINE, T.GROUP = {}, {}
 local DEFAULT_ORDER = {}
-for _, g in ipairs(T.GROUPS) do DEFAULT_ORDER[g.key] = {} end
+for _, g in ipairs(T.GROUPS) do DEFAULT_ORDER[g.key] = {}; T.GROUP[g.key] = g end
 for _, l in ipairs(T.LINES) do
   T.LINE[l.key] = l
   local o = DEFAULT_ORDER[l.group]
@@ -142,7 +145,7 @@ function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
   return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = false, listRows = true,
-    verdictAt = "header", hideSellPrice = false, deAH = "home",
+    verdictAt = "header", hideSellPrice = false, deAH = "home", groupHeads = true,
     lines = lines } -- order: none until the player moves a line (T.OrderOf gives T.LINES order)
 end
 
@@ -201,6 +204,7 @@ function T.Config(settings)
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
   if type(c.listRows) ~= "boolean" then c.listRows = d.listRows end
+  if type(c.groupHeads) ~= "boolean" then c.groupHeads = d.groupHeads end
   c.show = nil -- the old block-wide Shift switch: per-line modes replaced it
   if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okAH = false
@@ -1303,11 +1307,24 @@ function T.Sample(now)
   return S, Mk
 end
 
+-- The text of a block header: "Ledger <topic>" for group g (a node tooltip's mob lines say Nodes), "Ledger" without one
+-- or for a topic without a head.
+function T.HeadText(g, unit)
+  local head = g and (unit == "node" and L["Nodes"] or T.GROUP[g].head)
+  return C_BRAND .. (head and "Ledger " .. head or "Ledger") .. C_END
+end
+T.HEAD_INDENT = "  " -- a row under a topic header (a sub-row's T.DE_INDENT comes after it)
+
 -- Add the block to a tooltip, under a blank line. Returns true when something was added.
 -- unit: "mob" (S is a Farming mob) or "node" (a Farming node) for that tooltip's lines, else the item lines. marks: a list the
 -- rows are appended to as { line = the tooltip's line number, key = the T.LINES key it shows }, for the header (with the
--- verdict on it) and each row but the hint (the editor's preview). opts: as T.BuildLines; with opts.all the dimmed rows are
--- drawn grey, and each mark also has mode, group, first, dim and more, the hint row included (key "hint").
+-- verdict on it), each topic header without it (key "groupHeads") and each row but the hint (the editor's preview). opts: as
+-- T.BuildLines; with opts.all the dimmed rows are drawn grey, and each row's mark also has mode, group, first, dim and more,
+-- the hint row included (key "hint").
+-- With cfg.groupHeads (FAL-682) each topic's rows (T.GROUPS) come under a header of their own (T.HeadText), indented;
+-- the verdict on the header sits on the advice one, and the hint (no topic) follows the last, not indented. A block of the
+-- hint alone gets the one "Ledger" header. In the edit view a topic header whose rows are all dimmed is drawn grey too.
+-- Without groupHeads one "Ledger" header sits over every row.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
   local all = opts and opts.all
   local lines = T.BuildLines(S, Mk, cfg, shift, now, unit, opts)
@@ -1318,20 +1335,44 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now, unit, marks, opts)
     if all then m.mode, m.group, m.first, m.dim, m.more = l.mode, l.group, l.first, l.dim, l.more end
     marks[#marks + 1] = m
   end
+  local heads = cfg.groupHeads
+  local lit -- the edit view's topic headers: the topics with a row the player sees
+  if heads and all then
+    lit = {}
+    for _, l in ipairs(lines) do
+      local def = T.LINE[l.key]
+      if def and not l.dim then lit[def.group] = true end
+    end
+  end
+  local cur -- the header drawn last: its topic, or true for the one "Ledger" header
+  -- right: the verdict word (h), or nil; dimRight: it is dimmed
+  local function header(g, right, dimRight)
+    local text = T.HeadText(g, unit)
+    if lit and g and not lit[g] and (right == nil or dimRight) then
+      tooltip:AddDoubleLine(T.Plain(text), right and T.Plain(right) or "", 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+    elseif dimRight then tooltip:AddDoubleLine(text, T.Plain(right), 1, 1, 1, 0.5, 0.5, 0.5)
+    else tooltip:AddDoubleLine(text, right or "") end
+    cur = g or true
+    if g and right == nil and marks then marks[#marks + 1] = { line = tooltip:NumLines(), key = "groupHeads", first = true } end
+  end
   local h = lines.header
   tooltip:AddLine(" ")
-  if h and h.dim then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, T.Plain(h.text), 1, 1, 1, 0.5, 0.5, 0.5)
-  else tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, h and h.text or "") end
+  if not heads then header(nil, h and h.text or "", h and h.dim)
+  elseif h then header(T.LINE.verdict.group, h.text, h.dim) end
   if h then mark(h) end
   for _, l in ipairs(lines) do
+    local def = heads and T.LINE[l.key]
+    local g = def and def.group
+    if g and g ~= cur then header(g) elseif not cur then header(nil, "") end
+    local text = g and T.HEAD_INDENT .. l.text or l.text
     if l.grey then
-      tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
+      tooltip:AddLine(text, 0.55, 0.55, 0.55)
       if all then mark(l) end
     elseif l.dim then
-      tooltip:AddDoubleLine(T.Plain(l.text), l.right and T.Plain(l.right), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+      tooltip:AddDoubleLine(T.Plain(text), l.right and T.Plain(l.right), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
       mark(l)
     else
-      tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
+      tooltip:AddDoubleLine(text, l.right, 1, 1, 1, 1, 1, 1)
       mark(l)
     end
   end

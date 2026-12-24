@@ -1,7 +1,7 @@
 # Releasing
 
 `main` holds the live release: the code on CurseForge. It moves once per release, only
-with the maintainer's approval, by fast-forward to a tested `release/<version>` branch, and the same zip then goes
+with the maintainer's approval, by the pull request of a tested `release/<version>` branch, and the same zip then goes
 to CurseForge. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
 Versions are `X.Y.Z` (semver: Z for fixes, Y for features, X for a saved-data break), or `X.Y.Z.W` for a patch
 release of `X.Y.Z` that the maintainer names that way; the tag is `v` and the version, and the version lives in
@@ -49,7 +49,8 @@ into that release's milestone.
    A wider test before the release: tag `v$V-rc.N` on the release branch and push the tag
    (`git push origin refs/tags/v$V-rc.N`). The Release workflow publishes it as a prerelease with the zip and the
    entries waiting in `changes/` as notes; add the pre-release line from [release-notes.md](release-notes.md).
-   main does not move and no changelog is built.
+   main does not move and no changelog is built. A published prerelease is immutable like a release: a new
+   candidate is the next N.
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
@@ -57,7 +58,7 @@ into that release's milestone.
    Changed, Fixed and Removed) for the in-game What's new, `/fal new`; `scripts/changelog.sh check` fails when
    that file is out of date.
 
-6. **Release**: move main, tag and push; the tag publishes the release.
+6. **Release**: a pull request moves main, then the tag publishes the release.
 
    First take main into the release branch. `git log --oneline release/$V..origin/main` lists what main has that
    the release lacks. When every commit there copies repository files from next (made while main was the
@@ -69,34 +70,45 @@ into that release's milestone.
    ```
 
    Any other commit there: `git merge origin/main`, resolve, and repeat steps 3-4. A hotfix branch is cut from
-   main's history, so `hotfix/$V` always takes main by a plain `git merge origin/main`. Then:
+   main's history, so `hotfix/$V` always takes main by a plain `git merge origin/main`. Then open the release pull
+   request:
 
    ```sh
-   git switch main && git pull --ff-only
-   git merge --ff-only release/$V
-   git tag -a v$V -m "Forever Auctionator Ledger $V"
-   git push origin refs/heads/main:refs/heads/main refs/tags/v$V
+   gh pr create --base main --head release/$V --title "Release $V" --body "Release $V."
    ```
 
-   If `--ff-only` refuses, main has a commit the release branch lacks: go back to the start of this step. Never
-   force main.
+   The maintainer merges it with a merge commit once **Tests** and **Base branch** pass (the ruleset **main**:
+   only a repository admin, only by pull request). If GitHub reports a conflict, main has a commit the release
+   branch lacks: go back to the start of this step. GitHub deletes `release/$V` on the merge. Tag main and push the tag:
+
+   ```sh
+   git fetch origin
+   git tag -a v$V origin/main -m "Forever Auctionator Ledger $V"
+   git push origin refs/tags/v$V
+   ```
 
    The tag starts the **Release** workflow (`.github/workflows/release.yml`): it checks the tag against the .toc's
    version, reruns CI's checks on the tagged commit, builds `ForeverAuctionatorLedger-v$V-forever.zip` with
    `scripts/package.sh` and publishes the GitHub Release `v$V` with the zip and `scripts/changelog.sh notes $V`
    (the CHANGELOG.md section with emoji group headings) as notes.
    Watch it with `gh run watch "$(gh run list --workflow release.yml -L 1 --json databaseId -q '.[0].databaseId')"`.
-   If it fails before publishing, fix on `release/$V`, delete the tag (`git push origin :refs/tags/v$V`,
-   `git tag -d v$V`) and repeat this step. Once it is published, fill in the notes from the GitHub template in
-   [release-notes.md](release-notes.md): the bold top line, known issues, install and thanks.
+   If it fails before publishing, delete the tag (`git push origin :refs/tags/v$V`, `git tag -d v$V`), recreate
+   `release/$V` from main (`git push origin refs/remotes/origin/main:refs/heads/release/$V`), fix it there by pull
+   request and repeat this step from the release pull request. A published release is immutable: its zip and tag
+   never change, so a broken one is fixed by a new version (a hotfix). Once it is published, fill in the notes
+   from the GitHub template in [release-notes.md](release-notes.md): the bold top line, known issues, install and
+   thanks.
 
-   The push to main also starts the **Pages** workflow (`.github/workflows/pages.yml`): it rebuilds the website,
+   The merge into main also starts the **Pages** workflow (`.github/workflows/pages.yml`): it rebuilds the website,
    https://ttik3r.github.io/ForeverAuctionatorLedger/, from main's docs, help and changelog.
 
-7. **Merge back** into next by pull request, so the version bump, the changelog and any release fixes reach it
-   (next takes no direct push: Repository settings):
+7. **Merge back** into next by pull request, so the version bump, the changelog, any release fixes and main's
+   release merge reach it (next takes no direct push: Repository settings). The release merge deleted
+   `release/$V`; push it again at main:
 
    ```sh
+   git fetch origin
+   git push origin refs/remotes/origin/main:refs/heads/release/$V
    gh pr create --base next --head release/$V --title "Merge release $V back into next" --body "Release $V."
    ```
 
@@ -134,9 +146,12 @@ the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-
   merge commit; head branches are deleted on merge.
 - The front page, the issue forms and the pull request template come from next, the default branch, so a change
   to them shows as soon as it merges.
-- The repository is public, with private vulnerability reporting, secret scanning with push protection and
-  Dependabot alerts on. The ruleset **next** requires the **Tests** and **Base branch** checks on next, so next moves
-  only by pull request; main has no rules, and only the maintainer pushes it.
+- The repository is public, with private vulnerability reporting, secret scanning with push protection,
+  Dependabot alerts and release immutability on (a published release's zip and tag never change). The ruleset
+  **next** requires the **Tests** and **Base branch** checks on next and blocks deleting and force-pushing it, with
+  no bypass, so next moves only by pull request. The ruleset **main** restricts updates and blocks deleting and
+  force-pushing main; a repository admin bypasses it only by pull request, so main moves only by the release pull
+  request (step 6). The tag ruleset **v\*** lets only a repository admin create, move or delete a `v*` tag.
 - GitHub Actions runs CI (`ci.yml`), PR base (`pr-base.yml`), Stale (`stale.yml`), Release (`release.yml`) and Pages
   (`pages.yml`), all on standard GitHub-hosted Linux runners, free on a public repository. CI and PR base run on pull
   requests ready for review (a draft runs nothing) and CI on pushes to `release/` and `hotfix/` branches; Pages builds
