@@ -4,6 +4,6 @@ import { defineConfig } from "astro/config";
 // help, docs/, CHANGELOG.md), one folder up, so the dev server may read there too.
 export default defineConfig({
   site: "https://ttik3r.github.io",
-  base: "/ForeverAuctionatorLedger",
+  base: "/AuctionatorGoblin",
   vite: { server: { fs: { allow: [".."] } } },
 });

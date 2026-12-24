@@ -1,15 +1,15 @@
--- FAL-653: Before & after counts your local calendar days in every time zone. CI runs in UTC, where a local day and a
+-- AGB-653: Before & after counts your local calendar days in every time zone. CI runs in UTC, where a local day and a
 -- Market day are the same day, so this file runs its checks once per zone below, each in its own process (the C
 -- library reads TZ from the environment). Run from the repo root: lua5.1 tests/phases_tz.lua
 local ZONES = { -- the zone and its UTC offset on 2027-01-15, which proves the zone is installed
   { "UTC", "+0000" }, { "Europe/Berlin", "+0100" }, { "America/Los_Angeles", "-0800" }, { "Australia/Sydney", "+1100" },
   { "Pacific/Kiritimati", "+1400" }, { "Etc/GMT+12", "-1200" } }
 
-local zone = os.getenv("FAL_TZ_CHILD")
+local zone = os.getenv("AGB_TZ_CHILD")
 if not zone then
   local interp, failed = arg and arg[-1] or "lua5.1", {}
   for _, z in ipairs(ZONES) do
-    local rc = os.execute(string.format("FAL_TZ_CHILD='%s' TZ='%s' %s tests/phases_tz.lua", z[1], z[1], interp))
+    local rc = os.execute(string.format("AGB_TZ_CHILD='%s' TZ='%s' %s tests/phases_tz.lua", z[1], z[1], interp))
     if rc ~= 0 and rc ~= true then failed[#failed + 1] = z[1] end
   end
   if #failed > 0 then print("FAIL in " .. table.concat(failed, ", ")); os.exit(1) end
@@ -20,9 +20,9 @@ end
 function time(t) if t then return os.time(t) end return os.time() end
 date = os.date
 for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Ledger/Market", "Ledger/Phases" }) do
-  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
+  dofile("AuctionatorGoblin/Source/" .. f .. ".lua")
 end
-local P, M = FAL.Phases, FAL.Market
+local P, M = AGB.Phases, AGB.Market
 local fails, count = 0, 0
 local function eq(got, want, label)
   count = count + 1

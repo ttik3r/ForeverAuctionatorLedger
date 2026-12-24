@@ -10,9 +10,9 @@ local DAY, HOUR = 86400, 3600
 local MAIN = D.CHARS
 local ALTS = { "Cassiel-Normal", "Dunmar-Normal", "Elowen-Normal" }
 D.ALTS = ALTS
--- How many characters the account holds (FAL-639): PG.alts, else ?alts= in the browser (__alts), else FAL_ALTS from the
+-- How many characters the account holds (AGB-639): PG.alts, else ?alts= in the browser (__alts), else AGB_ALTS from the
 -- environment (headless runs). Above five, D.extend adds characters up to that count (addAlts below).
-PG.alts = PG.alts or __alts or (type(os) == "table" and os.getenv and os.getenv("FAL_ALTS")) or nil
+PG.alts = PG.alts or __alts or (type(os) == "table" and os.getenv and os.getenv("AGB_ALTS")) or nil
 
 -- ## client mocks the extra pages read -----------------------------------------------------------
 -- Disenchant is known (the Plan and the Disenchant tab only suggest it when some character can).
@@ -25,7 +25,7 @@ local BAG_ITEMS = {
   { 13466, 4 }, { 13467, 3 }, { 12359, 15 }, { 3858, 18 }, { 6037, 6 }, { 13452, 4 }, { 13446, 7 }, { 14342, 1 },
   { 12363, 2 }, { 13468, 1 }, { 2836, 20 }, { 2838, 30 }, { 7912, 12 }, { 2934, 25 }, { 15118, 1 }, { 15210, 1 },
   { 15127, 1 }, { 15503, 1 }, { 15610, 1 }, { 15690, 1 }, { 15877, 1 }, { 15380, 1 }, { 15760, 1 },
-  { 12365, 4 }, -- FAL-583: the Dense Stone the Owned block shows
+  { 12365, 4 }, -- AGB-583: the Dense Stone the Owned block shows
   { 6731, 1, bound = true }, { 12640, 1, bound = true },
 }
 local BAG_SIZES = { [0] = 16, [1] = 14, [2] = 14, [3] = 12 }
@@ -75,7 +75,7 @@ end
 local carried = bagCounts()
 C_Item.GetItemCount = function(id, includeBank)
   local n = carried[id] or 0
-  local inv = includeBank and AHLEDGER_DB and AHLEDGER_DB.inv and AHLEDGER_DB.inv[MAIN[1]]
+  local inv = includeBank and AGB_DB and AGB_DB.inv and AGB_DB.inv[MAIN[1]]
   return n + (inv and inv.bank[id] or 0)
 end
 
@@ -149,7 +149,7 @@ local QUESTS = { "Elixir of Pain", "The Hunt Begins", "Gnome Machining", "Wanted
 local MOBS = { "Defias Bandit", "Murloc Tidehunter", "Rotting Ghoul", "Dire Wolf", "Scarlet Crusader", "Venture Co. Mercenary",
   "Scourge Invader", "Winterfall Shaman", "Un'Goro Stomper", "Dark Iron Dwarf" }
 
--- ## more characters (FAL-639) --------------------------------------------------------------------
+-- ## more characters (AGB-639) --------------------------------------------------------------------
 -- The account at PG.alts characters, so every per-character list is checked at length: bare names and long
 -- "First Surname" ones, gold from a few silver to five digits. Each extra character takes a share of the other
 -- characters' records (a posting with its sale or failure, purchases, other gold, sessions with their loot), so it is
@@ -462,7 +462,7 @@ function D.extend(db, c)
   live.played, live.playedLevel = 214 * HOUR, 2 * HOUR
   table.sort(db.other, function(a, b) return a.t < b.t end)
 
-  -- ### the loot's capture fields (FAL-289, FAL-71), for the Farming tab: zone, subzone, source GUID, gather kind, the
+  -- ### the loot's capture fields (AGB-289, AGB-71), for the Farming tab: zone, subzone, source GUID, gather kind, the
   -- mob's level and the instance flag. Its own random stream: the records, their times and values stay as they were.
   table.sort(db.loot, function(a, b) return a.t < b.t end)
   local lr = D.newRng(c.seed + 7373)
@@ -770,7 +770,7 @@ function D.extend(db, c)
     db.owned[ch] = { t = NOW - 30 * 60, list = list }
   end
 
-  -- FAL-583: Dense Stone held by three characters across the bags, the bank, the mail and the AH, and their
+  -- AGB-583: Dense Stone held by three characters across the bags, the bank, the mail and the AH, and their
   -- classes (names in class colours, class icons).
   db.classes = { [MAIN[1]] = "DRUID", [MAIN[2]] = "MAGE", [ALTS[1]] = "PRIEST", [ALTS[2]] = "WARRIOR", [ALTS[3]] = "ROGUE" }
   do
@@ -829,8 +829,8 @@ end
 -- After the login events the session started "now"; the fake player has actually been on for 3.5 hours,
 -- so Session, Today and "since last login" have records to show.
 function D.afterLogin()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   if not db then return end
   db.sessionStart = PG.BASE - 3.5 * HOUR
-  FAL.Data.Changed()
+  AGB.Data.Changed()
 end

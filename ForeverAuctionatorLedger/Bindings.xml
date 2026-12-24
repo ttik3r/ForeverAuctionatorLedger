@@ -1,13 +1,13 @@
 <Bindings>
-  <Binding name="FAL_TOGGLE" header="FAL" category="ADDONS">FAL_ToggleWindow()</Binding>
-  <Binding name="FAL_SNIPE_SCAN" category="ADDONS">FAL_SnipeScan()</Binding>
-  <Binding name="FAL_SNIPE_BUY" category="ADDONS">FAL_SnipeBuy()</Binding>
-  <!-- Mass buy (FAL-489): one step of the Mass buy run per press (UI/MassBuyPane.lua). -->
-  <Binding name="FAL_MASS_BUY" category="ADDONS">FAL_MassBuy()</Binding>
-  <!-- Disenchant next (FAL-291): a binding clicks the secure button of the Disenchant helper (UI/DEHelper.lua); a Lua
-       body could not press a secure button. One press, one item. -->
-  <Binding name="CLICK FALDEButton:LeftButton" category="ADDONS"></Binding>
-  <!-- The Helpers tab's helpers in their own window (FAL-490): one toggle per helper. -->
-  <Binding name="FAL_HELPER_DISENCHANTING" category="ADDONS">FAL_ToggleHelper("disenchanting")</Binding>
-  <Binding name="FAL_HELPER_SERVICES" category="ADDONS">FAL_ToggleHelper("services")</Binding>
+  <!-- The commands of Forever Auctionator Ledger (FAL), hidden from the key binding screen: the client keeps the keys
+       bound to them, the keys still work, and Auctionator Goblin's Core/Rename.lua moves each key to its AGB command at
+       login. They live in this stub folder, not in AuctionatorGoblin/Bindings.xml, so a player who unzips over the old
+       folder replaces the old Bindings.xml and no command is declared twice. Gone with the stub folder one release later. -->
+  <Binding name="FAL_TOGGLE" hidden="true" category="ADDONS">AGB_ToggleWindow()</Binding>
+  <Binding name="FAL_SNIPE_SCAN" hidden="true" category="ADDONS">AGB_SnipeScan()</Binding>
+  <Binding name="FAL_SNIPE_BUY" hidden="true" category="ADDONS">AGB_SnipeBuy()</Binding>
+  <Binding name="FAL_MASS_BUY" hidden="true" category="ADDONS">AGB_MassBuy()</Binding>
+  <Binding name="CLICK FALDEButton:LeftButton" hidden="true" category="ADDONS"></Binding>
+  <Binding name="FAL_HELPER_DISENCHANTING" hidden="true" category="ADDONS">AGB_ToggleHelper("disenchanting")</Binding>
+  <Binding name="FAL_HELPER_SERVICES" hidden="true" category="ADDONS">AGB_ToggleHelper("services")</Binding>
 </Bindings>

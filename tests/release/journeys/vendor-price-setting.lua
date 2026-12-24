@@ -1,9 +1,9 @@
--- The Tooltip Editor's game sell price line (FAL-392, FAL-552): its Off button hides the game's own Sell Price line, and
+-- The Tooltip Editor's game sell price line (AGB-392, AGB-552): its Off button hides the game's own Sell Price line, and
 -- it works with the Tooltips module off.
 return {
   name = "vendor-price-setting",
   title = "A player hides the game's sell price line in the Tooltip Editor with the Tooltips module off",
-  covers = { "fal-392-vendor-price-setting" },
+  covers = { "agb-392-vendor-price-setting" },
   features = { "Setup, profiles and settings" },
   boot = {},
   run = function(P)

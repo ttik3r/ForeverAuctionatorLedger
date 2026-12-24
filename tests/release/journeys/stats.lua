@@ -57,7 +57,7 @@ return {
   {
     name = "stats-sections",
     title = "Read each Stats report from its navigation entry, and switch the reporting range",
-    covers = { "fal-254-stats-refresh" },
+    covers = { "agb-254-stats-refresh" },
     features = { "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -90,7 +90,7 @@ return {
   {
     name = "stats-by-item",
     title = "Search and sort By item without recounting, then record a sale and tag the item",
-    covers = { "fal-254-stats-refresh", "fal-294-ignored-items" },
+    covers = { "agb-254-stats-refresh", "agb-294-ignored-items" },
     features = { "Stats", "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -126,7 +126,7 @@ return {
 
       P.step("record another sale while the filtered report is open")
       local before = page:ItemRows()[1].soldQty
-      P.slash("/fal add sale Linen Cloth 11 2")
+      P.slash("/agb add sale Linen Cloth 11 2")
       P.wait(1)
       P.eq(page:ItemRows()[1].soldQty, before + 11, "By item includes the eleven newly recorded units")
       P.eq(page.section, "items", "the current report stays open")
@@ -139,7 +139,7 @@ return {
       P.rightClick(linen())
       P.pick("New tag...")
       StaticPopup_Show = real
-      if P.expect(popup and popup.which == "FAL_NEW_TAG", "New tag opens the name popup") then
+      if P.expect(popup and popup.which == "AGB_NEW_TAG", "New tag opens the name popup") then
         local editBox = { GetText = function() return "Cloth sales" end }
         P.press("type Cloth sales and press Accept", function()
           StaticPopupDialogs[popup.which].OnAccept({ editBox = editBox, EditBox = editBox,
@@ -167,7 +167,7 @@ return {
   {
     name = "stats-long-values",
     title = "Long item names and silver-and-copper amounts show whole on the Ledger tile, Stats > Characters, Crates and Plan",
-    covers = { "fal-328-truncations" },
+    covers = { "agb-328-truncations" },
     features = { "Stats", "Goblinomics tools" },
     boot = { pro = false, text = "largest" },
     run = function(P)
@@ -228,7 +228,7 @@ return {
         P.wheel(worth.frame, -1)
       end
       P.expect(cell(worth, underGold, "gear"), "scrolling brings the alt's row on screen")
-      P.look("characters scrolled unsorted") -- FAL-349: the columns were sized before this row came into view
+      P.look("characters scrolled unsorted") -- AGB-349: the columns were sized before this row came into view
       for _ = 1, 4 do P.wheel(worth.frame, 1) end -- back to the top, so the sort below puts the alt in view
 
       P.step("Stats > Characters at the smallest window: sort by Gear to bring the alt up")
@@ -244,7 +244,7 @@ return {
         local ch = view.pages.ledger.change
         local top = A.Results.Top({ changes = ch.changes or {}, aged = ch.aged or {} })
         local name = top and top.itemName or "?"
-        P.expect(top and top.perWeek, label .. ": the tile's change is a weekly one (FAL-629: weekly changes come first)")
+        P.expect(top and top.perWeek, label .. ": the tile's change is a weekly one (AGB-629: weekly changes come first)")
         P.expect(words(t.sub:GetText()):find(name, 1, true), label .. ": the tile's sub line names " .. name .. ", got " .. words(t.sub:GetText()))
         P.expect(fits(P, t.sub), label .. ": the tile shows its sub line whole")
         local tip = words(P.hover(t) or "")
@@ -301,7 +301,7 @@ return {
   {
     name = "stats-char-pick",
     title = "A player picks a character on Stats > Characters and Stats > Capital and sees which one is picked",
-    covers = { "fal-335-char-pick", "fal-335-filters-width", "fal-355-356-cuts" },
+    covers = { "agb-335-char-pick", "agb-335-filters-width", "agb-355-356-cuts" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -363,7 +363,7 @@ return {
   {
     name = "stats-crafts-per-hour",
     title = "The Stats list shows Crafts gold per hour in one coin unit, whole in the smallest window at the largest text",
-    covers = { "fal-338-gph-header" },
+    covers = { "agb-338-gph-header" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -381,7 +381,7 @@ return {
       P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
       P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
       local head = page.rows.crafts.head
-      -- the headline box is as wide as its text: the section name keeps the room it needs (FAL-635)
+      -- the headline box is as wide as its text: the section name keeps the room it needs (AGB-635)
       for _, case in ipairs({
         { 6287, "+", "Silver", "silver, with its copper left out" },
         { -6287, "-", "Silver", "a loss in silver" },
@@ -431,7 +431,7 @@ return {
   {
     name = "stats-fees-bars",
     title = "Stats > Fees keeps each bar clear of its amount at the largest text, and a label cut for the bar shows whole on hover",
-    covers = { "fal-342-fees-bar" },
+    covers = { "agb-342-fees-bar" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -470,7 +470,7 @@ return {
       local text = tot.label:GetText()
       local long = text .. " " .. text .. " " .. text
       -- the cut is the point: the label gives way so the bar keeps its room, and the layout check reports it
-      P.allow("layout", "truncated FALWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
+      P.allow("layout", "truncated AGBWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
       P.game("the Total label is three times as long", function() tot.label:SetText(long) end)
       P.textSize(A.Settings.TextSize(A.UI.Settings()).key) -- the labels are laid out again
       clear(fees, "a long label")
@@ -492,7 +492,7 @@ return {
   {
     name = "stats-capital-width",
     title = "A player reads Stats > Capital's By character list whole in the smallest window",
-    covers = { "fal-341-capital-width" },
+    covers = { "agb-341-capital-width" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498" },
     run = function(P)
@@ -530,7 +530,7 @@ return {
   {
     name = "stats-filters-prices",
     title = "A player scans, picks characters in Filters and reads Capital, Buyers, Money and Market's Sold",
-    covers = { "fal-383-stats-numbers" },
+    covers = { "agb-383-stats-numbers" },
     features = { "Stats" },
     boot = { pro = true },
     run = function(P)

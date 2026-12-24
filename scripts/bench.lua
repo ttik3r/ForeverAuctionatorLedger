@@ -5,7 +5,7 @@
 --   RefreshAHPanel < 100 ms, Q.Items all < 1 s, U.DepositRate < 15 ms after a posting (< 5 ms after another
 --   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms. The Auctionator stub has ~59k keys (51k gear
 --   keys) and the queries use the realm filter, as a real page does. Limits set about 2x above what the code measured when
---   they were added (each names the FAL task that should tighten it): a Stats page refresh (all, 30d), a cold tooltip
+--   they were added (each names the AGB task that should tighten it): a Stats page refresh (all, 30d), a cold tooltip
 --   after an other-gold record, a Market search (broad, narrow), the DE + Vendor walk (cold item info, re-walk, longest frame).
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
 io.stdout:setvbuf("no")
@@ -19,9 +19,9 @@ function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
 for _, f in ipairs({ "Core/Init", "Core/Locale", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/DealMath", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Import/Journalator", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/Kept", "Ledger/IgnoredItems", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
-  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
+  dofile("AuctionatorGoblin/Source/" .. f .. ".lua")
 end
-local A = FAL
+local A = AGB
 local Q, M, ST, SM, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Sniper
 local ARCH = tonumber(arg and arg[1]) or 0
 math.randomseed(42)
@@ -87,7 +87,7 @@ for i = 1, N_ITEMS do
   for d = 310, 399 do h[#h + 1] = { rawDay = d, minSeen = 1000 + (i % 50) * 10 + rnd(0, 200), maxSeen = 1500 + rnd(0, 300), available = rnd(5, 400) } end
   hist[tostring(1000 + i)] = h; aucDB[tostring(1000 + i)] = entry(310, 90, 1000 + (i % 50) * 10)
 end
--- The disenchanting materials sell fast: DealMath (FAL-344) trusts a material's market only with two weeks of steady
+-- The disenchanting materials sell fast: DealMath (AGB-344) trusts a material's market only with two weeks of steady
 -- prices and sales, so 14 days of history with 40 and 10 listed on alternate days (30 bought every other day, 10 listed
 -- on the last day). Without them every gear key is a would-be deal and the DE walk never builds a row.
 do
@@ -109,7 +109,7 @@ for i = 1, N_PLAIN - N_ITEMS do aucDB[tostring(5000 + i)] = entry(397, 3, 1000 +
 for i = 1, N_GR do aucDB["gr:" .. (20000 + i % N_GEAR_IDS) .. ":" .. math.floor(i / N_GEAR_IDS)] = entry(397, 3, 2000 + (i * 37) % 9000) end
 
 local function build()
-  AHLEDGER_DB = nil; A.DB.Init()
+  AGB_DB = nil; A.DB.Init()
   local db = A.DB.Get()
   local nid = 1
   local function id() local v = nid; nid = nid + 1; return v end
@@ -168,7 +168,7 @@ local function build()
     for d = 0, DAYS - 1 do db.gold[c][math.floor(NOW / 86400) - d] = rnd(1e6, 1e9); db.worth[c][math.floor(NOW / 86400) - d] = rnd(1e6, 1e9) end
   end
   db.watchlist = nil
-  db.nextId = nid -- what A.DB.NextId hands out next: a new record never reuses an id built above (FAL-370)
+  db.nextId = nid -- what A.DB.NextId hands out next: a new record never reuses an id built above (AGB-370)
   if ARCH > 0 then A.Archive.Run(db, ARCH, NOW) end
   return db
 end
@@ -266,8 +266,8 @@ local function limit(name, ms, got)
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
 local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1100, 280
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 20, 20 -- the walk frames: 2x the 8 ms DD.FRAME_MS (FAL-268)
-local PANEL_FRAME_MS = 16 -- FAL-363: a frame of the AH panel's refresh after a record
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 20, 20 -- the walk frames: 2x the 8 ms DD.FRAME_MS (AGB-268)
+local PANEL_FRAME_MS = 16 -- AGB-363: a frame of the AH panel's refresh after a record
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Stats shared") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -282,7 +282,7 @@ limit("Q.Items all", 1000, bench("Q.Items all", function() Q.Items(db, "all", ni
 bench("Q.PostingList(nil)", function() Q.PostingList(db, nil) end)
 bench("Q.PostingList(today)", function() Q.PostingList(db, now - 86400) end)
 bench("Q.PostingList (cold, as after a record)", function() A.Data.Changed(); Q.PostingList(db, nil) end, 3)
-do -- FAL-363: postings out of time order (an import: old times, new ids) sort as fast as recorded ones
+do -- AGB-363: postings out of time order (an import: old times, new ids) sort as fast as recorded ones
   local added = {}
   for i = 1, 2000 do
     local pid = 1000000 + i -- above every id the build gives (it leaves db.nextId alone)
@@ -320,7 +320,7 @@ bench("Other.Rows today", function() A.Other.Rows(db, "today", nil, now) end)
 bench("Prices.Prune", function() A.Prices.Prune(db.candles, M.DayOf(now), 365) end)
 bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
 -- Paths the report's "Bench gaps" named, each with the realm filter on. Their limits are 2x what origin/next measured
--- when they were added; the FAL task expected to tighten each one is named at it.
+-- when they were added; the AGB task expected to tighten each one is named at it.
 -- A Stats page refresh after a record, five tags of 40 items on the page, with the Overview (the default section)
 -- selected: page:Refresh reads ST.Cached (the memoised ST.Compute, cold after the data change), and the Overview
 -- computes SM.Overview from that result. Other sections compute only their own numbers, so this is the heaviest one.
@@ -355,7 +355,7 @@ do
   db.tags = nil
 end
 -- The first tooltip after an other-gold record (loot and coin land here): what the tooltip reads for an item, from cold
--- caches, with the default period (7d); it leaves out the bag-slot and flip lines. A new item each run, so only the records-wide inputs are rebuilt. FAL-255 (a version for auction records only) tightens it.
+-- caches, with the default period (7d); it leaves out the bag-slot and flip lines. A new item each run, so only the records-wide inputs are rebuilt. AGB-255 (a version for auction records only) tightens it.
 do
   local IS, k = A.ItemStats, 0
   local function tip(id)
@@ -372,7 +372,7 @@ do
 end
 -- The tooltip's disenchant value on a cache miss with 3000 casts: ItemStats.DestroyFor (DEDeals.Yield, Value and
 -- PriceAt for the materials, Destroy.Value for the item), the GetItemInfo call stubbed, each from a fresh db table so
--- the Destroy memo is cold. FAL-279: one pass over the casts, not one per lookup.
+-- the Destroy memo is cold. AGB-279: one pass over the casts, not one per lookup.
 do
   local casts = {}
   for i = 1, 3000 do casts[i] = { t = now, method = "de", srcItemID = 1000 + i, srcQty = 1, q = 2 + i % 3, il = 20 + (i % 12) * 5, results = { { 10940 + i % 4, 1 + i % 3 } } } end
@@ -383,7 +383,7 @@ end
 -- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the default search index over the
 -- whole key list, item names from the client): "na" matches every gear key (the worst case), "name2000" a handful.
 -- The first search of a session builds the index (one call here, not timed); the numbers are warm searches, which is
--- what each keystroke costs after that. FAL-256 tightens both.
+-- what each keystroke costs after that. AGB-256 tightens both.
 do
   local ours, order = M.OurItems(db, now)
   local function search(q) return function() M.Search(q, order, 50 + #order, function() end) end end
@@ -411,7 +411,7 @@ limit("SA.Context after a posting", 20, bench("SA.Context (cold, after a posting
 limit("RefreshAHPanel", 100, bench("COMPOSITE RefreshAHPanel (cold, as after a record)", function()
   A.Data.Changed()
   Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30) end))
--- FAL-363: the AH panel after a record builds its posting lists a step a frame (UI.RefreshAHPanel through
+-- AGB-363: the AH panel after a record builds its posting lists a step a frame (UI.RefreshAHPanel through
 -- Query.ColdPostingSteps), then refreshes with them kept: the longest of those frames
 do
   local worst = 0

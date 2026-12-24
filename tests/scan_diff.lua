@@ -377,7 +377,7 @@ return function(A, eq, fresh, NOW)
   eq(pcall(got.l.ReceiveEvent, got.l, "IS", inc.data), true, "a listener error never reaches Auctionator")
   Auctionator = savedA
 
-  -- ## FAL-73: a full scan's listings (replicate rows): listing count and time-left bands, expiry left out
+  -- ## AGB-73: a full scan's listings (replicate rows): listing count and time-left bands, expiry left out
   do
     -- entry { t, units, lowest, own, listings, short, medium, long, very long }: units in a band that could run
     -- out within the gap may have expired, so they are not counted as cleared
@@ -474,7 +474,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## listen only: no source file calls ReplicateItems
   local bad = {}
-  local pipe = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
+  local pipe = io.popen("find AuctionatorGoblin/Source -name '*.lua'")
   for f in pipe:lines() do
     local fh = io.open(f, "rb")
     local src = fh:read("*a")

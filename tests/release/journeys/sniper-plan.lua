@@ -175,7 +175,7 @@ return {
   {
     name = "sniper-wheel-opt-in",
     title = "A fresh Goblinomics player's mouse wheel over the Sniper results never buys, until they turn it on in Settings",
-    covers = { "fal-382-wheel-off" },
+    covers = { "agb-382-wheel-off" },
     features = { "Goblinomics tools", "Setup, profiles and settings" },
     boot = { pro = true },
     run = function(P)
@@ -239,7 +239,7 @@ return {
   {
     name = "plan-profit-everywhere",
     title = "The AH panel's Plan tab and the Plan's CSV export show the Plan page's own profit and return",
-    covers = { "fal-382-plan-fixes" },
+    covers = { "agb-382-plan-fixes" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -286,7 +286,7 @@ return {
         for _ = 1, 20 do P.wheel(page.scroll, -2); if P.has(btn) then break end end
       end
       P.click(btn)
-      local box = FALExportFrame
+      local box = AGBExportFrame
       if not P.expect(box and box:IsShown(), "Export CSV opens a copyable window") then return end
       local csv = parseCSV(box.edit:GetText())
       P.escape()
@@ -304,7 +304,7 @@ return {
   {
     name = "plan-after-sniper-search",
     title = "Plan does not offer again a Deals deal the Sniper searched today, after the player closes the AH",
-    covers = { "fal-382-plan-fixes" },
+    covers = { "agb-382-plan-fixes" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -354,7 +354,7 @@ return {
   {
     name = "plan-enchanting-any-language",
     title = "A German-client enchanter's Plan offers disenchanting from the profession list, without opening Enchanting",
-    covers = { "fal-382-plan-fixes" },
+    covers = { "agb-382-plan-fixes" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)

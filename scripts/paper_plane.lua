@@ -1,4 +1,4 @@
--- Draws Media/PaperPlane.tga: the Mail helper's To: button (FAL-362). A white paper plane flying to the top right,
+-- Draws Media/PaperPlane.tga: the Mail helper's To: button (AGB-362). A white paper plane flying to the top right,
 -- its far wing a darker grey so the fold reads; the UI tints it with the vertex colour, like Media/Cog.tga.
 -- 64 x 64, 32-bit, bottom-left origin, like the other Media/*.tga. playground/app.js draws the same polygons.
 --
@@ -37,7 +37,7 @@ end
 
 local header = string.char(0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, SIZE % 256, math.floor(SIZE / 256), SIZE % 256,
   math.floor(SIZE / 256), 32, 8)
-local out = assert(io.open("ForeverAuctionatorLedger/Media/PaperPlane.tga", "wb"))
+local out = assert(io.open("AuctionatorGoblin/Media/PaperPlane.tga", "wb"))
 out:write(header, table.concat(px))
 out:close()
-print("wrote ForeverAuctionatorLedger/Media/PaperPlane.tga")
+print("wrote AuctionatorGoblin/Media/PaperPlane.tga")

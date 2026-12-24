@@ -9,11 +9,11 @@
 --   ACT descriptor                             a monkey action, replayable
 --   ITEM kind name extra                       list output
 --   SKIP reason / END
--- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AHLEDGER_DB), savedb=<file> (save it at
+-- Options: seed=, data=generated|empty|real, db=<file> (boot on a saved AGB_DB), savedb=<file> (save it at
 -- the end, after PLAYER_LOGOUT), pro=0|1, mode=standalone|ah, skin=, size=WxH, text=normal|largest, phase=N,
 -- combat=0|1 (log in during a fight: the lockdown is on while the add-on loads; P.combat(false) ends it), alts=N (the
--- account holds N characters, playground/data/world.lua; FAL_ALTS does the same for every unit).
--- FAL_LOCALE picks the client locale. A journey's boot table can also set clock: the computer's date at the login, an
+-- account holds N characters, playground/data/world.lua; AGB_ALTS does the same for every unit).
+-- AGB_LOCALE picks the client locale. A journey's boot table can also set clock: the computer's date at the login, an
 -- os.time table ({ year =, month =, day =, hour =, min =, sec = }), or a list of them, one per phase.
 io.stdout:setvbuf("line")
 local out = io.stdout
@@ -110,17 +110,17 @@ function C.boot(spec)
   local generate = PG.data.generate
   PG.data.generate = function(seed)
     generate(seed)
-    if spec.data == "empty" then AHLEDGER_DB = nil; PG.data.afterLogin = nil end
+    if spec.data == "empty" then AGB_DB = nil; PG.data.afterLogin = nil end
     if spec.db and spec.db ~= "" then
       local db, err = Serialize.read(spec.db)
       if type(db) ~= "table" then error("cannot load the saved data " .. spec.db .. ": " .. tostring(err or ("it holds " .. type(db))), 0) end
-      AHLEDGER_DB = db
+      AGB_DB = db
       PG.data.afterLogin = nil -- the save already has what the first login added
     end
   end
   local real = spec.data == "real"
   if real then
-    local dir = os.getenv("FAL_SAVES") or "playground/data/real"
+    local dir = os.getenv("AGB_SAVES") or "playground/data/real"
     PG.realDir = dir:gsub("/*$", "") .. "/"
     if not PG.real.available(PG.realDir) then record("SKIP", "no saves in " .. dir); record("END"); os.exit(0) end
   end
@@ -129,7 +129,7 @@ function C.boot(spec)
   PG.boot({ seed = tonumber(spec.seed) or 1, real = real, mode = spec.mode == "ah" and "ah" or "standalone", skin = spec.skin })
   record("STAT", "boot_ms", string.format("%.0f", (os.clock() - t0) * 1000))
   if real and PG.realError then C.emit("engine", "fail", unitId .. " > boot", "real saves did not load: " .. tostring(PG.realError)) end
-  local A = FAL
+  local A = AGB
   C.A = A
   local P = Driver.new({ PG = PG, A = A, Guard = Guard, emit = C.emit, trace = C.trace, unit = unitId, allow = C.allow })
   C.P = P
@@ -173,7 +173,7 @@ function C.finish(P)
   end
   if opts.savedb and opts.savedb ~= "" then
     P.game("log out", function() C.PG.fireEvent("PLAYER_LOGOUT") end)
-    Serialize.write(opts.savedb, AHLEDGER_DB)
+    Serialize.write(opts.savedb, AGB_DB)
   end
   record("STAT", "steps", P.steps)
   record("STAT", "frames", C.PG.seq)

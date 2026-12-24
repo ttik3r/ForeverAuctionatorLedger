@@ -14,7 +14,7 @@ return {
   {
     name = "mail-gold-only",
     title = "A player collects auction and letter gold without emptying their mailbox",
-    covers = { "fal-283-mail-gold-only", "fal-303-mail-gold" },
+    covers = { "agb-283-mail-gold-only", "agb-303-mail-gold" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -117,7 +117,7 @@ return {
   {
     name = "mail-gold-cap",
     title = "Take gold stops at the current gold cap, not the old cap",
-    covers = { "fal-303-mail-gold", "fal-329-gold-cap" },
+    covers = { "agb-303-mail-gold", "agb-329-gold-cap" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -154,7 +154,7 @@ return {
       openOther(P)
       P.see("Finch: Lunch money")
       P.notSee("Finch: Gold to leave for later", "uncollected gold is not income")
-      -- The two wallet jumps that set the scene have no source: the recorder books them as Unattributed (FAL-308). They
+      -- The two wallet jumps that set the scene have no source: the recorder books them as Unattributed (AGB-308). They
       -- are not mail, so the mail lines are the rest.
       local mailLines, jumps = 0, 0
       for _, r in ipairs(P.db().other) do
@@ -167,7 +167,7 @@ return {
   {
     name = "mail-kept-stacks",
     title = "A player fills an alt's mail and keeps marked stock in their bags",
-    covers = { "fal-312-mail-kept" },
+    covers = { "agb-312-mail-kept" },
     features = { "Selling" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -177,8 +177,8 @@ return {
       P.step("Choose an AH alt and protect two stacks")
       -- Starting profile: the player's settings already route AH stock to this alt.
       P.game("load the player's configured AH alt", function() P.db().settings.mailRoutes = { { alt = "Maribel" } } end)
-      P.slash("/fal kept Linen Cloth")
-      P.slash("/fal kept Silk Cloth")
+      P.slash("/agb kept Linen Cloth")
+      P.slash("/agb kept Silk Cloth")
       P.eq(P.A.MailHelper.Source(), nil, "there is no third-party bag addon")
       P.expect(P.A.Kept.Is(P.db(), 4306), "Silk Cloth is marked kept")
       local linen, silk = C_Item.GetItemCount(2589), C_Item.GetItemCount(4306)
@@ -186,7 +186,7 @@ return {
       P.mail.open()
       P.click({ text = "Send Mail", within = MailFrame })
       P.notSee("Take gold", "Take gold is confined to the Inbox tab")
-      P.see("Ledger Mail")
+      P.see("AGB Mail")
       local panel = P.A.UI.MailHelperFrame()
       if not P.expect(panel, "the mail helper is visible beside Send Mail") then return end
       P.look("Mail helper beside Send Mail", { panel })
@@ -221,7 +221,7 @@ return {
   {
     name = "mail-toast-fit",
     title = "A player collects mail of every kind and the summary toast keeps its closed line to one line, at every text size",
-    covers = { "fal-340-toast-fit" },
+    covers = { "agb-340-toast-fit" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -309,7 +309,7 @@ return {
   {
     name = "mail-toast-dock",
     title = "A player collects mail and the summary toast sits under Take gold, moves where they drag it, and floats again when the mailbox closes",
-    covers = { "fal-641-mail-toast-dock" },
+    covers = { "agb-641-mail-toast-dock" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -358,8 +358,8 @@ return {
   },
   {
     name = "mail-gold-open",
-    title = "With no gold in the mail, Take gold is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
-    covers = { "fal-351-gold-open" },
+    title = "With no gold in the mail, Take gold is greyed out and does nothing, and the AGB Mail lines sit centred at every text size",
+    covers = { "agb-351-gold-open" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -426,21 +426,21 @@ return {
       P.expect(greyed(gold), "with the gold gone the button is greyed out again")
       P.eq(#P.mail.list(), 3, "the letter, the parcel and the C.O.D. package stay")
 
-      P.step("Open Send Mail and read the Ledger Mail panel")
+      P.step("Open Send Mail and read the AGB Mail panel")
       -- The player's AH alt is set, and their language words the line longer than the panel's usual 180 allows.
       P.game("load the player's AH alt and a translation with longer labels", function()
         P.db().settings.mailRoutes = { { alt = "Maribel" } }
         rawset(P.A.L, "Send %d %s", "Preparar %d objetos para %s ya")
       end)
       P.click({ text = "Send Mail", within = MailFrame })
-      P.see("Ledger Mail")
+      P.see("AGB Mail")
       local panel = A.UI.MailHelperFrame()
-      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      if not P.expect(panel and panel:IsVisible(), "the AGB Mail panel is beside Send Mail") then return end
       local function centred(where)
         local widest = 0
         P.expect(#panel.lines > 0, where .. ": the panel has lines")
         for i, line in ipairs(panel.lines) do
-          -- the row is the line and its paper plane (FAL-362), with equal margins from the panel's edges
+          -- the row is the line and its paper plane (AGB-362), with equal margins from the panel's edges
           local left, right = line:GetLeft() - panel:GetLeft(), panel:GetRight() - line.to:GetRight()
           P.expect(math.abs(left - right) <= 1, string.format("%s: row %d is off-centre (%.1f from the left edge, %.1f from the right)",
             where, i, left, right))
@@ -452,14 +452,14 @@ return {
           where, panel:GetWidth(), widest))
         P.look(where, { panel })
       end
-      centred("Ledger Mail at the default text size")
+      centred("AGB Mail at the default text size")
       local narrow = panel:GetWidth()
       P.expect(narrow > 180, string.format("a long route label widens the panel past its usual 180 (%.0f)", narrow))
       P.step("Raise the text to the largest size")
       P.textSize("largest")
       P.wait(0.5)
       P.expect(panel:IsVisible(), "the open panel refits itself as the text grows")
-      centred("Ledger Mail at the largest text size")
+      centred("AGB Mail at the largest text size")
       P.expect(panel:GetWidth() >= narrow, "a bigger text never narrows the panel")
       P.step("Back at the Inbox the greyed-out button still fits its label")
       P.click({ text = "Inbox", within = MailFrame })
@@ -473,8 +473,8 @@ return {
   },
   {
     name = "mail-to-alt",
-    title = "Ledger Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
-    covers = { "fal-362-mail-to-button" },
+    title = "AGB Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
+    covers = { "agb-362-mail-to-button" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -495,11 +495,11 @@ return {
       P.mail.open()
       P.click({ text = "Send Mail", within = MailFrame })
       local panel = A.UI.MailHelperFrame()
-      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      if not P.expect(panel and panel:IsVisible(), "the AGB Mail panel is beside Send Mail") then return end
       local plane, noAlt = panel.lines[1].to, panel.lines[2].to
-      if not P.expect(plane and noAlt, "each Ledger Mail row has a paper plane") then return end
+      if not P.expect(plane and noAlt, "each AGB Mail row has a paper plane") then return end
       P.type(SendMailNameEditBox, "Someone")
-      P.look("Ledger Mail with its paper planes", { SendMailFrame, panel })
+      P.look("AGB Mail with its paper planes", { SendMailFrame, panel })
 
       P.step("the paper plane on the AH row")
       P.expect(plane:IsEnabled(), "the plane of the row with an alt can be pressed")

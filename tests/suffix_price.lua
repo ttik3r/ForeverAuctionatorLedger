@@ -1,4 +1,4 @@
--- FAL-350, FAL-539: random-suffix gear is priced from its own Auctionator key ("gr:<id>:<suffix>"), never the item
+-- AGB-350, AGB-539: random-suffix gear is priced from its own Auctionator key ("gr:<id>:<suffix>"), never the item
 -- id's, which holds the cheapest listing of any suffix, nor another suffix's: each version is an item of its own, and
 -- one without prices of its own has no AH price. Covers History.DBKeyForItem / HomePriceOf / VersionKey, the bag
 -- verdict and bag rows, the tooltip verdict cache, the Sniper's per-listing value, Posting's market price, the chat
@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
 
   -- a pristine adapter: earlier tests replace functions on A.History and never restore them
   local live = A.History
-  dofile("ForeverAuctionatorLedger/Source/Integration/AuctionatorHistory.lua")
+  dofile("AuctionatorGoblin/Source/Integration/AuctionatorHistory.lua")
   local H = A.History
 
   -- Auctionator: the item id's key at 520 (any suffix's cheapest listing, near the 500 vendor price), the Bear suffix's
@@ -232,7 +232,7 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedAH, savedEnum
 
-  -- # FAL-358: held stock, Capital, Results, Flips, loot and purchases price random-suffix gear at its own version
+  -- # AGB-358: held stock, Capital, Results, Flips, loot and purchases price random-suffix gear at its own version
   eq(H.VersionKey and H.VersionKey(BEAR), GR, "version key of the Bear link")
   eq(H.VersionKey and H.VersionKey(OWL), GR_NONE, "version key of a suffix nobody priced")
   eq(H.VersionKey and H.VersionKey(PLAIN), nil, "no version key without a suffix")
@@ -314,7 +314,7 @@ return function(A, eq, fresh, NOW)
   eq(agRows[GR_NONE] and agRows[GR_NONE].value, nil, "aging: an Owl without a price leaves the row unpriced, not at the item id's")
   eq(agRows.plain and agRows.plain.value, 520, "aging: the plain row keeps its price")
   eq(ag.unpriced, 1, "aging: the row counts as unpriced")
-  -- FAL-551: a worn Bear is soulbound; the recorder keeps versions for free units only, so the snapshot holds the Owl's
+  -- AGB-551: a worn Bear is soulbound; the recorder keeps versions for free units only, so the snapshot holds the Owl's
   -- version, the plain unit and one bound unit. Capital and aging give the bound unit a row of its own at the vendor
   -- price, uncut, never at the item id's AH price (I.Split would have priced it as a plain unit) nor the Bear's
   values[GR_NONE] = 3000

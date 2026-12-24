@@ -1,12 +1,12 @@
-# Services helper (FAL-284)
+# Services helper (AGB-284)
 
-The pages (Overview and one per service) and the per-row keys came later: [2026-12-14-services-pages-design.md](2026-12-14-services-pages-design.md) (FAL-523).
+The pages (Overview and one per service) and the per-row keys came later: [2026-12-14-services-pages-design.md](2026-12-14-services-pages-design.md) (AGB-523).
 
-The Helpers tab (FAL-490) gets a second helper, **Services**: the tips other players gave for a service tied to a trade (an enchant, a portal, a summon, Pick Lock, conjured food and water), and a price list of the enchants you know that you can post to the Trade channel with one press. It follows the main window's range and character, like every helper.
+The Helpers tab (AGB-490) gets a second helper, **Services**: the tips other players gave for a service tied to a trade (an enchant, a portal, a summon, Pick Lock, conjured food and water), and a price list of the enchants you know that you can post to the Trade channel with one press. It follows the main window's range and character, like every helper.
 
 ## Capture
 
-Trades already carry `service` (FAL-289, `Ledger/Other.lua`, `Recorder/OtherGold.lua`). Additions:
+Trades already carry `service` (AGB-289, `Ledger/Other.lua`, `Recorder/OtherGold.lua`). Additions:
 
 | Field | From | Use |
 |---|---|---|
@@ -18,7 +18,7 @@ Pick Lock, portals and summons are tagged as today. A trade with no gold records
 
 ### Which enchants exist
 
-`Services.IsEnchant(spellID)` is true for an Enchanting row with no product in the static data (`Data/RecipeSources.lua`, the enchants a recipe item teaches), or one in `AHLEDGER_DB.enchants`. The static data has no trainer enchants, so the recipe scan (`Recorder/Recipes.lua`, `R.Scan`) of the Enchanting window (`GetBaseProfessionInfo().professionID` 333) keeps every learned recipe with no product and some basic materials (optional and finishing reagents left out, as `Crafting.FromSchematic` does): `db.enchants[spellID] = { n = name, r = { {itemID, count} }, kb = { [char] = true } }` (`Services.Remember`). A data import keeps it (`DB.ApplyData`), erasing records keeps it (`DB.EraseRecords`), and the key repair and the realm rename move its `kb` keys (`renameKb`), like the recipe cache.
+`Services.IsEnchant(spellID)` is true for an Enchanting row with no product in the static data (`Data/RecipeSources.lua`, the enchants a recipe item teaches), or one in `AGB_DB.enchants`. The static data has no trainer enchants, so the recipe scan (`Recorder/Recipes.lua`, `R.Scan`) of the Enchanting window (`GetBaseProfessionInfo().professionID` 333) keeps every learned recipe with no product and some basic materials (optional and finishing reagents left out, as `Crafting.FromSchematic` does): `db.enchants[spellID] = { n = name, r = { {itemID, count} }, kb = { [char] = true } }` (`Services.Remember`). A data import keeps it (`DB.ApplyData`), erasing records keeps it (`DB.EraseRecords`), and the key repair and the realm rename move its `kb` keys (`renameKb`), like the recipe cache.
 
 ## `Ledger/Services.lua` (`A.Services`, short `Sv`)
 
@@ -35,7 +35,7 @@ Both settings keys are in `SE.NO_CONTROL`: they are edited in the helper.
 
 ## The helper (phase 2, `UI/HelpersServices.lua`)
 
-Registers `{ key = "services", label = L["Services"], make, on }` with `UI.Helpers.Register` (contract: FAL-490 spec). Gating: the `helpers` module (Core/Modules.lua) shows the tab; the Services helper needs no module of its own.
+Registers `{ key = "services", label = L["Services"], make, on }` with `UI.Helpers.Register` (contract: AGB-490 spec). Gating: the `helpers` module (Core/Modules.lua) shows the tab; the Services helper needs no module of its own.
 
 - Cards: **Tips**, **Average tip**, and **Best customer**.
 - Left: **Service** list (Times, Tips, Average), then the feed (When, From, For, Tip).

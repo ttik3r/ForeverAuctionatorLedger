@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Mirror the addon (and the probe) from this checkout onto a Windows test PC over ssh, replacing what is there.
+# Mirror the addon, the old-saves stub folder (ForeverAuctionatorLedger) and the probe from this checkout onto a Windows test PC over ssh, replacing what is there. # rename-agb: keep
 # Usage: scripts/deploy-pc.sh [host]
-# The PC's ssh shell must be PowerShell. Settings come from the environment, else from .fal_local/pc.env (shell
+# The PC's ssh shell must be PowerShell. Settings come from the environment, else from .agb_local/pc.env (shell
 # syntax, git-ignored) in the main checkout, which its worktrees share; scripts/fetch-saves.sh reads the same file:
-#   FAL_PC_HOST   ssh host of the PC (the host argument overrides it)
-#   FAL_PC_WOW    the game folder on the PC, forward slashes, e.g. C:/Program Files/World of Warcraft/_classic_era_
+#   AGB_PC_HOST   ssh host of the PC (the host argument overrides it)
+#   AGB_PC_WOW    the game folder on the PC, forward slashes, e.g. C:/Program Files/World of Warcraft/_classic_era_
 # In game: /reload picks up Lua changes; a new file, TOC or texture path needs a client restart.
 # One deploy at a time from this machine, whichever checkout runs it: a second run waits for the first (two runs
 # would share the PC's ahl-deploy.tar and temp folder and mirror over each other). A lock left by a dead run is cleared.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-cfg=${common:+$(dirname "$common")/.fal_local/pc.env}
+cfg=${common:+$(dirname "$common")/.agb_local/pc.env}
 # the environment wins over the file
-env_host=${FAL_PC_HOST:-} env_wow=${FAL_PC_WOW:-}
+env_host=${AGB_PC_HOST:-} env_wow=${AGB_PC_WOW:-}
 if [[ -n $cfg && -f $cfg ]]; then . "$cfg"; fi
-host=${1:-${env_host:-${FAL_PC_HOST:-}}}
-wow=${env_wow:-${FAL_PC_WOW:-}}
+host=${1:-${env_host:-${AGB_PC_HOST:-}}}
+wow=${env_wow:-${AGB_PC_WOW:-}}
 wow=${wow%/}
-[[ -n $host && -n $wow ]] || { echo "set FAL_PC_HOST and FAL_PC_WOW (environment or ${cfg:-.fal_local/pc.env})" >&2; exit 2; }
-lock=/tmp/fal-deploy-pc.lock
+[[ -n $host && -n $wow ]] || { echo "set AGB_PC_HOST and AGB_PC_WOW (environment or ${cfg:-.agb_local/pc.env})" >&2; exit 2; }
+lock=/tmp/agb-deploy-pc.lock
 tries=0
 until mkdir "$lock" 2>/dev/null; do
   owner=$(cat "$lock/pid" 2>/dev/null || true)
@@ -33,8 +33,8 @@ echo $$ > "$lock/pid"
 tarball=""
 trap 'rm -rf "$lock"; [ -z "$tarball" ] || rm -f "$tarball"' EXIT
 trap 'exit 1' INT TERM HUP
-tarball=$(mktemp "${TMPDIR:-/tmp}/fal-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
-tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger FALProbe
+tarball=$(mktemp "${TMPDIR:-/tmp}/agb-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
+tar -C "$root" -cf "$tarball" AuctionatorGoblin ForeverAuctionatorLedger AGBProbe # rename-agb: keep
 scp -q "$tarball" "$host:ahl-deploy.tar"
 
 # the AddOns folder as a PowerShell single-quoted string: backslashes, ' doubled
@@ -46,12 +46,16 @@ $tmp = Join-Path $env:TEMP "ahl-deploy"
 if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
 New-Item -ItemType Directory $tmp | Out-Null
 tar -xf $tar -C $tmp
-foreach ($d in "ForeverAuctionatorLedger", "FALProbe") {
+# ForeverAuctionatorLedger is the stub that carries the old saves (AGB-709): /MIR leaves only its .toc and Bindings.xml, so the # rename-agb: keep
+# old full addon (Source, Media) never loads beside the new one.
+foreach ($d in "AuctionatorGoblin", "ForeverAuctionatorLedger", "AGBProbe") { # rename-agb: keep
   robocopy (Join-Path $tmp $d) (Join-Path $addons $d) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $d ($LASTEXITCODE)" }
 }
-# The probe folder from before the rename (FAL-571) goes: with FALProbe next to it both would load.
-$old = Join-Path $addons "AHLedgerProbe"; if (Test-Path $old) { Remove-Item -Recurse -Force $old } # FAL-571
+# The probe folder from before the rename to AGB (AGB-709) goes too.
+$oldp = Join-Path $addons "FALProbe"; if (Test-Path $oldp) { Remove-Item -Recurse -Force $oldp } # rename-agb: keep
+# The probe folder from before the rename (AGB-571) goes: with AGBProbe next to it both would load.
+$old = Join-Path $addons "AHLedgerProbe"; if (Test-Path $old) { Remove-Item -Recurse -Force $old } # AGB-571
 Remove-Item -Recurse -Force $tmp
 Remove-Item -Force $tar
 PS

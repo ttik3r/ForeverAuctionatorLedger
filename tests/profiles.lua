@@ -11,7 +11,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Create, switch, rename, delete
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   db.sales[1] = sale(1)
   eq(P.Active(), "Default", "fresh: Default is active")
   eq(names(), "Default", "fresh: one profile")
@@ -97,7 +97,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Settings that trim shared data stay the same across a switch (Reset still clears them)
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   db.settings.candleDays, db.settings.candleWeeks, db.settings.archiveMonths = 1000, 300, 24
   local today = A.Market.DayOf(time())
   db.candles = { ["i:1"] = { [today - 800] = { o = 1, h = 1, l = 1, c = 1, n = 1 }, [today] = { o = 2, h = 2, l = 2, c = 2, n = 1 } } }
@@ -137,30 +137,30 @@ return function(A, eq, fresh, NOW)
 
   -- ## Save v4: the setup flag, and the data paths keep the profiles
   fresh()
-  eq(AHLEDGER_DB.version, DB.VERSION, "fresh save is the current version")
-  eq(AHLEDGER_DB.settings.setupDone, nil, "fresh save: setup not done")
+  eq(AGB_DB.version, DB.VERSION, "fresh save is the current version")
+  eq(AGB_DB.settings.setupDone, nil, "fresh save: setup not done")
 
   fresh()
-  AHLEDGER_DB = { version = 3, nextId = 2, settings = { skin = "stone" }, sales = { sale(1) }, purchases = {}, failures = {}, postings = {},
+  AGB_DB = { version = 3, nextId = 2, settings = { skin = "stone" }, sales = { sale(1) }, purchases = {}, failures = {}, postings = {},
     profiles = { Old = { defaultTab = "desk" } } }
-  local v3count = DB.Counts(AHLEDGER_DB).total
+  local v3count = DB.Counts(AGB_DB).total
   DB.Init()
-  db = AHLEDGER_DB
+  db = AGB_DB
   eq(db.settings.setupDone, true, "v3 save: marked as set up")
   eq(DB.Counts(db).total, v3count, "v3 save: records kept")
   eq(db.profiles.Old.defaultTab, "ledger", "a stored profile is migrated at login")
   eq(db.profiles.Old.setupDone, nil, "a stored profile keeps its own setup flag")
 
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   db.sales[1], db.nextId = sale(1), 2
   DB.Safety("before profiles") -- a backup without profiles
   local plain = A.Export.Build(db, NOW)
   P.Create("Keep", "copy")
   P.Switch("Keep")
   local function kept(label)
-    eq(AHLEDGER_DB.profile, "Keep", label .. ": active profile kept")
-    eq(type(AHLEDGER_DB.profiles) == "table" and AHLEDGER_DB.profiles.Default ~= nil, true, label .. ": stored profile kept")
+    eq(AGB_DB.profile, "Keep", label .. ": active profile kept")
+    eq(type(AGB_DB.profiles) == "table" and AGB_DB.profiles.Default ~= nil, true, label .. ": stored profile kept")
   end
   eq(A.Export.Import(plain, "replace") ~= nil, true, "replace import ran")
   kept("replace import")
@@ -168,70 +168,70 @@ return function(A, eq, fresh, NOW)
   kept("restore of a backup from before profiles")
   DB.EraseRecords()
   kept("erase records")
-  AHLEDGER_DB.sales[1] = sale(1)
+  AGB_DB.sales[1] = sale(1)
   DB.Safety("with profiles")
   P.Delete("Default")
   DB.Restore("safety")
-  eq(AHLEDGER_DB.profiles.Default ~= nil, true, "restore brings back a profile deleted after the backup")
+  eq(AGB_DB.profiles.Default ~= nil, true, "restore brings back a profile deleted after the backup")
   DB.Reset()
-  eq(next(AHLEDGER_DB.profiles or {}), nil, "erase everything drops the profiles")
+  eq(next(AGB_DB.profiles or {}), nil, "erase everything drops the profiles")
   eq(P.Active(), "Default", "erase everything: back to Default")
 
   -- a backup taken on another profile: the restore makes its active profile active again, never both copies
   fresh()
-  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
+  AGB_DB.sales[1], AGB_DB.nextId = sale(1), 2
   P.Create("B", "blank")
   DB.Safety("on Default")
   P.Switch("B")
   DB.Restore("safety")
   eq(P.Active(), "Default", "restore: the backup's active profile")
-  eq(AHLEDGER_DB.profiles.B ~= nil and AHLEDGER_DB.profiles.Default == nil, true, "restore: the others stored, the active one not")
+  eq(AGB_DB.profiles.B ~= nil and AGB_DB.profiles.Default == nil, true, "restore: the others stored, the active one not")
 
-  -- reading the profiles (Settings, /fal profile) never creates db.profiles, so a backup with only Default stays a
+  -- reading the profiles (Settings, /agb profile) never creates db.profiles, so a backup with only Default stays a
   -- backup "without profiles" and its restore keeps the profiles made since
   fresh()
-  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
+  AGB_DB.sales[1], AGB_DB.nextId = sale(1), 2
   P.List(); P.Switch("nope"); P.Delete("nope"); P.Rename("nope", "x")
-  eq(AHLEDGER_DB.profiles, nil, "reading the profiles does not create the table")
+  eq(AGB_DB.profiles, nil, "reading the profiles does not create the table")
   DB.Safety("only Default")
   P.Create("Later", "copy")
   DB.Restore("safety")
   eq(names(), "Default,Later", "restore of a backup with only Default keeps the profiles made since")
   P.Delete("Later")
-  eq(AHLEDGER_DB.profiles, nil, "deleting the last stored profile drops the table")
+  eq(AGB_DB.profiles, nil, "deleting the last stored profile drops the table")
   -- backups written while an empty table could still be saved
   fresh()
-  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
-  AHLEDGER_DB.profiles = {}
+  AGB_DB.sales[1], AGB_DB.nextId = sale(1), 2
+  AGB_DB.profiles = {}
   DB.Safety("empty profiles table")
-  AHLEDGER_DB.profiles = nil
+  AGB_DB.profiles = nil
   P.Create("Later", "copy")
   DB.Restore("safety")
   eq(names(), "Default,Later", "restore of a backup with an empty profiles table keeps the profiles made since")
 
-  -- ## /fal profile: list, create and switch (names match in any case)
+  -- ## /agb profile: list, create and switch (names match in any case)
   fresh()
   local said = {}
   local print0 = A.Print
   A.Print = function(s) said[#said + 1] = s end
   local function last() return said[#said] end
   A.SlashHandler("profile")
-  eq(last(), "profiles: Default (active)", "/fal profile lists")
+  eq(last(), "profiles: Default (active)", "/agb profile lists")
   A.SlashHandler("profile new Alt")
-  eq(P.Active(), "Alt", "/fal profile new creates and switches")
-  eq(last(), "profile Alt created and active", "/fal profile new says so")
-  eq(AHLEDGER_DB.settings.setupDone, nil, "/fal profile new makes a blank profile")
+  eq(P.Active(), "Alt", "/agb profile new creates and switches")
+  eq(last(), "profile Alt created and active", "/agb profile new says so")
+  eq(AGB_DB.settings.setupDone, nil, "/agb profile new makes a blank profile")
   A.SlashHandler("profile")
-  eq(last(), "profiles: Alt (active), Default", "/fal profile lists the active one first")
+  eq(last(), "profiles: Alt (active), Default", "/agb profile lists the active one first")
   A.SlashHandler("profile default")
-  eq(P.Active(), "Default", "/fal profile <name> matches in any case")
-  eq(last(), "profile Default active", "/fal profile <name> says so")
+  eq(P.Active(), "Default", "/agb profile <name> matches in any case")
+  eq(last(), "profile Default active", "/agb profile <name> says so")
   A.SlashHandler("profile Nope")
   eq(P.Active(), "Default", "an unknown name does not switch")
   eq(said[#said - 1], "No profile named Nope.", "an unknown name says so")
   eq(last(), "profiles: Default (active), Alt", "an unknown name lists the profiles")
   A.SlashHandler("profile new alt")
   eq(P.Active(), "Default", "a taken name does not switch")
-  eq(last():find("^/fal profile new <name>: ") ~= nil, true, "a taken name says why")
+  eq(last():find("^/agb profile new <name>: ") ~= nil, true, "a taken name says why")
   A.Print = print0
 end

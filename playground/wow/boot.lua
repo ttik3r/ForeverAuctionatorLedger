@@ -1,6 +1,6 @@
 -- Loads add-ons from their .toc, fires lifecycle events, slash commands, window/AH modes.
 local PG = PG
-PG.addonName = "ForeverAuctionatorLedger"
+PG.addonName = "AuctionatorGoblin"
 PG.ns = {}
 -- Other add-ons the playground can run next to the ledger (?addons=Auctionator): read from playground/addons/<name>/,
 -- a git-ignored link to a WoW AddOns folder (scripts/link-addons.sh). The ledger itself is read from the repo.
@@ -221,7 +221,7 @@ end
 
 function PG.setMode(mode)
   PG.mode = mode
-  local A = FAL
+  local A = AGB
   if mode == "ah" then
     if A and A.UI and A.UI.GetWindow then local w = A.UI.GetWindow(); if w then w:Hide() end end
     local f = PG.ensureAH()
@@ -265,7 +265,7 @@ function PG.boot(opts)
   if #extra > 0 then for _, f in ipairs(PG.CLIENT_FILES) do PG.runFile(f) end end
   for _, name in ipairs(extra) do PG.loadAddon(name) end
   PG.loadAddon(PG.addonName)
-  if opts.skin and AHLEDGER_DB then AHLEDGER_DB.settings.skin = opts.skin end
+  if opts.skin and AGB_DB then AGB_DB.settings.skin = opts.skin end
   PG.fireEvent("VARIABLES_LOADED")
   PG.fireEvent("PLAYER_LOGIN")
   PG.fireEvent("PLAYER_ENTERING_WORLD", true, false)

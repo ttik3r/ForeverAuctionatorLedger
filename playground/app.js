@@ -1,6 +1,6 @@
 // Playground host: runs the WoW UI mock + addon in wasmoon (Lua 5.4) and paints the draw list on a canvas.
 const WASM = 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/dist/glue.wasm';
-const ADDON = 'ForeverAuctionatorLedger';
+const ADDON = 'AuctionatorGoblin';
 const W = 1280, H = 800, SCALE = 2;
 const FONT = '"Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
 
@@ -91,8 +91,8 @@ async function loadFiles() {
 }
 // The save files as bytes (Auctionator.lua holds binary strings, so not text). Returns { files: Map(name -> Uint8Array) }, or
 // { missing: reason } when the ledger or the price database is not there.
-const REAL_FILES = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua', 'Journalator.lua', 'Journalator_Statistics.lua'];
-const REAL_REQUIRED = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua'];
+const REAL_FILES = ['AuctionatorGoblin.lua', 'Auctionator.lua', 'Journalator.lua', 'Journalator_Statistics.lua'];
+const REAL_REQUIRED = ['AuctionatorGoblin.lua', 'Auctionator.lua'];
 async function fetchReal() {
   const files = new Map();
   await Promise.all(REAL_FILES.map(async (n) => {
@@ -163,7 +163,7 @@ async function start() {
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
     // wasmoon 1.16's doString leaves each value a chunk returns on the main thread's stack and never grows that stack:
     // some 50 calls that return a value overrun it and wreck the Lua state ("A value of type '0' was pushed but it is not
-    // callable", FAL-352). Scripted checks call doString many times, so it runs the chunk through a global function
+    // callable", AGB-352). Scripted checks call doString many times, so it runs the chunk through a global function
     // instead, the balanced path the input handlers use. It still returns a promise of the chunk's first value.
     const evalChunk = g('pg_eval');
     lua.doString = async (code) => evalChunk(code);

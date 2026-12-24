@@ -1,4 +1,4 @@
--- Tests for FAL-308: money no recorder explains is booked as kind "other", source "Unattributed", with what was open.
+-- Tests for AGB-308: money no recorder explains is booked as kind "other", source "Unattributed", with what was open.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local O, OG = A.Other, A.OtherGold
@@ -201,7 +201,7 @@ return function(A, eq, fresh, NOW)
   eq(lines(), "mail:Bob:" .. -150 * GOLD .. ":nil", "a refused AH take at the cap leaves no claim that skips the retry")
   reset(); money = money0; A.Events.Dispatch("PLAYER_MONEY"); reset()
   -- two identical gold mails from an alt, taken at the same index by an open-all: the inbox updated in between, so the
-  -- second is another mail and books too (FAL-379); the same take hooked twice before the update still books once
+  -- second is another mail and books too (AGB-379); the same take hooked twice before the update still books once
   GetInboxHeaderInfo = function() return nil, nil, "Altone", "Gold", 10 * GOLD, 0 end
   GetInboxInvoiceInfo = function() return nil end
   hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1); pm(10 * GOLD); A.Events.Dispatch("MAIL_INBOX_UPDATE")
@@ -220,7 +220,7 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_FAILED")
   pm(-10 * GOLD); advance(O.UNATTRIBUTED_HOLD + 0.2)
   eq(lines(), "other:Unattributed:" .. -10 * GOLD .. ":nil", "a failed send's records and claims are gone")
-  -- FAL-577: a send to a stranger waits for the secure-transfer dialog. Its Cancel only hides the dialog (no
+  -- AGB-577: a send to a stranger waits for the secure-transfer dialog. Its Cancel only hides the dialog (no
   -- MAIL_FAILED), so the send books when the mail goes out (MAIL_SEND_SUCCESS), never at SendMail alone.
   reset()
   hooks.SendMail("Bob", "Gift"); A.Events.Dispatch("MAIL_SEND_SUCCESS"); pm(-10 * GOLD - 30); advance(O.UNATTRIBUTED_HOLD + 0.2)

@@ -13,7 +13,7 @@ CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
   entries leaves the highlights out.
 - Then every entry, collapsed: `scripts/changelog.sh notes $V` prints an "All N changes" block with the groups in
   this order, each left out when empty: 🌱 Added, ⚙️ Changed, 🐛 Fixed, 🔥 Removed, and last 🔧 For contributors.
-  Each entry is its bold subject only; the sentences after it stay in CHANGELOG.md and `/fal new`.
+  Each entry is its bold subject only; the sentences after it stay in CHANGELOG.md and `/agb new`.
 - ⚠️ Known issues say what the player sees and what to do about it, and appear only when there is one.
 - 🙏 Thanks credit reporters and contributors by their GitHub names: "**@name** for asking for it (#42)." Never a
   character, realm or real name they did not give.
@@ -22,7 +22,7 @@ CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
 CHANGELOG.md has the groups under plain `###` headings, without the top line and the emoji. Each entry starts with
 its subject in bold, then one plain sentence, what the player sees and where ("Settings > Selling > Sell verdict"),
 never the code behind it, then its details as nested items in the tooltip style
-([tooltip-style.md](tooltip-style.md)). The in-game What's new (`/fal new`) is generated from it and shows each entry
+([tooltip-style.md](tooltip-style.md)). The in-game What's new (`/agb new`) is generated from it and shows each entry
 as a help tooltip; the game's font has no emoji.
 
 ## GitHub release
@@ -50,18 +50,18 @@ gh release edit v$V --notes-file dist/notes-$V.md
 
 ## 📦 Install or update
 
-Update in the CurseForge app, or download `ForeverAuctionatorLedger-v<V>-forever.zip` below and unzip it into
-`Interface/AddOns/`. Restart the game afterwards. In game, `/fal new` lists what changed.
+Update in the CurseForge app, or download `AuctionatorGoblin-v<V>-forever.zip` below and unzip it into
+`Interface/AddOns/`. Restart the game afterwards. In game, `/agb new` lists what changed.
 
 ## 🙏 Thanks
 
 - **@<name>** for <reporting, asking for or writing> <what> (#<n>).
 
-Full changelog: https://github.com/ttik3r/ForeverAuctionatorLedger/compare/v<previous>...v<V>
+Full changelog: https://github.com/ttik3r/AuctionatorGoblin/compare/v<previous>...v<V>
 ```
 
 A pre-release (`v$V-rc.N`) is published with the entries waiting in `changes/`. Its top line is "**Test build of
-<V> from release/<V> (<commit>), not on CurseForge.** Report what you find with `/fal bug`."
+<V> from release/<V> (<commit>), not on CurseForge.** Report what you find with `/agb bug`."
 
 ## CurseForge
 

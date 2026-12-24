@@ -75,7 +75,7 @@ return {
   {
     name = "vendor-and-repairs",
     title = "Fast vendor sales retain their amounts and fold into one Sold row; two repairs stay two rows",
-    covers = { "fal-310-repairs", "fal-310-vendor-batches", "fal-425-activity-fold" },
+    covers = { "agb-310-repairs", "agb-310-vendor-batches", "agb-425-activity-fold" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -104,7 +104,7 @@ return {
       local tip = P.hover(otherRow(P, "Sold × 3")) or ""
       P.expect(tip:find("Runecloth × 38", 1, true) and tip:find("Linen Cloth × 60", 1, true), "the Sold row's tooltip lists each sale", tip)
       P.unhover()
-      P.see("Linen Cloth", "the pack bought shows as the item, its count in the Qty column (FAL-601)")
+      P.see("Linen Cloth", "the pack bought shows as the item, its count in the Qty column (AGB-601)")
       P.see("Repair")
       P.notSee("Repair × 2", "two repairs stay two rows: only three or more fold")
       rows(P, { ["vendor:Runecloth × 38"] = 9500, ["vendor:Linen Cloth × 60"] = 780, ["vendor:Vendor"] = 17,
@@ -118,7 +118,7 @@ return {
   {
     name = "loot-and-quest-gold",
     title = "Activity names looted sources and quests already removed from the log",
-    covers = { "fal-310-loot-sources", "fal-310-quest-titles", "fal-425-activity-fold" },
+    covers = { "agb-310-loot-sources", "agb-310-quest-titles", "agb-425-activity-fold" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -150,7 +150,7 @@ return {
   {
     name = "other-unattributed",
     title = "Gold nothing else explains is recorded as Unattributed with what was open, counted in the net, and shown in Activity",
-    covers = { "fal-308-unattributed" },
+    covers = { "agb-308-unattributed" },
     features = { "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -236,7 +236,7 @@ return {
   {
     name = "vendor-price-sell-price-only",
     title = "Vendor prices are the game's sell price only: an item the game has not loaded shows none, never what a merchant charges",
-    covers = { "fal-345-vendor-price" },
+    covers = { "agb-345-vendor-price" },
     features = { "Selling" },
     boot = { pro = false },
     run = function(P)

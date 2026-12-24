@@ -1,4 +1,4 @@
--- Tests for Ledger/MerchantItems.lua, Recorder/Merchant.lua and Plan's merchant resale feed (FAL-689): what a merchant
+-- Tests for Ledger/MerchantItems.lua, Recorder/Merchant.lua and Plan's merchant resale feed (AGB-689): what a merchant
 -- sells is recorded when its window opens (unit price, npc, zone, stock, other currency, reputation), and Plan offers
 -- buying it to post on the AH when the AH value after the cut and deposit beats the unit price. A made-up merchant
 -- and made-up markets. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
@@ -85,7 +85,7 @@ return function(A, eq, fresh, NOW)
     return { ok = true, demand = o.demand or 1e6, listed = o.listed or 0, sell = o.sell or 30, buySell = o.buySell or o.sell or 30,
       own = o.own, q = { sigma = o.sigma or 0.1, days = o.days or 14, flooded = o.flooded } }
   end
-  -- The limits are set here: a copper margin passes only small ones, which FAL-687 scales to the bankroll.
+  -- The limits are set here: a copper margin passes only small ones, which AGB-687 scales to the bankroll.
   local limits = { min = P.MIN_COST, trade = P.TRADE_COST }
   P.MIN_COST, P.TRADE_COST = 0, 0
   local vial = { itemID = 93001, npc = 77002, name = "Made-up Vendor", zone = "Made-up Town", price = 4, stack = 5 }
@@ -165,7 +165,7 @@ return function(A, eq, fresh, NOW)
   for _, x in ipairs(plan.actions) do if x.itemID == 93001 then kinds[#kinds + 1] = x.kind end end
   eq(table.concat(kinds, ","), "buy", "a Sniper buy of the item wins: one purchase per item")
 
-  -- ## At the merchant (FAL-698): the open window's wares, marked when their AH net beats the merchant's unit price
+  -- ## At the merchant (AGB-698): the open window's wares, marked when their AH net beats the merchant's unit price
   for _, k in ipairs(names) do saved[k] = _G[k] end
   GetMerchantNumItems = function() return #merchant end
   GetMerchantItemID = function(i) return merchant[i].id end
@@ -230,7 +230,7 @@ return function(A, eq, fresh, NOW)
   eq(MI.Advice(db, NOW, shelf)[93001], nil, "advice: an item on the stop list: not marked")
   stopped[93001] = nil
   eq(next(MI.Advice(db, NOW, {})), nil, "advice: an empty window marks nothing")
-  -- ## Vendor to AH (FAL-702): every recorded item, by the coins' rule
+  -- ## Vendor to AH (AGB-702): every recorded item, by the coins' rule
   db.merchantItems = {}
   MI.Record(db, "Alliance", 93001, 77001, { name = "Made-up Vendor", zone = "Made-up Town", price = 20, stack = 5, stock = 0 }, "A-R", NOW)
   MI.Record(db, "Alliance", 93002, 77001, { name = "Made-up Vendor", zone = "Made-up Town", price = 20, stack = 1 }, "A-R", NOW)

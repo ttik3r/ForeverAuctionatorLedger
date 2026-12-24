@@ -1,4 +1,4 @@
--- Tests for the Ledger's shopping list (Source/Ledger/Shopping.lua, FAL-321, FAL-373): add, remove, clear, the quantity of each
+-- Tests for the Ledger's shopping list (Source/Ledger/Shopping.lua, AGB-321, AGB-373): add, remove, clear, the quantity of each
 -- entry, the terms of Auctionator's temporary search, the one-time delete of the old Auctionator list "Ledger Shopping", the
 -- named lists a Market watch group sends, the saved data and the shared item menu's entries. The window and the real clicks
 -- are in tests/ui_smoke.lua.
@@ -181,7 +181,7 @@ return function(A, eq, fresh, NOW)
   db.shoppingMirrorGone = true -- what the rest of this file assumes: the cleanup is done
   names[100], names[101] = "Linen Cloth", "Silk Cloth"
 
-  -- ## Any named list (FAL-366, a Market watch group): A.UI.SendToShoppingList through Sh.SendList
+  -- ## Any named list (AGB-366, a Market watch group): A.UI.SendToShoppingList through Sh.SendList
   do
     names[102] = "Mageweave Cloth"
     local lists, ahOpen, said = {}, false, {}
@@ -211,7 +211,7 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Raid prep", { "100", "101" })
     eq(table.concat(lists["Raid prep"] or {}, ","), "Linen Cloth,Silk Cloth", "a group's items make the list named after it (create)")
     eq(joined():find('2 items sent to the Auctionator List "Raid prep"', 1, true) ~= nil, true, "the chat says what was sent")
-    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no Ledger Shopping List is made")
+    eq(Sh.Count(db), 0, "the shopping list is untouched"); eq(lists["Ledger Shopping"], nil, "and no AGB Shopping List is made")
     A.UI.SendToShoppingList("Raid prep", { "102" })
     eq(table.concat(lists["Raid prep"], ","), "Mageweave Cloth", "sending again replaces the contents (update)")
 
@@ -224,12 +224,12 @@ return function(A, eq, fresh, NOW)
     A.UI.SendToShoppingList("Empty", { "999" })
     eq(lists["Empty"], nil, "a group with no named item creates no list"); eq(#said, 1, "and says so")
     -- every list the Ledger fills on its own is refused, whatever group carries its name
-    for _, own in ipairs({ "Ledger Shopping", "(FAL) AH panel", "(FAL) Crafts", "(FAL) Disenchant", "(FAL) Vendor",
-      "(FAL) Craft Vendor", "(FAL) Level up" }) do
+    for _, own in ipairs({ "Ledger Shopping", "(AGB) AH panel", "(AGB) Crafts", "(AGB) Disenchant", "(AGB) Vendor",
+      "(AGB) Craft Vendor", "(AGB) Level up" }) do
       said = {}
       A.UI.SendToShoppingList(own, { "100" })
       eq(lists[own], nil, "a group cannot take over the Ledger's own list " .. own)
-      eq(joined():find("used by the Ledger Shopping List", 1, true) ~= nil, true, "the chat says why for " .. own)
+      eq(joined():find("used by the AGB Shopping List", 1, true) ~= nil, true, "the chat says why for " .. own)
     end
     eq(asked, nil, "a list name new to Auctionator asks nothing")
 
@@ -237,8 +237,8 @@ return function(A, eq, fresh, NOW)
     lists["Mine"] = { "Hand Picked" }
     A.UI.SendToShoppingList("Mine", { "100" })
     eq(table.concat(lists["Mine"], ","), "Hand Picked", "the player's own list is untouched before the confirm")
-    eq(asked and asked.which, "FAL_REPLACE_LIST", "the player is asked first"); eq(asked and asked.text, "Mine", "naming the list")
-    local dialog = StaticPopupDialogs and StaticPopupDialogs.FAL_REPLACE_LIST
+    eq(asked and asked.which, "AGB_REPLACE_LIST", "the player is asked first"); eq(asked and asked.text, "Mine", "naming the list")
+    local dialog = StaticPopupDialogs and StaticPopupDialogs.AGB_REPLACE_LIST
     if dialog then dialog.OnAccept(nil, asked.data) else A.UI.SendToShoppingList(asked.data.name, asked.data.keys, true) end
     eq(table.concat(lists["Mine"], ","), "Linen Cloth", "a yes replaces it with the group's items")
     asked = nil

@@ -278,9 +278,9 @@ return {
       local mapSec, mapCard = SE.ModuleCard("minimap")
       local minimap = H.card(P, page, mapSec, mapCard)
       H.clickCtl(P, page, minimap.switch)
-      P.expect(not FALMinimapButton:IsShown(), "the minimap button hides when its module is off")
+      P.expect(not AGBMinimapButton:IsShown(), "the minimap button hides when its module is off")
       H.clickCtl(P, page, minimap.switch)
-      P.expect(FALMinimapButton:IsShown(), "and returns")
+      P.expect(AGBMinimapButton:IsShown(), "and returns")
       P.look("settings module switches")
 
       P.step("the time range from Everyday shows on the Ledger page")
@@ -301,10 +301,10 @@ return {
       local dbg = H.ctl(page, "debug")
       H.clickCtl(P, page, dbg)
       P.eq(st().debug, true, "the Debug messages check turns debug on")
-      P.slash("/fal debug")
+      P.slash("/agb debug")
       local on = false
-      for _, line in ipairs(P.PG.chat) do if tostring(line):find(A.L["debug messages in chat are on; /fal log lists the debug log either way."], 1, true) then on = true end end
-      P.expect(on, "/fal debug reports the setting the box turned on")
+      for _, line in ipairs(P.PG.chat) do if tostring(line):find(A.L["debug messages in chat are on; /agb log lists the debug log either way."], 1, true) then on = true end end
+      P.expect(on, "/agb debug reports the setting the box turned on")
       H.clickCtl(P, page, dbg)
       P.eq(st().debug, false, "the box turns it off again")
       H.card(P, page, "market", "pc")
@@ -319,7 +319,7 @@ return {
   {
     name = "settings-groups",
     title = "A player finds their way in Settings: the nine sections, search grouped by place",
-    covers = { "fal-299-settings-groups" },
+    covers = { "agb-299-settings-groups" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -490,7 +490,7 @@ return {
   {
     name = "settings-look",
     title = "A player tries all four skins, the text sizes, the scale and Reset window in Settings > Everyday",
-    covers = { "fal-622-remove-classic-dark" },
+    covers = { "agb-622-remove-classic-dark" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -606,17 +606,17 @@ return {
 
       P.step("copy the active profile and rename the copy")
       general()
-      accept("FAL_NEW_PROFILE", "name and accept the copied profile", function() button("New copy of this profile...") end, "Release Copy")
+      accept("AGB_NEW_PROFILE", "name and accept the copied profile", function() button("New copy of this profile...") end, "Release Copy")
       P.eq(profiles.Active(), "Release Copy", "the new copy becomes active")
       P.eq(A.UI.Skin.theme.name, "terminal", "the copy starts with the original profile's skin")
       general()
-      accept("FAL_RENAME_PROFILE", "accept the new name", function()
+      accept("AGB_RENAME_PROFILE", "accept the new name", function()
         H.clickCtl(P, page, row("Release Copy").ren)
       end, "Release Renamed")
       P.eq(profiles.Active(), "Release Renamed", "Rename keeps the renamed profile active")
 
       P.step("a blank profile uses defaults and opens setup")
-      accept("FAL_NEW_PROFILE", "name and accept the blank profile", function() button("New blank profile...") end, "Release Blank")
+      accept("AGB_NEW_PROFILE", "name and accept the blank profile", function() button("New blank profile...") end, "Release Blank")
       P.eq(profiles.Active(), "Release Blank", "the new blank profile becomes active")
       P.eq(A.UI.Skin.theme.name, A.DB.DEFAULT_SKIN, "a blank profile does not copy the old skin")
       P.eq(P.view().page, "setup", "a blank profile opens setup")
@@ -628,7 +628,7 @@ return {
       P.eq(profiles.Active(), "Release Renamed", "Use switches to the renamed profile")
       P.eq(A.UI.Skin.theme.name, "terminal", "Use applies that profile's skin immediately")
       general()
-      accept("FAL_DELETE_PROFILE", "confirm deleting the inactive profile", function()
+      accept("AGB_DELETE_PROFILE", "confirm deleting the inactive profile", function()
         H.clickCtl(P, page, row("Release Blank").del)
       end)
       P.notSee("Release Blank", "the deleted profile leaves the list")
@@ -641,7 +641,7 @@ return {
   {
     name = "settings-check-wrap",
     title = "A player picks a skin, opens Settings > Selling and Mail for the first time and no row is drawn over a wrapped label",
-    covers = { "fal-336-check-wrap" },
+    covers = { "agb-336-check-wrap" },
     features = { "Setup, profiles and settings", "Alerts and chat" },
     boot = { pro = false, size = "960x588" },
     -- One phase per skin, each in a fresh client (a /reload between): a section is laid out first on its first visit,
@@ -794,7 +794,7 @@ return {
   {
     name = "alerts-flash-and-fade",
     title = "A player opts into flashing for a deal and fades the Ledger only while moving",
-    covers = { "fal-296-flash-fade" },
+    covers = { "agb-296-flash-fade" },
     features = { "Alerts and chat" },
     boot = { pro = true },
     run = function(P)
@@ -875,7 +875,7 @@ return {
       P.game("the listings return to their old prices", function() C_AuctionHouse.GetCommoditySearchResultInfo = cheaper end)
 
       P.step("the window and the AH panel both fade while moving")
-      P.slash("/fal")
+      P.slash("/agb")
       P.expect(win:IsShown() and panel:IsShown(), "the window and the AH panel are both open")
       if not fade.Enabled(settings) then H.at(P, page, "fadeMoving"); H.clickCtl(P, page, move) end
       local panelAlpha, winAlpha = panel:GetAlpha(), win:GetAlpha()
@@ -895,7 +895,7 @@ return {
   {
     name = "quest-keeps-trade-cache",
     title = "Collecting quest gold leaves the Activity trade tooltip and its cached history unchanged",
-    covers = { "fal-255-trade-version" },
+    covers = { "agb-255-trade-version" },
     features = { "Activity" },
     boot = { pro = false },
     run = function(P)
@@ -931,7 +931,7 @@ return {
   {
     name = "played-own-reply",
     title = "The session keeps only the first time-played reply following the add-on's request",
-    covers = { "fal-309-played-own-reply" },
+    covers = { "agb-309-played-own-reply" },
     features = { "Alerts and chat" },
     boot = { data = "empty" },
     run = function(P)
@@ -957,7 +957,7 @@ return {
   {
     name = "played-late-reply",
     title = "A time-played reply that arrives after the request window is ignored",
-    covers = { "fal-309-played-own-reply" },
+    covers = { "agb-309-played-own-reply" },
     features = { "Alerts and chat" },
     boot = { data = "empty" },
     run = function(P)
@@ -975,7 +975,7 @@ return {
   {
     name = "settings-density-rows",
     title = "A player sees each setting as one row (name left, control right), two columns when wide, tabs and cogs",
-    covers = { "fal-299-settings-density" },
+    covers = { "agb-299-settings-density" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -1019,7 +1019,7 @@ return {
   {
     name = "settings-footer",
     title = "A player resets one Settings page after being asked, reloads the UI and closes Settings with Done",
-    covers = { "fal-299-settings-density" },
+    covers = { "agb-299-settings-density" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -1059,14 +1059,14 @@ return {
 
       P.step("Reset asks first and Cancel changes nothing")
       local undo = A.DB.Get().resetUndo
-      local asked = H.popup(P, "FAL_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
+      local asked = H.popup(P, "AGB_RESET_SECTION", "cancel", function() P.click(page.resetBtn) end)
       P.expect(asked and asked.data and asked.data.key == "yours", "Reset on Your data asks about that page")
       P.eq(st().debug, true, "Cancel keeps Debug messages on")
       P.eq(A.DB.Get().resetUndo, undo, "Cancel keeps no undo copy")
       P.eq(A.Modules.On("bags"), false, "Cancel keeps the Bags module off")
 
       P.step("Accept resets this page and keeps the other")
-      H.popup(P, "FAL_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
+      H.popup(P, "AGB_RESET_SECTION", "accept", function() P.click(page.resetBtn) end)
       P.expect(not st().debug, "Accept puts Debug messages back to off")
       P.eq(A.Modules.On("bags"), false, "the Bags page keeps its setting")
       H.section(P, page, bagSec)
@@ -1093,7 +1093,7 @@ return {
   {
     name = "settings-tooltips-switch",
     title = "A player turns the Item tooltip lines module off and on from its card and the item tooltip follows",
-    covers = { "fal-299-settings-density" },
+    covers = { "agb-299-settings-density" },
     features = { "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -1128,9 +1128,9 @@ return {
         return P.tooltip() or ""
       end
 
-      P.step("Item tooltip lines is on: the card is lit and the item tooltip has the Ledger block")
+      P.step("Item tooltip lines is on: the card is lit and the item tooltip has the AGB block")
       P.expect(row.switch:IsVisible() and row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card has a lit on switch")
-      P.expect(hoverLinen():find("Ledger", 1, true), "an item tooltip carries the Ledger block")
+      P.expect(hoverLinen():find("AGB", 1, true), "an item tooltip carries the AGB block")
 
       P.step("the switch turns it off")
       P.click(row.switch)
@@ -1138,14 +1138,14 @@ return {
       P.expect(not row.switch:GetChecked(), "the switch shows off")
       P.eq(P.Ids.plain(row.summary:GetText() or ""), "Off", "the card's summary says it is off")
       local tip = hoverLinen()
-      P.expect(not tip:find("Ledger", 1, true), "an item tooltip has no Ledger block while Tooltips are off", tip)
+      P.expect(not tip:find("AGB", 1, true), "an item tooltip has no AGB block while Tooltips are off", tip)
       P.look("settings tooltips off")
 
       P.step("the switch turns it back on")
       P.click(row.switch)
       P.eq(A.Modules.On("tooltip"), true, "the switch turns Item tooltip lines back on")
       P.expect(row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card is lit again")
-      P.expect(hoverLinen():find("Ledger", 1, true), "the item tooltip has its Ledger block again")
+      P.expect(hoverLinen():find("AGB", 1, true), "the item tooltip has its AGB block again")
     end,
   },
   {

@@ -6,7 +6,7 @@ return {
   run = function(P)
     local A = P.A
     P.step("Ledger tabs")
-    P.see("Forever Auctionator Ledger")
+    P.see("Auctionator Goblin")
     for _, key in ipairs({ "activity", "market", "bags", "stats", "ledger" }) do
       P.open(key)
       P.eq(P.view().page, key, "the " .. key .. " tab opens its page")

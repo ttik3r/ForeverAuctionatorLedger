@@ -57,7 +57,7 @@ No duration is stored. No link to the later outcome.
 ### Failures (expired / cancelled mail with an item attached)
 `failedType` (`"expired"` or `"cancelled"`), `itemName`, `count` (from the subject's `(n)`, 1 if absent), `time` (mail close time), `itemLink`, `source`. No deposit: it has to be derived from the matching posting.
 
-## Mapping to AHLEDGER_DB
+## Mapping to AGB_DB
 | Journalator | Ours | Notes |
 |---|---|---|
 | seller invoice | `sales` | `gross=value cut=consignment depositBack=deposit buyer=playerName qty=count` |
@@ -67,10 +67,10 @@ No duration is stored. No link to the later outcome.
 
 Pairing (`J.Pair`): a sale, expiry or cancel is paired with an imported posting of the same character and item, ranked by deposit (the sale's refunded deposit against the units it took, 5 % or 1 copper), a posting that still holds enough units, exactly that many units, the unit price against gross, then time (the posting before the outcome, at most 24 h plus 31 days earlier). `postingId` is the first posting; a sale on several posts sets the state of all. `DB` step `journalatorPairs` (`J.Relink`) pairs the records of earlier imports again.
 
-`char = character .. "-" .. realm`, `house = realm .. "-" .. faction`, the realm as its canonical ruleset (`Util.RealmRuleset`: `HC` is `Hardcore`, `PvE` is `Normal`, a full realm name is the ruleset it ends with, spaces and hyphens dropped; a realm that ends with none stays); a blank or missing realm is `Unknown`, the key the DB's key repairs treat as they treat `""`. Every imported record has `src="journalator"` and `key` (hash of kind, time, item, count, amounts, character, plus an occurrence number per store); keys are kept in `AHLEDGER_DB.importedKeys`. A record is also skipped when one of our own native records matches (sale/purchase: item, qty, amount; failure: item, qty, kind; posting: item, qty, deposit within 5 min), each native record absorbing one import, the closest in time first. For mail records Journalator's time is when the mail was closed and ours is its send time (or the sold notice), so the native record may be up to 31 days before Journalator's time (the mail lifetime) and up to 2 h after it.
+`char = character .. "-" .. realm`, `house = realm .. "-" .. faction`, the realm as its canonical ruleset (`Util.RealmRuleset`: `HC` is `Hardcore`, `PvE` is `Normal`, a full realm name is the ruleset it ends with, spaces and hyphens dropped; a realm that ends with none stays); a blank or missing realm is `Unknown`, the key the DB's key repairs treat as they treat `""`. Every imported record has `src="journalator"` and `key` (hash of kind, time, item, count, amounts, character, plus an occurrence number per store); keys are kept in `AGB_DB.importedKeys`. A record is also skipped when one of our own native records matches (sale/purchase: item, qty, amount; failure: item, qty, kind; posting: item, qty, deposit within 5 min), each native record absorbing one import, the closest in time first. For mail records Journalator's time is when the mail was closed and ours is its send time (or the sold notice), so the native record may be up to 31 days before Journalator's time (the mail lifetime) and up to 2 h after it.
 
 ## Other activity (non-AH gold)
-Same decoded store, same `source` table on every entry. Imported into `AHLEDGER_DB.other` (`src="journalator"`, `key`, `imp`); key = hash of kind, time, amount, source text, character + occurrence. A record is skipped when one of our own `other` records has the same char, kind and amount within 60 s (each absorbing one).
+Same decoded store, same `source` table on every entry. Imported into `AGB_DB.other` (`src="journalator"`, `key`, `imp`); key = hash of kind, time, amount, source text, character + occurrence. A record is skipped when one of our own `other` records has the same char, kind and amount within 60 s (each absorbing one).
 | Journalator list | Fields used | Ours |
 |---|---|---|
 | `Questing` | `questName`, `rewardMoney`, `time` | `quest`, +rewardMoney, source = questName (0 gold ignored) |

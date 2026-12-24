@@ -1,5 +1,5 @@
 -- The release test: a simulated player walks the add-on on the playground mock before each release (on next, never
--- on a pull request: a full run takes a while). See skills/fal-release-test/SKILL.md.
+-- on a pull request: a full run takes a while). See skills/agb-release-test/SKILL.md.
 --
 --   lua5.1 tests/release/run.lua                 full run (journeys, click sweep, tours, monkeys, soak)
 --   lua5.1 tests/release/run.lua --quick         a smaller run (a few minutes)
@@ -163,7 +163,7 @@ end
 local function render(c, db)
   local parts = {}
   if c.tz then parts[#parts + 1] = "TZ=" .. sh(c.tz) end
-  if c.locale and c.locale ~= "enUS" then parts[#parts + 1] = "FAL_LOCALE=" .. sh(c.locale) end
+  if c.locale and c.locale ~= "enUS" then parts[#parts + 1] = "AGB_LOCALE=" .. sh(c.locale) end
   parts[#parts + 1] = sh(LUA) .. " tests/release/engine/child.lua " .. sh(c.kind) .. " " .. sh(c.name)
   for _, a in ipairs(c.args) do parts[#parts + 1] = sh((a:gsub("@DB(%d+)", db))) end
   return table.concat(parts, " ")
@@ -179,7 +179,7 @@ O.onlyHit = {}
 -- Journeys whose answers depend on the client language run once more in each locale (the default run is enUS).
 local LOCALIZED = { ["help-and-links"] = true, ["settings-check-wrap"] = true, ["stats-crafts-per-hour"] = true,
   ["stats-fees-bars"] = true, ["stats-capital-width"] = true,
-  ["fal-de-helper-layout"] = true, ["fal-517-plan-cooldown-names"] = true, ["fal-636-stats-zh"] = true }
+  ["agb-de-helper-layout"] = true, ["agb-517-plan-cooldown-names"] = true, ["agb-636-stats-zh"] = true }
 
 local function journeyUnit(j, locale)
   local u = { id = "journey:" .. j.name .. (locale and ("@" .. locale) or ""), suite = "journeys", cmds = {}, phases = j.phases }
@@ -481,7 +481,7 @@ end
 -- the repro command for each unit
 for _, u in ipairs(units) do
   local cmds = {}
-  for _, c in ipairs(u.cmds) do cmds[#cmds + 1] = render(c, function(i) return "/tmp/fal-release." .. i .. ".db" end) end
+  for _, c in ipairs(u.cmds) do cmds[#cmds + 1] = render(c, function(i) return "/tmp/agb-release." .. i .. ".db" end) end
   u.repro = table.concat(cmds, " && ")
 end
 

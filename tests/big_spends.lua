@@ -1,4 +1,4 @@
--- Tests for FAL-416: big spends get their own source names (Riding, Respec, Dual spec, Mount), also inside an addon
+-- Tests for AGB-416: big spends get their own source names (Riding, Respec, Dual spec, Mount), also inside an addon
 -- restriction, instead of "Unexplained (restricted)" or "Unattributed". The event sequences follow the probe's log on
 -- Forever: ADDON_RESTRICTION_STATE_CHANGED(0, 1) .. (0, 0) around combat, PLAYER_MONEY per change, GOSSIP_CONFIRM's
 -- third value the cost, PLAYER_TALENT_UPDATE after a talent change.

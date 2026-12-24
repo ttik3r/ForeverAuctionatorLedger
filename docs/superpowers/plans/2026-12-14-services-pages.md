@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One Services page per offer (Enchanting, Water and food, Portals, Summons, Lockboxes) under Helpers > Services, each with its tips and a price list the player posts to Trade (FAL-523).
+**Goal:** One Services page per offer (Enchanting, Water and food, Portals, Summons, Lockboxes) under Helpers > Services, each with its tips and a price list the player posts to Trade (AGB-523).
 
 **Architecture:** Trades record what each service was (portal spell, lockbox item, conjured items). A new recorder keeps which service spells each character knows and its Lockpicking skill. `Ledger/Services.lua` grows a `page` argument; `UI/HelpersServices.lua` gets a sub-tab row and builds every page from one layout.
 
@@ -16,8 +16,8 @@
 - Nothing posts to chat without the player's press: `Sv.PostToTrade` stays the only sender, called only from Post to Trade.
 - Enchant rows keep numeric keys (`settings.serviceTips[spellID]`, `settings.servicePost[spellID]`); new rows use string keys. No settings migration.
 - Every new `L[...]` key gets esES, ruRU, zhCN and zhTW text (`tests/locales.lua`).
-- Before PR 3: merge `origin/release/0.1.6` (FAL-529 removes the No service card and `Summary.noService`) unless next has it.
-- Checks per PR: the covering `scripts/test.sh tests/<file>.lua`, `scripts/changelog.sh check`, `luac -p` on touched Lua; PR 3 adds `tests/ui_smoke.lua`, `lua5.1 scripts/real_smoke.lua --layout-only` (default and `FAL_LOCALE=zhCN`) and the playground.
+- Before PR 3: merge `origin/release/0.1.6` (AGB-529 removes the No service card and `Summary.noService`) unless next has it.
+- Checks per PR: the covering `scripts/test.sh tests/<file>.lua`, `scripts/changelog.sh check`, `luac -p` on touched Lua; PR 3 adds `tests/ui_smoke.lua`, `lua5.1 scripts/real_smoke.lua --layout-only` (default and `AGB_LOCALE=zhCN`) and the playground.
 
 ## Review Focus
 
@@ -34,8 +34,8 @@
 ### Task 1: The trade tracker keeps the service's details
 
 **Files:**
-- Modify: `ForeverAuctionatorLedger/Source/Ledger/Other.lua` (`O.NewTradeTracker`, statics at lines 381-421)
-- Modify: `ForeverAuctionatorLedger/Source/Recorder/OtherGold.lua` (`offersConjured`, `readTrade`, `onServiceCast`)
+- Modify: `AuctionatorGoblin/Source/Ledger/Other.lua` (`O.NewTradeTracker`, statics at lines 381-421)
+- Modify: `AuctionatorGoblin/Source/Recorder/OtherGold.lua` (`offersConjured`, `readTrade`, `onServiceCast`)
 - Test: `tests/services.lua` (Capture section), `tests/capture_more.lua` (recorder through events, line 754+)
 
 **Interfaces:**
@@ -56,8 +56,8 @@
 ### Task 2: What each character can offer
 
 **Files:**
-- Create: `ForeverAuctionatorLedger/Source/Recorder/Services.lua` (after `Recorder/OtherGold.lua` in the `.toc`)
-- Modify: `ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc`, the 4 locales (`L["Lockpicking"]`)
+- Create: `AuctionatorGoblin/Source/Recorder/Services.lua` (after `Recorder/OtherGold.lua` in the `.toc`)
+- Modify: `AuctionatorGoblin/AuctionatorGoblin.toc`, the 4 locales (`L["Lockpicking"]`)
 - Test: `tests/services.lua`
 
 **Interfaces:**
@@ -70,7 +70,7 @@
 ### Task 3: The new tables follow the character keys
 
 **Files:**
-- Modify: `ForeverAuctionatorLedger/Source/Core/DB.lua` (defaults line 49, `merge` line 447, `rename` line 533, migration line 877, `ApplyData` line 1036, `EraseRecords` line 1194)
+- Modify: `AuctionatorGoblin/Source/Core/DB.lua` (defaults line 49, `merge` line 447, `rename` line 533, migration line 877, `ApplyData` line 1036, `EraseRecords` line 1194)
 - Test: the DB key-repair and realm-rename tests (`tests/db_keys.lua` or the file that asserts `knownRecipes` moves: `rg -l "knownRecipes" tests`)
 
 - [ ] **Step 1: Failing test**: a bad key and a renamed realm move `serviceSpells` (union) and `lockpicking` (the higher); `EraseRecords` and `ApplyData` keep both.
@@ -82,7 +82,7 @@
 ### Task 4: `Ledger/Services.lua` per page
 
 **Files:**
-- Modify: `ForeverAuctionatorLedger/Source/Ledger/Services.lua`, the 4 locales
+- Modify: `AuctionatorGoblin/Source/Ledger/Services.lua`, the 4 locales
 - Test: `tests/services.lua`
 
 **Interfaces:**
@@ -99,7 +99,7 @@
 ### Task 5: The sub-tab row and the page layout
 
 **Files:**
-- Modify: `ForeverAuctionatorLedger/Source/UI/HelpersServices.lua`, `ForeverAuctionatorLedger/Source/Core/Settings*.lua` (`servicesPage` in `SE.NO_CONTROL`), the 4 locales
+- Modify: `AuctionatorGoblin/Source/UI/HelpersServices.lua`, `AuctionatorGoblin/Source/Core/Settings*.lua` (`servicesPage` in `SE.NO_CONTROL`), the 4 locales
 - Test: `tests/ui_smoke.lua` (Services section), `tests/layout_sweep.lua`
 
 **Interfaces:**
@@ -120,6 +120,6 @@
 
 - [ ] One help spec per page and Overview's (`obj.helpSpec` follows the page; the host reads it on hover).
 - [ ] `docs/features.md` Services paragraph; `docs/superpowers/specs/2026-12-13-services-design.md` points to the new spec.
-- [ ] Journey `tests/release/journeys/fal-523-services-pages.lua`: a mage's portal and water tips, a rogue's lockbox tip, each on its page and row; prices set; posts per page.
-- [ ] Changelog fragment `added`, `fal-523-services-pages`.
+- [ ] Journey `tests/release/journeys/agb-523-services-pages.lua`: a mage's portal and water tips, a rogue's lockbox tip, each on its page and row; prices set; posts per page.
+- [ ] Changelog fragment `added`, `agb-523-services-pages`.
 - [ ] Run the PR 3 checks from Global Constraints → all green. PR 3.

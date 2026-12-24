@@ -1,4 +1,4 @@
--- FAL-558: an item with no postings of yours and no usable scan chance reads "no data yet" on every surface that
+-- AGB-558: an item with no postings of yours and no usable scan chance reads "no data yet" on every surface that
 -- prints a sell chance (SellChance.Chance carries noData; the prior stays in the number for the callers that compute
 -- with it); the items your characters hold are tracked by the scans (ScanDiff.Tracked); a random-suffix version reads
 -- its share of the item's scan ring.

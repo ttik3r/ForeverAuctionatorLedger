@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/SniperDetail.lua (FAL-451): the lines of the Sniper detail pane for a scan listing, a
+-- Tests for Source/Ledger/SniperDetail.lua (AGB-451): the lines of the Sniper detail pane for a scan listing, a
 -- Recommended deal and a Flips row. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local D, U = A.SniperDetail, A.Util

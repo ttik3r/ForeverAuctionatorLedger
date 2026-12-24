@@ -1,4 +1,4 @@
--- FAL-540: the Market tab and the item stats per random-suffix version: Market.OurItems / ParseKey / Resolve /
+-- AGB-540: the Market tab and the item stats per random-suffix version: Market.OurItems / ParseKey / Resolve /
 -- RecMatches / ItemRecords / ItemPostings, ItemStats.Stats / LastTrades / SoldLostByItem, SellChance per version, the
 -- tooltip's item identity and the API's.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
   local CHAR = "Hero-Realm-Alliance"
 
   local live = A.History
-  dofile("ForeverAuctionatorLedger/Source/Integration/AuctionatorHistory.lua")
+  dofile("AuctionatorGoblin/Source/Integration/AuctionatorHistory.lua")
   local H = A.History
   local saveA, saveCItem = Auctionator, C_Item
   Auctionator = {

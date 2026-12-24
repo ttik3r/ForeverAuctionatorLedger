@@ -1,5 +1,5 @@
 name: Feature request
-description: Something the Ledger does not do yet that would help you at the auction house.
+description: Something Auctionator Goblin does not do yet that would help you at the auction house.
 labels: [enhancement]
 body:
   - type: markdown
@@ -13,7 +13,7 @@ body:
     attributes:
       label: Before you post
       options:
-        - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no request like this.
+        - label: I searched the [open and closed issues](https://github.com/ttik3r/AuctionatorGoblin/issues?q=is%3Aissue) and found no request like this.
           required: true
   - type: textarea
     id: idea

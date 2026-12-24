@@ -1,6 +1,6 @@
--- Tests for bag badges (Source/Ledger/BagBadges.lua, FAL-563): the code each way shows, the way the Bags page would
+-- Tests for bag badges (Source/Ledger/BagBadges.lua, AGB-563): the code each way shows, the way the Bags page would
 -- give an item, and the verdict cache (priced once per item, again after the bags, the AH, the records or the modules
--- change; the old way shows while it is priced again), and BetterBags' item buttons drawing them (FAL-585).
+-- change; the old way shows while it is priced again), and BetterBags' item buttons drawing them (AGB-585).
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local BB, SA = A.BagBadges, A.SellAdvisor
@@ -149,7 +149,7 @@ return function(A, eq, fresh, NOW)
   BB.Compute, BI.Refresh = realCompute, realRefresh
   fresh()
 
-  -- ## BetterBags (FAL-585): its item buttons get the badge from the item data each draw gives them
+  -- ## BetterBags (AGB-585): its item buttons get the badge from the item data each draw gives them
   db = A.DB.Get()
   local realLibStub, realHook, realAH = LibStub, hooksecurefunc, A.Util.AH
   local ah
@@ -186,7 +186,7 @@ return function(A, eq, fresh, NOW)
     return it
   end
   local function data(id, bag, slot) return { bagid = bag, slotid = slot, itemInfo = { itemLink = link(id), isBound = false } } end
-  local function badge(it) local fs = it.button.falBadge; return fs and fs.shown and fs.text or nil end
+  local function badge(it) local fs = it.button.agbBadge; return fs and fs.shown and fs.text or nil end
   local drawn = newItem()
   drawn.currentData = data(700, 0, 1) -- drawn before the badges went on
   way = "ah"
@@ -202,10 +202,10 @@ return function(A, eq, fresh, NOW)
   local it = newItem()
   it:SetItemFromData({}, data(701, 0, 2)); settle()
   eq(badge(it), "AH", "a BetterBags draw gets the badge")
-  local _, size, flags = it.button.falBadge:GetFont()
+  local _, size, flags = it.button.agbBadge:GetFont()
   eq(size, 8, "the badge is 20% smaller than its template")
   eq(flags, "THICKOUTLINE", "and thick-outlined, so it reads bold")
-  it.button.falBadge:Hide()
+  it.button.agbBadge:Hide()
   it:SetItemFromData({}, data(701, 0, 2))
   eq(badge(it), "AH", "BetterBags drawing the button again keeps it")
   ah = "blackwater"

@@ -1,8 +1,8 @@
-# FAL.API.v1
+# AGB.API.v1
 
-Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `FAL.API.v1` (check `FAL and FAL.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
+Public API of Auctionator Goblin for other addons. Everything lives on the global table `AGB.API.v1` (check `AGB and AGB.API` first; add `## OptionalDeps: AuctionatorGoblin` to your toc). Agents writing such an addon have the skill [skills/agb-api/SKILL.md](../skills/agb-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing agb-api](../CONTRIBUTING.md#installing-agb-api)); a change here goes into it too.
 
-The global was called `AHLedger` up to 0.1.6.1 (FAL-571). From 0.1.7 it is `FAL`; 0.1.7 also kept `AHLedger` as another name for the same table, and 0.1.8 removed it (FAL-574), so addons, WeakAuras and macros use `FAL`. Look the table up as `FAL or AHLedger` only to work with a Ledger from before 0.1.7 too.
+The global was called `AHLedger` up to 0.1.6.1 (AGB-571), `FAL` from 0.1.7 to 0.1.8 (0.1.7 also kept `AHLedger` as another name for the same table; 0.1.8 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no alias for `FAL`: addons, WeakAuras and macros use `AGB`. Look the table up as `AGB or FAL or AHLedger` only to work with a Ledger from before the rename too. <!-- rename-agb: keep -->
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
@@ -34,7 +34,7 @@ Cost basis, first match wins: the user's manual override, the weighted average o
 ## Example
 
 ```lua
-local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+local ledger = AGB or FAL or AHLedger -- FAL, AHLedger: a Ledger from before the rename (AGB-709) -- rename-agb: keep
 local api = ledger and ledger.API and ledger.API.v1
 if api then
   local unit, when = api.GetLastSold(itemID)
@@ -44,8 +44,8 @@ end
 
 ## Data archive
 
-Records older than N months (Settings > Your data > Export, import and backups > Archive, or `/fal archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/fal archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AHLEDGER_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
+Records older than N months (Settings > Your data > Export, import and backups > Archive, or `/agb archive <months>`) move from the live lists into `AGB_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/agb archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AGB_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
 
 ## Internal: Sniper engine
 
-`FAL.Sniper` (Source/Ledger/Sniper.lua) is not part of `FAL.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AHLEDGER_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.
+`AGB.Sniper` (Source/Ledger/Sniper.lua) is not part of `AGB.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AGB_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.

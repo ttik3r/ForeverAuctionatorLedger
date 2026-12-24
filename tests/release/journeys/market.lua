@@ -51,7 +51,7 @@ return {
   {
     name = "market-search",
     title = "A player searches the Market: the box waits for a pause, Enter opens the best match, the list is fast",
-    covers = { "fal-256-market-search", "fal-256-search-debounce" },
+    covers = { "agb-256-market-search", "agb-256-search-debounce" },
     features = { "How it works" },
     boot = { pro = false },
     run = function(P)
@@ -149,7 +149,7 @@ return {
   {
     name = "market-watch",
     title = "A player organises the Market watch groups, pins and unwatches items, filters and sorts the list, then reloads",
-    covers = { "fal-448-market-filters" },
+    covers = { "agb-448-market-filters" },
     features = { "How it works", "Selling" },
     boot = { pro = false },
     phases = {
@@ -183,8 +183,8 @@ return {
         P.step("new group")
         P.click("New")
         local ask = pop.last()
-        P.expect(ask and ask.which == "FAL_NEW_GROUP", "New asks for a name")
-        pop.accept("FAL_NEW_GROUP", "Dust run")
+        P.expect(ask and ask.which == "AGB_NEW_GROUP", "New asks for a name")
+        pop.accept("AGB_NEW_GROUP", "Dust run")
         local did = W.Find(s, "Dust run")
         P.expect(did ~= nil, "the group Dust run exists")
         P.eq(mv:Group(), did, "the new group opens")
@@ -192,7 +192,7 @@ return {
         P.see("Dust run")
         local groups = #W.Groups(s)
         P.click("New")
-        pop.accept("FAL_NEW_GROUP", "flask HERBS")
+        pop.accept("AGB_NEW_GROUP", "flask HERBS")
         P.eq(#W.Groups(s), groups, "a name already taken does not create another group")
         local refused = false
         for _, l in ipairs(P.PG.chat) do if tostring(l):find("already exists", 1, true) then refused = true end end
@@ -217,7 +217,7 @@ return {
 
         P.step("rename the group")
         P.click("Rename")
-        pop.accept("FAL_RENAME_GROUP", "Dust trade")
+        pop.accept("AGB_RENAME_GROUP", "Dust trade")
         P.eq(W.Find(s, "Dust trade"), did, "the group was renamed")
         P.eq(W.Find(s, "Dust run"), nil, "the old name is gone")
         P.see("Dust trade")
@@ -290,12 +290,12 @@ return {
         P.step("select an item and leave a group deleted")
         P.click({ text = "Dust trade", within = mv.groupList })
         P.click("Delete")
-        pop.accept("FAL_DELETE_GROUP")
+        pop.accept("AGB_DELETE_GROUP")
         P.eq(W.Find(s, "Dust trade"), nil, "Delete removes the group")
         P.eq(W.GroupOf(s, "2589"), W.UNGROUPED, "its item moved to Ungrouped and stays watched")
         P.eq(mv:Group(), "all", "the page falls back to All watched")
         P.click({ text = "New", within = mv.filters })
-        pop.accept("FAL_NEW_GROUP", "Keepers")
+        pop.accept("AGB_NEW_GROUP", "Keepers")
         P.click({ text = "All watched", within = mv.groupList })
         P.type(box, "Runecloth")
         P.click({ text = "Runecloth", within = mv.results.frame })
@@ -327,7 +327,7 @@ return {
   {
     name = "market-variants",
     title = "A player opens the other versions of a piece of gear under its Market row and closes them again",
-    covers = { "fal-449-market-variants" },
+    covers = { "agb-449-market-variants" },
     features = { "How it works" },
     boot = { pro = false },
     run = function(P)
@@ -373,7 +373,7 @@ return {
   {
     name = "market-narrow",
     title = "A player on a small window finds the Market filters in one menu",
-    covers = { "fal-256-search-debounce", "fal-448-market-filters" },
+    covers = { "agb-256-search-debounce", "agb-448-market-filters" },
     features = { "How it works" },
     boot = { pro = false, size = "840x498" },
     run = function(P)
@@ -413,7 +413,7 @@ return {
   {
     name = "market-item",
     title = "A player opens an item: price, market value from the last 14 days, range, chart type and indicators",
-    covers = { "fal-257-market-value" },
+    covers = { "agb-257-market-value" },
     features = { "How it works" },
     boot = { pro = false },
     run = function(P)
@@ -512,7 +512,7 @@ return {
   {
     name = "market-deals-recover",
     title = "Disenchant deals lose an old price-read note when the player switches auction houses",
-    covers = { "fal-278-stale-note" },
+    covers = { "agb-278-stale-note" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -552,7 +552,7 @@ return {
         P.event("AUCTION_HOUSE_SHOW")
         P.open("de")
       end
-      -- Since FAL-486 the note that the deals are from the last look is a status sentence of the (?), not a line of the page.
+      -- Since AGB-486 the note that the deals are from the last look is a status sentence of the (?), not a line of the page.
       local function help()
         local tip = (P.hover("(?)") or ""):gsub("%s+", " ")
         P.unhover()
@@ -605,7 +605,7 @@ return {
   {
     name = "market-no-match-hint",
     title = "A player's Market search finds nothing and the window says why, whole, at the smallest size",
-    covers = { "fal-334-market-hint" },
+    covers = { "agb-334-market-hint" },
     features = { "How it works" },
     boot = { pro = false, size = "840x498" },
     run = function(P)
@@ -661,7 +661,7 @@ return {
   {
     name = "market-watch-send",
     title = "A right-click on a watch group sends exactly its items to an Auctionator shopping list named after it",
-    covers = { "fal-366-watch-shopping" },
+    covers = { "agb-366-watch-shopping" },
     features = { "How it works", "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -705,7 +705,7 @@ return {
       send(name)
       P.eq(namesOn(lists[name]), namesOf(items), "the list " .. name .. " holds exactly the group's items")
       P.expect(said(chat):find(#items .. " items sent to the Auctionator List \"" .. name .. "\"", 1, true), "the chat says what was sent", said(chat))
-      P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping List is left alone")
+      P.eq(A.Shopping.Count(P.db()), 0, "the AGB Shopping List is left alone")
       P.look("watch group sent")
 
       P.step("move one item out of the group and send it again")
@@ -730,9 +730,9 @@ return {
       P.game("the player made an Auctionator List called Ungrouped", function() lists["Ungrouped"] = { '"Copper Ore";0;0;0;0;0;0;0;0;;#;;' } end)
       send("Ungrouped")
       local ask = pop.last()
-      P.expect(ask and ask.which == "FAL_REPLACE_LIST", "the player is asked before their list is replaced")
+      P.expect(ask and ask.which == "AGB_REPLACE_LIST", "the player is asked before their list is replaced")
       P.eq(namesOn(lists["Ungrouped"]), "Copper Ore", "the player's list is unchanged until they say yes")
-      pop.accept("FAL_REPLACE_LIST")
+      pop.accept("AGB_REPLACE_LIST")
       P.eq(namesOn(lists["Ungrouped"]), namesOf(W.Items(s, W.UNGROUPED)), "after the yes it holds the Ungrouped items")
       local asked = #pop.shown
       send("Ungrouped")

@@ -37,7 +37,7 @@ const rows = [
 
 <Base
   page="home"
-  title="Forever Auctionator Ledger: what you really earned at the auction house"
+  title="Auctionator Goblin: what you really earned at the auction house"
   description="An Auctionator plugin for World of Warcraft: Forever that records your auction house activity, counts it after the AH cut and deposits, and turns it into possible next steps. Free and open source."
 >
   <section class="hero">
@@ -52,6 +52,7 @@ const rows = [
           <a class="btn btn-gold" href={CURSEFORGE}>Get it on CurseForge</a>
         </div>
         <p class="facts">Version {v} · Free and open source · Needs <a href="https://github.com/Auctionator/Auctionator">Auctionator</a></p>
+        <p class="facts">Formerly Forever Auctionator Ledger. Your records and settings carry over. {/* rename-agb: keep */}</p>
       </div>
       <figure class="shot hero-shot">
         <img
@@ -97,7 +98,7 @@ const rows = [
       <div class="modes-head">
         <h2 id="modes">Keep it simple, or be a goblin.</h2>
         <p>
-          The goblin logo in the title bar (or <code>/fal pro</code>) switches between two modes. Both read the same
+          The goblin logo in the title bar (or <code>/agb pro</code>) switches between two modes. Both read the same
           history, prices and watchlists, so you can switch any time.
         </p>
       </div>
@@ -110,7 +111,7 @@ const rows = [
           <p class="switch-hint">Click the goblin, as in the game.</p>
         </div>
         <div class="mode-panel" data-for="ledger">
-          <h3>Ledger <span>the default</span></h3>
+          <h3>Ledger mode <span>the default</span></h3>
           <p>
             The accounting workspace: the Ledger page with today, this week and any range; Activity, every sale,
             purchase, expiry, cancel and other gold; Market, the price history of what you trade; Bags, what your bags
@@ -152,7 +153,7 @@ const rows = [
   <section aria-labelledby="ah">
     <div class="wrap split split-shot">
       <figure class="shot">
-        <Image src={panelShot} widths={[480, 836]} loading="eager" sizes="(min-width: 1100px) 560px, 100vw" alt="Auctionator's Selling tab with the ledger panel beside it: a post price hint, the chance to sell in 24 hours and recent sales" />
+        <Image src={panelShot} widths={[480, 836]} loading="eager" sizes="(min-width: 1100px) 560px, 100vw" alt="Auctionator's Selling tab with the side panel beside it: a post price hint, the chance to sell in 24 hours and recent sales" />
       </figure>
       <div class="prose">
         <h2 id="ah">At the auction house</h2>
@@ -185,15 +186,15 @@ const rows = [
       <div class="prose">
         <h2 id="data">Your data stays in the game</h2>
         <p>
-          No server, no companion app, nothing sent anywhere. The ledger is saved with your other addon data, written
+          No server, no companion app, nothing sent anywhere. Your records are saved with your other addon data, written
           at logout or <code>/reload</code>. Copy that one file to back up everything.
         </p>
       </div>
       <div class="prose">
-        <p class="path"><code>WTF/<wbr />Account/<wbr />&lt;ACCOUNT&gt;/<wbr />SavedVariables/<wbr />ForeverAuctionatorLedger.lua</code></p>
+        <p class="path"><code>WTF/<wbr />Account/<wbr />&lt;ACCOUNT&gt;/<wbr />SavedVariables/<wbr />AuctionatorGoblin.lua</code></p>
         <p>
-          If the game loads an empty ledger while the last save had records, the addon restores the previous-session
-          backup and warns in chat. <code>/fal export</code> moves your records and settings to another account as one
+          If the game loads empty records while the last save had records, the addon restores the previous-session
+          backup and warns in chat. <code>/agb export</code> moves your records and settings to another account as one
           text string.
         </p>
       </div>
@@ -208,7 +209,7 @@ const rows = [
           <h3>With the CurseForge app</h3>
           <p class="sub">Updates come by themselves.</p>
           <ol>
-            <li>Find <a href={CURSEFORGE}>Forever Auctionator Ledger</a> in the app, on your WoW: Forever install, and click Install. The app installs Auctionator too.</li>
+            <li>Find <a href={CURSEFORGE}>Auctionator Goblin</a> in the app, on your WoW: Forever install, and click Install. The app installs Auctionator too.</li>
             <li>Restart the game completely (a <code>/reload</code> does not load new addons) and log in. A short setup asks which mode you want, which of your characters sell, and whether to import history.</li>
           </ol>
         </div>
@@ -216,15 +217,15 @@ const rows = [
           <h3>By hand</h3>
           <p class="sub">Needs <a href="https://github.com/Auctionator/Auctionator">Auctionator</a> installed.</p>
           <ol>
-            <li>Download <code>ForeverAuctionatorLedger-v{v}-forever.zip</code> from <a href={`${CURSEFORGE}/files`}>CurseForge</a> or the <a href={`${REPO}/releases/latest`}>newest GitHub release</a>, under Assets.</li>
-            <li>Unzip it so the <code>ForeverAuctionatorLedger</code> folder sits directly inside <code>World of Warcraft/<wbr />_forever_/<wbr />Interface/<wbr />AddOns/</code>.</li>
+            <li>Download <code>AuctionatorGoblin-v{v}-forever.zip</code> from <a href={`${CURSEFORGE}/files`}>CurseForge</a> or the <a href={`${REPO}/releases/latest`}>newest GitHub release</a>, under Assets.</li>
+            <li>Unzip it so its two folders, <code>AuctionatorGoblin</code> and the small <code>ForeverAuctionatorLedger</code>, sit directly inside <code>World of Warcraft/<wbr />_forever_/<wbr />Interface/<wbr />AddOns/</code>.</li>{/* rename-agb: keep */}
             <li>Restart the game completely and log in.</li>
           </ol>
         </div>
       </div>
       <p class="more">
         Then open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the
-        mail. <code>/fal</code> opens the window, as does the minimap button.
+        mail. <code>/agb</code> opens the window, as does the minimap button.
       </p>
       <div class="ctas end">
         <a class="btn btn-gold" href={CURSEFORGE}>Get it on CurseForge</a>

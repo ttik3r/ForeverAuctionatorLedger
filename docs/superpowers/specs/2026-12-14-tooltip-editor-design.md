@@ -1,19 +1,19 @@
-# Tooltip editor (FAL-538)
+# Tooltip editor (AGB-538)
 
-The editor as built is the Tooltip Editor window (FAL-552, FAL-556), described in [docs/design.md](../../design.md),
+The editor as built is the Tooltip Editor window (AGB-552, AGB-556), described in [docs/design.md](../../design.md),
 "Tooltip editor": its key switch is the On / Shift / Alt chips beside Edit view / Player view, and holding Shift or Alt
-while it is open switches the preview to that key. This spec keeps the FAL-538 design it started from.
+while it is open switches the preview to that key. This spec keeps the AGB-538 design it started from.
 
 Settings > Tooltips today is a long list of cycle buttons, one per line (On / Shift / Alt / Off), and the player can't
-see what a setting does to a tooltip without closing Settings and hovering an item. FAL-538 turns the Lines part of the
+see what a setting does to a tooltip without closing Settings and hovering an item. AGB-538 turns the Lines part of the
 page into an editor: presets, the lines as chips in their groups, and a live preview of a real item's tooltip beside
 the Settings window.
 
-Scope, from ttik3r on FAL-538: a switch for No key / Shift / Alt (no Ctrl; FAL-556 made it the On / Shift / Alt chips), a preview across sample items (a BoE item, a
+Scope, from ttik3r on AGB-538: a switch for No key / Shift / Alt (no Ctrl; AGB-556 made it the On / Shift / Alt chips), a preview across sample items (a BoE item, a
 soulbound item, Thin Leather), the preview in the empty space right of the Settings window, chips that edit the key the
 switch shows, Minimal / Trader / Full presets, and the chips replace today's list of cycle buttons.
 
-Builds on FAL-537: the line modes are On, Shift, Alt and Off (Ctrl is gone), and the defaults are Minimal (below).
+Builds on AGB-537: the line modes are On, Shift, Alt and Off (Ctrl is gone), and the defaults are Minimal (below).
 
 ## The page
 
@@ -40,7 +40,7 @@ The page's Reset (the section reset, `SE.ResetSectionNow`) goes back to Minimal 
 
 ## Chips and the switch
 
-The switch (FAL-556: the On / Shift / Alt chips beside Edit view / Player view, On for no key) picks the key being
+The switch (AGB-556: the On / Shift / Alt chips beside Edit view / Player view, On for no key) picks the key being
 edited and previewed; holding Shift or Alt while the editor is open picks that key until it is released. With the
 switch on key K (On edits `always`, Shift `shift`, Alt `alt`):
 
@@ -79,7 +79,7 @@ test fails otherwise).
 A panel attached to the Settings window's right edge, shown while the Tooltips section is the one on screen and the
 window is shown; it hides with either. Top to bottom:
 
-1. The switch: three chips, **On** (no key), **Shift**, **Alt** (FAL-556; they were tabs No key / Shift / Alt). On is
+1. The switch: three chips, **On** (no key), **Shift**, **Alt** (AGB-556; they were tabs No key / Shift / Alt). On is
    selected each time the editor opens.
 2. The sample items: a row of item buttons with icons, the selected one highlighted, each with its name on hover.
 3. The tooltip: a real `GameTooltip` of the addon's own (`GameTooltipTemplate`), so it looks like the game's.
@@ -104,7 +104,7 @@ selects it. The samples last until the panel closes; nothing is saved.
 **Drawing**: the game's lines come from the client (`SetBagItem` / `SetInventoryItem` for an item found in your bags
 or worn, so Soulbound reads as the game shows it; `SetHyperlink` for the rest). The Ledger block is `T.Gather` with the
 live config, then `T.AddBlock` with the shown key's keys (`{ shift = true }`, `{ alt = true }` or `{}`): the chip's,
-or the key held while the editor is open (FAL-556). The tooltip hooks (`TooltipDataProcessor` post call,
+or the key held while the editor is open (AGB-556). The tooltip hooks (`TooltipDataProcessor` post call,
 `OnTooltipSetItem`, the deferred block and the modifier refresh) skip the preview tooltip, so the block is drawn once.
 
 **Click to turn off**: each Ledger row of the preview (the rows `T.AddBlock` added, the header included) gets an

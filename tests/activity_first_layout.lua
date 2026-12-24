@@ -1,4 +1,4 @@
--- FAL-124: the Activity feed must draw its headers and rows the first time it is shown, even when the client gave it no
+-- AGB-124: the Activity feed must draw its headers and rows the first time it is shown, even when the client gave it no
 -- width while it was built hidden and fires OnSizeChanged only on a real size change (a frame shown at the size it
 -- already reported gets none). lua5.1 tests/activity_first_layout.lua  (run from the repo root)
 local say = print
@@ -13,7 +13,7 @@ local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
 
 PG.boot({ seed = 1, skin = "terminal" })
-local A = FAL
+local A = AGB
 A.UI.DATA_REFRESH = 0
 A.Mode.Set(false)
 

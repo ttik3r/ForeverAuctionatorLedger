@@ -119,8 +119,8 @@ return function(A, eq, fresh, NOW)
   eq(m.nextId > top, true, "nextId above every id")
 
   -- the import takes a safety copy first
-  eq(AHLEDGER_BAK ~= nil and AHLEDGER_BAK.safety ~= nil and AHLEDGER_BAK.safety.reason, "before import", "safety copy before import")
-  eq(AHLEDGER_BAK.safety.counts.total, 4, "safety copy holds the old records")
+  eq(AGB_BAK ~= nil and AGB_BAK.safety ~= nil and AGB_BAK.safety.reason, "before import", "safety copy before import")
+  eq(AGB_BAK.safety.counts.total, 4, "safety copy holds the old records")
 
   -- validation: version, checksum, damage
   local p, why = X.Parse(str)
@@ -147,7 +147,7 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(DB.Get().sales[1].itemName, "Keep", "safety copy restores the replaced ledger")
 
-  -- AH visits travel in the string: replace keeps them, merge combines them; Targets (removed, FAL-621) does not travel
+  -- AH visits travel in the string: replace keeps them, merge combines them; Targets (removed, AGB-621) does not travel
   fresh()
   local d = DB.Get()
   d.targets = { items = { [100] = { keep = 5, recipe = 500, t = NOW - 100 }, [200] = { keep = 2, t = NOW - 50 } }, sets = {} }
@@ -176,14 +176,14 @@ return function(A, eq, fresh, NOW)
   local sdb = DB.Get()
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end
   for i = 1, 40 do sdb.candles[tostring(i)] = { [1] = { c = 1, n = 1 }, [2] = { c = 2, n = 1 } } end
-  AHLEDGER_BAK = { safety = { data = { sales = sdb.sales } } }
-  local s = X.Size(sdb, AHLEDGER_BAK)
+  AGB_BAK = { safety = { data = { sales = sdb.sales } } }
+  local s = X.Size(sdb, AGB_BAK)
   eq(s.records > 0 and s.candles > 0 and s.archive > 0 and s.backups > 0, true, "every part has a size")
   eq(s.candlesBW < s.candles, true, "empty candlesBW is smaller than candles")
   eq(s.total, s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest, "total is the sum")
   local rest0, scans0 = s.rest, s.scans
   sdb.scanDiff = { house = { [1] = { { NOW, 5, 10 }, { NOW + 3600, 4, 11 } } } }
-  local s2 = X.Size(sdb, AHLEDGER_BAK)
+  local s2 = X.Size(sdb, AGB_BAK)
   eq(s2.scans > scans0 and s2.rest == rest0, true, "scan rings count on their own line, not under Other")
   local small = X.Size(DB.Get(), nil).records
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end
@@ -194,7 +194,7 @@ return function(A, eq, fresh, NOW)
   eq(est > actual * 0.5 and est < actual * 4, true, "estimate within a factor of the real size (" .. est .. " vs " .. actual .. ")")
   eq(X.Bytes(500), "500 B", "bytes"); eq(X.Bytes(2048), "2 KB", "kilobytes"); eq(X.Bytes(3 * 1048576), "3.0 MB", "megabytes")
 
-  -- FAL-381: what an import, erase or reset keeps, and what it must not redo
+  -- AGB-381: what an import, erase or reset keeps, and what it must not redo
   local RESTRICTED = "Unexplained (restricted)"
   do -- the once-per-save cleanups do not run again over a replace-imported ledger
     fresh()
@@ -219,14 +219,14 @@ return function(A, eq, fresh, NOW)
     local str = X.Build(db, NOW)
     db.destroys = { here }
     db.owned = { ["Ann-Realm"] = { { itemID = 1 } } }; db.cooldowns = { ["Ann-Realm"] = { [1] = NOW } }
-    db.shoppingLists = { ["(FAL) Vendor"] = true }; db.shoppingSent = { ["(FAL) Vendor"] = "x" }
-    db.shoppingPending = { ["(FAL) Vendor"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
+    db.shoppingLists = { ["(AGB) Vendor"] = true }; db.shoppingSent = { ["(AGB) Vendor"] = "x" }
+    db.shoppingPending = { ["(AGB) Vendor"] = true }; db.shoppingMirrorGone = { ["Ledger Shopping"] = true }
     X.Import(str, "replace")
     db = DB.Get()
     eq(#db.destroys, 2, "replace import: the destroy results measured here stay and the string's are added")
     eq(db.destroys[1].srcItemID .. "," .. db.destroys[2].srcItemID, "2770,765", "replace import: destroy results oldest first")
-    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["(FAL) Vendor"] and db.shoppingSent["(FAL) Vendor"]
-      and db.shoppingPending["(FAL) Vendor"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
+    eq(type(db.owned) == "table" and type(db.cooldowns) == "table" and db.shoppingLists["(AGB) Vendor"] and db.shoppingSent["(AGB) Vendor"]
+      and db.shoppingPending["(AGB) Vendor"] and db.shoppingMirrorGone["Ledger Shopping"], true, "replace import: own auctions, cooldowns and list state stay")
     db.destroys = {}
     local res = X.Import(str, "merge")
     eq(#DB.Get().destroys, 1, "merge: the string's destroy results are added")

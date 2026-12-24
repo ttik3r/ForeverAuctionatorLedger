@@ -1,4 +1,4 @@
--- Tests for FAL-506: the map points of the Farming places (Ledger/PlacePoints.lua), recorded from loot windows
+-- Tests for AGB-506: the map points of the Farming places (Ledger/PlacePoints.lua), recorded from loot windows
 -- (Recorder/Capture.lua) and kept small. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local P = A.PlacePoints

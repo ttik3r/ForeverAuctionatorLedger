@@ -1,11 +1,11 @@
 # Contributing
 
-Forever Auctionator Ledger is a WoW: Forever addon (Lua 5.1) that plugs into Auctionator. Bug reports,
+Auctionator Goblin is a WoW: Forever addon (Lua 5.1) that plugs into Auctionator. Bug reports,
 ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3r).
 
 ## Reporting a bug or an idea
 
-- Bug: run `/fal bug` in game, pick where the bug is and what happens, and copy the GitHub link into your
+- Bug: run `/agb bug` in game, pick where the bug is and what happens, and copy the GitHub link into your
   browser: it opens a filled-in [bug report](../../issues/new?template=bug-report.yml). Read it before posting:
   names, realms and gold amounts are left out, but it is your text.
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
@@ -24,9 +24,9 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 | `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
 | `feature/<name>` | A large feature not ready for next yet | Only when the maintainer asks |
 
-Branch from `origin/next` (a fresh clone: `git clone https://github.com/ttik3r/ForeverAuctionatorLedger`).
-Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or `fal-<n>-<slug>` for the maintainer's
-task FAL-n. Pull requests open against next, the default branch. A pull request whose base is main or any other
+Branch from `origin/next` (a fresh clone: `git clone https://github.com/ttik3r/AuctionatorGoblin`).
+Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or `agb-<n>-<slug>` for the maintainer's
+task AGB-n. Pull requests open against next, the default branch. A pull request whose base is main or any other
 branch is not merged.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
@@ -39,9 +39,9 @@ without the game.
 
 | Check | Command | When |
 | --- | --- | --- |
-| Tests | `scripts/test.sh` (one file: `scripts/test.sh tests/<file>.lua`) | Every change to `ForeverAuctionatorLedger/` |
+| Tests | `scripts/test.sh` (one file: `scripts/test.sh tests/<file>.lua`) | Every change to `AuctionatorGoblin/` |
 | Syntax | `luac5.1 -p <file>.lua` | Every Lua file you touch |
-| Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
+| Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > AuctionatorGoblin/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
 | Website | `cd site && npm ci && npm run build` (`npm run dev` to look at it) | A change to `site/`, or to what it reads: `docs/features.md`, `docs/media/`, `CHANGELOG.md`, `Core/Help.lua` |
 
@@ -51,7 +51,7 @@ mark it ready when it is done (each push after that runs CI again). **Tests** an
 check) must pass before a pull request merges into next. A test failing on next before your change is not yours
 to fix: say so in the pull request.
 
-Test in the game too when you can: copy `ForeverAuctionatorLedger/` into `Interface/AddOns/`, `/reload`,
+Test in the game too when you can: copy `AuctionatorGoblin/` into `Interface/AddOns/`, `/reload`,
 and say in the pull request what you did and saw.
 
 ## Translations
@@ -84,27 +84,27 @@ someone translates it is fine. Debug output, the bug report, exports and slash c
 You may use an AI agent. You are the author: read and understand every line before opening the pull
 request, and be ready to answer review on it. Name the AI model in the pull request template; the harness you
 ran it in (Claude Code, Codex, Cursor and the like) is optional.
-Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
-which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
-[skills/fal-api/SKILL.md](skills/fal-api/SKILL.md) is for authors of other addons that read the Ledger through
-[FAL.API.v1](docs/api.md). Never claim a check you did not run.
+Agents read [AGENTS.md](AGENTS.md) and [skills/agb-contributing/SKILL.md](skills/agb-contributing/SKILL.md),
+which hold these rules for them, and [skills/agb-triage/SKILL.md](skills/agb-triage/SKILL.md) for a bug report.
+[skills/agb-api/SKILL.md](skills/agb-api/SKILL.md) is for authors of other addons that read Auctionator Goblin's data through
+[AGB.API.v1](docs/api.md). Never claim a check you did not run.
 
-### Installing fal-api
+### Installing agb-api
 
-In a clone, agents read the skills from `skills/`. To have `fal-api` in your own addon's repository, install
+In a clone, agents read the skills from `skills/`. To have `agb-api` in your own addon's repository, install
 it into your agent. The commands fetch `main`, the released version (from 0.1.0 on), and only the skill:
 
 | Agent | Install | Update |
 |---|---|---|
-| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger#main --sparse .claude-plugin skills`, then `claude plugin install fal-api@fal` | `claude plugin marketplace update fal`, then `claude plugin update fal-api@fal` |
-| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --ref main --sparse .agents/plugins --sparse skills`, then `codex plugin add fal-api@fal` | `codex plugin marketplace upgrade fal` |
-| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add https://github.com/ttik3r/ForeverAuctionatorLedger/tree/main --skill fal-api -g` | `npx skills update` |
+| Claude Code | `claude plugin marketplace add ttik3r/AuctionatorGoblin#main --sparse .claude-plugin skills`, then `claude plugin install agb-api@agb` | `claude plugin marketplace update agb`, then `claude plugin update agb-api@agb` |
+| Codex | `codex plugin marketplace add ttik3r/AuctionatorGoblin --ref main --sparse .agents/plugins --sparse skills`, then `codex plugin add agb-api@agb` | `codex plugin marketplace upgrade agb` |
+| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add https://github.com/ttik3r/AuctionatorGoblin/tree/main --skill agb-api -g` | `npx skills update` |
 
-For the API on `next`, not released yet, put `next` in place of `main`: `ttik3r/ForeverAuctionatorLedger#next`
-(Claude Code), `--ref next` (Codex), `https://github.com/ttik3r/ForeverAuctionatorLedger/tree/next` (`npx skills`).
+For the API on `next`, not released yet, put `next` in place of `main`: `ttik3r/AuctionatorGoblin#next`
+(Claude Code), `--ref next` (Codex), `https://github.com/ttik3r/AuctionatorGoblin/tree/next` (`npx skills`).
 Run `npx skills` with `-g`: without it, it writes the skill into the folder you are in. Start a new session
-after installing; to be sure the agent uses the skill, name it ("use fal-api"). The plugin carries `fal-api`
-only: `fal-contributing` and `fal-triage` need a clone, where [AGENTS.md](AGENTS.md) sends agents to them.
+after installing; to be sure the agent uses the skill, name it ("use agb-api"). The plugin carries `agb-api`
+only: `agb-contributing` and `agb-triage` need a clone, where [AGENTS.md](AGENTS.md) sends agents to them.
 
 ## How a pull request is reviewed
 

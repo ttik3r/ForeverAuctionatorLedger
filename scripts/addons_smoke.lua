@@ -5,7 +5,7 @@
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
 -- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click leaving the panel header without a post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
--- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
+-- Then, when saves exist ($AGB_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
 local say = function(s) io.write(s, "\n") end
 io.stdout:setvbuf("no")
@@ -82,7 +82,7 @@ end
 -- bootT is the add-ons' share: the playground building its mocks from the saves (PG.real.setup) is not counted.
 local t0, setupT = os.clock(), 0
 if realRun then
-  local dir = os.getenv("FAL_SAVES") or "playground/data/real"
+  local dir = os.getenv("AGB_SAVES") or "playground/data/real"
   PG.realDir = dir:gsub("/*$", "") .. "/"
   local setup = PG.real.setup
   PG.real.setup = function(...)
@@ -101,7 +101,7 @@ local where = realRun and "real data" or "generated data"
 check(PG.withAddon.Auctionator and PG.loaded.Auctionator, "Auctionator did not load")
 check(not (realRun and PG.realError), "real data not loaded")
 checkNoErrors("boot")
-local A = FAL
+local A = AGB
 local api = Auctionator and Auctionator.API and Auctionator.API.v1
 check(A and A.UI and api, "ledger or Auctionator API missing")
 if not (A and A.UI and api) then os.exit(1) end
@@ -261,8 +261,8 @@ if panel then
     click(row, "ledger panel row, shift"); tickSeconds(0.3)
     PG.setMods()
     checkNoErrors("shift-click")
-    local l = listNamed("(FAL) AH panel")
-    check(l and #l.items >= 1, "shift-click did not put the item on the (FAL) AH panel Auctionator List")
+    local l = listNamed("(AGB) AH panel")
+    check(l and #l.items >= 1, "shift-click did not put the item on the (AGB) AH panel Auctionator List")
   end
   -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
@@ -293,22 +293,22 @@ if panel then
     return n == nil or lc.ScrollBox:FindElementDataIndexByPredicate(function(d) return d.list and d.list:GetName() == n end) ~= nil
   end
   local t = textsUnder(shop)
-  check(inView("(FAL) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator Lists")
-  check(realRun or (hasText(t, "(FAL) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator Lists")
+  check(inView("(AGB) AH panel") and inView(listed), "Shopping tab's list view lacks the ledger's Auctionator Lists")
+  check(realRun or (hasText(t, "(AGB) AH panel") and (not listed or hasText(t, listed))), "Shopping tab does not draw the ledger's Auctionator Lists")
   check(lc and lc:IsVisible(), "Shopping lists container not shown")
-  -- a list under an earlier name moves to its "(FAL) ..." name through Auctionator's list manager, entries kept, and the
-  -- "(FAL) ..." lists sort first in Auctionator's own list order
+  -- a list under an earlier name moves to its "(AGB) ..." name through Auctionator's list manager, entries kept, and the
+  -- "(AGB) ..." lists sort first in Auctionator's own list order
   do
     local H = A.History
     local old, new = "Ledger Vendor", A.ListNames.VENDOR
     if listNamed(new) then Auctionator.Shopping.ListManager:Delete(new) end
-    Auctionator.API.v1.CreateShoppingList("fal-smoke", old, { "Hand picked", "Second" })
+    Auctionator.API.v1.CreateShoppingList("agb-smoke", old, { "Hand picked", "Second" })
     local ok, why = H.RenameShoppingList(old, new)
     check(ok, "renaming an old list failed: " .. tostring(why))
     local moved, gone = listNamed(new), listNamed(old)
     check(moved and #moved.items == 2 and not gone, "the old list did not move to " .. new .. " with its entries")
-    check(AUCTIONATOR_SHOPPING_LISTS and AUCTIONATOR_SHOPPING_LISTS[1] and AUCTIONATOR_SHOPPING_LISTS[1].name:sub(1, 6) == "(FAL) ",
-      "a (FAL) list is not first in Auctionator's list of lists")
+    check(AUCTIONATOR_SHOPPING_LISTS and AUCTIONATOR_SHOPPING_LISTS[1] and AUCTIONATOR_SHOPPING_LISTS[1].name:sub(1, 6) == "(AGB) ",
+      "a (AGB) list is not first in Auctionator's list of lists")
   end
   -- the same list twice (Auctionator's list manager allows it; its API then replaces only the first): Tidy leaves one
   -- with every entry, and the Vendor action, twice, keeps it one
@@ -426,12 +426,12 @@ PG.data.fireScan(); tickSeconds(3)
 checkNoErrors("scan")
 check(A.Prices and A.Prices.state.passes > scanPasses, "Auctionator scan did not run the ledger's price recorder")
 
--- ## lists of a removed feature ("(FAL) Targets", FAL-621) are deleted through Auctionator's list manager (its API has no
+-- ## lists of a removed feature ("(AGB) Targets", AGB-621) are deleted through Auctionator's list manager (its API has no
 -- list delete), quietly and once per save: not while the AH is open (its Shopping tab may show the list), then when it closes
 do
   local N, db = A.ListNames, A.DB.Get()
   local gone = N.GONE[1]
-  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "ForeverAuctionatorLedger", gone, { '"Linen Cloth"' })
+  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "AuctionatorGoblin", gone, { '"Linen Cloth"' })
   if check(ok and listNamed(gone), "could not make the " .. gone .. " list to test its removal") then
     db.listsDropped = nil
     local said, oldPrint = {}, A.Print
@@ -477,11 +477,11 @@ local self = arg and arg[0] or "scripts/addons_smoke.lua"
 if _VERSION == "Lua 5.1" then
   if lua54 then check(child(lua54 .. " " .. self), "the run under " .. lua54 .. " (Lua 5.4) failed")
   else say("addons_smoke: no Lua 5.4 interpreter ($LUA54, lua5.4 or lua); the 5.4 run skipped") end
-  local dir = os.getenv("FAL_SAVES") or "playground/data/real"
+  local dir = os.getenv("AGB_SAVES") or "playground/data/real"
   if PG.real and PG.real.available(dir) then
     check(child((arg[-1] or "lua5.1") .. " " .. self .. " --real"), "the real-data run failed")
   else
-    say("addons_smoke: no saves (" .. (os.getenv("FAL_SAVES") and "$FAL_SAVES" or "playground/data/real") .. "); the real-data run skipped")
+    say("addons_smoke: no saves (" .. (os.getenv("AGB_SAVES") and "$AGB_SAVES" or "playground/data/real") .. "); the real-data run skipped")
   end
 end
 if #failures > 0 then say(#failures .. " failure(s)"); os.exit(1) end

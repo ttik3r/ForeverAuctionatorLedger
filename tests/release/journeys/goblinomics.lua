@@ -101,7 +101,7 @@ local function listedFalling(start, perDay, n)
   return t
 end
 -- The units a day to drop off the listings for the market to take `sold` a day: DealMath reads MARKET_SHARE of the
--- drops as sales, the rest as expirations and cancels (FAL-549). listedFalling(end + 13 x drops, drops, 14) ends at
+-- drops as sales, the rest as expirations and cancels (AGB-549). listedFalling(end + 13 x drops, drops, 14) ends at
 -- `end` units listed, whatever the rate.
 local function drops(P, sold) return math.floor(sold / P.A.DealMath.MARKET_SHARE + 0.5) end
 -- A screen text on one line.
@@ -111,7 +111,7 @@ local function countBefore(text, phrase)
   return tonumber(oneLine(text):match("(%d+) " .. phrase)) or 0
 end
 
--- The Crafts toolbar has no "Recipes by profit." line since FAL-486: the (?) says how the list is ranked, and the
+-- The Crafts toolbar has no "Recipes by profit." line since AGB-486: the (?) says how the list is ranked, and the
 -- list itself runs from the best profit down.
 local function craftsRankedByProfit(P, dp, what)
   local help = oneLine(P.hover("(?)") or "")
@@ -129,7 +129,7 @@ local function craftsRankedByProfit(P, dp, what)
   end
 end
 
--- Can learn has no "N recipes you can learn" line in its toolbar since FAL-486: the "Can learn now (N)" chip counts them
+-- Can learn has no "N recipes you can learn" line in its toolbar since AGB-486: the "Can learn now (N)" chip counts them
 -- and the (?) says what the list is, with the same count.
 local function canLearnListed(P, what)
   P.see("Can learn now (", what .. ": the chip counts the recipes the player can learn now")
@@ -141,7 +141,7 @@ local function canLearnListed(P, what)
   P.unhover()
 end
 
--- FAL-421: six Deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
+-- AGB-421: six Deals at 60% of their usual price, from 12g to 90g, each making several gold after the cut.
 local function sniperFilterDeals(P)
   P.step("Auctionator holds six deals at 60% of their usual price")
   for _, d in ipairs({ { 13468, 1500000 }, { 13467, 400000 }, { 12360, 900000 }, { 7910, 250000 }, { 8846, 200000 }, { 13463, 300000 } }) do
@@ -156,7 +156,7 @@ return {
   {
     name = "goblinomics-plan",
     title = "A Goblinomics player reads the Plan: invest, horizon, a row's reason, and where it points",
-    covers = { "fal-548-quick-label" },
+    covers = { "agb-548-quick-label" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -216,7 +216,7 @@ return {
   {
     name = "goblinomics-plan-min-profit",
     title = "A Goblinomics player types a Min profit on the Plan and the small actions leave it, then takes it off",
-    covers = { "fal-318-plan-min-profit" },
+    covers = { "agb-318-plan-min-profit" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -241,7 +241,7 @@ return {
       local ml = pv.minBox:GetRect()
       P.expect(bl and ml and ml >= bl + bw, "the Min profit box sits right of Invest")
       P.expect(pv.reserveLink == nil, "the Plan has no Reserve link")
-      -- FAL-364 (#287): an empty box is the default 1g minimum; 0 is no minimum
+      -- AGB-364 (#287): an empty box is the default 1g minimum; 0 is no minimum
       P.eq(A.DB.Get().settings.planMinProfit, nil, "no minimum is typed at first")
       P.wait(1) -- the disenchant actions join the plan a moment after the page opens
       local rowsDefault = #planRows(pv)
@@ -265,7 +265,7 @@ return {
       for _, r in ipairs(rows1) do
         P.expect(r.net >= MIN, "an action under the minimum stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
-      -- the note counts every action the minimum left out, some of which have no row (FAL-364)
+      -- the note counts every action the minimum left out, some of which have no row (AGB-364)
       P.see(pv.result.small .. " under Min profit 3", "the note counts what the minimum left out")
       P.see("under Min profit", "the note says they were left out")
       P.look("plan with a minimum")
@@ -299,7 +299,7 @@ return {
   {
     name = "goblinomics-sniper-recommended-deals",
     title = "Sniper Deals offers a dip only when its prices can back it: thin, unsteady, old, flooded and already-settled ones stay out",
-    covers = { "fal-343-plan-deals", "fal-546-fresh-dip" },
+    covers = { "agb-343-plan-deals", "agb-546-fresh-dip" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -356,7 +356,7 @@ return {
       local fell = {}
       for i = 1, DAYS do fell[i] = i <= 8 and 150000 or 75000 end
       auctionatorPrices(P, ID.fell, { recorded = true, lows = fell, listed = listedFalling(100, 2, DAYS) })
-      -- fell to 15k yesterday and was still there today: the second scan at that level, the new price (FAL-546)
+      -- fell to 15k yesterday and was still there today: the second scan at that level, the new price (AGB-546)
       local settled = steadyLows(28000, DAYS)
       settled[DAYS - 1], settled[DAYS] = 15000, 15000
       auctionatorPrices(P, ID.settled, { lows = settled, listed = listedFalling(100, 2, DAYS) })
@@ -394,7 +394,7 @@ return {
   {
     name = "goblinomics-plan-deals",
     title = "The Plan buys only what the market takes, leaves out small actions and thin or unsteady prices, gives each item its own window, and caps one item at a quarter bar one sure buy",
-    covers = { "fal-343-plan-deals", "fal-549-market-demand", "fal-547-plan-rank-per-trade", "fal-548-plan-selling-window" },
+    covers = { "agb-343-plan-deals", "agb-549-market-demand", "agb-547-plan-rank-per-trade", "agb-548-plan-selling-window" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -501,11 +501,11 @@ return {
         P.expect(r.itemID == ID.fast or r.itemID == ID.slow, "the Plan buys " .. tostring(r.itemName) .. ", only what the market takes")
         P.expect(r.net >= 10000, "a row under 1g stayed: " .. tostring(r.itemName) .. " nets " .. tostring(r.net))
       end
-      -- FAL-548: each item sells within the days its market needs: 2 days for the one that sells 6 a day, 4 for 2 a day
+      -- AGB-548: each item sells within the days its market needs: 2 days for the one that sells 6 a day, 4 for 2 a day
       local quick = unitsOf(rows, ID.fast)
       P.expect(quick > 0 and quick <= DEMAND[ID.fast] * 2,
         "the Plan buys at most what sells in 2 days: " .. quick .. " against " .. DEMAND[ID.fast] * 2 .. " a day-pair")
-      -- FAL-549: its listings lose drops(6) a day, and the Plan counts only 40% of them as sales: 6 a day, not 15
+      -- AGB-549: its listings lose drops(6) a day, and the Plan counts only 40% of them as sales: 6 a day, not 15
       for _, r in ipairs(rows) do
         if r.itemID == ID.fast then
           P.expect(math.abs(r.demand - DEMAND[ID.fast]) < 0.5, "the market takes " .. tostring(r.demand) .. " a day, " .. DEMAND[ID.fast] .. " of the " .. drops(P, DEMAND[ID.fast]) .. " listings that drop")
@@ -521,7 +521,7 @@ return {
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out: its prices are too thin or unsteady")
       end
       P.see("3 with prices too thin or unsteady", "the note counts the three items left out for their prices")
-      -- FAL-364 (#287): the note names each reason apart, Min profit (1g by default) first; FAL-547: a purchase under the
+      -- AGB-364 (#287): the note names each reason apart, Min profit (1g by default) first; AGB-547: a purchase under the
       -- minimum item cost is counted before the return
       P.see("costing under", "the note counts what cost under the minimum item cost")
       P.see("under 10% return", "the note counts what was under the return")
@@ -542,7 +542,7 @@ return {
       for _, id in ipairs({ ID.thin, ID.unsteady, ID.flood }) do
         P.eq(unitsOf(rows, id), 0, names[id] .. " stays out of the week plan too")
       end
-      -- the week's longer summary leaves room for the short note only: what was left out for its return (FAL-364, FAL-547)
+      -- the week's longer summary leaves room for the short note only: what was left out for its return (AGB-364, AGB-547)
       P.see("under 10% return", "the short note counts what was under the return")
       P.eq(pv.result.noData, 3, "the week plan still leaves the three items with thin or unsteady prices out")
       P.look("plan week", { P.window() })
@@ -565,7 +565,7 @@ return {
         if r.over then bigRows[#bigRows + 1] = r end
       end
       P.expect(#funded > 0, "some actions are funded")
-      -- FAL-548: one buy that returns 30% or more and sells at 1.4 times its price may put up to half of the amount on its item
+      -- AGB-548: one buy that returns 30% or more and sells at 1.4 times its price may put up to half of the amount on its item
       P.eq(#bigRows, 1, "one action goes over a quarter of the amount")
       for _, r in ipairs(funded) do
         local cap = r.over and 150000 or 75000
@@ -602,7 +602,7 @@ return {
   {
     name = "goblinomics-plan-deals-crafts",
     title = "The Plan crafts only what the market takes and leaves out a craft whose product price is thin, unsteady or old",
-    covers = { "fal-343-plan-deals" },
+    covers = { "agb-343-plan-deals" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -689,7 +689,7 @@ return {
   {
     name = "goblinomics-plan-typo",
     title = "A typo in Invest or Min profit keeps the amount the player had and chat says what it could not read",
-    covers = { "fal-318-plan-typo" },
+    covers = { "agb-318-plan-typo" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -733,7 +733,7 @@ return {
   {
     name = "goblinomics-plan-min-profit-width",
     title = "A Min profit in gold, silver and copper shows whole once the box loses focus, at the smallest and largest sizes",
-    covers = { "fal-348-min-profit-width" },
+    covers = { "agb-348-min-profit-width" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -785,7 +785,7 @@ return {
   {
     name = "goblinomics-plan-top-row",
     title = "The Plan's top row reads Invest, Min profit and the gold on hand, the filter row under it Quick and Week; an empty Invest plans with all of it",
-    covers = { "fal-367-plan-top-row" },
+    covers = { "agb-367-plan-top-row" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     phases = {
@@ -867,7 +867,7 @@ return {
   {
     name = "goblinomics-plan-scan-hint",
     title = "An empty Plan says to scan the AH in Sniper for new buys",
-    covers = { "fal-372-plan-scan-hint" },
+    covers = { "agb-372-plan-scan-hint" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -889,7 +889,7 @@ return {
       P.open("snipe")
       P.open("plan")
       P.eq(#pv.result.steps, 0, "there is nothing to invest in")
-      -- Sniper's Flips feed the Plan (FAL-455): the playground holds Blackwater prices, whose flips all return under 10%
+      -- Sniper's Flips feed the Plan (AGB-455): the playground holds Blackwater prices, whose flips all return under 10%
       P.expect(pv.result.dropped > 0, "the playground's Blackwater flips are in the plan, and under the return floor")
       P.see("Nothing to do right now",
         "the empty plan says there is nothing to do")
@@ -916,7 +916,7 @@ return {
   {
     name = "goblinomics-plan-picks",
     title = "With no Sniper scan the Plan buys Deals one unit each, its Profit matches the summary, and a sold-out deal leaves",
-    covers = { "fal-364-plan-picks" },
+    covers = { "agb-364-plan-picks" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1005,7 +1005,7 @@ return {
   {
     name = "goblinomics-sniper-lists",
     title = "A Sniper player works with Deals and My list at three window sizes",
-    covers = { "fal-319-sniper-top-area" },
+    covers = { "agb-319-sniper-top-area" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1139,7 +1139,7 @@ return {
   {
     name = "goblinomics-sniper-help-overlap",
     title = "The Sniper and Crafts bar buttons never cover the (?) after a click through Crates",
-    covers = { "fal-346-sniper-help-overlap" },
+    covers = { "agb-346-sniper-help-overlap" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1173,7 +1173,7 @@ return {
       local crate = rowOf(P, dp.cr.list, function() return true end)
       if not P.expect(crate ~= nil, "Crates lists a crate to click") then return end
       P.shiftClick(crate)
-      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"(FAL) Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
+      P.expect((P.PG.chat[#P.PG.chat] or ""):find("to \"(AGB) Crates\"", 1, true), "the Shift-click on a crate says what it did in chat")
 
       P.step("Crafts")
       P.click(view.tradeTabs.crafts)
@@ -1188,7 +1188,7 @@ return {
   {
     name = "goblinomics-sniper-buy",
     title = "A player scans the AH, starts a quote, and must approve the higher price before paying",
-    covers = { "fal-293-buy-safety" },
+    covers = { "agb-293-buy-safety" },
     features = { "Goblinomics tools", "Selling" },
     boot = { pro = true },
     run = function(P)
@@ -1197,7 +1197,7 @@ return {
         P.eq(P.calls("ConfirmCommoditiesPurchase", mark + 1), 0, why)
         P.eq(P.calls("PlaceBid", mark + 1), 0, why)
       end
-      -- Since FAL-486 the scan's summary and the last message (a refusal, a quote) are the status lines of the (?)
+      -- Since AGB-486 the scan's summary and the last message (a refusal, a quote) are the status lines of the (?)
       local function status(want, why)
         local tip = oneLine(P.hover("(?)") or "")
         P.expect(tip:find(want), why, tip)
@@ -1263,7 +1263,7 @@ return {
         noPayment(start, "Confirm at a higher price opens the Buy dialog without paying")
       end
       local dialog = popups.last
-      if P.expect(dialog and dialog.which == "FAL_SNIPER_BUY", "the new price has its own Buy dialog") then
+      if P.expect(dialog and dialog.which == "AGB_SNIPER_BUY", "the new price has its own Buy dialog") then
         P.expect(dialog.text:find("The scan showed", 1, true), "the dialog discloses the price from the scan")
         P.expect(dialog.text:find(A.Util.Coins(unit * quote.qty, true), 1, true), "the dialog shows the new total")
         P.wait(1)
@@ -1288,7 +1288,7 @@ return {
   {
     name = "goblinomics-crafts",
     title = "A crafter reads recipe profits and material prices, then opens Can learn",
-    covers = { "fal-257-crafts-memo", "fal-313-drop-mastercraft" },
+    covers = { "agb-257-crafts-memo", "agb-313-drop-mastercraft" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1330,9 +1330,9 @@ return {
       P.expect(dp.clist.frame:IsVisible(), "closing Can learn restores the craft list")
 
       P.step("only the profession-window command remains")
-      P.slash("/fal craft probe")
+      P.slash("/agb craft probe")
       local chat = P.PG.chat[#P.PG.chat] or ""
-      P.expect(chat:find("recipes cached", 1, true) and chat:find("/fal craft scan", 1, true),
+      P.expect(chat:find("recipes cached", 1, true) and chat:find("/agb craft scan", 1, true),
         "the old probe falls back to showing the supported profession window command")
       P.open("settings")
       P.type(P.view().pages.settings.search.edit, "Use Mastercraft data")
@@ -1342,7 +1342,7 @@ return {
   {
     name = "goblinomics-recipe-sources",
     title = "A player turns off Recipe sources, reloads, and turns it back on when they want Can learn",
-    covers = { "fal-279-recipe-data-lazy" },
+    covers = { "agb-279-recipe-data-lazy" },
     features = { "Goblinomics tools", "Setup, profiles and settings" },
     boot = { pro = true },
     phases = {
@@ -1382,7 +1382,7 @@ return {
   {
     name = "goblinomics-disenchant-helper",
     title = "An enchanter opens the Bags helper, casts once per click, and cannot cast in combat",
-    covers = { "fal-291-de-helper" },
+    covers = { "agb-291-de-helper" },
     features = { "Goblinomics tools", "Selling" },
     boot = { pro = true },
     run = function(P)
@@ -1457,7 +1457,7 @@ return {
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
-      -- Since FAL-486 what a tool is sits in the (?) tooltip, not in a line of the toolbar.
+      -- Since AGB-486 what a tool is sits in the (?) tooltip, not in a line of the toolbar.
       local function help(pattern, why)
         local tip = oneLine(P.hover("(?)") or "")
         P.expect(tip:find(pattern), why, tip)
@@ -1502,7 +1502,7 @@ return {
   {
     name = "goblinomics-de-count",
     title = "The Disenchant help counts every deal, also when the list keeps only its first rows",
-    covers = { "fal-320-de-count" },
+    covers = { "agb-320-de-count" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1551,7 +1551,7 @@ return {
   {
     name = "goblinomics-de-deals-money",
     title = "Disenchant lists only gear that makes money; an old listing or a thin material is counted, not listed",
-    covers = { "fal-344-de-deals" },
+    covers = { "agb-344-de-deals" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1604,7 +1604,7 @@ return {
       P.step("the listing is fresh again, but Lesser Astral Essence has only two days of prices")
       auctionatorLastSaw(P, SWORD, nil)
       auctionatorPrices(P, ESSENCE, { lows = { 1900, 1880 }, listed = { 40, 38 } })
-      -- an essence counts as the better of its two sizes, a lesser as a third of a greater (FAL-560, #524): the greater's
+      -- an essence counts as the better of its two sizes, a lesser as a third of a greater (AGB-560, #524): the greater's
       -- price is thin too, else the lesser would be sold as a third of a trusted greater and the sword would pay again
       auctionatorPrices(P, GREATER, { lows = { 5700, 5640 }, listed = { 14, 13 } })
       lookAgain()
@@ -1623,7 +1623,7 @@ return {
   {
     name = "goblinomics-vendor-deals-money",
     title = "Vendor lists only items under the vendor price; an old listing is counted, and gear to use then vendor waits for its setting",
-    covers = { "fal-344-vendor-deals" },
+    covers = { "agb-344-vendor-deals" },
     features = { "Goblinomics tools", "Setup, profiles and settings" },
     boot = { pro = true },
     run = function(P)
@@ -1694,7 +1694,7 @@ return {
   {
     name = "goblinomics-crafts-money",
     title = "Crafts lists only recipes that make money, and counts a craft whose product price is too thin to trust",
-    covers = { "fal-344-crafts" },
+    covers = { "agb-344-crafts" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1745,7 +1745,7 @@ return {
   {
     name = "goblinomics-deal-clicks",
     title = "A Shift-click on a Disenchant or Vendor row puts that item on its Auctionator shopping list with the AH shut, and searches it on Auctionator's Shopping tab with the AH open; a plain click peeks at it",
-    covers = { "fal-320-deal-clicks", "fal-612-shift-search" },
+    covers = { "agb-320-deal-clicks", "agb-612-shift-search" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1789,7 +1789,7 @@ return {
       local dp
 
       -- one tool at a time. AH shut: nothing is on the list before the click, the click adds the clicked row, the page
-      -- stays. AH open (FAL-612, #581): the row offers an AH search instead, and the click searches the item on
+      -- stays. AH open (AGB-612, #581): the row offers an AH search instead, and the click searches the item on
       -- Auctionator's Shopping tab and leaves the list alone.
       local function clickRow(label, key, listName, lst, pickRow, maxOf, ahOpen)
         P.step(label .. (ahOpen and " with the AH open" or " with the AH shut"))
@@ -1843,7 +1843,7 @@ return {
         if ahOpen then P.step("open the Auction House"); P.ah(true) end
         -- Disenchant: the best deal; with the AH open, another row
         local skip = ahOpen and 1 or 0
-        clickRow("Disenchant", "de", "(FAL) Disenchant", sniperPage(P).de, function()
+        clickRow("Disenchant", "de", "(AGB) Disenchant", sniperPage(P).de, function()
           local n = 0
           return rowFor(sniperPage(P).de.list, function(d)
             if d.de and d.profit > 0 then n = n + 1; return n == skip + 1 end
@@ -1851,7 +1851,7 @@ return {
         end, function(d) return d.de end, ahOpen)
         -- Vendor: an item under the vendor price; with the AH open, another row (gear to use then vendor loses money and
         -- is off by default)
-        clickRow("Vendor", "vendor", "(FAL) Vendor", sniperPage(P).vd, function()
+        clickRow("Vendor", "vendor", "(AGB) Vendor", sniperPage(P).vd, function()
           local n = 0
           return rowFor(sniperPage(P).vd.list, function(d)
             if d.kind == "under" then n = n + 1; return n == skip + 1 end
@@ -1863,17 +1863,17 @@ return {
       P.ah(false)
       P.open("vendor")
       P.wait(3)
-      local list = listItems("(FAL) Vendor")
+      local list = listItems("(AGB) Vendor")
       local n = #list
       P.shiftClick(rowFor(sniperPage(P).vd.list, function(d) return d.kind == "under" end))
-      P.eq(#(listItems("(FAL) Vendor")), n, "the same item is not added twice")
-      P.expect(listItems("(FAL) Disenchant") ~= nil, "the Disenchant list is still there")
+      P.eq(#(listItems("(AGB) Vendor")), n, "the same item is not added twice")
+      P.expect(listItems("(AGB) Disenchant") ~= nil, "the Disenchant list is still there")
     end,
   },
   {
     name = "goblinomics-deal-shift-click",
     title = "Shift-click on a Disenchant, Vendor or Writs row does not open Market",
-    covers = { "fal-335-shift-click", "fal-355-356-cuts" },
+    covers = { "agb-335-shift-click", "agb-355-356-cuts" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1923,7 +1923,7 @@ return {
   {
     name = "goblinomics-deal-refresh",
     title = "A trader sees Disenchant and Vendor give up on unreadable prices, then recover over several frames",
-    covers = { "fal-265-walk-giveup", "fal-268-walk-frame" },
+    covers = { "agb-265-walk-giveup", "agb-268-walk-frame" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -1983,7 +1983,7 @@ return {
         P.wait(4)
         debugprofilestop = realClock
         P.expect(frameCount > 1, "finishing the deal walk takes more than one frame")
-        -- since FAL-486 the (?) holds what the tool lists and the walk's status; the pending sentence is gone from it
+        -- since AGB-486 the (?) holds what the tool lists and the walk's status; the pending sentence is gone from it
         local tip = oneLine(P.hover("(?)") or "")
         P.expect(tip:find(spec.help), "the successful price walk updates the page", tip)
         P.expect(not tip:find(pending, 1, true), "the (?) stops promising to finish", tip)
@@ -1996,7 +1996,7 @@ return {
   {
     name = "goblinomics-profession-tool",
     title = "A skinner's knife stays in Keep; the same knife gets normal sell advice for a non-skinner",
-    covers = { "fal-311-profession-tools" },
+    covers = { "agb-311-profession-tools" },
     features = { "Goblinomics tools", "Selling" },
     boot = { pro = true },
     run = function(P)
@@ -2052,7 +2052,7 @@ return {
   {
     name = "goblinomics-de-info-line-and-helper",
     title = "Disenchant's bar at the smallest window and largest text: the toolbar has no info line and its (?) says the deals load, and the Disenchant helper button opens the helper",
-    covers = { "fal-378-info-line", "fal-378-de-helper-button" },
+    covers = { "agb-378-info-line", "agb-378-de-helper-button" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
@@ -2090,9 +2090,9 @@ return {
   },
 
   {
-    name = "fal-421-sniper-filters",
+    name = "agb-421-sniper-filters",
     title = "A player narrows Sniper > Deals with Min profit and Max price, and finds them after a reload",
-    covers = { "fal-421-sniper-filters", "fal-512-terms" },
+    covers = { "agb-421-sniper-filters", "agb-512-terms" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     phases = {

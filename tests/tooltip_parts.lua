@@ -1,4 +1,4 @@
--- Tests for FAL-510: the tooltip's sell-through ("Your postings: 7 of 9 sold"), "Dropped by", the other auction house's price
+-- Tests for AGB-510: the tooltip's sell-through ("Your postings: 7 of 9 sold"), "Dropped by", the other auction house's price
 -- and the Disenchant AH choice (settings.tooltip.deAH). Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T, IS, U, DD, H, M = A.Tooltip, A.ItemStats, A.Util, A.DEDeals, A.History, A.Market

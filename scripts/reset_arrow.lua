@@ -1,4 +1,4 @@
--- Draws Media/Reset.tga: the Settings page's "back to its default" arrow (FAL-605). A white ring open at the top
+-- Draws Media/Reset.tga: the Settings page's "back to its default" arrow (AGB-605). A white ring open at the top
 -- right with an arrowhead at its right end, turning anticlockwise; the UI tints it with the vertex colour, like
 -- Media/Cog.tga. 64 x 64, 32-bit, bottom-left origin, like the other Media/*.tga. playground/app.js draws the same shape.
 --
@@ -50,7 +50,7 @@ end
 
 local header = string.char(0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, SIZE % 256, math.floor(SIZE / 256), SIZE % 256,
   math.floor(SIZE / 256), 32, 8)
-local out = assert(io.open("ForeverAuctionatorLedger/Media/Reset.tga", "wb"))
+local out = assert(io.open("AuctionatorGoblin/Media/Reset.tga", "wb"))
 out:write(header, table.concat(px))
 out:close()
-print("wrote ForeverAuctionatorLedger/Media/Reset.tga")
+print("wrote AuctionatorGoblin/Media/Reset.tga")

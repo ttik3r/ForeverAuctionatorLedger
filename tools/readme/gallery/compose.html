@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FAL gallery picture</title>
+<title>AGB gallery picture</title>
 <!-- One 1920x1080 gallery picture: tools/readme/gallery.sh opens it as compose.html?slug=<slug>, waits for the title
      "ready" and screenshots it. Window pictures are the playground captures in ../.cache/gallery/; fonts and colours
      are the brand's. Plain sRGB: no p3, no HDR. -->
@@ -64,7 +64,7 @@ document.body.className = 'b';
 const slug = q.get('slug') || 'ledger';
 const CAP = '../.cache/gallery/';
 const logo = '../../../playground/media/goblinomics.png';
-const brand = `<div class="brand"><img src="${logo}"><span>Forever Auctionator Ledger</span></div>`;
+const brand = `<div class="brand"><img src="${logo}"><span>Auctionator Goblin</span></div>`;
 fetch('shots.json').then(r => r.json()).then(list => {
   const s = list.find(x => x.slug === slug);
   const pic = document.getElementById('pic');

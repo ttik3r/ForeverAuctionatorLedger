@@ -1,4 +1,4 @@
--- Tests for FAL-285 / FAL-71: the Farming tab's numbers (Ledger/Farming.lua). Loaded by tests/run.lua.
+-- Tests for AGB-285 / AGB-71: the Farming tab's numbers (Ledger/Farming.lua). Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local F = A.Farming
   local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
@@ -345,7 +345,7 @@ return function(A, eq, fresh, NOW)
     eq(mobs[1].kills, N + N / 2, "60k corpses with items and 30k coin-only corpses")
     eq(took < 1, true, "60k kills and 90k coins in under a second (took " .. string.format("%.3f", took) .. " s)")
   end
-  -- ## materials (FAL-441): trade goods by class and subclass, the Classic numbers or the client's Enum
+  -- ## materials (AGB-441): trade goods by class and subclass, the Classic numbers or the client's Enum
   do
     local kinds = { [5] = "cloth", [6] = "skin", [7] = "ore", [8] = "fish", [9] = "herb", [10] = "elemental" }
     for sub = 0, 16 do eq(F.MaterialKind(7, sub), kinds[sub], "Trade Goods subclass " .. sub) end
@@ -412,7 +412,7 @@ return function(A, eq, fresh, NOW)
     eq(asked[99], 3, "an item the client has no data for yet is asked again")
   end
 
-  -- ## Confidence (FAL-454): the weakest of history, volatility, demand and the market checks; trend on the rows
+  -- ## Confidence (AGB-454): the weakest of history, volatility, demand and the market checks; trend on the rows
   do
     local T, DM = A.Trust, A.DealMath
     local ok = { { check = "history", status = "ok", text = "h" }, { check = "pushed", status = "ok", text = "p" },
@@ -567,7 +567,7 @@ return function(A, eq, fresh, NOW)
     eq(W.GroupOf(s, 2), mine, "an item you moved stays in your group")
     local none = F.WatchThese(s, { row(1, "herb"), row(3, "ore") }, function(k) return name[k] end)
     eq(none.added, 0, "nothing new: nothing added"); eq(#none.groups, 0, "and no group named")
-    -- FAL-481: the groups it makes carry their kind and are found by it, whatever they are renamed to
+    -- AGB-481: the groups it makes carry their kind and are found by it, whatever they are renamed to
     eq(s.watchGroups[2].kind, "herb", "the Herbs group is marked as the herb kind"); eq(s.watchGroups[3].kind, "ore", "and Mining as ore")
     eq(W.FindKind(s, "herb"), herbs, "found by the kind")
     s.watchGroups[2].name = "Flowers"

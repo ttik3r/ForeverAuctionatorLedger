@@ -1,11 +1,11 @@
 {
-	"name": "fal",
+	"name": "agb",
 	"interface": {
-		"displayName": "Forever Auctionator Ledger"
+		"displayName": "Auctionator Goblin"
 	},
 	"plugins": [
 		{
-			"name": "fal-api",
+			"name": "agb-api",
 			"source": {
 				"source": "local",
 				"path": "./skills"

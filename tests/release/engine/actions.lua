@@ -7,14 +7,14 @@ local Actions = {}
 
 Actions.INPUTS = { "", "0", "1", "-5", "100", "99999999999", "1.5", "abc", "Linen", "Runecloth", "%s %d %%",
   "|cffff0000red|r", "[Linen Cloth]", "\195\188n\195\175c\195\184d\195\169 \230\188\162\229\173\151 \208\191\209\128\208\184",
-  string.rep("x", 260), "  spaces  ", "'; --", "\\", "/fal", "2589", "1g 50s", "-0" }
+  string.rep("x", 260), "  spaces  ", "'; --", "\\", "/agb", "2589", "1g 50s", "-0" }
 Actions.KEYS = { "Escape", "Enter", "Tab", "Backspace", "Up", "Down", "Escape" }
-Actions.SLASH = { "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help",
-  "/fal pro", "/fal pro on", "/fal pro off", "/fal panel", "/fal minimap", "/fal counts", "/fal prices", "/fal size",
-  "/fal new", "/fal other", "/fal log", "/fal cd", "/fal kept", "/fal group list", "/fal profile", "/fal setup",
-  "/fal bug", "/fal export", "/fal plan", "/fal sniper", "/fal ignore 2589", "/fal unignore 2589",
-  "/fal cost 2589 1000", "/fal levelup", "/fal phase", "/fal dump 3", "/fal nonsense", "/fal import",
-  "/fal ledger", "/fal goldmaking", "/fal options" }
+Actions.SLASH = { "/agb", "/agb stats", "/agb market", "/agb activity", "/agb bags", "/agb settings", "/agb help",
+  "/agb pro", "/agb pro on", "/agb pro off", "/agb panel", "/agb minimap", "/agb counts", "/agb prices", "/agb size",
+  "/agb new", "/agb other", "/agb log", "/agb cd", "/agb kept", "/agb group list", "/agb profile", "/agb setup",
+  "/agb bug", "/agb export", "/agb plan", "/agb sniper", "/agb ignore 2589", "/agb unignore 2589",
+  "/agb cost 2589 1000", "/agb levelup", "/agb phase", "/agb dump 3", "/agb nonsense", "/agb import",
+  "/agb ledger", "/agb goldmaking", "/agb options" }
 Actions.EVENTS = { { "BAG_UPDATE_DELAYED" }, { "PLAYER_MONEY" }, { "GET_ITEM_INFO_RECEIVED", 2589, true },
   { "UI_SCALE_CHANGED" }, { "DISPLAY_SIZE_CHANGED" }, { "ZONE_CHANGED_NEW_AREA" }, { "PLAYER_ENTERING_WORLD", false, true },
   { "AUCTION_HOUSE_SHOW" }, { "AUCTION_HOUSE_CLOSED" } }
@@ -44,7 +44,7 @@ function Actions.pick(P, rng)
   end
   if kind == "click" or kind == "right" then
     local c = control(function(f) return f._cname ~= "EditBox" end)
-    if not c then return { k = "slash", s = "/fal" } end
+    if not c then return { k = "slash", s = "/agb" } end
     local d = { k = "click", id = c.id, text = Ids.text(c.f), button = kind == "right" and "RightButton" or nil }
     local m = rng:float()
     if m < 0.06 then d.shift = true elseif m < 0.09 then d.ctrl = true elseif m < 0.11 then d.alt = true end

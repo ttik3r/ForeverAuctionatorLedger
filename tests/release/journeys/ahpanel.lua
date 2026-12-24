@@ -17,7 +17,7 @@ return {
   {
     name = "ahpanel-selling",
     title = "A player inspects the Ledger and Goblinomics panels, selects gear, and posts three at a unit price",
-    covers = { "fal-228-postitem-unit", "fal-526-ah-mode-tab", "fal-535-gob-tab-glow" },
+    covers = { "agb-228-postitem-unit", "agb-526-ah-mode-tab", "agb-535-gob-tab-glow" },
     features = { "Selling", "Goblinomics tools" },
     boot = { pro = false },
     run = function(P)
@@ -115,8 +115,8 @@ return {
       P.click(panel.CloseButton)
       P.expect(not panel:IsVisible(), "the panel X closes just the panel")
       P.expect(ah:IsVisible(), "the Auction House stayed open")
-      P.click("Ledger")
-      P.expect(panel:IsVisible(), "the Ledger tab brings the panel back")
+      P.click("AGB")
+      P.expect(panel:IsVisible(), "the AGB tab brings the panel back")
       P.ah(false)
       P.expect(not panel:IsVisible(), "closing the AH closes the panel")
       P.ah(true)
@@ -126,7 +126,7 @@ return {
   {
     name = "ahpanel-mode-switch",
     title = "A player enables the AH mode switch, overrides it by hand, then changes profile during a visit",
-    covers = { "fal-290-mode-split", "fal-314-ah-switch-followup" },
+    covers = { "agb-290-mode-split", "agb-314-ah-switch-followup" },
     features = { "Goblinomics tools", "Selling", "Setup, profiles and settings" },
     boot = { pro = false },
     run = function(P)
@@ -158,7 +158,7 @@ return {
       P.eq(P.pro(), true, "the player explicitly turns Goblinomics back on")
       P.ah(false)
       P.eq(P.pro(), true, "the explicit choice wins when the AH closes")
-      P.slash("/fal")
+      P.slash("/agb")
       P.mode(false)
 
       P.step("switch profile on a visit that automatically switched mode")
@@ -212,7 +212,7 @@ return {
       P.mode(true)
       local pg = dataPage("export")
       action(pg, "Export string...")
-      local box = FALExportFrame
+      local box = AGBExportFrame
       P.expect(box and box:IsShown(), "the export opens a copyable window")
       local text = box and box.edit:GetText() or ""
       P.expect(#text > 0, "the export box holds the save")
@@ -222,21 +222,21 @@ return {
       startVisit()
       pg = dataPage("danger")
       action(pg, "Reset settings...")
-      local d = FALResetDialog
+      local d = AGBResetDialog
       if P.expect(d and d:IsShown(), "Reset settings asks first") then
         P.click(d.go)
         P.eq(P.pro(), true, "Reset settings keeps Goblinomics mode")
         P.ah(false)
         P.eq(P.pro(), true, "closing the AH after a reset does not flip back to Ledger")
       end
-      local toast = FALResetToast
+      local toast = AGBResetToast
       if toast and toast:IsShown() then P.click(toast.ok) end
 
       P.step("import a save during a visit that automatically switched mode")
       startVisit()
       pg = dataPage("import")
       action(pg, "Import string...")
-      local dlg = FALDataImportFrame
+      local dlg = AGBDataImportFrame
       if P.expect(dlg and dlg:IsShown(), "Import string opens the paste dialog") then
         P.press("paste into the import box", dlg.edit.SetText, dlg.edit, text)
         P.click(dlg.replace)

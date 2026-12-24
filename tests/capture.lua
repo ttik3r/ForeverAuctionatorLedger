@@ -118,7 +118,7 @@ return function(A, eq, fresh, NOW)
   eq(cc.cancelFee, nil, "repost after a cancel: its deposit is not a fee")
   money = 99010; A.Posting.OnMoney()
   eq(cc.cancelFee, 150, "repost after a cancel: the fee after it still counts")
-  -- FAL-305: the money of a purchase made after a cancel is not its fee
+  -- AGB-305: the money of a purchase made after a cancel is not its fee
   local cd = A.Posting.Add({ itemID = 16, link = "|Hitem:16::|h[Fern]|h", qty = 2, unit = 500, duration = 1 })
   cd.state, cd.auctionID = "open", 904
   A.DB.Get().pendingPurchase = {}
@@ -135,7 +135,7 @@ return function(A, eq, fresh, NOW)
   A.Posting.OnCancel(904)
   money = 99350; A.Posting.OnMoney()
   eq(cd.cancelFee, 50, "a real fee after the purchase still counts")
-  -- FAL-380: the cancel mail closes the auction the player cancelled, not the oldest posting of the same stack, and
+  -- AGB-380: the cancel mail closes the auction the player cancelled, not the oldest posting of the same stack, and
   -- its record carries that auction's fee
   time = function() return NOW + 1200 end
   local older = A.Posting.Add({ itemID = 17, link = "|Hitem:17::|h[Moss]|h", qty = 5, unit = 300, duration = 1 })
@@ -186,22 +186,22 @@ return function(A, eq, fresh, NOW)
                  { kind = "cancelled", fee = 25, t = 1005 },
                  { kind = "cancelled", fee = 700, t = 5105, postingId = 12 },
                  { kind = "cancelled", fee = 600, t = 5105 } } }
-  AHLEDGER_DB = mdb
+  AGB_DB = mdb
   A.DB.Init()
-  eq(AHLEDGER_DB.failures[1].fee, nil, "migration: fee equal to a purchase beside it is cleared")
-  eq(AHLEDGER_DB.postings[7].cancelFee, nil, "migration: and the posting's copy")
-  eq(AHLEDGER_DB.failures[2].fee, 4000, "migration: the same sum far from a purchase stays")
-  eq(AHLEDGER_DB.postings[8].cancelFee, 4000, "migration: and its posting")
-  eq(AHLEDGER_DB.failures[3].fee, 25, "migration: a fee next to a cheaper purchase stays")
-  eq(AHLEDGER_DB.postings[9].cancelFee, 25, "migration: and its posting")
-  eq(AHLEDGER_DB.failures[4].fee, nil, "migration: a fee that is the sum of two price tiers is cleared")
-  eq(AHLEDGER_DB.postings[10].cancelFee, nil, "migration: and its posting")
-  eq(AHLEDGER_DB.failures[5].fee, 600, "migration: a sum over two characters' purchases is no match")
-  eq(AHLEDGER_DB.failures[6].fee, 350, "migration: a fee between two partial sums stays")
-  eq(AHLEDGER_DB.failures[7].fee, 25, "migration: another fee stays")
-  eq(AHLEDGER_DB.failures[8].fee, nil, "migration: a run that starts after an earlier purchase, read out of order, is cleared")
-  eq(AHLEDGER_DB.postings[12].cancelFee, nil, "migration: and its posting")
-  eq(AHLEDGER_DB.failures[9].fee, 600, "migration: a sum that skips a purchase (200 + 400) is no run")
+  eq(AGB_DB.failures[1].fee, nil, "migration: fee equal to a purchase beside it is cleared")
+  eq(AGB_DB.postings[7].cancelFee, nil, "migration: and the posting's copy")
+  eq(AGB_DB.failures[2].fee, 4000, "migration: the same sum far from a purchase stays")
+  eq(AGB_DB.postings[8].cancelFee, 4000, "migration: and its posting")
+  eq(AGB_DB.failures[3].fee, 25, "migration: a fee next to a cheaper purchase stays")
+  eq(AGB_DB.postings[9].cancelFee, 25, "migration: and its posting")
+  eq(AGB_DB.failures[4].fee, nil, "migration: a fee that is the sum of two price tiers is cleared")
+  eq(AGB_DB.postings[10].cancelFee, nil, "migration: and its posting")
+  eq(AGB_DB.failures[5].fee, 600, "migration: a sum over two characters' purchases is no match")
+  eq(AGB_DB.failures[6].fee, 350, "migration: a fee between two partial sums stays")
+  eq(AGB_DB.failures[7].fee, 25, "migration: another fee stays")
+  eq(AGB_DB.failures[8].fee, nil, "migration: a run that starts after an earlier purchase, read out of order, is cleared")
+  eq(AGB_DB.postings[12].cancelFee, nil, "migration: and its posting")
+  eq(AGB_DB.failures[9].fee, 600, "migration: a sum that skips a purchase (200 + 400) is no run")
   time = realTime
   GetMoney = nil
 

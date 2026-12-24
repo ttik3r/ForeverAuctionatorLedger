@@ -1,4 +1,4 @@
--- Tests for the deal chime's taskbar flash and the fade while moving (FAL-296). Fake frames and clients; loaded by
+-- Tests for the deal chime's taskbar flash and the fade while moving (AGB-296). Fake frames and clients; loaded by
 -- tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local WF, C = A.UI.WindowFade, A.Chime

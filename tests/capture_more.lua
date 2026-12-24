@@ -153,7 +153,7 @@ return function(A, eq, fresh, NOW)
   eq(#db.loot, 2, "chat fallback waits")
   clock = 2004
   A.CaptureRec.tracker:Flush(clock) -- what the timer does
-  do -- FAL-377: only loot the player's chat line confirms gets a card; a card error never loses the batch's other loot
+  do -- AGB-377: only loot the player's chat line confirms gets a card; a card error never loses the batch's other loot
     local realOnLoot, realTimer, carded, timers = A.Alerts.OnLoot, C_Timer, {}, {}
     A.Alerts.OnLoot = function(rec) carded[#carded + 1] = rec.itemID end
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
@@ -178,7 +178,7 @@ return function(A, eq, fresh, NOW)
     eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "OnLoot", "the card error is logged")
     A.Alerts.OnLoot, C_Timer = realOnLoot, realTimer
   end
-  do -- FAL-553: in a group the window also clears slots another player won: only the player's own line records them
+  do -- AGB-553: in a group the window also clears slots another player won: only the player's own line records them
     local realOnLoot, realTimer, carded, timers = A.Alerts.OnLoot, C_Timer, {}, {}
     A.Alerts.OnLoot = function(rec) carded[#carded + 1] = rec.itemID end
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
@@ -313,7 +313,7 @@ return function(A, eq, fresh, NOW)
     slotsData[3] = nil
     A.Events.Dispatch("LOOT_CLOSED")
   end
-  do -- FAL-506: a loot window of a kill or a gather remembers where the player stood, for its place
+  do -- AGB-506: a loot window of a kill or a gather remembers where the player stood, for its place
     local saved = { GetRealZoneText, GetSubZoneText, C_Map, IsInInstance, issecretvalue, GetItemInfoInstant }
     local P = A.PlacePoints
     local mapID, pos = 1429, { 0.42, 0.65 }
@@ -469,7 +469,7 @@ return function(A, eq, fresh, NOW)
   eq(live.played, nil, "played: an unrequested reply is not stored")
   A.Events.Dispatch("PLAYER_LOGOUT")
   eq(live.stop, NOW, "logout stops the session")
-  -- only the reply to our own request is stored (FAL-309)
+  -- only the reply to our own request is stored (AGB-309)
   local timers, asked, realAfter, realReq = {}, 0, C_Timer, RequestTimePlayed
   C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
   function RequestTimePlayed() asked = asked + 1 end
@@ -616,7 +616,7 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("OWNED_AUCTIONS_UPDATED") -- missing API: no error
 
   -- ## Saved data: new lists are filled in, repaired and kept
-  AHLEDGER_DB = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, settings = {} }
+  AGB_DB = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, settings = {} }
   A.DB.Init()
   db = A.DB.Get()
   eq(type(db.loot) == "table" and type(db.sessions) == "table" and type(db.crafts) == "table" and type(db.owned) == "table", true, "old data gets the new lists")
@@ -631,7 +631,7 @@ return function(A, eq, fresh, NOW)
   eq(db.owned["Aldric-Stonehand"], nil, "bad owned key merged"); eq(#db.owned["Aldric Stonehand-Normal-Alliance"].list, 1, "newer owned snapshot kept")
   eq(db.classes["Aldric-Stonehand"], nil, "bad classes key merged")
   eq(db.classes["Aldric Stonehand-Normal-Alliance"], "MAGE", "the class moves to the repaired name")
-  -- what each character can offer as a service (FAL-523) follows the character's key, and survives an erase or import
+  -- what each character can offer as a service (AGB-523) follows the character's key, and survives an erase or import
   db.serviceSpells = { ["Aldric-Stonehand"] = { [10140] = true }, ["Aldric Stonehand-Normal-Alliance"] = { [11416] = true } }
   db.lockpicking = { ["Aldric-Stonehand"] = 140, ["Aldric Stonehand-Normal-Alliance"] = 90 }
   A.DB.RepairKeys(db)
@@ -690,7 +690,7 @@ return function(A, eq, fresh, NOW)
   TR:Declare(O.TrainerSource("Journeyman Riding"), 40000, 1)
   eq(TR:Money(-40000, 2)[1].source, "Riding", "trainer record source is Riding")
 
-  -- ## FAL-289: gather kind, loot zone and GUID, trade service tag
+  -- ## AGB-289: gather kind, loot zone and GUID, trade service tag
   do
     -- GatherKind: first match wins (fishing, cast, container, item class)
     eq(L.GatherKind({ fishing = true, cast = "skin", source = "container" }), "fish", "fishing beats a cast")
@@ -877,7 +877,7 @@ return function(A, eq, fresh, NOW)
     local flushed = A.CaptureRec.tracker:Flush(clock) -- what the timer does
     eq(#flushed, 1, "chat-only loot flushed"); eq(flushed[1].zone, "Duskwood", "chat fallback zone read at record time")
     eq(flushed[1].subzone, "Darkshire", "chat fallback subzone"); eq(flushed[1].guid, nil, "chat fallback has no guid")
-    -- FAL-71: the mob's level when the loot's corpse is the dead target, and whether the loot is in an instance
+    -- AGB-71: the mob's level when the loot's corpse is the dead target, and whether the loot is in an instance
     local saved2 = { UnitExists, UnitIsDead, UnitName, UnitGUID, UnitLevel, IsInInstance }
     local tgt, inInst = { guid = "Creature-0-1-2-3-4-5", level = 31 }, false
     UnitExists = function() return true end

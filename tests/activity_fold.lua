@@ -1,4 +1,4 @@
--- Tests for FAL-425: runs of one character's looting, group shares, unexplained gold, vendor sales, trainers and
+-- Tests for AGB-425: runs of one character's looting, group shares, unexplained gold, vendor sales, trainers and
 -- repairs fold into one row in the Activity Other list and the Recent activity list (Other.Fold, Other.Recent); the
 -- records, totals, exports and the selection sum stay one per record. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)

@@ -51,7 +51,7 @@ return {
   {
     name = "ledger-range-summary",
     title = "A player reads all-gold totals, switches ranges and follows links out of Ledger",
-    covers = { "fal-259-lazy-pages", "fal-315-bars-legend", "fal-257-realm-filter" },
+    covers = { "agb-259-lazy-pages", "agb-315-bars-legend", "agb-257-realm-filter" },
     features = { "How it works", "What gets counted" },
     boot = { pro = false },
     run = function(P)
@@ -129,7 +129,7 @@ return {
   {
     name = "ledger-live-refresh",
     title = "A player sees the final gold from a burst of rewards without constant window or chart redraws",
-    covers = { "fal-254-window-refresh", "fal-257-chart-redraw" },
+    covers = { "agb-254-window-refresh", "agb-257-chart-redraw" },
     features = { "What gets counted" },
     boot = { pro = false },
     run = function(P)
@@ -184,7 +184,7 @@ return {
   {
     name = "ledger-restricted-gold",
     title = "A player checks that a restricted loot window and a loading-screen balance do not inflate Other gold",
-    covers = { "fal-288-other-restricted" },
+    covers = { "agb-288-other-restricted" },
     features = { "What gets counted", "Activity" },
     boot = { pro = false },
     run = function(P)
@@ -234,7 +234,7 @@ return {
   {
     name = "ledger-legacy-restricted",
     title = "After upgrading, a player sees only the real gold left by an old loading-screen pair",
-    covers = { "fal-288-other-restricted" },
+    covers = { "agb-288-other-restricted" },
     features = { "What gets counted", "Activity" },
     boot = { pro = false },
     phases = {
@@ -276,7 +276,7 @@ return {
   {
     name = "ledger-recent-tip",
     title = "A player hovers a Recent activity row on the Ledger, reads its tooltip, and clicks it into Activity",
-    covers = { "fal-335-recent-tip" },
+    covers = { "agb-335-recent-tip" },
     features = { "Activity", "How it works" },
     boot = { pro = false },
     run = function(P)

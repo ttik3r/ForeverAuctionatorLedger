@@ -65,8 +65,8 @@ return function(A, eq, fresh, NOW)
   local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
   eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
   eq(added[1], " ", "a blank line above the block")
-  eq(added[2]:find("Ledger", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
-    "header is only Ledger and the verdict word")
+  eq(added[2]:find("AGB", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
+    "header is only AGB and the verdict word")
   eq(added[3]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
   eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), true, "line: shown without Shift (Always)")
@@ -77,7 +77,7 @@ return function(A, eq, fresh, NOW)
   eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
-  -- FAL-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
+  -- AGB-592: disenchant beat the vendor and the AH was held back: the runner-up row, then the held AH row under it
   cfg.lines.verdict = "always"
   local SH = { verdict = { best = "de", runner = "vendor", runnerNet = 100, margin = 400, ahHeld = { net = 900, gain = 800, why = "junk" } },
     soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
@@ -95,18 +95,18 @@ return function(A, eq, fresh, NOW)
   vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
   eq(#vr == 1 and vr[1].right:find("margin", 1, true) ~= nil, true, "a held AH alone fills the right column")
   cfg.verdictAt, cfg.lines.verdict = "header", "off"
-  -- FAL-682: a block of the hint alone keeps the one Ledger header, topic headers on or off
+  -- AGB-682: a block of the hint alone keeps the one AGB header, topic headers on or off
   for _, on in ipairs({ true, false }) do
     cfg.groupHeads = on
     local only = {}
     T.AddBlock({ AddLine = function(_, l) only[#only + 1] = l end, AddDoubleLine = function(_, l, r) only[#only + 1] = l .. "|" .. r end },
       S, nil, cfg, false, NOW)
     eq(#only == 3 and only[2] == T.HeadText(nil) .. "|" and only[3]:find("Hold Shift", 1, true) == 1, true,
-      "the hint alone under Ledger (groupHeads " .. tostring(on) .. "): " .. table.concat(only, " / "))
+      "the hint alone under AGB (groupHeads " .. tostring(on) .. "): " .. table.concat(only, " / "))
   end
   cfg.groupHeads = true
 
-  -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
+  -- ## Vendor price wrapper: the client's sellPrice only (AGB-345)
   local H = A.History
   eq(H.VendorPrice(100, nil), nil, "no source, no price")
   local saveA, saveGI = Auctionator, GetItemInfo
@@ -201,12 +201,12 @@ return function(A, eq, fresh, NOW)
       tt:AddLine("Other addon")
     end
     set()
-    eq(find("Ledger"), nil, "the block waits for the next frame")
+    eq(find("AGB"), nil, "the block waits for the next frame")
     eq(find("Last sold") ~= nil and find("Last sold") < find("Other addon"), true,
       "last sold stays in the post call, above the other addon's line (Auctionator did not add it)")
     shows = 0
     scripts.OnUpdate(tt)
-    local at = find("Ledger")
+    local at = find("AGB")
     eq(at and at > find("Other addon") and texts[at - 1] == " ", true,
       "other lines, then a blank line and the block: " .. table.concat(texts, "\n"))
     eq(shows > 0, true, "the tooltip is resized after the deferred block")
@@ -222,13 +222,13 @@ return function(A, eq, fresh, NOW)
     set()
     tt.GetItem = function() return "Bar", "|cffffffff|Hitem:200::::::::70:::::|h[Bar]|h|r" end
     scripts.OnUpdate(tt)
-    eq(find("Ledger"), nil, "the tooltip shows another item by then: no block")
+    eq(find("AGB"), nil, "the tooltip shows another item by then: no block")
     tt.GetItem = FOO
     local plain = {}
     local tt2 = { GetItem = FOO, Show = function() end, AddLine = function(_, l) plain[#plain + 1] = l end,
       AddDoubleLine = function(_, l, r) plain[#plain + 1] = l .. "|" .. r end }
     post(tt2, { id = 100 })
-    eq(table.concat(plain, "\n"):find("Ledger", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
+    eq(table.concat(plain, "\n"):find("AGB", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
 
     -- An owner that re-sets the tooltip every frame after the tooltip's own OnUpdate (the profession window's
     -- crafted item icon): the deferred block would be wiped before it is drawn, so that item gets it at once.
@@ -241,7 +241,7 @@ return function(A, eq, fresh, NOW)
       post(tt, { id = id })
       tt:AddLine("Other addon")
     end
-    local function blocks() local c = 0; for _, l in ipairs(texts) do if l:find("Ledger", 1, true) then c = c + 1 end end; return c end
+    local function blocks() local c = 0; for _, l in ipairs(texts) do if l:find("AGB", 1, true) then c = c + 1 end end; return c end
     if scripts.OnHide then scripts.OnHide(tt) end
     fill(100) -- OnEnter
     for f = 2, 4 do
@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
     frame = 10; fill(100)
     frame = 11; scripts.OnUpdate(tt)
     frame = 20; fill(100); scripts.OnUpdate(tt) -- a bag's timed refresh: re-set inside the tooltip's own OnUpdate
-    eq(blocks() == 1 and find("Ledger") > find("Other addon"), true,
+    eq(blocks() == 1 and find("AGB") > find("Other addon"), true,
       "timed refresh keeps the block last: " .. table.concat(texts, "\n"))
     GetTime = saveGT
   end
@@ -297,7 +297,7 @@ return function(A, eq, fresh, NOW)
   eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
   eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
   C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
-  -- ## FAL-493: saved line modes move to the new defaults unless the player changed them, once
+  -- ## AGB-493: saved line modes move to the new defaults unless the player changed them, once
   do
     local old = { runnerUp = "shift", trendVol = "shift", rate = "always", market = "always", exact = "always", sparks = "shift",
       sold = "shift", failed = "shift", bought = "shift", paid = "shift", flips = "shift", postHint = "shift", owned = "shift",
@@ -314,7 +314,7 @@ return function(A, eq, fresh, NOW)
     local l = migrated()
     local added = { sellThrough = true, droppedBy = true, otherAH = true, mobWorth = true, mobMore = true, mobSkin = true,
       node = true, trend7d = true, trend30d = true, auctionMaster = true } -- new lines: T.Config fills them, the migration does not
-    -- v1 then v2 (FAL-537) in one run: every line the player never touched ends on today's default
+    -- v1 then v2 (AGB-537) in one run: every line the player never touched ends on today's default
     for _, line in ipairs(T.LINES) do
       if added[line.key] then eq(l[line.key], nil, "the migration leaves the new line " .. line.key .. " to T.Config")
       else eq(l[line.key], line.def, "an untouched save takes the current default of " .. line.key) end
@@ -325,7 +325,7 @@ return function(A, eq, fresh, NOW)
     l = migrated(function(x) x.rate = "ctrl" end)
     eq(l.rate .. l.rateSpeed .. l.rateStop, "altaltalt", "rate ctrl: its parts follow it, and Ctrl lines wait for Alt")
     l = migrated(function(x) x.disenchant = "off"; x.exact = "always"; x.ahLowest = "always" end)
-    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, nil, "the removed exact line is dropped (FAL-539)")
+    eq(l.disenchant, "off", "a changed line stays"); eq(l.exact, nil, "the removed exact line is dropped (AGB-539)")
     eq(l.marketLowest, "always", "AH lowest the player changed moves onto marketLowest")
     local l2, s = migrated(function(x) x.market = "off" end)
     s.tooltip.lines.market = "always"; A.DB.MigrateSettings(s)
@@ -346,7 +346,7 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(bare)
     eq(bare.tooltip.lines, nil, "a save with no saved modes gets none (the defaults fill in)")
   end
-  -- ## FAL-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
+  -- ## AGB-590: the Herbs and Mining node lines merge into one node line, on every run whatever the mark
   do
     local function merged(herb, ore, order)
       local s = { tooltip = { linesV = A.DB.TOOLTIP_LINES_V, lines = { nodeHerb = herb, nodeOre = ore }, order = order } }
@@ -367,7 +367,7 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(t)
     eq(t.tooltip.lines.node, "off", "a node line already saved stays")
   end
-  -- ## FAL-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
+  -- ## AGB-537: a 0.1.5 save (linesV 1, every line written by T.Config) moves to the minimal defaults, its own choices stay
   do
     local function v1Save(edit)
       local s = { tooltip = { linesV = 1, lastTrades = true, lines = {} } }
@@ -395,12 +395,12 @@ return function(A, eq, fresh, NOW)
     A.DB.MigrateSettings(s)
     eq(t.lines.rate, "always", "the update runs once: a choice made after it stays"); eq(t.lastTrades, true, "and Last sold turned back on stays")
   end
-  -- ## FAL-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
+  -- ## AGB-592: a save with Trader or Full applied before Convert first went On there (convert still Shift) takes On
   do
     local function v2Save(preset, edit)
       local t = { linesV = 2, lines = {} }
       T.ApplyPreset(t, preset)
-      t.lines.convert = "shift" -- the preset's Convert first before FAL-591
+      t.lines.convert = "shift" -- the preset's Convert first before AGB-591
       if edit then edit(t) end
       local s = { tooltip = t }
       A.DB.MigrateSettings(s)
@@ -421,7 +421,7 @@ return function(A, eq, fresh, NOW)
     eq(t.lines.convert, "shift", "the update runs once")
   end
 
-  -- ## FAL-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows
+  -- ## AGB-493: no block on the equipped comparison; list rows follow settings.tooltip.listRows
   do
     local saveTDP, saveEnum, saveShift = TooltipDataProcessor, Enum, IsShiftKeyDown
     local postCalls = {}
@@ -438,7 +438,7 @@ return function(A, eq, fresh, NOW)
         GetItem = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end,
         AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, texts
     end
-    local function ledger(texts) return table.concat(texts, "\n"):find("Ledger", 1, true) ~= nil end
+    local function ledger(texts) return table.concat(texts, "\n"):find("AGB", 1, true) ~= nil end
     local t1, x1 = tip("GameTooltip"); post(t1, { id = 100 })
     eq(ledger(x1), true, "the item tooltip gets the block")
     for _, name in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2" }) do

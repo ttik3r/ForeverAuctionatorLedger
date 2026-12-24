@@ -1,4 +1,4 @@
--- Tests for the sold, won and undercut cards (Recorder/Alerts.lua, FAL-297): the AH notification event in, the cards
+-- Tests for the sold, won and undercut cards (Recorder/Alerts.lua, AGB-297): the AH notification event in, the cards
 -- and sounds out. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local AL, U = A.Alerts, A.Util
@@ -218,7 +218,7 @@ return function(A, eq, fresh, NOW)
   AL.OnScanComplete(scanOf(data))
   eq(#cards, 2, "scan: the next scan at that price shows nothing")
 
-  -- ## Valuable drop (FAL-377): a loot record worth DropMin or more (qty x the AH value after the cut, else vendor)
+  -- ## Valuable drop (AGB-377): a loot record worth DropMin or more (qty x the AH value after the cut, else vendor)
   local M, H = A.Market, A.History
   local realHeld, realVendor = M.HeldValue, H.VendorPrice
   local held = { ["4306"] = 2000, ["7910"] = 150000 }

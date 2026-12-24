@@ -1,4 +1,4 @@
--- FAL-540: each random-suffix version of gear is an item of its own in our trade records too. Covers the version a
+-- AGB-540: each random-suffix version of gear is an item of its own in our trade records too. Covers the version a
 -- record keeps (Versions.Of / Stamp through DB.Stamp, History.SuffixKey by name), the pass that fills old records
 -- (Versions.Pass in frame slices, the "versions" migration step, manual costs moved to each version), units listed per
 -- version, the sell curve and sell chance of a version, and posting matching that never pairs two versions.
@@ -13,7 +13,7 @@ return function(A, eq, fresh, NOW)
   local GR_OWL, GR_BEAR = "gr:7455:4", "gr:7455:12"
 
   local live = A.History
-  dofile("ForeverAuctionatorLedger/Source/Integration/AuctionatorHistory.lua")
+  dofile("AuctionatorGoblin/Source/Integration/AuctionatorHistory.lua")
   local H = A.History
   local saveA, saveCItem, saveTimer = Auctionator, C_Item, C_Timer
   local loaded = {} -- the item names the client has loaded

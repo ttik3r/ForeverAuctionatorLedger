@@ -119,11 +119,11 @@ local function namesFromData(PG)
       else walk(v) end
     end
   end
-  walk(AHLEDGER_DB)
+  walk(AGB_DB)
   -- cached recipes name their product (Crafting.Rows shows rec.n when no item info has it)
-  local A = rawget(_G, "FAL")
-  if A and A.Crafting and A.Crafting.AllRecipes and AHLEDGER_DB then
-    for _, rec in pairs(A.Crafting.AllRecipes(AHLEDGER_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
+  local A = rawget(_G, "AGB")
+  if A and A.Crafting and A.Crafting.AllRecipes and AGB_DB then
+    for _, rec in pairs(A.Crafting.AllRecipes(AGB_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
   end
   -- the mobs of the Classic drop data: Farming's Dropped by rows name them whole in their tooltip
   local DS = A and A.DropSources
@@ -132,7 +132,7 @@ local function namesFromData(PG)
   return names
 end
 -- The names a row may abbreviate because its tooltip names them: the items of the data and the saves, the characters
--- and other names in AHLEDGER_DB, cached recipes' products, the Classic drop data's mobs. The release engine reads the
+-- and other names in AGB_DB, cached recipes' products, the Classic drop data's mobs. The release engine reads the
 -- same (tests/release/engine/checks.lua).
 Scan.names = namesFromData
 

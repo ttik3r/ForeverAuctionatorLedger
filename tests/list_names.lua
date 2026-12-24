@@ -1,16 +1,16 @@
--- Tests for Ledger/ListNames.lua (FAL-536): the names of the Auctionator lists the Ledger writes, and the one-time move
--- of a player's lists from the old names ("Ledger Plan", ...) to the "(FAL) ..." ones, and the one-time deletion of the lists of removed features. Loaded by tests/run.lua.
+-- Tests for Ledger/ListNames.lua (AGB-536): the names of the Auctionator lists the Ledger writes, and the one-time move
+-- of a player's lists from the old names ("Ledger Plan", ...) to the "(AGB) ..." ones, and the one-time deletion of the lists of removed features. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local N, H = A.ListNames, A.History
   local function lower(s) return s:lower() end
 
   -- every name sorts before a list starting with a letter or digit, whether Auctionator compares case or not
   for _, r in ipairs(N.RENAMES) do
-    eq(r[2]:sub(1, 6), "(FAL) ", "new name starts with the prefix: " .. r[2])
+    eq(r[2]:sub(1, 6), "(AGB) ", "new name starts with the prefix: " .. r[2])
     eq(lower(r[2]) < "0" and r[2] < "0", true, "sorts before every digit and letter: " .. r[2])
     eq(N.IsOurs(r[2]), true, "is ours: " .. r[2]); eq(N.IsOurs(r[1]), false, "the old name is not: " .. r[1])
   end
-  eq(N.SEARCH, "(FAL) Search", "the search list's name"); eq(N.IsOurs(N.PANEL), true, "the AH panel list is ours")
+  eq(N.SEARCH, "(AGB) Search", "the search list's name"); eq(N.IsOurs(N.PANEL), true, "the AH panel list is ours")
 
   local lists, order, deleted = {}, {}, {}
   local function put(n, items) if not lists[n] then order[#order + 1] = n end; lists[n] = items end
@@ -40,26 +40,45 @@ return function(A, eq, fresh, NOW)
   setup()
   put("Ledger Plan", { "Linen", "By hand" })
   put("Ledger Vendor", { "Cloth" })
-  put("(FAL) Vendor", { "Already" })
+  put("(AGB) Vendor", { "Already" })
   put("Mine", { "Keep me" })
   put("Ledger", { "A list of the player's own" })
   eq(N.Migrate(), true, "migrated")
-  eq(lists["Ledger Plan"], nil, "the old list is gone"); eq(table.concat(lists["(FAL) Plan"] or {}, ","), "Linen,By hand", "all its entries on the new one")
-  eq(table.concat(lists["(FAL) Vendor"] or {}, ","), "Already,Cloth", "a new list that exists is merged, not replaced")
+  eq(lists["Ledger Plan"], nil, "the old list is gone"); eq(table.concat(lists["(AGB) Plan"] or {}, ","), "Linen,By hand", "all its entries on the new one")
+  eq(table.concat(lists["(AGB) Vendor"] or {}, ","), "Already,Cloth", "a new list that exists is merged, not replaced")
   eq(table.concat(lists["Mine"] or {}, ","), "Keep me", "a list of the player's own is not touched")
   eq(table.concat(lists["Ledger"] or {}, ","), "A list of the player's own", "so is one called just Ledger: the Ledger left no mark of making it")
-  eq(A.DB.Get().listsRenamed, true, "marked done"); eq(#printed, 0, "nothing said")
+  eq(A.DB.Get().listsRenamed and A.DB.Get().listsToAGB, true, "marked done"); eq(#printed, 0, "nothing said")
   local before = #deleted
   put("Ledger Sniper", { "Late" })
   N.Migrate()
   eq(lists["Ledger Sniper"] ~= nil and #deleted == before, true, "once per save: a later old-named list is left alone")
+
+  -- ## a save that did the "Ledger ..." move before the rename to AGB (listsRenamed set) still gets its "(FAL)" lists moved, once -- rename-agb: keep
+  setup()
+  A.DB.Get().listsRenamed = true
+  put("(FAL) Plan", { "Linen", "By hand" }) -- rename-agb: keep
+  put("(FAL) AH panel", { "Wool" }); put("(FAL) Vendor to AH", { "Silk" }) -- rename-agb: keep
+  put("Ledger Sniper", { "Late" })
+  eq(N.Migrate(), true, "the (FAL) lists moved") -- rename-agb: keep
+  eq(table.concat(lists["(AGB) Plan"] or {}, ","), "Linen,By hand", "with every entry")
+  eq(lists["(AGB) AH panel"] ~= nil and lists["(AGB) Vendor to AH"] ~= nil, true, "the AH panel and Vendor to AH lists too")
+  eq(lists["(FAL) Plan"] == nil and lists["(FAL) AH panel"] == nil and lists["(FAL) Vendor to AH"] == nil, true, "the old ones are gone") -- rename-agb: keep
+  eq(lists["Ledger Sniper"] ~= nil, true, "the earlier move is not run again")
+  eq(A.DB.Get().listsToAGB, true, "marked done")
+  A.DB.ApplyData({ version = A.DB.VERSION })
+  eq(A.DB.Get().listsToAGB, true, "an import keeps the mark")
+  A.DB.EraseRecords()
+  eq(A.DB.Get().listsToAGB, true, "so does erasing the records")
+  put("(FAL) Plan", { "Late" }); N.Migrate() -- rename-agb: keep
+  eq(lists["(FAL) Plan"] ~= nil, true, "once per save") -- rename-agb: keep
 
   -- ## the AH open: nothing is touched and it is tried again; a failed delete leaves the old list and tells once
   setup()
   put("Ledger Plan", { "Linen" })
   local realShown = AuctionHouseFrame
   AuctionHouseFrame = { IsShown = function() return true end }
-  eq(N.Migrate(), false, "AH open: waits"); eq(lists["Ledger Plan"] ~= nil and lists["(FAL) Plan"] == nil, true, "nothing changed")
+  eq(N.Migrate(), false, "AH open: waits"); eq(lists["Ledger Plan"] ~= nil and lists["(AGB) Plan"] == nil, true, "nothing changed")
   eq(#printed, 0, "waiting is not said"); eq(A.DB.Get().listsRenamed, nil, "not marked")
   AuctionHouseFrame = realShown
   local api = newAPI()
@@ -89,43 +108,43 @@ return function(A, eq, fresh, NOW)
   InCombatLockdown = function() return true end
   N.Migrate()
   InCombatLockdown = realCombat
-  eq(lists["Ledger Plan"] ~= nil and lists["(FAL) Plan"] == nil, true, "in combat the lists are left as they are")
+  eq(lists["Ledger Plan"] ~= nil and lists["(AGB) Plan"] == nil, true, "in combat the lists are left as they are")
 
-  -- ## the lists of a removed feature (Targets, FAL-621) are deleted once per save, quietly; the AH open holds them back
+  -- ## the lists of a removed feature (Targets, AGB-621) are deleted once per save, quietly; the AH open holds them back
   setup()
   N.toldGone = false
-  put("(FAL) Targets", { "Linen" }); put("AHLedger Crafts", { "Iron" }); put("Mine", { "Keep me" })
+  put("(AGB) Targets", { "Linen" }); put("AHLedger Crafts", { "Iron" }); put("Mine", { "Keep me" })
   AuctionHouseFrame = { IsShown = function() return true end }
   eq(N.DropGone(), false, "removed lists, AH open: waits")
-  eq(lists["(FAL) Targets"] ~= nil and A.DB.Get().listsDropped == nil, true, "nothing deleted, not marked")
+  eq(lists["(AGB) Targets"] ~= nil and A.DB.Get().listsDropped == nil, true, "nothing deleted, not marked")
   AuctionHouseFrame = realShown
   eq(N.DropGone(), true, "AH closed: done")
-  eq(lists["(FAL) Targets"] == nil and lists["AHLedger Crafts"] == nil, true, "the Targets lists are gone")
+  eq(lists["(AGB) Targets"] == nil and lists["AHLedger Crafts"] == nil, true, "the Targets lists are gone")
   eq(table.concat(lists["Mine"] or {}, ","), "Keep me", "a list of the player's own stays")
   eq(#printed, 0, "nothing said"); eq(A.DB.Get().listsDropped, true, "marked done")
-  put("(FAL) Targets", { "Late" }); N.DropGone()
-  eq(lists["(FAL) Targets"] ~= nil, true, "once per save: a later list of that name is left alone")
+  put("(AGB) Targets", { "Late" }); N.DropGone()
+  eq(lists["(AGB) Targets"] ~= nil, true, "once per save: a later list of that name is left alone")
   setup(newAPI(), deadMgr)
   N.toldGone = false
-  put("(FAL) Targets", { "Linen" }); put("Ledger Targets", { "Cloth" })
+  put("(AGB) Targets", { "Linen" }); put("Ledger Targets", { "Cloth" })
   eq(N.DropGone(), false, "a delete Auctionator refuses is not marked done")
-  eq(lists["(FAL) Targets"] ~= nil and lists["Ledger Targets"] ~= nil, true, "the lists stay for the player to delete")
+  eq(lists["(AGB) Targets"] ~= nil and lists["Ledger Targets"] ~= nil, true, "the lists stay for the player to delete")
   eq(#printed, 1, "the player is told once, for every list")
   eq(N.DropGone(), false, "it is tried again"); eq(#printed, 1, "told once a session")
   eq(A.DB.Get().listsDropped, nil, "and never marked done")
   -- Auctionator unable to tell whether a list exists (its lists not loaded yet at login): tried again, quietly
   setup()
   N.toldGone = false
-  put("(FAL) Targets", { "Linen" })
+  put("(AGB) Targets", { "Linen" })
   local realDelete = H.DeleteShoppingList
   H.DeleteShoppingList = function(name) return nil, A.L["Auctionator could not tell whether \"%s\" exists"]:format(name) end
   eq(N.DropGone(), false, "cannot tell: not done"); eq(A.DB.Get().listsDropped, nil, "not marked")
   eq(#printed, 0, "nothing said")
   H.DeleteShoppingList = realDelete
   eq(N.DropGone(), true, "once Auctionator can tell, the list goes")
-  eq(lists["(FAL) Targets"] == nil and A.DB.Get().listsDropped == true, true, "deleted and marked done")
+  eq(lists["(AGB) Targets"] == nil and A.DB.Get().listsDropped == true, true, "deleted and marked done")
 
-  -- ## the same list twice in Auctionator (FAL-536): one is left, holding every entry, and using the Vendor action
+  -- ## the same list twice in Auctionator (AGB-536): one is left, holding every entry, and using the Vendor action
   -- again and again keeps it one. Auctionator's API replaces only the first list of a name, so a second one stays for good.
   do
     local data = {}
@@ -155,9 +174,9 @@ return function(A, eq, fresh, NOW)
       end,
     }
     setup(dapi, dm)
-    data[#data + 1] = { name = "(FAL) Vendor", items = { "Cloth", "Silk" } }
+    data[#data + 1] = { name = "(AGB) Vendor", items = { "Cloth", "Silk" } }
     data[#data + 1] = { name = "Mine", items = { "Keep me" } }
-    data[#data + 1] = { name = "(FAL) Vendor", items = { "Cloth", "Wool" } }
+    data[#data + 1] = { name = "(AGB) Vendor", items = { "Cloth", "Wool" } }
     eq(count(N.VENDOR), 2, "two lists of the same name to begin with")
     N.Tidy()
     eq(count(N.VENDOR), 1, "tidied: one is left")
@@ -190,7 +209,7 @@ return function(A, eq, fresh, NOW)
     N.Tidy()
     eq(count(N.VENDOR), 1, "and goes at the next chance")
 
-    -- a create that fails (the list manager or the API raising) never costs a list: the originals stay, for a (FAL) list
+    -- a create that fails (the list manager or the API raising) never costs a list: the originals stay, for a (AGB) list
     -- and for the AH panel list the player fills by hand, and the player is told once
     for _, name in ipairs({ N.VENDOR, N.PANEL }) do
       while #data > 0 do table.remove(data) end

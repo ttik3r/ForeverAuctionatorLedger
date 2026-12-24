@@ -1,4 +1,4 @@
--- Tests for FAL-343: DealMath (Ledger/DealMath.lua) and the bad deals Plan and Sniper Recommended offered before it.
+-- Tests for AGB-343: DealMath (Ledger/DealMath.lua) and the bad deals Plan and Sniper Recommended offered before it.
 -- Each "pattern" block feeds generated Auctionator price data through the public entry points (SniperPicks.Compute,
 -- Plan.Build and Plan.Refresh), so the same fixture runs against the engine before and after the change. Loaded by
 -- tests/run.lua: dofile(...)(A, eq, fresh, NOW).
@@ -84,7 +84,7 @@ return function(A, eq, fresh, NOW)
   q = DM.QualityOf(hist(cat(rep(1000, 12), { 600, 600 }), rep(30, 14)), nil, 600, 0, NOW)
   eq(q.price, 1000, "held: two days at the lower level do not move the usual price yet")
   eq(q.held, true, "held: the same low as yesterday's, far under the usual price: not a new dip")
-  -- days without a scan before today's low (FAL-670): the price may have fallen on one of them and held since
+  -- days without a scan before today's low (AGB-670): the price may have fallen on one of them and held since
   local function unscanned(h, from, to)
     local out = {}
     for _, e in ipairs(h) do if e.day < today - from or e.day > today - to then out[#out + 1] = e end end
@@ -115,7 +115,7 @@ return function(A, eq, fresh, NOW)
   q.age = 3
   eq(DM.SellPrice(q, true), 900, "sell price: without a current price the safe price")
   eq(DM.SellPrice({ ok = false, safe = 900 }), nil, "sell price: none from untrusted data")
-  -- the market's listing drops count expirations and cancels as sales (FAL-549): only DM.MARKET_SHARE of them is
+  -- the market's listing drops count expirations and cancels as sales (AGB-549): only DM.MARKET_SHARE of them is
   -- taken as sales; your own pace is a count of your sales and is not discounted
   eq(DM.MARKET_SHARE > 0 and DM.MARKET_SHARE < 1, true, "demand: the share of listing drops taken as sales is a fraction")
   near(DM.Demand({ demand = 2 }, nil), 2 * DM.MARKET_SHARE, "demand: the market's pace is discounted")
@@ -130,7 +130,7 @@ return function(A, eq, fresh, NOW)
   eq(DM.Marginal(1, 2, 1, 100) < DM.Marginal(1, 2, 1, 0), true, "selling: competing listings slow your units")
   eq(DM.Sold(nil, 2, 3, 0), 0, "selling: nothing sells without demand")
   eq(DM.EV(2, 1.5, 100, 120, 10, 2), 1.5 * 100 - 0.5 * 10 * 2 - 120, "EV = sold x net - unsold x deposit x reposts - cost")
-  -- your own sell chance blended into the market's by your closed postings (FAL-359: the cap under-predicted sales
+  -- your own sell chance blended into the market's by your closed postings (AGB-359: the cap under-predicted sales
   -- on few postings of yours; a record of not selling still counts)
   local p1 = DM.Sold(1, 1, 1, 0)
   local function mk(own) return { demand = 1, listed = 0, own = own } end
@@ -147,7 +147,7 @@ return function(A, eq, fresh, NOW)
   eq(DM.OwnScale(0.5, mk({ sold = 4, closed = 6 }), 1), 0.5, "own: no chance of yours, the market's, whatever you sold")
   eq(DM.OwnScale(0.5, { listed = 0, own = { chance = 0.2, closed = 5 } }, 1), 0.5, "own: no market demand, p as given")
   -- a market that drops 10 units a day reads as a sure sale for one unit in 2 days when every drop is a sale; the
-  -- discounted rate does not, and your closed postings take over from it (FAL-549)
+  -- discounted rate does not, and your closed postings take over from it (AGB-549)
   do
     local q = { ok = true, safe = 1000, current = 900, age = 0, demand = 10, listed = 30 }
     local m = DM.Market(q, nil)
@@ -195,7 +195,7 @@ return function(A, eq, fresh, NOW)
   eq(by[33], nil, "pattern flooded: cheap because far more are listed than usual is not a deal")
   eq(by[34] ~= nil, true, "a cheap day at the usual depth and a steady price stays a pick")
   eq(by[35], nil, "pattern held-dip: a lower level held for 2 days is the new price, not a deal")
-  eq(by[40], nil, "pattern scan-gap: a low after days without a scan may have held since one of them: not a deal (FAL-670)")
+  eq(by[40], nil, "pattern scan-gap: a low after days without a scan may have held since one of them: not a deal (AGB-670)")
   restore()
 
   -- ## Plan patterns, through Plan.Refresh with the game-side inputs
@@ -270,7 +270,7 @@ return function(A, eq, fresh, NOW)
   eq(of[46] ~= nil and of[46].step == nil and of[46].blocked == "share", true,
     "pattern concentration: 60g of a 100g amount on one item is not funded")
 
-  -- listings falling by 1 / MARKET_SHARE a day: the market takes 1 a day of them (FAL-549)
+  -- listings falling by 1 / MARKET_SHARE a day: the market takes 1 a day of them (AGB-549)
   local fall47 = {}
   for i = 1, 14 do fall47[i] = (15 - i) / A.DealMath.MARKET_SHARE end
   -- Pattern shared demand: three disenchants into a material the market takes 1 of a day each counted the whole demand
@@ -309,7 +309,7 @@ return function(A, eq, fresh, NOW)
       .. tostring(ofBoth[471] and ofBoth[471].chance) .. " with the buy)")
   end
   db.canDE = nil
-  -- the Enchanting skill is found under the client's own name for it (FAL-382): a German client stores "Verzauberkunst"
+  -- the Enchanting skill is found under the client's own name for it (AGB-382): a German client stores "Verzauberkunst"
   local gear40 = { key = "d40", itemID = 481, itemName = "Gear 40", ilvl = 40, price = G, de = 28500, profit = 18500,
     source = "estimate", mats = { { id = 47, chance = 1, qty = 1, price = 30000 } } }
   db.profSkill = { [char] = { Verzauberkunst = { cur = 150, max = 225, t = NOW } } }
@@ -318,7 +318,7 @@ return function(A, eq, fresh, NOW)
   db.profSkill = { [char] = { Verzauberkunst = { cur = 50, max = 75, t = NOW } } }
   _, ofDE = plan({ canDE = true, prices = mat47, de = { gear40 } })
   eq(ofDE[481], nil, "an enchanter at 50 does not disenchant item level 40 gear")
-  -- the profession list gives the skill without the profession window opened (FAL-382), under the client's own name
+  -- the profession list gives the skill without the profession window opened (AGB-382), under the client's own name
   local savedGP, savedGPI = GetProfessions, GetProfessionInfo
   GetProfessions = function() return 3, nil, nil, 5 end
   GetProfessionInfo = function(i)

@@ -1,10 +1,10 @@
 {
-	"name": "fal-api",
-	"description": "Use FAL.API.v1, Forever Auctionator Ledger's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
-	"homepage": "https://github.com/ttik3r/ForeverAuctionatorLedger",
-	"repository": "https://github.com/ttik3r/ForeverAuctionatorLedger",
+	"name": "agb-api",
+	"description": "Use AGB.API.v1, Auctionator Goblin's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
+	"homepage": "https://github.com/ttik3r/AuctionatorGoblin",
+	"repository": "https://github.com/ttik3r/AuctionatorGoblin",
 	"license": "MIT",
 	"skills": [
-		"./fal-api"
+		"./agb-api"
 	]
 }

@@ -1,9 +1,9 @@
 -- tour <label> [data= seed= skin= size= text=]: every reachable screen once, with the full checks (layout scan, a
 -- hover over each kind of control for its tooltip), then the slash commands and a scan. Run on other data (other
 -- seeds, a fresh install, your saves) and in every client locale.
-local SLASH = { "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help",
-  "/fal new", "/fal counts", "/fal prices", "/fal kept", "/fal group list", "/fal profile", "/fal other", "/fal log",
-  "/fal cd", "/fal size", "/fal xyz", "/fal" }
+local SLASH = { "/agb", "/agb stats", "/agb market", "/agb activity", "/agb bags", "/agb settings", "/agb help",
+  "/agb new", "/agb counts", "/agb prices", "/agb kept", "/agb group list", "/agb profile", "/agb other", "/agb log",
+  "/agb cd", "/agb size", "/agb xyz", "/agb" }
 
 return function(C)
   local States = dofile("tests/release/engine/states.lua")
@@ -36,7 +36,7 @@ return function(C)
   A.Mode.Set(false)
   for _, line in ipairs(SLASH) do P.slash(line) end
   P.mode(true)
-  for _, line in ipairs({ "/fal plan", "/fal sniper", "/fal goldmaking", "/fal pro off" }) do P.slash(line) end
+  for _, line in ipairs({ "/agb plan", "/agb sniper", "/agb goldmaking", "/agb pro off" }) do P.slash(line) end
   P.step("scan")
   P.scan()
   P.wait(2)

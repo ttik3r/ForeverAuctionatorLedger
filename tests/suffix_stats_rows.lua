@@ -1,4 +1,4 @@
--- FAL-540: the trade-stat rows per random-suffix version: Query.Items / ItemsOf / ListedQty, Results (stop list, stop
+-- AGB-540: the trade-stat rows per random-suffix version: Query.Items / ItemsOf / ListedQty, Results (stop list, stop
 -- rows, aging stock), Flips, Cost and Capital. One item id traded as the plain item and as two versions ("of the
 -- Owl", "of the Bear"): each is an item of its own, its rows, cost basis, flips and held stock are its own, and the plain
 -- item's exclude every version's.
@@ -13,7 +13,7 @@ return function(A, eq, fresh, NOW)
 
   -- the suffix labels of Auctionator's keys: a row that holds only a key (held stock) is named from them
   local live = A.History
-  dofile("ForeverAuctionatorLedger/Source/Integration/AuctionatorHistory.lua")
+  dofile("AuctionatorGoblin/Source/Integration/AuctionatorHistory.lua")
   local saveA = Auctionator
   Auctionator = { Constants = {}, Utilities = { SuffixLabels = { [4] = "of the Owl", [12] = "of the Bear" } } }
 

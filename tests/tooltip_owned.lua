@@ -1,4 +1,4 @@
--- FAL-583: the Owned tooltip block. A grey "Owned" header with the total on the right, then a row for each character that holds the
+-- AGB-583: the Owned tooltip block. A grey "Owned" header with the total on the right, then a row for each character that holds the
 -- item (class icon, name in its class colour, a small icon and count for each place with units: bags, bank, mail, on the AH, in
 -- that order; the character's total on the right), at most four characters then "+N more" with the rest's units.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).

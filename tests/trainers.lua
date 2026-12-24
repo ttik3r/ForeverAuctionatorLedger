@@ -1,4 +1,4 @@
--- Tests for FAL-619: the nearest profession trainer that teaches the rank a Level up train pin asks for
+-- Tests for AGB-619: the nearest profession trainer that teaches the rank a Level up train pin asks for
 -- (Ledger/Trainers.lua over Data/Trainers.lua), and the waypoint a click on the pin sets: Polestar's arrow, else the
 -- client's map pin, else none (the tooltip names the trainer). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
@@ -82,7 +82,7 @@ return function(A, eq, fresh, NOW)
   local how, r = T.Guide("Alchemy", 75)
   eq(how, "arrow", "with Polestar: its arrow")
   eq(id(r), 1, "...to the nearest trainer")
-  eq(sent and sent[1] == "ForeverAuctionatorLedger" and sent[2] == 1429 and sent[3] == 0.5 and sent[4] == 0.5 and sent[5] == "Near A",
+  eq(sent and sent[1] == "AuctionatorGoblin" and sent[2] == 1429 and sent[3] == 0.5 and sent[4] == 0.5 and sent[5] == "Near A",
     true, "...at the trainer's map point, titled with its name")
   eq(pinned, nil, "...and no map pin")
   polestar(false)

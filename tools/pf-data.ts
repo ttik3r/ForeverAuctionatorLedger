@@ -1,7 +1,7 @@
 // Shared by tools/build-recipes.ts, tools/build-drops.ts and tools/build-trainers.ts: the pinned upstreams, the
 // download cache and the readers of CSV and of pfQuest's Lua table literals. Every upstream is pinned by commit or
 // build; a download lives under a folder named after its pin, so a changed pin never reuses an old file. Cache:
-// $FAL_RECIPES_CACHE or /tmp/fal-recipes.
+// $AGB_RECIPES_CACHE or /tmp/agb-recipes.
 import { mkdirSync, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -13,7 +13,7 @@ export const POLESTAR_SHA = "79cbcf04f8bce5496ad9e2faecb8aca1255f2cab";
 export const WAGO_BUILD = "1.60.1.71542";
 
 export const root = join(import.meta.dir, "..");
-export const cache = process.env.FAL_RECIPES_CACHE || "/tmp/fal-recipes";
+export const cache = process.env.AGB_RECIPES_CACHE || "/tmp/agb-recipes";
 
 export const nexusUrl = `https://raw.githubusercontent.com/nexus-devs/wow-classic-items/${NEXUS_SHA}/data/json/data.json`;
 export const pfUrl = (f: string) => `https://raw.githubusercontent.com/shagu/pfQuest/${PFQUEST_SHA}/db/${f}`;

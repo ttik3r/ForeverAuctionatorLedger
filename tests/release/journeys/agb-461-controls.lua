@@ -1,0 +1,118 @@
+-- Buttons, dropdowns, headings and icon buttons look the same everywhere (AGB-461, AGB-462, AGB-464): every button takes
+-- the skin's own height (Stone 24, Classic 22, Terminal 20), dropdowns end in a chevron, section headings use the skin's
+-- heading colour, and a disabled check box dims and ignores clicks.
+local BTN_H = { stone = 24, blizzard = 22, terminal = 20, ellesmere = 20 }
+local BEVEL = { native = 4, raised = 2, flat = 1 } -- what each button style draws at its edge, in px
+local PAGES = { "ledger", "activity", "settings", "bags", "market", "crafts", "farming", "help", "stats" }
+
+local function colour(fs, c)
+  local r, g, b = fs:GetTextColor()
+  return r and c and math.abs(r - c[1]) + math.abs(g - c[2]) + math.abs(b - c[3]) < 0.01
+end
+
+-- Every visible FontString of root's tree showing exactly `text`.
+local function textOf(root, text, out)
+  out = out or {}
+  for _, r in ipairs({ root:GetRegions() }) do
+    if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsVisible() and (r:GetText() or "") == text then out[#out + 1] = r end
+  end
+  for _, c in ipairs({ root:GetChildren() }) do textOf(c, text, out) end
+  return out
+end
+
+return {
+  name = "agb-461-controls",
+  title = "A player flips through the pages on every skin and buttons, dropdowns, headings and a disabled check follow the skin",
+  covers = { "agb-461-controls", "agb-0.1.6-dropdown-arrow", "agb-617-dropdown-arrow" },
+  features = { "Setup, profiles and settings" },
+  boot = { pro = false },
+  run = function(P)
+    local A = P.A
+    local L = A.L
+    local S = A.UI.Skin
+    for _, skin in ipairs(A.UI.Themes.order) do
+      P.step(skin .. ": every button has the skin's height; dropdowns end in a chevron")
+      P.skin(skin)
+      local btnH = BTN_H[skin]
+      P.eq(S.theme.btnH, btnH, skin .. ": the skin's button height")
+      for _, pg in ipairs(PAGES) do
+        P.open(pg)
+        if pg == "settings" then P.settingsCard("everyday", "look") end
+        local seen, wrong = {}, {}
+        for _, c in ipairs(P.all({ kind = "Button" })) do
+          local f = c.f
+          if f.autoH and not seen[f] then
+            seen[f] = true
+            local want = f.autoH == "compact" and S.Compact("btnH") or btnH
+            if math.abs(f:GetHeight() - want) > 0.5 then wrong[#wrong + 1] = P.Ids.text(f) .. " " .. f:GetHeight() end
+            local dd = f.dropdown
+            if dd then
+              local ch = f.chev
+              P.expect(ch and ch:IsVisible() and ch:GetWidth() > 0, skin .. ": the dropdown '" .. P.Ids.text(f) .. "' has a chevron")
+              if ch then
+                P.expect(ch:GetRight() <= f:GetRight() and f:GetRight() - ch:GetRight() <= 10, skin .. ": its chevron is at the right edge")
+                P.expect(f.fs:GetRight() <= ch:GetLeft() + 0.5, skin .. ": its label stops before the chevron")
+                local cr, cg, cb = ch:GetVertexColor()
+                P.expect(cr and cr + cg + cb > 0.3, skin .. ": its chevron is light enough to read")
+                P.expect(not ch._flipY and (ch._rot or 0) == 0, skin .. ": its chevron points down (the arrow texture as it is)")
+                -- the arrow fills columns 1-7 and rows 0-6 of the 16 x 8 texture: the box shows just those pixels
+                local tc = ch._tc
+                P.expect(tc and tc[1] == 1 / 16 and tc[2] == 8 / 16 and tc[3] == 0 and tc[4] == 7 / 8 and ch:GetWidth() == 7 and ch:GetHeight() == 7,
+                  skin .. ": its chevron box shows the arrow's own pixels")
+                P.expect(math.abs((ch:GetTop() + ch:GetBottom()) / 2 - (f:GetTop() + f:GetBottom()) / 2) < 0.01, skin .. ": its chevron is centred vertically")
+                P.expect(f:GetRight() - ch:GetRight() >= BEVEL[f.mode] + 2, skin .. ": its chevron is clear of the button's edge",
+                  tostring(f:GetRight() - ch:GetRight()))
+              end
+            end
+          end
+        end
+        P.expect(#wrong == 0, skin .. ": on " .. pg .. " every button is " .. btnH .. " high", table.concat(wrong, ", "))
+      end
+    end
+
+    P.step("section headings use the skin's heading colour, small headings the accent")
+    for _, skin in ipairs(A.UI.Themes.order) do
+      P.skin(skin)
+      P.open("help")
+      local help = P.view().pages.help
+      local q
+      for _, body in pairs(help.bodies) do
+        if body:IsVisible() and body.entries[1] then q = body.entries[1].q end
+      end
+      if P.expect(q, skin .. ": Help shows a topic's first heading") then
+        P.expect(colour(q, S.C.head), skin .. ": the section heading is the skin's heading colour")
+      end
+      P.open("settings")
+      local page = P.view().pages.settings
+      P.settingsCard("everyday", "window")
+      local hs = textOf(page.scroll, L["Ledger page"]:upper())
+      if P.expect(#hs > 0, skin .. ": the Ledger page sub-heading is on the page") then
+        P.expect(colour(hs[1], S.C.accent), skin .. ": the small heading is the accent colour")
+      end
+    end
+    P.skin("stone")
+
+    P.step("a disabled check box dims and ignores a click")
+    P.open("settings")
+    local page = P.view().pages.settings
+    P.settingsCard("tooltips", "tooltip")
+    local hint = L["AGB rows in the item tooltips of AGB's own lists"]
+    local found = P.find({ text = hint })
+    local box = found and found.f
+    if not P.expect(box, "the Ledger rows check box is on the Item tooltip lines card") then return end
+    P.expect(box:IsEnabled(), "the check box works while the item tooltip lines are on")
+    local was = box:GetChecked()
+    P.click(page.cards.tooltip.switch)
+    P.expect(not A.Modules.On("tooltip"), "the card's switch is off")
+    P.expect(not box:IsEnabled(), "the gated check box is disabled")
+    P.expect(colour(box.fs, S.C.dim), "its label is dim")
+    P.click(box)
+    P.eq(box:GetChecked(), was, "a click on the disabled check box does nothing")
+    P.click(page.cards.tooltip.switch)
+    P.expect(box:IsEnabled() and not colour(box.fs, S.C.dim), "back on, the check box is enabled and no longer dim")
+    P.click(box)
+    P.eq(box:GetChecked(), not was, "and a click toggles it")
+    P.click(box)
+    P.eq(box:GetChecked(), was, "and back")
+  end,
+}

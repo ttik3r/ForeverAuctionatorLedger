@@ -51,7 +51,7 @@ return function(A, eq, fresh, NOW)
     [100] = { c = 50, n = 1 }, [101] = { c = 50, n = 1 }, [102] = { c = 50, n = 1 } }
   R = P.CompareDays(thin, 100)
   eq(R.ok, true, "3 days a side is enough"); near(R.closePct, -50, "close -50%"); eq(R.volumePct, nil, "no listed quantity, no volume: the scan count n is not volume")
-  -- FAL-628: a side with the listed quantity on fewer than MIN_DAYS days has no volume, however many scans it had
+  -- AGB-628: a side with the listed quantity on fewer than MIN_DAYS days has no volume, however many scans it had
   local mixed = candles(93, 99, function() return 1000 end, function() return 200 end)
   for d = 100, 106 do mixed[d] = { c = 1000, n = 4 } end
   R = P.CompareDays(mixed, 100)
@@ -83,7 +83,7 @@ return function(A, eq, fresh, NOW)
   eq(R.ok, true, "Compare reads db.candles"); near(R.closePct, 50, "Compare change")
   eq(P.Compare("999", marker, 7, db).ok, false, "unknown item has not enough data")
 
-  -- FAL-646: our scans are thin, so the compare falls back to Auctionator's daily history (its lowest price of each
+  -- AGB-646: our scans are thin, so the compare falls back to Auctionator's daily history (its lowest price of each
   -- day and the quantity listed), one source for both sides
   local savedAuc = Auctionator
   local function aucHistory(perKey)
@@ -110,7 +110,7 @@ return function(A, eq, fresh, NOW)
   eq(P.Compare(2589, marker, nil, db).ok, false, "no Auctionator: not enough data, no error")
   Auctionator = savedAuc
 
-  -- FAL-646: a marker with a time of day past its midnight (the raid unlock: 23:00 UTC is the afternoon or evening in
+  -- AGB-646: a marker with a time of day past its midnight (the raid unlock: 23:00 UTC is the afternoon or evening in
   -- the Americas) leaves its part day out; the after side starts the next day
   local eveT = A.Util.DayStart(NOW)
   local evening = { id = "e", t = eveT, at = eveT + 15 * 3600, label = "E" }
@@ -127,7 +127,7 @@ return function(A, eq, fresh, NOW)
   R = P.CompareDays(spike, md2, nil, nil, md2 + 1)
   near(R.after.close, 300, "CompareDays: the after side from afterDay"); eq(R.before.days, 6, "CompareDays: the before side ends the day before the marker")
 
-  -- ## FAL-631: a marker typed in either order, with an error that says what to fix
+  -- ## AGB-631: a marker typed in either order, with an error that says what to fix
   local d1, t1, n1 = P.ParseEntry("2026-12-05 Raid release")
   eq(d1, "2026-12-05", "date first: the day"); eq(t1, P.Midnight(2026, 12, 5), "date first: its midnight"); eq(n1, "Raid release", "date first: the name")
   local d2, _, n2 = P.ParseEntry("  Raid release   2026-12-5 ")
@@ -141,7 +141,7 @@ return function(A, eq, fresh, NOW)
   eq(select(2, P.ParseEntry(" 2026-12-05  ")), "Add a name for the date", "a date without a name")
   eq(P.ParseEntry("120261-12-05 x"), nil, "five digits are no year")
 
-  -- ## FAL-631: the default marker, the days begun and the window
+  -- ## AGB-631: the default marker, the days begun and the window
   local today = A.Util.DayStart(NOW)
   local function mk(id, daysAgo) return { id = id, t = A.Util.DayStart(today, -daysAgo), label = id } end
   eq(P.DaysIn(mk("t", 0), NOW), 1, "a marker today: its first day has begun")
@@ -173,7 +173,7 @@ return function(A, eq, fresh, NOW)
   tonight.at = tonight.t + 23 * 3600
   eq(P.Window(tonight, NOW).startsIn, P.Window(mk("tomorrow", -1), NOW).startsIn, "an unlock tonight: the compare starts tomorrow")
 
-  -- ## FAL-631: the rows, biggest price move first, and where the items come from
+  -- ## AGB-631: the rows, biggest price move first, and where the items come from
   fresh()
   db = A.DB.Get()
   local m0 = mk("m0", 10)

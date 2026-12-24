@@ -1,4 +1,4 @@
--- Item picking (Ledger/ItemPick.lua, FAL-534): the names that match a typed text, one picked item's preview data, and the item
+-- Item picking (Ledger/ItemPick.lua, AGB-534): the names that match a typed text, one picked item's preview data, and the item
 -- of Auctionator's newest search. Loaded by tests/run.lua.
 return function(A, eq)
   local IP, M = A.ItemPick, A.Market

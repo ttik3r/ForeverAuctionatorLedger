@@ -1,17 +1,17 @@
 -- Tests for Ledger/RecipeSources.lua and its data (AHL-220): the generated file, lookup by recipe item, who knows a
 -- recipe and who can learn it, profit and payback, the merchant capture that replaces the Classic data, the tooltip
--- lines and the Can learn rows, the trainer recipes (FAL-444) and the standing a recipe needs (FAL-445). Loaded by
+-- lines and the Can learn rows, the trainer recipes (AGB-444) and the standing a recipe needs (AGB-445). Loaded by
 -- tests/run.lua; the Can learn list UI is covered in tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
   local RS = A.RecipeSources
 
-  -- ## The data is built on first use (FAL-279), never at load and never with the module off
+  -- ## The data is built on first use (AGB-279), never at load and never with the module off
   do
     local builtData = A.RecipeData
     local function kb() collectgarbage(); collectgarbage(); return collectgarbage("count") end
     A.RecipeDataBuild = nil
     local base = kb()
-    dofile("ForeverAuctionatorLedger/Source/Data/RecipeSources.lua") -- what loading the addon does
+    dofile("AuctionatorGoblin/Source/Data/RecipeSources.lua") -- what loading the addon does
     local loaded = kb() - base
     local t = A.RecipeDataBuild()
     local built = kb() - base - loaded
@@ -72,7 +72,7 @@ return function(A, eq, fresh, NOW)
     for _, v in ipairs(r.vendors or {}) do if not D.npcs[v] then bad = bad or id end end
   end
   eq(bad, nil, "every row has a profession, skill, kind and spell, and its vendors are in the NPC table")
-  -- The 11 Dec hotfix cut flask herbs (FAL-643): the data is built from client build 1.60.1.71542 or later
+  -- The 11 Dec hotfix cut flask herbs (AGB-643): the data is built from client build 1.60.1.71542 or later
   local titans = RS.Static(13519) -- Recipe: Flask of the Titans
   local need = {}
   for _, p in ipairs(titans.reagents) do need[p[1]] = p[2] end
@@ -82,7 +82,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Lookup and the Classic label
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   eq(type(db.knownRecipes) == "table" and type(db.recipeSeen) == "table", true, "new saves have the recipe tables")
   eq(RS.Get(db, 2598) == robe, true, "lookup by recipe item")
   eq(RS.Get(db, 12345678), nil, "an unknown item is not a recipe")
@@ -177,7 +177,7 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(known, ","), "C-Realm,E-Realm", "knows it: our scan and the recipe cache's knowers")
   eq(table.concat(can, ","), "A-Realm", "can learn: the skill it needs and not known (B is short of skill, D has no Tailoring)")
   eq(RS.Names(known, RS.Chars(db)), "C, E", "one realm: names without it")
-  -- FAL-639: a Known by cell has room for first names only; the third and later are a count
+  -- AGB-639: a Known by cell has room for first names only; the third and later are a count
   local four = { "Thalindra Moonwhisper-Normal", "Valdrin Stormcaller-PvP", "Bram-Normal", "Cassiel-Normal" }
   eq(RS.FirstNames(four, four, 2), "Thalindra, Valdrin +2", "first names, surname and realm dropped, the rest counted")
   eq(RS.FirstNames({ "Thalindra Moonwhisper-Normal" }), "Thalindra", "one character: its first name")
@@ -365,7 +365,7 @@ return function(A, eq, fresh, NOW)
   for _, r in ipairs(rows) do if r.itemID == 2598 then found = r end end
   eq(found, nil, "a learned recipe leaves the list")
 
-  -- ## The product a Can learn row's recipe makes (FAL-557): the Crafts list shows it under the recipe
+  -- ## The product a Can learn row's recipe makes (AGB-557): the Crafts list shows it under the recipe
   do
     db.knownRecipes = {} -- the robe was marked known just above
     local PRODUCT, MULTI, ENCH = { recipe = 2598, out = 2572 }, { recipe = 6068, out = 3824, q = 2 }, 11038
@@ -394,7 +394,7 @@ return function(A, eq, fresh, NOW)
     end
   end
 
-  -- ## What getting a recipe item costs, and the recipes no character knows (FAL-447, the Crafts list's Unlearned rows)
+  -- ## What getting a recipe item costs, and the recipes no character knows (AGB-447, the Crafts list's Unlearned rows)
   local o = RS.Offer({ itemID = 5, cost = 500 }, function(id) return id == 5 and 300 or nil end, nil)
   eq(o.price == 300 and o.ah == 300, true, "an AH price under the vendor's: the offer's price and its AH price")
   o = RS.Offer({ itemID = 5, cost = 500 }, function() return nil end, nil)
@@ -424,7 +424,7 @@ return function(A, eq, fresh, NOW)
   eq(#RS.Unlearned(db) == #un - 1, true, "a recipe a character is marked as knowing is not unlearned")
   fresh()
 
-  -- ## Trainer recipes (FAL-444)
+  -- ## Trainer recipes (AGB-444)
   local nTrainer = 0
   for _ in pairs(D.trainer) do nTrainer = nTrainer + 1 end
   eq(nTrainer > 300, true, "the data has the profession trainers' recipes: " .. nTrainer)
@@ -452,7 +452,7 @@ return function(A, eq, fresh, NOW)
   for _, raw in pairs(D.recipes) do taughtByItem[raw[4]] = true end
   local badTrainer, nEnchants = nil, 0
   for spell, raw in pairs(D.trainer) do
-    -- an enchant (FAL-572) makes no item: no product and no units, Enchanting only
+    -- an enchant (AGB-572) makes no item: no product and no units, Enchanting only
     local enchant = raw[4] == nil and raw[5] == nil and D.profs[raw[1]] == "Enchanting"
     if enchant then nEnchants = nEnchants + 1 end
     if taughtByItem[spell] or not (D.profs[raw[1]] and raw[2] > 0 and raw[3] > raw[2] and (enchant or raw[4] > 0 and raw[5] >= 1) and #raw[6] >= 2) then
@@ -486,7 +486,7 @@ return function(A, eq, fresh, NOW)
   local nAll = 0
   for _ in pairs(all) do nAll = nAll + 1 end
   eq(nAll, nTrainer, "no profession: every trainer recipe")
-  local plan = A.LevelUp.Plan(AHLEDGER_DB, { prof = "Leatherworking", current = 1, target = 75, max = 75, held = {},
+  local plan = A.LevelUp.Plan(AGB_DB, { prof = "Leatherworking", current = 1, target = 75, max = 75, held = {},
     recipes = RS.TrainerRecipes("Leatherworking"), costOf = function() return nil end, marketOf = function(id) return 10 end,
     chanceOf = function() return nil end, cut = 0.05 })
   eq(plan.to, 75, "a profession nobody opened plans a climb to 75 from the data alone")
@@ -495,7 +495,7 @@ return function(A, eq, fresh, NOW)
 
   -- in the list: All recipes only, Source "Trainer", the trainer's fee as price, the product opens in Market
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   rows = RS.LearnRows(db, buy, buy, onAH, nil)
   local byId = {}
@@ -552,10 +552,10 @@ return function(A, eq, fresh, NOW)
   eq(tr.who, "B", "another character's recipe of that product does not hide it from B")
   db.recipes[999001] = nil
 
-  -- ## Skill climb (FAL-446)
+  -- ## Skill climb (AGB-446)
   do
     fresh()
-    db = AHLEDGER_DB
+    db = AGB_DB
     db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
     local skillRec, newRec = RS.Static(2601), RS.Static(2406) -- Tailoring above 50, Leatherworking (nobody has it)
     local prices = {}
@@ -729,7 +729,7 @@ return function(A, eq, fresh, NOW)
     eq(cr[spellHigh] and cr[spellHigh].lo, RS.StaticTrainer(spellHigh).skill, "another trainer recipe from the skill it is taught at")
     eq(cr[spellHigh] and cr[spellHigh].loEst, true, "an estimate")
     eq(RS.TrainerRecipes("Leatherworking")[spellHigh].lo, nil, "TrainerRecipes itself has no lo")
-    -- static thresholds (FAL-498): every recipe spell has them in the data; the skill only where it is real
+    -- static thresholds (AGB-498): every recipe spell has them in the data; the skill only where it is real
     local robeTh = RS.StaticLevels(2389) -- Pattern: Red Linen Robe (spell 2389): the placeholder skill
     eq(robeTh and robeTh.yellow == 50 and robeTh.green == 67 and robeTh.grey == 85 and robeTh.orange == nil, true, "a recipe item's spell has yellow, grey and the midpoint green, no orange for the placeholder")
     local realTh = RS.StaticLevels(2332) -- a real MinSkillLineRank of 40
@@ -800,7 +800,7 @@ return function(A, eq, fresh, NOW)
       eq(unflagged, nil, p .. ": a step on a trainer recipe with an estimated skill is an estimate")
     end
 
-    -- the recipes learned with a profession (FAL-566): in every climb of it, with no lo and no fee
+    -- the recipes learned with a profession (AGB-566): in every climb of it, with no lo and no fee
     local nStarter, nRows = 0, 0
     for _ in pairs(D.starter) do nStarter = nStarter + 1 end
     for _ in pairs(RS.StarterRecipes()) do nRows = nRows + 1 end
@@ -819,7 +819,7 @@ return function(A, eq, fresh, NOW)
     end
     eq(RS.StarterRecipes("Cooking")[8604] ~= nil, true, "Herb Baked Egg: learned with Cooking though a recipe item teaches it too")
 
-    -- the recipes a plan can learn (FAL-608): the trainer's at its fee, a recipe item from a vendor or on the AH at its price
+    -- the recipes a plan can learn (AGB-608): the trainer's at its fee, a recipe item from a vendor or on the AH at its price
     local stewRow = RS.Get(db, 728)
     local learnC = RS.LearnRecipes(db, "Cooking", function(id) return id == 728 and 999 or nil end)
     local stewL = learnC[stewRow.spell]
@@ -858,7 +858,7 @@ return function(A, eq, fresh, NOW)
     eq((climbRuns(memoSrc)), 0, "and kept again")
     db.recipes[999020] = { o = 2304, q = 1, r = { { 2318, 1 } }, p = "Tailoring", th = { yellow = 20, grey = 50 } }
     eq((climbRuns(memoSrc)), first, "a new cached recipe: planned again")
-    -- the enchants the planner reads too (LevelUp.Recipes, FAL-572): one kept, or colours recorded on one, plans again
+    -- the enchants the planner reads too (LevelUp.Recipes, AGB-572): one kept, or colours recorded on one, plans again
     db.enchants = { [999021] = { n = "Enchant Test", p = "Enchanting", r = { { 10940, 1 } } } }
     eq((climbRuns(memoSrc)), first, "a newly kept enchant: planned again")
     eq((climbRuns(memoSrc)), 0, "and kept again")
@@ -872,7 +872,7 @@ return function(A, eq, fresh, NOW)
     fresh()
   end
 
-  -- ## Reputation (FAL-445)
+  -- ## Reputation (AGB-445)
   local formula = RS.Static(19445) -- Formula: Enchant Weapon - Agility, Meilosh sells it to the Honored of Timbermaw Hold
   eq(formula.faction, 576, "a recipe item row names the faction it needs")
   eq(formula.rep, 6, "and the standing, as the client's id (Honored = 6)")
@@ -895,7 +895,7 @@ return function(A, eq, fresh, NOW)
 
   -- the standing recorded per character
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   eq(type(db.reputation), "table", "new saves have the reputation table")
   db.profSkill = { ["A-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } }, ["B-Realm"] = { Enchanting = { cur = 300, max = 300, t = NOW } } }
   eq(RS.RecordStanding(db, "A-Realm", 576, 5), true, "a standing is recorded")
@@ -966,7 +966,7 @@ return function(A, eq, fresh, NOW)
 
   -- recording the current character's standing, cheaply and guarded
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local realInfo, realData, realRep = GetFactionInfoByID, C_Reputation, nil
   local asked = 0
   GetFactionInfoByID = function(id) asked = asked + 1; return "Faction " .. id, "", id == 576 and 6 or 4 end

@@ -26,7 +26,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 ## Operating Context
 
 - Two entry points: a narrow side panel docked to the AH window, and the full standalone window (minimap button, addon compartment, panel), usable away from the AH.
-- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on the Ledger page, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
+- One title-bar switch changes the workspace between Ledger mode (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on the Ledger page, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
 - The switch on each feature card in Settings turns that feature off, live: the Market, Bags and Stats pages, the Sniper, Crafts, Disenchant and Vendor tools, the Auction House panel, the minimap button, tooltip lines and the cooldown and mail alerts. Plan, Ledger, Activity, Settings and the price recorder are core.
 - Data is account-wide SavedVariables; imports from Journalator, Forever Profiteer, TSM and Auctionator posts exist with undo.
 
@@ -40,12 +40,12 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 - Helpers that attach to a default Blizzard window (the AH helper panel, and any like it) always use the Classic skin. Other helpers either keep a fixed skin or follow the selected one.
 - The player's text size scales all UI; layouts must hold at the minimum window size and the largest text size.
 - Iterate in the browser playground before deploying. The HTML/CSS detector and live element picking do not apply: the playground draws the Lua UI on a canvas.
-- Terminology: Ledger, Goblinomics (name is fixed), Plan (the daily plan), Desk-style Ledger page, Activity, Market, Stats, Sniper, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
+- Terminology: Ledger mode, Goblinomics (name is fixed), Plan (the daily plan), Desk-style Ledger page, Activity, Market, Stats, Sniper, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
 
 ## Brand Commitments
 
-- Name: Forever Auctionator Ledger. Mode name: Goblinomics.
-- Assets: `ForeverAuctionatorLedger/Media/Goblinomics.tga` (goblin in a jewelled top hat; the logo and the Goblinomics switch, always in colour, its ring lit when the mode is on), `Media/Cog.tga`.
+- Name: Auctionator Goblin (AGB for short). Mode names: Ledger mode and Goblinomics.
+- Assets: `AuctionatorGoblin/Media/Goblinomics.tga` (goblin in a jewelled top hat; the logo and the Goblinomics switch, always in colour, its ring lit when the mode is on), `Media/Cog.tga`.
 - Voice: plain, short, factual player-facing text.
 
 ## Evidence on Hand
@@ -59,7 +59,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 2. Plug into Auctionator, never replace it.
 3. Offline and self-contained: nothing leaves the client.
 4. The player stays in control: suggestions and one-press actions, no automation of protected actions.
-5. Two workspaces, one truth: Ledger for accounting, Goblinomics for trading, over the same data.
+5. Two workspaces, one truth: Ledger mode for accounting, Goblinomics for trading, over the same data.
 
 ## Accessibility & Inclusion
 

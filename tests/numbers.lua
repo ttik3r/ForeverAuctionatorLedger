@@ -66,7 +66,7 @@ return function(A, eq, fresh, NOW)
   eq(asked, 2, "a new posting relearns it")
   H.VendorPrice = function(id) return id == 900 and 1000 or nil end
 
-  -- FAL-370: new postings are added to what was learned (only their items' vendor prices are asked); a removal or an
+  -- AGB-370: new postings are added to what was learned (only their items' vendor prices are asked); a removal or an
   -- edited deposit learns again from every posting. The deposits per item follow, and so does a Blackwater base when
   -- the learned rates move. Deposits: 2 units x 1000c vendor x 12 blocks x the rate.
   do
@@ -148,7 +148,7 @@ return function(A, eq, fresh, NOW)
   eq(U.GameDeposit(900, 3), 333, "the client's deposit for the item")
   eq(U.GameDeposit(901, 3), nil, "no answer from the client: nil")
   C_AuctionHouse.CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 20 and 6660 or nil end
-  eq(U.GameDeposit(900, 3, 20), 333, "FAL-603: the client is asked for the whole stack, the answer is per unit")
+  eq(U.GameDeposit(900, 3, 20), 333, "AGB-603: the client is asked for the whole stack, the answer is per unit")
   eq(U.GameDeposit(900, 3), nil, "one unit asked: not the stack's answer")
   C_AuctionHouse.CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 1 and 333 or nil end
   local savedValue = M.ValueOf

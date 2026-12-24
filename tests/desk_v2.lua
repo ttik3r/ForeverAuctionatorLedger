@@ -247,7 +247,7 @@ return function(A, eq, fresh, NOW)
   eq(hs[#hs].cum, 8000, "the hours add up"); eq(hs[1].net, 5000, "the first hour with a record")
   eq(hs[2].t - hs[1].t, 3600, "points an hour apart"); eq(hs[3].net, 3000, "the next record two hours later")
 
-  -- ## Home page layouts (FAL-402): Simple in Ledger mode, Detailed in Goblinomics, one pick per mode or one for both
+  -- ## Home page layouts (AGB-402): Simple in Ledger mode, Detailed in Goblinomics, one pick per mode or one for both
   local st = {}
   eq(DD.Layout(st, false), "simple", "Ledger mode defaults to Simple"); eq(DD.Layout(st, true), "detailed", "Goblinomics defaults to Detailed")
   DD.SetLayout(st, false, "detailed")
@@ -321,7 +321,7 @@ return function(A, eq, fresh, NOW)
   eq(R.held, 12000, "the wallet gain includes this morning")
   eq(R.unexplained, 0, "none of the recorded gold is unexplained")
 
-  -- ## Gold on hand against the records, character by character (FAL-class 3, 4, 11)
+  -- ## Gold on hand against the records, character by character (AGB-class 3, 4, 11)
   -- Each character is compared with its wallet over the same span: from the day after its first snapshot when it was
   -- first seen inside the window, and a sale counts when its money was taken from the mail, not when it was booked.
   do

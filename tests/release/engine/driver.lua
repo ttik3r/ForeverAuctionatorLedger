@@ -187,7 +187,7 @@ function Driver.new(ctx)
     end)
   end
 
-  -- ---------------------------------------------------------------- the Tooltip Editor (FAL-552)
+  -- ---------------------------------------------------------------- the Tooltip Editor (AGB-552)
   -- Opens it the way a player does: Settings > Tooltips > Tooltip Editor, then its button. Returns UI.TooltipEditor, or nil.
   function P.tipEditor()
     local TE = A.UI.TooltipEditor
@@ -415,13 +415,13 @@ function Driver.new(ctx)
     if A.Mode.Pro() == (pro and true or false) then return end
     local view = P.view()
     if view and view.gob and view.gob:IsVisible() then P.click(view.gob)
-    else P.slash("/fal pro " .. (pro and "on" or "off")) end
+    else P.slash("/agb pro " .. (pro and "on" or "off")) end
     P.expect(A.Mode.Pro() == (pro and true or false), "the mode switch did not change the mode")
   end
   -- A page by its nav tab (clicked) or, without a tab, the slash command a player would type.
   function P.open(key)
     local view = P.view()
-    if not (P.window() and P.window():IsVisible()) then P.slash("/fal") view = P.view() end
+    if not (P.window() and P.window():IsVisible()) then P.slash("/agb") view = P.view() end
     if key == "settings" then
       if view.page ~= "settings" then P.click(view.gear) end
     elseif key == "help" then
@@ -431,7 +431,7 @@ function Driver.new(ctx)
     elseif view.tabs and view.tabs[key] and view.tabs[key]:IsVisible() then
       P.click(view.tabs[key])
     else
-      P.slash("/fal " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
+      P.slash("/agb " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
     end
   end
   -- A card of the Settings page, reached as a player does: its group's row, the card's tab, the page scrolled so the
@@ -525,7 +525,7 @@ function Driver.new(ctx)
     end)
   end
 
-  function P.db() return AHLEDGER_DB end
+  function P.db() return AGB_DB end
   function P.calls(name, from) return Guard.count(name, from) end
   function P.mark() return #Guard.calls end
 

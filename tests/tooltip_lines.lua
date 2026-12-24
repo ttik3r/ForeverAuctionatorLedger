@@ -1,4 +1,4 @@
--- Tests for FAL-453: the tooltip's cost to make, profit if made and sold, AH lowest (units listed, age) and vendor
+-- Tests for AGB-453: the tooltip's cost to make, profit if made and sold, AH lowest (units listed, age) and vendor
 -- price lines. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T, RS, C, U = A.Tooltip, A.RecipeSources, A.Crafting, A.Util

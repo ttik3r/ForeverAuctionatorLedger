@@ -126,7 +126,7 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
   eq(#A.DB.Get().other, 3, "second reconcile line"); eq(A.DB.Get().other[3].amount, 7, "second reconcile amount")
 
-  -- FAL-288: with timers, the reconcile waits past the loot window and leaves out what other recorders added.
+  -- AGB-288: with timers, the reconcile waits past the loot window and leaves out what other recorders added.
   do
     local queue, clock = {}, 5000
     local realTimer, realGetTime = C_Timer, GetTime
@@ -367,7 +367,7 @@ return function(A, eq, fresh, NOW)
     GetNumLootItems, GetLootSlotType, GetLootSlotInfo, GetLootSlotLink = nil, nil, nil, nil
   end
 
-  -- FAL-288 migration: the ± pairs a 0 reading left go; everything else stays.
+  -- AGB-288 migration: the ± pairs a 0 reading left go; everything else stays.
   do
     local U = "Unexplained (restricted)"
     local list = {
@@ -415,7 +415,7 @@ return function(A, eq, fresh, NOW)
     eq(#db.other, 1, "Init: live pair gone"); eq(db.other[1] and db.other[1].kind, "loot", "Init: loot kept")
     eq(#db.archive["2026-01"].other, 0, "Init: archived pair gone")
     eq(db.restrictedFixed, true, "Init: marked as done")
-    local safety = AHLEDGER_BAK and AHLEDGER_BAK.safety
+    local safety = AGB_BAK and AGB_BAK.safety
     eq(safety and safety.reason, "before migration", "Init: safety copy first")
     eq(safety and safety.data and safety.data.other and #safety.data.other, 3, "Init: the copy holds the pair")
     local new = pair(5000)
@@ -425,15 +425,15 @@ return function(A, eq, fresh, NOW)
     eq(#A.DB.Get().other, 3, "after Remigrate: lines the fixed recorder wrote stay")
 
     -- Restoring a backup from before the fix: its pairs go, and the copy taken before the restore stays the undo.
-    AHLEDGER_BAK = AHLEDGER_BAK or {}
-    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, other = pair(7000) } }
+    AGB_BAK = AGB_BAK or {}
+    AGB_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, other = pair(7000) } }
     eq(A.DB.Restore("prev"), true, "restore: ran")
     eq(#A.DB.Get().other, 0, "restore: the backup's pair gone")
     eq(A.DB.Get().restrictedFixed, true, "restore: marked as done")
-    eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before restore", "restore: its copy kept")
-    local undo = AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.data
+    eq(AGB_BAK.safety and AGB_BAK.safety.reason, "before restore", "restore: its copy kept")
+    local undo = AGB_BAK.safety and AGB_BAK.safety.data
     eq(undo and undo.other and #undo.other, 3, "restore: the copy holds the data from before it")
-    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, restrictedFixed = true, other = pair(8000) } }
+    AGB_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, restrictedFixed = true, other = pair(8000) } }
     A.DB.Restore("prev")
     eq(#A.DB.Get().other, 2, "restore of a backup from after the fix: its lines stay")
   end

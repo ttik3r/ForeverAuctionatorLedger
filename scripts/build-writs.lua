@@ -1,11 +1,11 @@
--- Builds ForeverAuctionatorLedger/Source/Data/Writs.lua (AHL-219): every Craftsman's Writ on WoW: Forever, the item it
+-- Builds AuctionatorGoblin/Source/Data/Writs.lua (AHL-219): every Craftsman's Writ on WoW: Forever, the item it
 -- asks for and the profession that makes it, from the client's DB2 tables as Wago exports them.
 --
 -- Usage (repo root):  lua5.1 scripts/build-writs.lua [--csv DIR] [--out FILE]
 --   --csv DIR   read ItemSparse.csv, SpellEffect.csv, SkillLineAbility.csv and SkillLine.csv from DIR instead of
 --               downloading them (the tests run it on a small fixture set).
---   --out FILE  where to write (default ForeverAuctionatorLedger/Source/Data/Writs.lua).
--- Without --csv the four tables are downloaded with curl into $TMPDIR/fal-wago-<build>/ (never into the repo: the CSVs
+--   --out FILE  where to write (default AuctionatorGoblin/Source/Data/Writs.lua).
+-- Without --csv the four tables are downloaded with curl into $TMPDIR/agb-wago-<build>/ (never into the repo: the CSVs
 -- are not committed) from https://wago.tools/db2/<Table>/csv?build=<BUILD>.
 --
 -- Pinned build: 1.60.1.71542, product wowf (WoW: Forever), build config 8974db196b2e67b4609f41ce1a88f552, listed by
@@ -32,7 +32,7 @@ local ALIAS = { -- writ text -> the item's own name
 }
 local PREFIX = "Craftsman's Writ: "
 
-local csvDir, out = nil, "ForeverAuctionatorLedger/Source/Data/Writs.lua"
+local csvDir, out = nil, "AuctionatorGoblin/Source/Data/Writs.lua"
 local i = 1
 while arg[i] do
   if arg[i] == "--csv" then csvDir = arg[i + 1]; i = i + 2
@@ -43,7 +43,7 @@ end
 local function fail(msg) io.stderr:write("build-writs: " .. msg .. "\n"); os.exit(1) end
 
 if not csvDir then
-  csvDir = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "") .. "/fal-wago-" .. BUILD
+  csvDir = (os.getenv("TMPDIR") or "/tmp"):gsub("/$", "") .. "/agb-wago-" .. BUILD
   os.execute("mkdir -p '" .. csvDir .. "'")
   for _, t in ipairs(TABLES) do
     local path = csvDir .. "/" .. t .. ".csv"
@@ -176,7 +176,7 @@ local lines = {
   "-- [writ item id] = { quest (the quest it starts), item (the item to deliver), name (its English name, the",
   "-- shopping-list fallback), prof, band (1-3, the writ's pass through the professions; reputation per band is",
   "-- estimated, see Ledger/Favor.lua WRIT_REP) }. How many to deliver is read from the quest log (Recorder/Favor.lua).",
-  "local A = FAL",
+  "local A = AGB",
   "A.WritData = {",
   string.format("  BUILD = %q,", BUILD),
   "  LIST = {",

@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "playground" / "art"
-ADDON = ROOT / "ForeverAuctionatorLedger"
+ADDON = ROOT / "AuctionatorGoblin"
 TEXTURES = [  # what texStyle in wow/render.lua draws as "slate", the nav's Shopping list icon ("tracking"), the side tab frame ("tex")
     "FrameGeneral\\UI-Background-Rock",
     "FrameGeneral\\UI-Background-Marble",

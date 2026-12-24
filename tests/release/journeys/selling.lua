@@ -58,7 +58,7 @@ return {
   {
     name = "cancel-fee-after-buy",
     title = "Buying right after a cancel is not another cancel fee, and an older save is cleaned at login",
-    covers = { "fal-305-cancel-fee" },
+    covers = { "agb-305-cancel-fee" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = true },
     phases = {
@@ -266,7 +266,7 @@ return {
   {
     name = "late-sale-dated-at-auction-end",
     title = "A sale read from the mailbox days later is dated when the auction ended",
-    covers = { "fal-306-sale-time" },
+    covers = { "agb-306-sale-time" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -319,7 +319,7 @@ return {
   {
     name = "sales-find-their-auction",
     title = "A sale or expiry closes the auction with its price and quantity, an imported post included, and Activity shows it",
-    covers = { "fal-304-unlinked-sales" },
+    covers = { "agb-304-unlinked-sales" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -420,7 +420,7 @@ return {
   {
     name = "sales-relink-at-login",
     title = "An older ledger's sales and expiries that lost their auction find it again at the next login",
-    covers = { "fal-304-unlinked-sales" },
+    covers = { "agb-304-unlinked-sales" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     phases = {

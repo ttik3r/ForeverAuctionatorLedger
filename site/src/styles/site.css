@@ -130,6 +130,7 @@ p { margin: 0; }
 .lede { margin-top: 1.4rem; font-size: 1.2rem; color: var(--text); max-width: 38ch; }
 .ctas { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-top: 2rem; }
 .facts { margin-top: 1.25rem; color: var(--muted); font-size: 0.95rem; }
+.facts + .facts { margin-top: 0.35rem; }
 
 /* Sections */
 main > section { padding-block: var(--section); }

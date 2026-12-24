@@ -13,15 +13,15 @@ The title-bar switch selects the workspace.
 | Ledger (default) | **Ledger** · Activity · Farming · Market · Crafts · Bags · Stats |
 | Goblinomics | **Ledger** · Activity · Plan · Market · Sniper · Crafts · Disenchant · Vendor · Crates · Bags · Stats |
 
-Each page lists the modes where it is a tab (`UI.PAGES[i].modes`, FAL-290). A page that is no tab in the mode still opens through links and slash commands; the window shows it with no tab selected.
+Each page lists the modes where it is a tab (`UI.PAGES[i].modes`, AGB-290). A page that is no tab in the mode still opens through links and slash commands; the window shows it with no tab selected.
 
 | Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
 | Ledger | Search, four totals, profit breakdown, recent activity | Plan: the four money tiles, budget controls, ranked actions, an inspector that shows recent activity until an action is selected, and totals |
-| Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/fal activity` or a row link) |
+| Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/agb activity` or a row link) |
 | Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
 | Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
-| Stats | Report sidebar with the selected report on the right | The Stats tab (also `/fal stats` or a row link) |
+| Stats | Report sidebar with the selected report on the right | The Stats tab (also `/agb stats` or a row link) |
 | Settings (cog) | all 8 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
 | AH side panel | headline, simple post price hint, tabs Recent · Undercut, Goblinomics switch in the header | Bags tab; price-advice bands under the hint |
 | Item tooltips | unchanged; every line keeps its own Always / Shift / Off | nothing (no mode gate on tooltips) |
@@ -42,11 +42,11 @@ Module to home (every UI module; Ledger/ and Recorder/ modules are untouched exc
 | UI/SettingsPage.lua | Settings | General: Goblinomics checkbox; "Opens on" lists only pages the mode shows |
 | UI/Tooltip.lua, Common, Lists, Skin, Themes, Templates.xml | shared | Skin gets the flow toolbar (AHL-82/86) |
 
-No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are gone after their slices; `/fal desk` and `/fal sniper` keep working as user-facing aliases of `/fal ledger` and `/fal goldmaking`.
+No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are gone after their slices; `/agb desk` and `/agb sniper` keep working as user-facing aliases of `/agb ledger` and `/agb goldmaking`.
 
 ## 2. Mode state
 
-- Key: `AHLEDGER_DB.settings.goblinomics` (boolean, account-wide). It is part of settings, so it rides the existing export string, `AHLEDGER_BAK` backups and "Reset settings" (reset = back to Ledger mode).
+- Key: `AGB_DB.settings.goblinomics` (boolean, account-wide). It is part of settings, so it rides the existing export string, `AGB_BAK` backups and "Reset settings" (reset = back to Ledger mode).
 - Default, fresh save: `nil`, read as off. A fresh DB is created at the new VERSION, so no migration runs.
 - Default, existing save: `DB.VERSION` 1 → 2 (the bump takes the `safety` backup first, as today). The v2 step sets `goblinomics = true` when the save already uses goldmaking (non-empty `db.sniper` snipe list, any `db.craftStock` target, `defaultTab == "sniper"`, or `sniperMode` set), else `false`. See Q1.
 - Same v2 step, idempotent through `DB.MigrateSettings`: `defaultTab` `desk`→`ledger`, `sniper`→`goldmaking`; `sniperMode` → `goldTab` (`snipe`→`sniper`, others keep their names); `settings.watchlist` → `settings.watchGroups = { {id="ungrouped", name="Ungrouped", items=<old list>} }`, old key removed. Record counts before and after are equal (asserted in tests).
@@ -57,7 +57,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
   - Settings page and Options launcher: checkbox state through the page's `reg` refresh.
-- Switches: window title bar, Settings > Everyday > Goblinomics, AH panel header and `/fal pro on|off`. `/fal goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
+- Switches: window title bar, Settings > Everyday > Goblinomics, AH panel header and `/agb pro on|off`. `/agb goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
 
 ## 3. Scope buckets (TSM / Forever Profiteer workflows)
 
@@ -84,7 +84,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 | Mailing / vendoring / destroy automation | out | automation of protected or mass actions; "Not building" |
 | Gathering routes, minimap guidance, controller | out | no fit for a ledger; no demand |
 | Gear, upgrades, talents, character levelling (Profiteer) | out | scope is gold making and the ledger; professions stay because they make gold |
-| Hardcore and Self-Found support | later | backlog (FAL-649, 656, 658, 664); 0.1.8's Hardcore work reverted in #664 |
+| Hardcore and Self-Found support | later | backlog (AGB-649, 656, 658, 664); 0.1.8's Hardcore work reverted in #664 |
 
 ## 4. Build slices (in order)
 
@@ -108,7 +108,7 @@ Order reason: 1 is the switch everything reads; 2 is the default users see; 3 re
 
 Ledger (default page, Ledger mode, 820x470):
 ```
-+- Forever Auctionator Ledger ------------------------------------------[x]+
++- Auctionator Goblin ------------------------------------------[x]+
 | Ledger  Activity  Market  Stats         7d 30d 90d All  Filters  [ ]Gob  * |
 |--------------------------------------------------------------------------|
 | [ Search any item for its price and your history...              ] [>] |
@@ -147,6 +147,6 @@ Decisions on the open questions:
 
 1. Existing saves that already use goldmaking start with Goblinomics ON: a non-empty `db.sniper`, any `db.craftStock` target, `defaultTab` Sniper, or a saved Sniper mode (`sniperMode`). Every other save, and every fresh save, starts OFF.
 2. Keep the name "Goblinomics".
-3. Ledger and Goblinomics each have their own tabs (FAL-290; this replaces the single `pro` flag): Activity is a tab in both modes (right of Ledger in Goblinomics, FAL-322), and Ledger mode has Bags next to Activity. Switching modes keeps the page when it is a tab in both, else lands on the Ledger page; a saved opens-on page that is no tab in the mode opens Ledger. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. If your selected Stats section is hidden in Ledger mode, Stats shows Overview until you pick another section or return to Goblinomics.
+3. Ledger and Goblinomics each have their own tabs (AGB-290; this replaces the single `pro` flag): Activity is a tab in both modes (right of Ledger in Goblinomics, AGB-322), and Ledger mode has Bags next to Activity. Switching modes keeps the page when it is a tab in both, else lands on the Ledger page; a saved opens-on page that is no tab in the mode opens Ledger. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. If your selected Stats section is hidden in Ledger mode, Stats shows Overview until you pick another section or return to Goblinomics.
 4. Desk becomes the Ledger page with its extras behind `Details` (slice 2).
 5. Watchlist groups live in settings, so "Reset settings" clears them.

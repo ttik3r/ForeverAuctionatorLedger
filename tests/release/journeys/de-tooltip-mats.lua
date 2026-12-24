@@ -1,8 +1,8 @@
--- FAL-393: the disenchant tooltip lists the materials and chances even when Auctionator's price stands in.
+-- AGB-393: the disenchant tooltip lists the materials and chances even when Auctionator's price stands in.
 return {
   name = "de-tooltip-mats",
   title = "A player hovers disenchantable gear whose dust and shards have no price, and still sees what it gives",
-  covers = { "fal-393-de-tooltip-mats" },
+  covers = { "agb-393-de-tooltip-mats" },
   features = { "Selling" },
   boot = { pro = true },
   run = function(P)

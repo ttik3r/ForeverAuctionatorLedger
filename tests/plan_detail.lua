@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/PlanDetail.lua (FAL-478): the sections of the Plan detail panel for each kind of action.
+-- Tests for Source/Ledger/PlanDetail.lua (AGB-478): the sections of the Plan detail panel for each kind of action.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local D, U, L = A.PlanDetail, A.Util, A.L
@@ -28,9 +28,9 @@ return function(A, eq, fresh, NOW)
   eq(price(m, "Time and effort"), nil, "buy: no trade cost on the action, no row")
   buy.trade = 5000
   local mt = D.Build(buy, { now = NOW })
-  eq(price(mt, "Time and effort").neg and price(mt, "Time and effort").copper, 5000, "buy: the cost of the trade is a cost row (FAL-547)")
+  eq(price(mt, "Time and effort").neg and price(mt, "Time and effort").copper, 5000, "buy: the cost of the trade is a cost row (AGB-547)")
   buy.trade = nil
-  -- the action's own window names the sell chance's time, the setting's when it has none (FAL-548)
+  -- the action's own window names the sell chance's time, the setting's when it has none (AGB-548)
   eq(m.horizonLabel, "2 days", "buy: no window on the action: the setting's label")
   buy.hours = 168
   eq(D.Build(buy, { now = NOW }).horizonLabel, "7 days", "buy: a week's window")
@@ -105,7 +105,7 @@ return function(A, eq, fresh, NOW)
   local cr = D.Build({ kind = "crates", qty = 2, units = 2, cost = 3000, profit = 5000, net = 5000, ret = 1.6, chance = 1, deposit = 0,
     confidence = "low", parts = { { "Crate", 3000 } } }, { now = NOW })
   eq(price(cr, "Favor").copper, 8000, "crates: the Favor is worth what it costs plus the profit"); eq(cr.conf.checks[1].status, "warn", "crates: an estimated Favor warns")
-  -- FAL-689: bought from a merchant, posted on the AH
+  -- AGB-689: bought from a merchant, posted on the AH
   local mr = D.Build({ kind = "merchant", qty = 10, units = 10, cost = 40, sale = 120, cut = 5, profit = 75, net = 70, ret = 1.75,
     chance = 1, deposit = 10, trade = 5, confidence = "medium", merchant = "Made-up Vendor", zone = "Made-up Town",
     parts = { { "10 at 4c", 40 } } }, { now = NOW })

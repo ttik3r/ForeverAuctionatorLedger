@@ -68,7 +68,7 @@ Sources: [Wowhead Forever guide](https://www.wowhead.com/forever/guide/darkmoon-
 - Price behaviour seen: Dense Grinding Stone 24s 70c (2 Dec) to 45 s (8 Dec), +80% into the December Faire. Cost per ticket on 8 Dec (US Normal Horde): Vibrant Plume 5s 38c, Soft Bushy Tail 7s 62c, Green Iron Bracers 7s 88c, Torn Bear Pelt 9s 24c, Dense Grinding Stone 18s 79c.
 - Overlap: Thorium Bar, Runecloth and Rugged Leather also feed raid crafts (Artisan's Tier), so Faire and raid demand stack.
 
-## Client APIs to probe (FALProbe)
+## Client APIs to probe (AGBProbe)
 
 - `C_Calendar` holiday events: is the Faire listed, with start/end times and a stable id (texture or event id), so dates come from the game instead of a table.
 - `C_DateAndTime.GetSecondsUntilWeeklyReset` (already used in `Ledger/Query.lua`) for the raid reset.

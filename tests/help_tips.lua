@@ -1,4 +1,4 @@
--- The (?) help tooltips are structured (FAL-487): a gold title, an orange status only while there is one, coloured headings,
+-- The (?) help tooltips are structured (AGB-487): a gold title, an orange status only while there is one, coloured headings,
 -- a gold "Term:" on each term row, formulas in their own colour, a dim foot, and no line wider than S.HELP_WIDTH, in English and CJK.
 __read = function(path)
   local f = io.open(path, "rb")
@@ -9,7 +9,7 @@ local say = print
 dofile("playground/wow/load.lua")
 local PG = PG
 PG.boot({ seed = 1 })
-local A = FAL
+local A = AGB
 local S = A.UI.Skin
 local T = S.TIP
 local failures = 0
@@ -155,7 +155,7 @@ check(seen.raised and seen.flat and seen.native, "every button style was tried: 
 local over = S.HelpWrap("short " .. string.rep("x", 200), 100, "")
 check(#over == 2 and over[1] == "short", "a word wider than the width gets its own line")
 
--- An addon tooltip sits on a solid fill, so the list under it never shows through (FAL-613); the next tooltip of the
+-- An addon tooltip sits on a solid fill, so the list under it never shows through (AGB-613); the next tooltip of the
 -- game or another addon (its own SetOwner) drops the fill and keeps the client's look.
 do
   draw({ title = "Plan" })

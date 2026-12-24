@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/UndercutScan.lua (FAL-474). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+-- Tests for Source/Ledger/UndercutScan.lua (AGB-474). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local US = A.UndercutScan
   local savedAH, savedEnum, savedGetTime = C_AuctionHouse, Enum, GetTime
@@ -69,7 +69,7 @@ return function(A, eq, fresh, NOW)
   eq(US.Status().done, true, "the last answer ends the scan"); eq(US.Status().running, false, "not running once done")
   -- a repost is judged against what the scan saw
   eq(US.Verdict({ itemID = 200, ilvl = 40, suffix = 9, unit = 14000 }).status, "lowest", "a cheaper repost is lowest")
-  -- Matched (FAL-659): nobody cheaper, other sellers at the very same price; it is never the one to cancel
+  -- Matched (AGB-659): nobody cheaper, other sellers at the very same price; it is never the one to cancel
   local tie = { auctionID = 6, itemID = 200, ilvl = 40, suffix = 9, unit = 15000, qty = 1, buyout = 15000 }
   v = US.Verdict(tie)
   eq(v.status, "matched", "tied at the lowest is matched"); eq(v.tied, 4, "the other sellers' units at that price")
@@ -181,7 +181,7 @@ return function(A, eq, fresh, NOW)
   close()
   eq(US.Status().running, false, "closed: not running"); eq(US.Verdict(boots).status, "undercut", "closed: verdicts kept")
 
-  -- Leave it up (FAL-564): a skipped row is passed over until the next scan; with settings.cancelSkipsLeave on, so is every row
+  -- Leave it up (AGB-564): a skipped row is passed over until the next scan; with settings.cancelSkipsLeave on, so is every row
   -- whose advice says to leave it up; off (the default), advice changes nothing
   reset(); open()
   local function twin(id) return { auctionID = id, itemID = 100, ilvl = 30, suffix = 7, unit = 60000, qty = 1, buyout = 60000 } end

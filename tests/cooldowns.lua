@@ -31,16 +31,16 @@ return function(A, eq, fresh, NOW)
   eq(#CD.List(d, NOW), 1, "Forget removes one cooldown")
   eq(d.cooldowns["Bob-Realm"], nil, "an emptied character is dropped")
   CD.Record(d, "Ann-Realm", 4001, "Linen Cloth", 0, NOW)
-  eq(d.cooldowns["Ann-Realm"][4001].readyAt, NOW, "a recipe that is ready stays recorded (FAL-442), ready from now")
+  eq(d.cooldowns["Ann-Realm"][4001].readyAt, NOW, "a recipe that is ready stays recorded (AGB-442), ready from now")
   eq(CD.List(d, NOW)[1].ready, true, "and the list shows it ready")
   eq(CD.ReadyLine(d, NOW), nil, "the login line does not name a recipe a scan found idle")
-  eq(#CD.Lines(d, NOW), 0, "nor does /fal cd")
+  eq(#CD.Lines(d, NOW), 0, "nor does /agb cd")
   eq(CD.List(d, NOW)[1].idle, true, "the list keeps it, idle, for pricing")
   CD.Record(d, "Ann-Realm", 4001, "Linen Cloth", 3600, NOW + 10)
   eq(CD.List(d, NOW + 10)[1].idle, false, "a cooldown that runs on it makes it news again")
   eq(CD.ReadyLine(d, NOW + 10), nil, "still running: not ready")
   eq(CD.ReadyLine(d, NOW + 4000), "Profession cooldown ready: Linen Cloth (Ann-Realm).", "it comes back when the cooldown ends")
-  eq(CD.Lines(d, NOW + 4000)[1], "Linen Cloth - Ann-Realm - ready", "in /fal cd too")
+  eq(CD.Lines(d, NOW + 4000)[1], "Linen Cloth - Ann-Realm - ready", "in /agb cd too")
   CD.Record(d, "Ann-Realm", 4001, "Linen Cloth", 0, NOW + 4100)
   eq(CD.ReadyLine(d, NOW + 4100), nil, "and goes quiet again once a scan finds it ready")
 
@@ -83,7 +83,7 @@ return function(A, eq, fresh, NOW)
   local old = CD.List(d, NOW)
   eq(#old, 1, "an old entry is listed; a broken one is skipped")
   eq(old[1].len, nil, "an old entry has no length")
-  eq(CD.Lines(d, NOW)[1], "Mooncloth - Ann-Realm - 16m", "/fal cd reads an old entry")
+  eq(CD.Lines(d, NOW)[1], "Mooncloth - Ann-Realm - 16m", "/agb cd reads an old entry")
   CD.Record(d, "Ann-Realm", 18560, "Mooncloth", 0, NOW, 4 * 86400)
   eq(d.cooldowns["Ann-Realm"][18560].len, 4 * 86400, "the next record adds the length to the old entry")
   eq(d.cooldowns["Ann-Realm"][18560].readyAt, NOW, "and a client that says ready moves its time up")
@@ -200,7 +200,7 @@ return function(A, eq, fresh, NOW)
     eq(find(rows, "kind", "known") ~= nil, true, "and shows as a known row")
     local _, recorded = CD.Rows(db2, NOW, price, price, nil, nil, true)
     eq(find(recorded, "kind", "known").recipeItemID, 14526, "a recorded cooldown's recipe: the item that teaches its spell")
-    -- a profession none of your characters has: All covers every cooldown recipe of the data (FAL-615)
+    -- a profession none of your characters has: All covers every cooldown recipe of the data (AGB-615)
     db2.cooldowns = nil
     db2.profSkill = { [char] = { Mining = { cur = 300, max = 300, t = NOW } } }
     local other, otherAll = CD.Rows(db2, NOW, price, price, nil, nil, true)
@@ -220,7 +220,7 @@ return function(A, eq, fresh, NOW)
     CD.baseLen = {}
   end
 
-  -- Recipes that share one cooldown count once (FAL-442): the Alchemy transmutes, and running ones that end together
+  -- Recipes that share one cooldown count once (AGB-442): the Alchemy transmutes, and running ones that end together
   do
     local char = "Ann-Realm"
     local realBase = GetSpellBaseCooldown
@@ -249,7 +249,7 @@ return function(A, eq, fresh, NOW)
     eq(r.perDay, CD.PerDay(A.Market.AfterCut(50000, nil, A.Util.Cut()) - 1000, 86400), "per day is the best recipe's")
     eq(r.others, 1, "and says how many others share the cooldown")
     eq(find(rows, "char", "Bob-Realm").others, 0, "a lone recipe shares with nobody")
-    -- All: one row per recipe, whoever knows it (FAL-615)
+    -- All: one row per recipe, whoever knows it (AGB-615)
     local _, all = CD.Rows(db, NOW, price, price, nil, nil, false)
     eq(#all, 2, "two recipes known, each once")
     local truesilver = find(all, "name", "Transmute: Mithril to Truesilver")
@@ -259,7 +259,7 @@ return function(A, eq, fresh, NOW)
     local seenIDs = {}
     for _, x in ipairs(all) do seenIDs[x.id] = true end
     for _, x in ipairs(rows) do eq(seenIDs[x.id], nil, "All's rows have their own ids") end
-    eq(CD.Lines(db, NOW)[1], "Transmutes - Ann-Realm - 1h 0m", "/fal cd shows one line for the shared cooldown")
+    eq(CD.Lines(db, NOW)[1], "Transmutes - Ann-Realm - 1h 0m", "/agb cd shows one line for the shared cooldown")
     eq(#CD.Lines(db, NOW), 2, "one line each for the two characters")
     eq(CD.ReadyLine(db, NOW), nil, "nothing ready yet")
     eq(CD.ReadyLine(db, ready + 1), "Profession cooldown ready: Transmutes (Ann-Realm), Transmutes (Bob-Realm).", "the login line names the shared cooldown once per character")

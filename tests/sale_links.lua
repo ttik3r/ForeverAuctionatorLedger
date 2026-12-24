@@ -11,7 +11,7 @@ return function(A, eq, fresh, NOW)
     local p = { id = A.DB.NextId(), t = NOW - 60 * H, state = "open", char = char, house = "Realm-Alliance", ah = "faction",
       itemName = "Linen Cloth", itemID = 2589, qty = 5, remaining = 5, unit = 100, deposit = 10, duration = 2 }
     for k, v in pairs(extra or {}) do p[k] = v end
-    AHLEDGER_DB.postings[p.id] = p
+    AGB_DB.postings[p.id] = p
     return p
   end
   -- what the recorder leaves on a posting once q of its units sold at t
@@ -22,7 +22,7 @@ return function(A, eq, fresh, NOW)
     return p
   end
   -- a native sale of q units at the posting's price (or extra.unit), linked to p; t is the mail time, clamped to the
-  -- posting's end as the recorder does (FAL-306)
+  -- posting's end as the recorder does (AGB-306)
   local function sale(p, q, extra)
     extra = extra or {}
     local unit = extra.unit or p.unit
@@ -34,7 +34,7 @@ return function(A, eq, fresh, NOW)
       local e = ends(p)
       if s.t > e then s.mailT, s.t = s.t, e end
     end
-    table.insert(AHLEDGER_DB.sales, s)
+    table.insert(AGB_DB.sales, s)
     return s
   end
   -- the whole save as text, to compare a run against the one before
@@ -69,7 +69,7 @@ return function(A, eq, fresh, NOW)
   -- ## The 12-03 shape: two sales on a posting that holds one of them
   -- A (4 at 329) sold to S1; S2 (2 at 503) was linked to A as well, though it belongs to B (2 at 503), which is closed
   -- as sold and has no sale
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   local a = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 })
   sold(a, 4, a.t + 3 * H)
   local s1 = sale(a, 4)
@@ -92,7 +92,7 @@ return function(A, eq, fresh, NOW)
 
   -- the money's own marks stay on a moved sale: one still in the mailbox (inMail) and one taken from it (takenT)
   for _, field in ipairs({ "inMail", "takenT" }) do
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     a = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 })
     sold(a, 4, a.t + 3 * H); sale(a, 4)
     b = post({ t = a.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11 })
@@ -107,7 +107,7 @@ return function(A, eq, fresh, NOW)
   end
 
   -- the same shape through the login step
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 })
   sold(a, 4, a.t + 3 * H); sale(a, 4)
   b = post({ t = a.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11 })
@@ -115,14 +115,14 @@ return function(A, eq, fresh, NOW)
   s2 = sale(a, 2, { unit = 503, t = b.t + 3 * H + 1000 })
   db.applied = db.applied or {}
   db.applied.saleLinks = nil
-  A.DB.Init(); db = AHLEDGER_DB
+  A.DB.Init(); db = AGB_DB
   eq(s2.postingId, b.id, "step: the login repair relinks")
   eq(db.applied.saleLinks, true, "step: and marks itself done")
 
   -- ## A stale posting that took sales it did not make; the posting at their price is still open
   -- old (33 at 130, 11-30) took Sa (20 at 188) and Sb (11 at 195); pa (20 at 188) lost 3 units to Sc (3 at 175), whose
   -- posting pc (3 at 175) is open; pb (11 at 195) is open
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   local old = post({ t = NOW - 140 * H, qty = 33, remaining = 33, unit = 130, deposit = 66 })
   local pa = post({ t = NOW - 70 * H, qty = 20, remaining = 20, unit = 188, deposit = 40 })
   local pb = post({ t = NOW - 69 * H, qty = 11, remaining = 11, unit = 195, deposit = 22 })
@@ -149,7 +149,7 @@ return function(A, eq, fresh, NOW)
   again(db, "stale")
 
   -- a move out of order in the list is sorted back: the sale was clamped to a posting long before
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   old = post({ t = NOW - 140 * H, qty = 10, remaining = 10, unit = 130, deposit = 20 })
   local right = post({ t = NOW - 70 * H, qty = 10, remaining = 10, unit = 188, deposit = 20 })
   local early = sale(old, 5, { unit = 188, t = NOW - 100 * H })
@@ -170,7 +170,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Look-alikes the repair leaves alone
   -- partial sales of one posting
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 20, remaining = 20, unit = 100, deposit = 40 })
   sale(a, 5); sold(a, 5, a.t + 3 * H)
   sale(a, 7, { t = a.t + 4 * H }); sold(a, 7, a.t + 4 * H)
@@ -178,7 +178,7 @@ return function(A, eq, fresh, NOW)
   eq(M.RelinkSales(db), 0, "partial sales: nothing moves"); eq(state(db) == before, true, "partial sales: nothing changes")
 
   -- several postings of one item at other prices that all sold at their own
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   for i, unit in ipairs({ 100, 140, 190, 260 }) do
     local p = post({ t = NOW - (60 - i) * H, qty = 5, remaining = 5, unit = unit, deposit = 10 })
     sale(p, 5); sold(p, 5, p.t + 3 * H)
@@ -187,7 +187,7 @@ return function(A, eq, fresh, NOW)
   eq(M.RelinkSales(db), 0, "different prices: nothing moves"); eq(state(db) == before, true, "different prices: nothing changes")
 
   -- within the recorder's price rounding (2%): the sale is at its posting's price
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 5, remaining = 5, unit = 100 })
   s1 = sale(a, 5, { unit = 101 }); sold(a, 5, s1.t)
   b = post({ qty = 5, remaining = 5, unit = 101 })
@@ -195,7 +195,7 @@ return function(A, eq, fresh, NOW)
   eq(M.RelinkSales(db), 0, "rounding: a sale within 2% of its posting stays though another posting is closer")
 
   -- a price far from the posting and no posting at the sale's price: it stays (a bid, a price edit)
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 2, remaining = 2, unit = 148, deposit = 6 })
   s1 = sale(a, 1, { unit = 297 }); sold(a, 1, s1.t)
   s2 = sale(a, 1, { unit = 297, t = s1.t + 60 }); sold(a, 1, s2.t)
@@ -205,7 +205,7 @@ return function(A, eq, fresh, NOW)
 
   -- a posting at the sale's price that cannot take it
   local function stays(label, build)
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local wrong = post({ t = NOW - 90 * H, qty = 10, remaining = 10, unit = 300, deposit = 20 })
     local r = sale(wrong, 4, { unit = 200, t = NOW - 50 * H })
     sold(wrong, 4, r.t)
@@ -225,7 +225,7 @@ return function(A, eq, fresh, NOW)
   stays("candidate whose posting is expired", function() post({ t = NOW - 80 * H, qty = 4, remaining = 0, unit = 200, state = "expired", endT = NOW - 70 * H }) end)
 
   -- a sale that overfills no posting and sits at its price is never moved, whatever else is open
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 5, remaining = 5, unit = 100 }); s1 = sale(a, 5); sold(a, 5, s1.t)
   b = post({ qty = 5, remaining = 5, unit = 100 })
   before = state(db)
@@ -233,7 +233,7 @@ return function(A, eq, fresh, NOW)
   eq(state(db) == before, true, "a fitting sale: nothing changes")
 
   -- ## A sale that several postings made: one mail of 7 for two postings of 1 and 6 at the same price
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   b = post({ t = a.t + 2 * H, qty = 6, remaining = 6, unit = 230, deposit = 1 })
   local span = sale(a, 7, { t = b.t + 3 * H, depositBack = 2 })
@@ -247,7 +247,7 @@ return function(A, eq, fresh, NOW)
   eq(other.postingId, stale.id, "span: the units the span stands on are not given to another sale")
   eq(b.state, "sold", "span: the second posting stays closed")
   -- ... but a span the other postings do not explain is an excess
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   span = sale(a, 7, { depositBack = 2 }); sold(a, 1, span.t)
   local m, u = M.RelinkSales(db)
@@ -255,7 +255,7 @@ return function(A, eq, fresh, NOW)
   eq(span.postingId, nil, "span: and has no posting")
 
   -- ## An excess sale no posting can take is left with no posting
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   a = post({ qty = 4, remaining = 4, unit = 100, deposit = 8 })
   s1 = sale(a, 4); sold(a, 4, s1.t)
   s2 = sale(a, 2, { t = s1.t + 600 })
@@ -270,7 +270,7 @@ return function(A, eq, fresh, NOW)
   again(db, "no home")
 
   -- the unlinked excess can find a home freed by another move: both are settled in one run
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   old = post({ t = NOW - 140 * H, qty = 2, remaining = 2, unit = 90, deposit = 4 })
   a = post({ qty = 4, remaining = 4, unit = 100, deposit = 8 })
   s1 = sale(a, 4); sold(a, 4, s1.t)
@@ -281,7 +281,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## What is not ours or not final stays as it is: the 12-03 shape with one part not ours, each time a fresh save
   local function shape(label, change)
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22 }); sold(pa, 4, pa.t + 3 * H)
     local r1 = sale(pa, 4)
     local pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11 }); sold(pb, 2, pb.t + 2 * H)
@@ -305,7 +305,7 @@ return function(A, eq, fresh, NOW)
   local pa, _, _, r2 = shape("a posting with no price", function(pa) pa.unit = nil end)
   eq(r2.postingId, pa.id, "a posting with no price: the sale keeps it")
   -- a posting imported from Journalator is no home: the excess has none, and is unlinked
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22 }); sold(pa, 4, pa.t + 3 * H)
   sale(pa, 4)
   local pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11, src = "journalator" }); sold(pb, 2, pb.t + 2 * H)
@@ -316,7 +316,7 @@ return function(A, eq, fresh, NOW)
   -- ## Archived months: both postings and the sale in a month, and across live and archive
   local MONTH = "2026-01"
   local jan = 1768478400 -- 15 Jan 2026 12:00 UTC: mid-month in every time zone
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   db.archive = { [MONTH] = { sales = {}, purchases = {}, failures = {}, postings = {} } }
   local arch = db.archive[MONTH]
   local function aPost(extra)
@@ -342,7 +342,7 @@ return function(A, eq, fresh, NOW)
   again(db, "archive")
 
   -- an archived sale whose new date falls into another month keeps its date: the month's list stays in its month
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   db.archive = { [MONTH] = { sales = {}, purchases = {}, failures = {}, postings = {} } }
   arch = db.archive[MONTH]
   local jan28, feb3 = 1769601600, 1770120000 -- noon UTC: the same month in every time zone
@@ -356,7 +356,7 @@ return function(A, eq, fresh, NOW)
   eq(s2.t, was, "month edge: the date stays in the month's list"); eq(s2.mailT, b.t + 3 * H, "month edge: with its mail time")
 
   -- ## The recorder: a sale at a price that postings at that price make together
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   local dear = post({ qty = 20, remaining = 20, unit = 300, deposit = 20 }) -- the oldest, holds all 7
   local p1 = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   local p2 = post({ qty = 6, remaining = 6, unit = 230, deposit = 1 })
@@ -365,7 +365,7 @@ return function(A, eq, fresh, NOW)
   eq(p1.state, "sold", "span: the first closes"); eq(p2.state, "sold", "span: and the second"); eq(p2.soldQty, 6, "with its units")
   eq(dear.remaining, 20, "span: the posting at another price is untouched")
   -- the postings at the price cannot make it: the posting that holds it is the match, as before
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   dear = post({ qty = 20, remaining = 20, unit = 300, deposit = 20 })
   p1 = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   p2 = post({ qty = 4, remaining = 4, unit = 230, deposit = 1 })
@@ -373,7 +373,7 @@ return function(A, eq, fresh, NOW)
   eq(s.postingId, dear.id, "span: postings at the price that cannot cover it leave the match to the posting that holds it")
   eq(p1.state, "open", "span: and stay open")
   -- a posting at the price that holds the sale alone is still the match
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   dear = post({ qty = 20, remaining = 20, unit = 300, deposit = 20 })
   p1 = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   p2 = post({ qty = 8, remaining = 8, unit = 230, deposit = 1 })
@@ -381,7 +381,7 @@ return function(A, eq, fresh, NOW)
   eq(s.postingId, p2.id, "span: one posting at the price that holds it is the match")
   eq(p1.state, "open", "span: the other stays open")
   -- a posting at the price from after the sale is no part of it
-  fresh(); db = AHLEDGER_DB
+  fresh(); db = AGB_DB
   dear = post({ qty = 20, remaining = 20, unit = 300, deposit = 20 })
   p1 = post({ qty = 1, remaining = 1, unit = 230, deposit = 1 })
   p2 = post({ t = NOW + 2 * H, qty = 6, remaining = 6, unit = 230, deposit = 1 })
@@ -392,7 +392,7 @@ return function(A, eq, fresh, NOW)
   -- ## An unlinked excess stays unlinked: Relink (it runs again after an import, a merge or a character key merge) would
   -- tie it to a running auction at another price, since there only the units and the time must fit
   do
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)
     sale(pa, 4)
     local gone = sale(pa, 2, { unit = 503, t = pa.t + 20 * H }) -- no posting at 503 can take it
@@ -418,7 +418,7 @@ return function(A, eq, fresh, NOW)
   -- ## A posting the repair gives units back to is no lost deposit later: its expiry mail may be booked on another
   -- posting (the old matching took the oldest open posting), and MarkLost would book the deposit a second time
   do
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local stale = post({ t = NOW - 90 * H, qty = 10, remaining = 10, unit = 130, deposit = 20, duration = 2 })
     local mine = post({ t = NOW - 60 * H, qty = 6, remaining = 6, unit = 188, deposit = 12, duration = 2 })
     local wrong = sale(stale, 6, { unit = 188, t = NOW - 55 * H }); sold(stale, 6, wrong.t)
@@ -433,7 +433,7 @@ return function(A, eq, fresh, NOW)
     eq(#db.failures, failures + 1, "lost: only the untouched posting books a lost deposit")
     eq(db.failures[#db.failures].postingId, plain.id, "lost: it is the untouched one")
     -- its mail still closes it normally when it comes first
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     stale = post({ t = NOW - 90 * H, qty = 10, remaining = 10, unit = 130, deposit = 20, duration = 2 })
     mine = post({ t = NOW - 60 * H, qty = 6, remaining = 6, unit = 188, deposit = 12, duration = 2 })
     wrong = sale(stale, 6, { unit = 188, t = NOW - 55 * H }); sold(stale, 6, wrong.t)
@@ -446,7 +446,7 @@ return function(A, eq, fresh, NOW)
   -- ## A moved sale keeps its own house, item id and link: they are part of a record's identity (Export), so a copy
   -- exported before the repair would come back as a duplicate
   do
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local item = "|cffffffff|Hitem:2589::::::::::|h[Linen Cloth]|h|r"
     local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1, link = item }); sold(pa, 4, pa.t + 3 * H)
     sale(pa, 4)
@@ -462,7 +462,7 @@ return function(A, eq, fresh, NOW)
     A.Export.Import(str, "merge")
     eq(#db.sales, n, "identity: an export from before the repair adds no copy of the sale")
     -- a posting in another house is no home for it
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)
     sale(pa, 4)
     pb = post({ t = pa.t + 25 * H, qty = 2, remaining = 2, unit = 503, deposit = 11, house = "Realm-Horde" }); sold(pb, 2, pb.t + 2 * H)
@@ -476,7 +476,7 @@ return function(A, eq, fresh, NOW)
   -- posting when the other postings' unclaimed sold units cover the rest, since the units are there
   do
     local function spread(unit, tail)
-      fresh(); db = AHLEDGER_DB
+      fresh(); db = AGB_DB
       local first = post({ qty = 1, remaining = 1, unit = 220, deposit = 2 })
       local second = post({ t = first.t + H, qty = tail, remaining = tail, unit = 240, deposit = 12 })
       local s = sale(first, 7, { unit = unit, depositBack = 14 })
@@ -505,7 +505,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## The migration's safety copy comes before the first edit, once, and not at all when nothing changes
   do
-    fresh(); db = AHLEDGER_DB
+    fresh(); db = AGB_DB
     local real, took = A.DB.MigrationCopy, 0
     A.DB.MigrationCopy = function() took = took + 1 end
     local pa = post({ qty = 4, remaining = 4, unit = 329, deposit = 22, duration = 1 }); sold(pa, 4, pa.t + 3 * H)

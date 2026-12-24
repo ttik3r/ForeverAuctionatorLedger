@@ -4,14 +4,14 @@
 # Usage: tools/readme/capture.sh   (from anywhere; run from a checkout)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-PORT=${PORT:-8731}; S=fal-media; W=836
-P="playwright-cli -s=$S"
+PORT=${PORT:-8731}; S=agb-media; W=836
+P=${P:-"playwright-cli -s=$S"}   # P=playwright-cli: the nameless session
 TMP=$(mktemp -d); mkdir -p docs/media
 cleanup() { $P close >/dev/null 2>&1 || true; [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 python3 playground/fetch_art.py >/dev/null            # Blizzard art into git-ignored playground/art/
-# Local only: the server shows the whole checkout, .fal_local/ and sandbox/ included.
+# Local only: the server shows the whole checkout, .agb_local/ and sandbox/ included.
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then echo "port $PORT is taken; set PORT=" >&2; exit 1; fi
 python3 playground/serve.py "$PORT" >/dev/null 2>&1 & SRV=$!
 sleep 1
@@ -48,7 +48,7 @@ for d in $(cat "$TMP/durations"); do printf "file 'f%s.png'\nduration %s\n" $i $
 echo "file 'f7.png'" >>"$TMP/list"
 ffmpeg -loglevel error -y -f concat -safe 0 -i "$TMP/list" -vf "fps=12,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" -loop 0 docs/media/hero.gif
 
-# ah-panel.png: the ledger panel docked to the Blizzard-like AH window with Auctionator's Selling tab and a
+# ah-panel.png: the side panel docked to the Blizzard-like AH window with Auctionator's Selling tab and a
 # bag item selected (post price hint). Needs the real Auctionator, linked into git-ignored playground/addons/.
 if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
   $P eval "location.href='/playground/?addons=Auctionator'" >/dev/null; sleep 8   # generated demo data, never ?data=real
@@ -57,6 +57,6 @@ if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator 
   click 151 478                               # a Trade Goods bag item
   raw; ffmpeg -loglevel error -y -i "$TMP/raw.png" -vf "crop=1470:1130:860:215,scale=$W:-1:flags=lanczos" docs/media/ah-panel.png
 else
-  echo "SKIP ah-panel.png: Auctionator not installed (set FAL_WOW_ADDONS, see playground/README.md); kept the existing file" >&2
+  echo "SKIP ah-panel.png: Auctionator not installed (set AGB_WOW_ADDONS, see playground/README.md); kept the existing file" >&2
 fi
 ls -l docs/media

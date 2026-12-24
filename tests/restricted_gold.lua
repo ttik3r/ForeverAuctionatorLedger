@@ -244,18 +244,18 @@ return function(A, eq, fresh, NOW)
     A.DB.Init()
     d = A.DB.Get()
     eq(#d.other, 2, "step: the twin line is gone on load"); eq(d.applied.restrictedGold, true, "step: marked done")
-    eq(AHLEDGER_BAK and AHLEDGER_BAK.safety ~= nil, true, "step: a safety copy was taken first")
-    eq(AHLEDGER_BAK.safety.reason, "before migration", "step: the copy's reason")
+    eq(AGB_BAK and AGB_BAK.safety ~= nil, true, "step: a safety copy was taken first")
+    eq(AGB_BAK.safety.reason, "before migration", "step: the copy's reason")
     -- a save with nothing to repair takes no copy and still marks
     fresh()
     d = A.DB.Get()
     d.other = { rec("other", 700, U, T), rec("loot", 700, "Loot", T + 5) }
     d.applied.restrictedGold, d.restrictedGoldFixed = nil, nil
-    AHLEDGER_BAK = nil
+    AGB_BAK = nil
     A.DB.Init()
     eq(#A.DB.Get().other, 2, "step: nothing to repair, nothing changes")
     eq(A.DB.Get().applied.restrictedGold, true, "step: marked when nothing was to do")
-    eq(AHLEDGER_BAK == nil or AHLEDGER_BAK.safety == nil, true, "step: no safety copy for nothing")
+    eq(AGB_BAK == nil or AGB_BAK.safety == nil, true, "step: no safety copy for nothing")
     eq(A.DB.Get().restrictedGoldFixed, true, "step: the once-per-save flag is set")
     -- what the fixed recorder writes on purpose (a reconcile line, its loot chat line 1 s after) survives a Remigrate
     local dd = A.DB.Get()

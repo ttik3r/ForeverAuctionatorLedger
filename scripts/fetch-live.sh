@@ -1,23 +1,23 @@
 #!/bin/bash
 # A live auction house snapshot for scripts/live_smoke.lua (see playground/README.md, "Live data"):
 #   scripts/fetch-live.sh
-# Into $FAL_LIVE (default playground/data/live, git-ignored), from ahprice.com's documented API (2 of its 10 free
+# Into $AGB_LIVE (default playground/data/live, git-ignored), from ahprice.com's documented API (2 of its 10 free
 # requests an hour):
 #   ahprice.csv        every item's True Value, market average and latest floor: the reference price and today's scan
 #   ahprice_crafts.tsv ahprice.com's top trusted crafts
 #   meta.tsv           the market and when it was scanned
 # Everything is fetched into a staging folder first: a failed run leaves the last snapshot as it was.
-# Market: FAL_LIVE_RULESET (pvp, normal, rp, rppvp; default pvp), FAL_LIVE_FACTION (alliance, horde; default alliance),
-# FAL_LIVE_REGION (us, eu; default us).
+# Market: AGB_LIVE_RULESET (pvp, normal, rp, rppvp; default pvp), AGB_LIVE_FACTION (alliance, horde; default alliance),
+# AGB_LIVE_REGION (us, eu; default us).
 set -euo pipefail
-DIR=${FAL_LIVE:-playground/data/live}
-RULESET=${FAL_LIVE_RULESET:-pvp}
-FACTION=${FAL_LIVE_FACTION:-alliance}
-REGION=${FAL_LIVE_REGION:-us}
+DIR=${AGB_LIVE:-playground/data/live}
+RULESET=${AGB_LIVE_RULESET:-pvp}
+FACTION=${AGB_LIVE_FACTION:-alliance}
+REGION=${AGB_LIVE_REGION:-us}
 REALM="$RULESET-forever-$REGION"
 MARKET="$REGION-$RULESET-$FACTION"
 AP="https://ahprice.com/api/v1"
-UA="ForeverAuctionatorLedger live_smoke (+https://github.com/ttik3r/ForeverAuctionatorLedger)"
+UA="AuctionatorGoblin live_smoke (+https://github.com/ttik3r/AuctionatorGoblin)"
 get() { curl -sfL -A "$UA" --max-time 30 --retry 2 "$@"; }
 for tool in curl jq; do command -v $tool >/dev/null || { echo "fetch-live: needs $tool" >&2; exit 2; }; done
 mkdir -p "$DIR"

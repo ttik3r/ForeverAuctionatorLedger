@@ -119,7 +119,7 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.mailSummary = nil
   eq(MS.Enabled(A.DB.Get().settings), true, "setting: on by default")
 
-  -- FAL-380: a player's mail (canReply) with an AH subject is gold, not a sale
+  -- AGB-380: a player's mail (canReply) with an AH subject is gold, not a sale
   eq(MS.Classify({ subject = "Auction successful: Rosecap", money = 500, canReply = true }), "gold",
     "a player's mail with an AH subject is gold")
   eq(MS.Classify({ subject = "Auction successful: Rosecap", money = 500, canReply = false }), "sold",

@@ -38,7 +38,7 @@ return {
   {
     name = "list-first-layout",
     title = "A list opened before the client has given it a width (Activity, Stats By item) still draws its headers and rows",
-    covers = { "fal-124-activity-blank" },
+    covers = { "agb-124-activity-blank" },
     features = { "Activity", "Stats" },
     boot = { pro = false, size = "960x588" },
     run = function(P)
@@ -100,7 +100,7 @@ return {
   {
     name = "list-scroll-widths",
     title = "A player scrolls Stats > Characters at the smallest window and largest text: amounts that come into view show whole",
-    covers = { "fal-349-list-scroll-widths" },
+    covers = { "agb-349-list-scroll-widths" },
     features = { "Stats" },
     boot = { pro = false, size = "840x498", text = "largest" },
     run = function(P)
@@ -143,7 +143,7 @@ return {
   {
     name = "market-detail-resize",
     title = "A player drags the window's grip from large to smallest and back: the Market item header restacks its wrapped lines",
-    covers = { "fal-360-detail-resize" },
+    covers = { "agb-360-detail-resize" },
     features = { "How it works" },
     boot = { pro = false, text = "largest" },
     run = function(P)

@@ -1,4 +1,4 @@
-# Mass buy (FAL-489)
+# Mass buy (AGB-489)
 
 The player wants to buy a quantity of one item within a price range: "Buy Linen Cloth x100 between 1s and 1.1s". Today that takes an Auctionator search, then Buy and Confirm by hand per listing or per commodity tier, while keeping count. A **Mass buy** tab on the AH panel holds the order (item, quantity, min and max unit price), counts what it bought and spent, and turns each press of **Buy next** (button or key) into the next purchase step. It never buys on its own: WoW wants a hardware event per purchase step, and the addon's rule is that the Sniper's two-press Buy then Confirm is the only purchase path. So every step goes through `Sniper.Buy` and `Sniper.Confirm`, with all of the Sniper's guards and its confirmation window.
 
@@ -17,7 +17,7 @@ Pure logic plus the AH calls, loaded by `tests/run.lua`. Session only; nothing g
 - **`MB.Next(run)`:** the purchase the next press starts, or nil. What is left is the target less what is bought and less the units of the run's late purchases (below).
   - commodity: `qty = min(left, units in range)`; the expected unit is `ceil(cost / qty)`, the cost of the cheapest `qty` units in range, so it is at most `max`.
   - item: the cheapest listing in range whose quantity is at most what is left (Mass buy never buys past the target; a bigger listing is skipped).
-- **`MB.Press()`:** Buy next (button, the **Mass buy: buy next** key `FAL_MASS_BUY`, and the wheel when the Sniper's wheel buying is on). It does exactly one of these per press and returns `ok, why[, info]`:
+- **`MB.Press()`:** Buy next (button, the **Mass buy: buy next** key `AGB_MASS_BUY`, and the wheel when the Sniper's wheel buying is on). It does exactly one of these per press and returns `ok, why[, info]`:
   1. no run, or the run ended: `false, "no run"` / the end text;
   2. a purchase sent and unanswered: `false` "purchase in progress" (after `Sniper.SENT_TIMEOUT` it says the purchase may still go through and moves on: the purchase goes late);
   3. late purchases cover what is left: `false` "Waiting for the answer to an earlier purchase." (step `"held"`; the button stays pressable, as the hold ends on time);
@@ -43,7 +43,7 @@ Pure logic plus the AH calls, loaded by `tests/run.lua`. Session only; nothing g
 - The pane fills the list area: Item (type a name or id, shift-click or drop an item; resolved the Sniper's way, `UI.ItemIDFromText`), Quantity, Max each, Min each (money as `1s 10c` or gold `0.011`; empty Min = none), a grey hint "Commodities buy cheapest first; Min is for single auctions", then the run: "Linen Cloth: bought 37 of 100 for 41s 2c" (the run's item, as the Item box may have been edited since Start), the next step or how the run ended, "214 in range from 1s 1c" and the cheapest listings in range, one per line.
 - Bottom bar: **Start** (validates, then one search; **Stop** while a run is on) and **Buy next**, labelled by `step`: "Search", "Buy 63", "Confirm 63", "Waiting...", "Sent...". The Buy next tooltip names the key.
 - Right-click item menu: **Mass buy** (while the tab can show) opens the tab with the item filled in and, when the item is on the Ledger's shopping list, its quantity.
-- Key binding `FAL_MASS_BUY`, "Goblinomics > Mass buy: buy next (press again to confirm)", in Bindings.xml, Options.lua and Settings > Key bindings under Sniper. Silent outside Goblinomics or with the Sniper off, like the Sniper keys. With the panel hidden, chat gets the outcome.
+- Key binding `AGB_MASS_BUY`, "Goblinomics > Mass buy: buy next (press again to confirm)", in Bindings.xml, Options.lua and Settings > Key bindings under Sniper. Silent outside Goblinomics or with the Sniper off, like the Sniper keys. With the panel hidden, chat gets the outcome.
 
 ## Strings
 

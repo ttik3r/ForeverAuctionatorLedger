@@ -26,7 +26,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Search: `MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`.
   - Shopping lists: `CreateShoppingList`, `GetShoppingListItems`, `AlterShoppingListItem`, `DeleteShoppingListItem`, `ConvertToSearchString`, `ConvertFromSearchString`, `ShoppingListAPITests`.
 
-### Probe results (FALProbe log)
+### Probe results (AGBProbe log)
 - `PostCommodity(itemLocation, duration, quantity, unitPrice)`; duration codes 1, 2 seen.
 - `CalculateCommodityDeposit(itemID, duration, quantity)` matched the gold actually charged on all 7 posts (4c to 82c). Deposit is charged at post time and does not scale with listing price (Tin and Copper Ore at the same price: 12c vs 8c).
 - `AUCTION_HOUSE_AUCTION_CREATED(auctionID)` fires right after each post.
@@ -37,9 +37,9 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `GetInboxInvoiceInfo` on Forever returns `type, itemName, buyerName (sometimes nil), bid, ?, deposit, consignment, moneyDelay, etaHour, etaMin, count, commerceAuction`. The 5th value (wiki: buyout) equals the item count on every sale; use `bid` as the sale price.
 - Mail money = bid − consignment + deposit (checked on 20+ sales). Deposit is refunded on a sale. Consignment = 5% at the Alliance AH.
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
-- Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
+- Auctionator's scan on Forever (AGB-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
-### Probe results (2026-12-05, FALProbe log and the Ledger's own records)
+### Probe results (2026-12-05, AGBProbe log and the Ledger's own records)
 - Duration codes: 1 gives `timeLeftSeconds` 7198 at the post (2 h), 2 gives 28798 (8 h). Code 3 not seen yet.
 - `GetOwnedAuctionInfo` rows: `auctionID, buyoutAmount, itemKey, itemLink, quantity, status, timeLeftSeconds`. `status` 0 is active, 1 sold (the row stays, counting down about 1 h). `timeLeftSeconds` is seconds. `OWNED_AUCTIONS_UPDATED` has no payload.
 - `UNIT_SPELLCAST_SENT` for the player: the target (2nd arg) is a secret value, so the source item of a cast comes from the bag diff. `C_TradeSkillUI.GetRecipeSchematic` gives the reagents and output quantities of known recipes; enchants have no reagents in it.
@@ -50,12 +50,12 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Neutral (Blackwater) AH cut: 14.8 to 15% of the gross on 11 sales, so 15% with rounding per sale.
 
 ## Unverified on Forever (check in game)
-- Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/fal log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
+- Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/agb log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
 - Own-auction snapshot (AHL-216): `timeLeftSeconds` is seconds; does the "ended while you were away" count match what the mailbox then holds.
 - Which items are commodities.
 - Buyer invoice (purchase mail) and purchase events.
 - `Auctionator.API.v1.IsAuctionDataExactByItemID` / `...ByItemLink` (AHL-72): listed in Auctionator's API source but not probed on Forever. Check both exist, return a boolean, and that a suffix item with no data of its own answers false for the link. Missing or non-boolean answers are treated as unknown (no flag).
-- Undercut scan (FAL-474): `C_AuctionHouse.SendSearchQuery` with an owned auction's item key (item level and suffix) answers with `ITEM_SEARCH_RESULTS_UPDATED` carrying that key, and own listings show `containsOwnerItem` or `owners[1] == "player"`; `C_AuctionHouse.CancelAuction` from the Cancel undercut button cancels the auction. Confirm both on Forever.
+- Undercut scan (AGB-474): `C_AuctionHouse.SendSearchQuery` with an owned auction's item key (item level and suffix) answers with `ITEM_SEARCH_RESULTS_UPDATED` carrying that key, and own listings show `containsOwnerItem` or `owners[1] == "player"`; `C_AuctionHouse.CancelAuction` from the Cancel undercut button cancels the auction. Confirm both on Forever.
 - AH durations: 2 and 8 h confirmed, 24 h (code 3) still to see. Deposit tiers 1/4/12 × (5% faction, 25% neutral of vendor price); see [research-next.md](research-next.md). Minimum deposit cut to 1 copper on 2026-11-17.
 - Deal chime (Ledger/Chime.lua, AHL-218): `SOUNDKIT.LOOT_WINDOW_COIN_SOUND` (891) exists and `PlaySound(891, "Master")` is audible on Forever; fallback numeric id 891 when the name is missing. Alternatives if the coin sound is too long: `SOUNDKIT.IG_BACKPACK_COIN_SELECT` (120), `SOUNDKIT.AUCTION_WINDOW_OPEN` (5274). `Auctionator.EventBus` ScanComplete fires after a full and an incremental scan (already used by Recorder/Prices).
 - Sniper (Ledger/Sniper.lua):
@@ -117,7 +117,7 @@ Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/The
 
 ## Mass mail openers (AHL-8): to confirm in game
 Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls through `_G` in one frame. Unverified on Forever:
-- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `FAL.Mail.hooked` lists the hooked functions.
+- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `AGB.Mail.hooked` lists the hooked functions.
 - `GetInboxInvoiceInfo` for mail never opened by hand: does it return data at take time? When it does not, the row is provisional (" (estimated)": gross = money in the header, purchases price 0) and `MAIL_SHOW` scanning should avoid it. Count how often provisional rows appear per opener.
 - An opener that caches `local TakeInboxMoney = TakeInboxMoney` at file scope and loads before us escapes the hooks; only the `MAIL_SHOW` and `MAIL_INBOX_UPDATE` scans catch its mail.
 - Mail expiry is 30 days on Forever (dedupe and `MarkLost` assume it) and the inbox caps (mails shown, 50?) and overflow behaviour.
@@ -129,7 +129,7 @@ Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls th
 - `CHAT_MSG_MONEY` text matches `YOU_LOOT_MONEY` / `LOOT_MONEY_SPLIT` with `GOLD_AMOUNT` / `SILVER_AMOUNT` / `COPPER_AMOUNT` words (enUS: "You loot 2 Silver, 15 Copper", "Your share of the loot is ..."). Fallback: money slots of `LOOT_OPENED` (`GetLootSlotType` Money, `GetLootSlotInfo` name text) recorded on `LOOT_SLOT_CLEARED` only when no chat line of the same amount follows within 1.5 s. The source is named from the money slot's source GUID (a creature by the unit with that GUID, a node or container by the world tooltip title, an item by its GUID in the bags), only while the loot window is open and 1.5 s after; otherwise it is "Loot".
 - Mail: `TakeInboxMoney`, `TakeInboxItem` (COD) and `AutoLootMailItem` are hooked after the call (the mail is still listed until MAIL_INBOX_UPDATE); `GetInboxHeaderInfo` returns sender, subject, money, CODAmount. AH mail is skipped by `Mail.ParseSubject` or an invoice. Check a COD pay-up is recorded once and that failing to pay (not enough gold) does not leave a record (it can: the take is not confirmed).
 - `SendMail` is hooked after the call: `GetSendMailMoney()`, `GetSendMailCOD()`, `GetSendMailPrice()` must still hold the values then. `GetSendMailPrice()` came back as the gold attached on a gold mail to an alt (seen in game), so the postage goes through `Other.SendPostage` with the attachment count (`HasSendMailItem`); check in game what it returns with and without gold, and with attachments. A COD mail records only postage. `MAIL_FAILED` retracts the records of the send; confirm the event fires on Forever.
-- Gold or items to a stranger (not a guild member, character friend or alt): after `SendMail` the client fires `SECURE_TRANSFER_CONFIRM_SEND_MAIL` and shows `SecureTransferDialog` (Blizzard_SecureTransferUI, Forever 1.60.2 source). Accept calls `C_SecureTransfer.SendMail()`; Cancel only hides the dialog, with no `MAIL_FAILED`. So the send's records are taken back at that event and booked again at `MAIL_SEND_SUCCESS` (FAL-577). Check in game: a cancelled send to a stranger leaves no record; an accepted one books once, with nothing Unattributed.
+- Gold or items to a stranger (not a guild member, character friend or alt): after `SendMail` the client fires `SECURE_TRANSFER_CONFIRM_SEND_MAIL` and shows `SecureTransferDialog` (Blizzard_SecureTransferUI, Forever 1.60.2 source). Accept calls `C_SecureTransfer.SendMail()`; Cancel only hides the dialog, with no `MAIL_FAILED`. So the send's records are taken back at that event and booked again at `MAIL_SEND_SUCCESS` (AGB-577). Check in game: a cancelled send to a stranger leaves no record; an accepted one books once, with nothing Unattributed.
 - Trades: `TRADE_SHOW` partner from `TradeFrameRecipientNameText`; offers cached from `TRADE_MONEY_CHANGED`, `TRADE_ACCEPT_UPDATE`, `TRADE_UPDATE` (`GetPlayerTradeMoney`, `GetTargetTradeMoney`; the target's gold may only show on `TRADE_ACCEPT_UPDATE`/`TRADE_UPDATE`). `UI_INFO_MESSAGE` with `ERR_TRADE_COMPLETE` confirms; its order relative to `TRADE_CLOSED` is unknown, both orders are handled. A cancelled trade records nothing.
 
 ## Vendors, taxis, trainers (AHL-39): to confirm in game
@@ -142,11 +142,11 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 - Taxis: `TakeTaxiNode(index)` with `TaxiNodeCost(index)` / `TaxiNodeName(index)` read at call time; only a drop of exactly that cost records (name may be "Town, Zone"). Check a flight with no gold (nothing recorded) and a reputation discount (cost read is the discounted one).
 - Trainers: `BuyTrainerService(index)` with `GetTrainerServiceCost(index)` (1st return) and `GetTrainerServiceInfo(index)` (1st return, name); `C_Trainer` variants are tried if present. Check a profession trainer and a class trainer.
 
-## Unattributed gold (FAL-308): to confirm in game
+## Unattributed gold (AGB-308): to confirm in game
 `Recorder/OtherGold.lua` books a `PLAYER_MONEY` change of 1 gold or more that no record explains as "Unattributed". Unverified on Forever, every event is optional:
 - Buy a bank or bag slot, a barber change, a stable slot, and take or put gold in a guild bank. Each should give one line "Unattributed: <NPC, Bank, Guild bank, Barber or Stable master>" in Activity > Other, 2 to 3 s after the purchase, with the right amount. Which of `GOSSIP_SHOW`, `BANKFRAME_OPENED`, `GUILDBANKFRAME_OPENED`, `BARBER_SHOP_OPEN` and `PET_STABLE_SHOW` the client has, and that `UnitName("npc")` names the NPC while the gossip window is open.
-- Dual spec (FAL-416): Blizzard's Classic gossip code sends `GOSSIP_CONFIRM(gossipID, text, cost)` for a paid option, and `GetNumTalentGroups()` goes from 1 to 2 once it is learned. To confirm on Forever: a dual spec gives one "Dual spec" line of 50g, also when bought while flagged in combat. Without either signal it stays Unattributed with the trainer's name.
-- Mount (FAL-416): a mount bought from a vendor gives "Mount: <item>". To confirm that `GetMerchantItemID` and `GetItemInfoInstant` give class 15, subclass 5 for it.
+- Dual spec (AGB-416): Blizzard's Classic gossip code sends `GOSSIP_CONFIRM(gossipID, text, cost)` for a paid option, and `GetNumTalentGroups()` goes from 1 to 2 once it is learned. To confirm on Forever: a dual spec gives one "Dual spec" line of 50g, also when bought while flagged in combat. Without either signal it stays Unattributed with the trainer's name.
+- Mount (AGB-416): a mount bought from a vendor gives "Mount: <item>". To confirm that `GetMerchantItemID` and `GetItemInfoInstant` give class 15, subclass 5 for it.
 - No double count: loot a corpse, take mail gold, finish a quest, trade gold and post, buy and sell at the AH. None of them should leave an Unattributed line next to its own.
 
 ## Measured destroy yields (AHL-28): to confirm in game

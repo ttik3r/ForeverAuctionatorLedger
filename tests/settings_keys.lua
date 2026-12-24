@@ -16,14 +16,14 @@ return function(A, eq, fresh)
     views = true, key = true }
 
   local found, text = {}, {} -- found[key][file] = true: the files that read the key
-  local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
+  local p = io.popen("find AuctionatorGoblin/Source -name '*.lua'")
   for file in p:lines() do
     local f = io.open(file)
     local src = f:read("*a")
     f:close()
     text[file] = src
     local aliases = { settings = true, ["settings()"] = true, ["st()"] = true, ["UI.Settings()"] = true,
-      ["A.DB.Get().settings"] = true, ["db.settings"] = true, ["AHLEDGER_DB.settings"] = true }
+      ["A.DB.Get().settings"] = true, ["db.settings"] = true, ["AGB_DB.settings"] = true }
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
       local name = line:match("^%s*local%s+([%w_]+)%s*=%s*[%w_%.%(%)]-%.settings%s*$")
         or line:match("^%s*local%s+([%w_]+)%s*=%s*[%w_%.]*[sS]ettings%(%)%s*$")

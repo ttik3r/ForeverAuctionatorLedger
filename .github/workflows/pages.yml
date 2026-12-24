@@ -1,6 +1,6 @@
 name: Pages
 
-# The website, https://ttik3r.github.io/ForeverAuctionatorLedger/: the Astro site in site/, built from the
+# The website, https://ttik3r.github.io/AuctionatorGoblin/: the Astro site in site/, built from the
 # repository's own files (the .toc's version, docs/features.md, the in-game help in Help.lua, CHANGELOG.md and the
 # screenshots in docs/media/). main is the release on CurseForge, so each push to main (a release) deploys it.
 # A manual run deploys the branch it runs on, main or next (the github-pages environment allows only those two):
@@ -21,8 +21,8 @@ on:
       - docs/media/**
       - docs/assets/**
       - CHANGELOG.md
-      - ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc
-      - ForeverAuctionatorLedger/Source/Core/Help.lua
+      - AuctionatorGoblin/AuctionatorGoblin.toc
+      - AuctionatorGoblin/Source/Core/Help.lua
       - playground/media/**
       - .github/workflows/pages.yml
   workflow_dispatch:

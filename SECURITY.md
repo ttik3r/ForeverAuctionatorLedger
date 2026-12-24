@@ -1,6 +1,6 @@
 # Security
 
-Forever Auctionator Ledger runs inside the WoW: Forever client and touches the player's gold: it records
+Auctionator Goblin runs inside the WoW: Forever client and touches the player's gold: it records
 auction, mail and trade money, and its Sniper buys from the auction house after two presses.
 
 ## What counts

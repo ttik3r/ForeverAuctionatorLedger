@@ -1,7 +1,7 @@
-// Builds ForeverAuctionatorLedger/Source/Data/RecipeSources.lua: where each profession recipe item is learned,
+// Builds AuctionatorGoblin/Source/Data/RecipeSources.lua: where each profession recipe item is learned,
 // what it teaches and what it makes; and Source/Data/NoDisenchant.lua: the gear the client flags as not
 // disenchantable. Run with bun (tools/build-recipes.sh). Downloads go to a folder under /tmp
-// (or $FAL_RECIPES_CACHE) and are never committed. Every upstream is pinned below; to move to newer data, change a
+// (or $AGB_RECIPES_CACHE) and are never committed. Every upstream is pinned below; to move to newer data, change a
 // pin, run it again and review the diff of the generated files.
 //
 // Upstreams:
@@ -48,8 +48,8 @@ const PROFS: Record<string, string> = {
 };
 const PROF_LIST = [...new Set(Object.values(PROFS))].sort();
 
-const out = join(root, "ForeverAuctionatorLedger/Source/Data/RecipeSources.lua");
-const outNoDE = join(root, "ForeverAuctionatorLedger/Source/Data/NoDisenchant.lua");
+const out = join(root, "AuctionatorGoblin/Source/Data/RecipeSources.lua");
+const outNoDE = join(root, "AuctionatorGoblin/Source/Data/NoDisenchant.lua");
 // ItemSparse Flags_0 bit "no disenchant" (ITEM_FLAG_NO_DISENCHANT).
 const NO_DISENCHANT_FLAG = 0x8000;
 // Not disenchantable but missing from the client's ItemSparse (the server sends it): Greater Mystic Wand, made by
@@ -372,7 +372,7 @@ async function build() {
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
   L.push(`-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with`);
   L.push(`-- the module off never holds it.`);
-  L.push(`local A = FAL`);
+  L.push(`local A = AGB`);
   L.push(`A.RecipeFactions = { ${[...factionsUsed].sort((a, b) => a - b).map(id => `[${id}] = ${q(factionName.get(String(id))!)}`).join(", ")} }`);
   L.push(`A.RecipeDataBuild = function()`);
   L.push(`return {`);
@@ -447,7 +447,7 @@ function writeNoDisenchant(item: Record<string, string>[], sparse: Record<string
     `-- Upstream: Wago DB2 CSVs of the WoW: Forever client, build ${WAGO_BUILD} (Item, ItemSparse): the items whose`,
     "-- ItemSparse Flags_0 has the no-disenchant bit, plus EXTRA_NO_DE. Game data (c) Blizzard Entertainment.",
     "-- [itemID] = true. Ledger/DEDeals.lua DD.Disenchantable reads it.",
-    "local A = FAL",
+    "local A = AGB",
     "A.NoDisenchant = {",
   ];
   for (let i = 0; i < sorted.length; i += 12) L.push(sorted.slice(i, i + 12).map(id => `[${id}]=true,`).join(""));

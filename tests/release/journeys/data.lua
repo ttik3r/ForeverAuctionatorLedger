@@ -37,7 +37,7 @@ local function popupPress(P, name, click)
 end
 
 local function copyExport(P)
-  local d = FALExportFrame
+  local d = AGBExportFrame
   if not P.expect(d and d:IsShown(), "the export opens a copyable window") then return "" end
   P.see(P.A.L["Export string (Ctrl+C to copy)"])
   local text = d.edit:GetText()
@@ -194,12 +194,12 @@ return {
       local text = copyExport(P)
       P.step("erase asks first; a safety copy can bring the records back")
       page = dataPage(P, "danger")
-      local accept = popupPress(P, "FAL_ERASE_ALL", function() clickAction(P, page, "Erase all records...") end)
+      local accept = popupPress(P, "AGB_ERASE_ALL", function() clickAction(P, page, "Erase all records...") end)
       P.eq(records(P), initial, "opening Erase all records changes nothing")
       if accept then accept() end
       P.eq(records(P), 0, "the confirmation erases the records")
       page = dataPage(P, "backups")
-      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "AGB_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
       P.eq(records(P), 0, "opening Restore safety copy changes nothing")
       if accept then accept() end
       P.eq(records(P), initial, "the safety copy restores the erased records")
@@ -207,7 +207,7 @@ return {
       P.step("a valid export merges without adding duplicates")
       page = dataPage(P, "import")
       clickAction(P, page, "Import string...")
-      local d = FALDataImportFrame
+      local d = AGBDataImportFrame
       P.expect(d and d:IsShown(), "Import string opens the paste dialog")
       P.type(d.edit, "not-a-ledger-export")
       P.expect(not d.merge:IsEnabled() and not d.replace:IsEnabled(), "bad text cannot be imported")
@@ -219,7 +219,7 @@ return {
       P.escape()
 
       P.step("replacement needs two presses and saves a safety copy")
-      P.slash("/fal add sale Release test item 1 2g")
+      P.slash("/agb add sale Release test item 1 2g")
       P.eq(records(P), initial + 1, "the current Ledger now holds one more sale than the export")
       clickAction(P, dataPage(P, "import"), "Import string...")
       paste(P, d, text)
@@ -230,13 +230,13 @@ return {
       P.eq(records(P), initial, "the second press replaces the Ledger with the export")
       P.escape()
       page = dataPage(P, "backups")
-      accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
+      accept = popupPress(P, "AGB_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.safety); P.click(page.restoreButtons.safety) end)
       if accept then accept() end
       P.eq(records(P), initial + 1, "the safety copy restores the extra sale")
       local previous = A.DB.BackupInfo().prev
       if P.expect(previous ~= nil, "the generated save has a previous-session copy") then
         page = dataPage(P, "backups")
-        accept = popupPress(P, "FAL_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.prev); P.click(page.restoreButtons.prev) end)
+        accept = popupPress(P, "AGB_RESTORE_BACKUP", function() P.settingsReach(page.restoreButtons.prev); P.click(page.restoreButtons.prev) end)
         if accept then accept() end
         P.eq(records(P), previous.counts.total, "the previous-session copy replaces the current records")
       end
@@ -266,7 +266,7 @@ return {
       P.step("reset settings is inert until confirmed")
       page = dataPage(P, "danger")
       clickAction(P, page, "Reset settings...")
-      local d = FALResetDialog
+      local d = AGBResetDialog
       P.expect(d and d:IsShown(), "reset opens a confirmation dialog")
       P.eq(settings().skin, "terminal", "opening the dialog keeps the chosen skin")
       P.see(L["Cleared"]:upper())
@@ -280,7 +280,7 @@ return {
       P.eq(A.UI.Skin.theme.name, A.DB.DEFAULT_SKIN, "confirm restores the default skin")
       P.eq(records(P), initial, "reset settings does not erase records")
       P.expect(settings().setupDone, "Reset settings does not run setup again")
-      local toast = FALResetToast
+      local toast = AGBResetToast
       P.expect(toast and toast:IsShown(), "the window offers a quick way back")
       P.click(toast.ok)
       page = dataPage(P, "danger")
@@ -313,36 +313,36 @@ return {
       local initial = records(P)
       local previous = A.DB.BackupInfo().prev
       P.step("export and measure with slash commands")
-      P.slash("/fal export")
+      P.slash("/agb export")
       local text = copyExport(P)
       local before = #P.PG.chat
-      P.slash("/fal size")
-      P.expect(#P.PG.chat > before, "/fal size prints the size estimate")
+      P.slash("/agb size")
+      P.expect(#P.PG.chat > before, "/agb size prints the size estimate")
 
       P.step("reset and restore each need confirm")
-      P.slash("/fal reset")
-      P.eq(records(P), initial, "/fal reset without confirm does not erase anything")
-      P.expect(P.PG.chat[#P.PG.chat]:find("/fal reset confirm", 1, true), "chat tells the player how to confirm")
-      P.slash("/fal reset confirm")
+      P.slash("/agb reset")
+      P.eq(records(P), initial, "/agb reset without confirm does not erase anything")
+      P.expect(P.PG.chat[#P.PG.chat]:find("/agb reset confirm", 1, true), "chat tells the player how to confirm")
+      P.slash("/agb reset confirm")
       P.eq(records(P), 0, "the confirmed command erases records")
-      P.slash("/fal restore safety")
+      P.slash("/agb restore safety")
       P.eq(records(P), 0, "describing the safety copy does not restore it")
-      P.expect(P.PG.chat[#P.PG.chat]:find("/fal restore safety confirm", 1, true), "chat explains how to confirm the restore")
-      P.slash("/fal restore safety confirm")
+      P.expect(P.PG.chat[#P.PG.chat]:find("/agb restore safety confirm", 1, true), "chat explains how to confirm the restore")
+      P.slash("/agb restore safety confirm")
       P.eq(records(P), initial, "confirm restores the saved records")
       if P.expect(previous ~= nil, "the generated save has a previous-session copy") then
-        P.slash("/fal restore")
+        P.slash("/agb restore")
         P.eq(records(P), initial, "the default restore command only describes the previous-session copy")
-        P.slash("/fal restore previous confirm")
+        P.slash("/agb restore previous confirm")
         P.eq(records(P), previous.counts.total, "the confirmed command restores the previous session")
       end
 
       P.step("import the exported data with the slash command")
-      P.slash("/fal reset confirm")
+      P.slash("/agb reset confirm")
       P.eq(records(P), 0, "a fresh ledger is ready to import")
-      P.slash("/fal import string")
-      local d = FALDataImportFrame
-      P.expect(d and d:IsShown(), "/fal import string opens the import window")
+      P.slash("/agb import string")
+      local d = AGBDataImportFrame
+      P.expect(d and d:IsShown(), "/agb import string opens the import window")
       paste(P, d, text)
       P.click(d.merge)
       P.eq(records(P), initial, "Merge brings the exported records into the empty Ledger")
@@ -352,7 +352,7 @@ return {
   {
     name = "data-journalator-pairing",
     title = "A player imports Journalator history from Your data and each sale, expiry and cancel shows its own post",
-    covers = { "fal-307-journalator-pairing" },
+    covers = { "agb-307-journalator-pairing" },
     features = { "Backups, imports and exports", "Activity", "Stats" },
     boot = { pro = false },
     run = function(P)
@@ -393,7 +393,7 @@ return {
       if P.expect(row, "By item lists " .. cloth.name) then
         local tip = P.hover(row) or ""
         P.expect(tip:find("to sell", 1, true), "the hint gives a time to sell: " .. tip)
-        -- each tier is its own tooltip row: the label left, its sell-through rate right (FAL-493)
+        -- each tier is its own tooltip row: the label left, its sell-through rate right (AGB-493)
         P.expect(tip:find("at or below%s+100%%"), "the cheaper post counts as sold: " .. tip)
         P.expect(tip:find("above%s+0%%"), "the dearer post counts as expired, not sold: " .. tip)
         P.unhover()
@@ -405,7 +405,7 @@ return {
   {
     name = "data-journalator-relink",
     title = "History imported by an earlier version is paired again at the next login",
-    covers = { "fal-307-journalator-pairing" },
+    covers = { "agb-307-journalator-pairing" },
     features = { "Backups, imports and exports", "Activity" },
     boot = { pro = false },
     phases = {

@@ -1,6 +1,6 @@
 # Forever Profiteer saved-data format (schema only)
 
-Read by `Source/Import/Profiteer.lua` (FAL-626, FAL-644). Taken from Forever Profiteer 0.9.0's saved data shape (`Scanning/Ledger.lua`, `Scanning/Sync.lua`); only the fields the import reads.
+Read by `Source/Import/Profiteer.lua` (AGB-626, AGB-644). Taken from Forever Profiteer 0.9.0's saved data shape (`Scanning/Ledger.lua`, `Scanning/Sync.lua`); only the fields the import reads.
 
 ## Container
 ```

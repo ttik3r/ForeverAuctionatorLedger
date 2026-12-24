@@ -1,4 +1,4 @@
--- Translations (FAL-223): every L["..."] key in Source/ has a translation in each Source/Locales file, no locale
+-- Translations (AGB-223): every L["..."] key in Source/ has a translation in each Source/Locales file, no locale
 -- keeps a key the source no longer uses, and each translation keeps its key's format specifiers (in order) and
 -- its color, texture and link codes, so string.format and the client's escapes work the same in every language.
 -- Plain file scans, no addon load. Run from the repo root; a failure lists the keys to add or remove.
@@ -53,30 +53,30 @@ local function codes(s)
 end
 
 local keys = {}
-local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' ! -path '*/Source/Locales/*' | sort")
+local p = io.popen("find AuctionatorGoblin/Source -name '*.lua' ! -path '*/Source/Locales/*' | sort")
 for file in p:lines() do scanKeys(file, read(file), keys) end
 p:close()
 local nkeys = 0
 for _ in pairs(keys) do nkeys = nkeys + 1 end
 check(nkeys > 0, "the source has L[...] keys")
 
--- Locale files, in toc order; each calls FAL.AddLocale once.
+-- Locale files, in toc order; each calls AGB.AddLocale once.
 local listed = {}
-for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+for line in io.lines("AuctionatorGoblin/AuctionatorGoblin.toc") do
   local f = line:match("^(Source/Locales/[^/]+%.lua)%s*$")
   if f then listed[#listed + 1] = f end
 end
 local inToc = {}
 for _, f in ipairs(listed) do inToc[f] = true end
-for f in io.popen("cd ForeverAuctionatorLedger && ls Source/Locales/*.lua"):lines() do
+for f in io.popen("cd AuctionatorGoblin && ls Source/Locales/*.lua"):lines() do
   check(inToc[f], f .. " is listed in the toc")
 end
 check(#listed >= 4, "the toc lists the locale files")
 
-local savedA = FAL
+local savedA = AGB
 for _, f in ipairs(listed) do
   local calls, tr, dup = 0, {}, {}
-  FAL = { AddLocale = function(codesFor, fill)
+  AGB = { AddLocale = function(codesFor, fill)
     calls = calls + 1
     check(type(codesFor) == "table" and #codesFor > 0, f .. " names its client locales")
     fill(setmetatable({}, { __newindex = function(_, k, v)
@@ -84,7 +84,7 @@ for _, f in ipairs(listed) do
       tr[k] = v
     end }))
   end }
-  dofile("ForeverAuctionatorLedger/" .. f)
+  dofile("AuctionatorGoblin/" .. f)
   check(calls == 1, f .. " calls AddLocale once")
   check(#dup == 0, f .. " sets each key once: " .. table.concat(dup, " | "))
   local missing, stale = {}, {}
@@ -105,7 +105,7 @@ for _, f in ipairs(listed) do
   check(#missing == 0, f .. " translates every key; missing " .. #missing .. ":\n  " .. table.concat(missing, "\n  "))
   check(#stale == 0, f .. " has no key the source no longer uses; stale " .. #stale .. ":\n  " .. table.concat(stale, "\n  "))
 end
-FAL = savedA
+AGB = savedA
 
 print(string.format("%d checks, %d failed (%d keys)", total, failed, nkeys))
 os.exit(failed == 0 and 0 or 1)

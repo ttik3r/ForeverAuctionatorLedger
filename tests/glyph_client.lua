@@ -1,4 +1,4 @@
--- The headless text measure: the client's glyph table (FAL-192) when one is installed, Palatino x FRIZ otherwise.
+-- The headless text measure: the client's glyph table (AGB-192) when one is installed, Palatino x FRIZ otherwise.
 __read = function(path)
   local f = io.open(path, "rb")
   if not f then return nil end
@@ -60,7 +60,7 @@ check((loadstring or load)(assert(Conv.convert(big))) (), "converted row")
 -- the command line: lua scripts/glyphs_from_probe.lua <SavedVariables> --out FILE
 local sv, out = os.tmpname(), os.tmpname()
 local f = assert(io.open(sv, "wb"))
-f:write("FAL_PROBE = {\n  [\"log\"] = {},\n  [\"glyphs\"] = {\n    [\"font\"] = \"F\", [\"build\"] = 1, [\"sizes\"] = { 12 },\n    [\"em\"] = { [12] = {")
+f:write("AGB_PROBE = {\n  [\"log\"] = {},\n  [\"glyphs\"] = {\n    [\"font\"] = \"F\", [\"build\"] = 1, [\"sizes\"] = { 12 },\n    [\"em\"] = { [12] = {")
 for k, w in pairs(row) do f:write((type(k) == "number" and string.format("[%d]", k) or string.format("[%q]", k)) .. " = " .. w .. ", ") end
 f:write("} },\n  },\n}\n"); f:close()
 local interp = arg and arg[-1] or "lua5.1"

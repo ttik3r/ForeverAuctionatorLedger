@@ -2,7 +2,7 @@
 --   {
 --     name = "ledger-today",            -- default: the file name (a list needs a name on each)
 --     title = "A Ledger player checks today's gold",
---     covers = { "fal-301-activity-toolbar" }, -- the changelog fragments (changes/<slug>.md) it tests
+--     covers = { "agb-301-activity-toolbar" }, -- the changelog fragments (changes/<slug>.md) it tests
 --     features = { "Activity" },        -- the docs/features.md sections it walks
 --     boot = { pro = false, data = "generated", seed = 1, mode = "standalone", skin = "stone", size = "960x588",
 --              text = "normal", combat = false, clock = { year = 2026, month = 12, day = 20 }, alts = 24,

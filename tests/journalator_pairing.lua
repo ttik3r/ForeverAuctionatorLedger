@@ -1,6 +1,6 @@
--- Tests for FAL-307: the Journalator import pairs each sale, expiry and cancel with the posting it closed (by
+-- Tests for AGB-307: the Journalator import pairs each sale, expiry and cancel with the posting it closed (by
 -- deposit, quantity, unit price and time), links and tags them as the recorder does, puts other activity in time
--- order, and the one-time relink fixes what earlier imports left. FAL-642: the realm Journalator logs ("HC", "")
+-- order, and the one-time relink fixes what earlier imports left. AGB-642: the realm Journalator logs ("HC", "")
 -- becomes our ruleset key. Made-up data. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local J = A.JImport
@@ -71,7 +71,7 @@ return function(A, eq, fresh, NOW)
 
   fresh()
   J.Import(fixture())
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local sales, fails, posts = byName(db.sales), byName(db.failures), postsOf(db)
 
   -- ## Postings of one item at different prices, sold in the other order
@@ -144,7 +144,7 @@ return function(A, eq, fresh, NOW)
   -- ## The other-activity list is in time order after an import that brings older lines
   do
     fresh()
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     local native = { kind = "loot", source = "Native", amount = 5, char = "Hero-Realm", house = "Realm-Alliance", t = NOW - 10 }
     A.DB.Stamp(native); table.insert(d.other, native)
     local logs = { Questing = {
@@ -226,7 +226,7 @@ return function(A, eq, fresh, NOW)
 
   fresh()
   J.Import(fixture())
-  db = AHLEDGER_DB
+  db = AGB_DB
   -- a record of ours must stay as it is
   local ourPost = A.Posting.Add({ itemID = 2771, link = "|cffffffff|Hitem:2771::::::::|h[Tin Ore]|h|r", qty = 5, unit = 100,
     duration = 2, deposit = 20 })
@@ -264,12 +264,12 @@ return function(A, eq, fresh, NOW)
   -- the DB step runs it once at the next login, and again after Remigrate
   fresh()
   J.Import(fixture())
-  db = AHLEDGER_DB
+  db = AGB_DB
   local paired = snapshot(db, true)
   spoil(db)
   db.other = { { id = 91, t = NOW - 10, kind = "loot", amount = 1 }, { id = 92, t = NOW - 20, kind = "loot", amount = 1 } }
   A.DB.Init()
-  db = AHLEDGER_DB
+  db = AGB_DB
   eq(snapshot(db, true), paired, "the login step relinks an old save")
   eq(db.applied.journalatorPairs, true, "the step is marked done")
   eq(db.other[1].id, 92, "the login step sorts other")
@@ -277,7 +277,7 @@ return function(A, eq, fresh, NOW)
   A.DB.Init()
   eq(snapshot(db, true) ~= paired, true, "a marked step does not run again")
   A.DB.Remigrate(); A.DB.Init()
-  eq(snapshot(AHLEDGER_DB, true), paired, "after an import or merge (Remigrate) it runs once more")
+  eq(snapshot(AGB_DB, true), paired, "after an import or merge (Remigrate) it runs once more")
 
   -- ## A relink never makes a merge duplicate imported records: their identity is the import key, not the
   -- fields the import and the relink derive
@@ -285,7 +285,7 @@ return function(A, eq, fresh, NOW)
     local X = A.Export
     fresh()
     J.Import(fixture())
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     A.Match.RecordSale({ itemName = "Native", qty = 1, gross = 5, cut = 0, depositBack = 0, t = NOW - 100 })
     spoil(d)
     local old = X.Build(d, NOW)               -- an export taken before the relink
@@ -309,7 +309,7 @@ return function(A, eq, fresh, NOW)
     J.Import({ { id = "Logs-2", logs = {
       Posting = { post("Ruby", 100, 5, 20, T0), post("Ruby", 100, 5, 10, T0 + 600) },
       Invoices = { sale("Ruby", 5, 500, 10, 25, T0 + H) }, Failures = {} } } })
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     local ruby = postsOf(d).Ruby
     local s = d.sales[1]
     eq(s.postingId, ruby[2].id, "deposit: the sale is the post whose deposit it refunded")
@@ -323,7 +323,7 @@ return function(A, eq, fresh, NOW)
     J.Import({ { id = "Logs-3", logs = {
       Posting = { post("Garnet", 100, 5, 40, T0) }, Invoices = {},
       Failures = { fail("expired", "Garnet", 5, T0 + 25 * H) } } } })
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     local f = d.failures[1]
     eq(f.depositLost, 40, "unlinked failure: paired it holds the deposit")
     f.t = T0 + 40 * 86400 -- logged after the mail's life: no longer this post's
@@ -340,7 +340,7 @@ return function(A, eq, fresh, NOW)
     J.Import({ { id = "Logs-4", logs = {
       Posting = { post("Pearl", 100, 5, 20, T0), post("Pearl", 100, 5, 20, T0 + 600) }, Invoices = {},
       Failures = { fail("expired", "Pearl", 5, T0 + 25 * H) } } } })
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     local pearls = postsOf(d).Pearl
     local mine = { id = A.DB.NextId(), t = T0 + H, char = pearls[1].char, house = pearls[1].house, itemName = "Pearl", qty = 5,
       gross = 500, cut = 25, depositBack = 20, postingId = pearls[1].id, ah = "faction" }
@@ -365,7 +365,7 @@ return function(A, eq, fresh, NOW)
     J.Import({ { id = "Logs-5", logs = {
       Posting = { post("Opal", 100, 5, 20, T0), post("Opal", 100, 5, 10, T0 + 600) },
       Invoices = { sale("Opal", 5, 500, 20, 25, T0 + 2 * H) }, Failures = {} } } })
-    local d = AHLEDGER_DB
+    local d = AGB_DB
     local opals = postsOf(d).Opal
     spoil(d)
     local js = d.sales[1]
@@ -379,7 +379,7 @@ return function(A, eq, fresh, NOW)
     eq(opals[1].state .. opals[2].state, "soldsold", "login order: both posts sold")
   end
 
-  -- ## FAL-642: Journalator logs the ruleset as the realm ("RPPvP", "PvP", "RP", "HC", "PvE"); "HC" is Hardcore. A
+  -- ## AGB-642: Journalator logs the ruleset as the realm ("RPPvP", "PvP", "RP", "HC", "PvE"); "HC" is Hardcore. A
   -- blank realm is a missing one: "Unknown", which the key repairs treat as they treat "", never a "Name-" key.
   do
     eq(A.Util.RulesetName("HC"), "Hardcore", "ruleset: HC is Hardcore")
@@ -400,7 +400,7 @@ return function(A, eq, fresh, NOW)
       "realm PvE: the Normal character and house")
   end
 
-  -- ## FAL-652: Journalator before 20 Nov 2026 logged GetRealmName(), the Forever realm's full name
+  -- ## AGB-652: Journalator before 20 Nov 2026 logged GetRealmName(), the Forever realm's full name
   -- ("CAMWOWUS2Realm8PvP"), which ends with its ruleset: imported as that ruleset, as the Profiteer import does. A realm
   -- that ends with none stays as it is.
   do

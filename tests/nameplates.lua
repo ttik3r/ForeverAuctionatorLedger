@@ -1,4 +1,4 @@
--- Tests for mob worth on nameplates (UI/Nameplates.lua, FAL-495): the settings and their defaults, the text a mob gets,
+-- Tests for mob worth on nameplates (UI/Nameplates.lua, AGB-495): the settings and their defaults, the text a mob gets,
 -- and the text on the plates (NAME_PLATE_UNIT_ADDED / REMOVED, the settings, a new build of your mobs), with players,
 -- secret names, forbidden plates and addon restrictions left alone. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
@@ -75,7 +75,7 @@ return function(A, eq, fresh, NOW)
   fresh()
   local s = A.DB.Get().settings
   eq(NP.Enabled(s), false, "a new install: off by default (no setting, migration or first run turns it on)")
-  local function text(unit) local fs = plates[unit].falWorth; return fs and fs.shown and fs.text or nil end
+  local function text(unit) local fs = plates[unit].agbWorth; return fs and fs.shown and fs.text or nil end
   local function add(unit) shown[plates[unit]] = true; A.Events.Dispatch("NAME_PLATE_UNIT_ADDED", unit) end
   local function remove(unit) shown[plates[unit]] = nil; A.Events.Dispatch("NAME_PLATE_UNIT_REMOVED", unit) end
 
@@ -87,7 +87,7 @@ return function(A, eq, fresh, NOW)
   s.plateWorth = true; NP.Apply()
   eq(NP.Listening(), true, "on: the plate events are registered")
   eq(text("nameplate1"), worth(1234), "turned on: a plate already shown gets its mob's worth")
-  local fs = plates.nameplate1.falWorth
+  local fs = plates.nameplate1.agbWorth
   eq(table.concat({ fs.point[1], tostring(fs.point[2] == plates.nameplate1), fs.point[3], fs.point[4], fs.point[5] }, ","),
     "BOTTOM,true,TOP,0,0", "above the plate by default")
   eq(fs.size, NP.SIZE, "the default size"); eq(fs.flags, "OUTLINE", "outlined, to read over the world")
@@ -97,7 +97,7 @@ return function(A, eq, fresh, NOW)
   eq(plates.nameplate3.made, 0, "nor is anything made on its plate")
   eq(plates.nameplate4.made, 0, "a forbidden plate is not touched")
   add("nameplate5")
-  eq(plates.nameplate5.falWorth.point[2], plates.nameplate5.UnitFrame, "placed by the plate's unit frame when it has one")
+  eq(plates.nameplate5.agbWorth.point[2], plates.nameplate5.UnitFrame, "placed by the plate's unit frame when it has one")
   local p0, f0 = calls.points, calls.fonts
   NP.Apply()
   eq(calls.points .. "," .. calls.fonts, p0 .. "," .. f0, "a redraw with nothing changed neither moves nor resizes a text")

@@ -1,4 +1,4 @@
--- Hover highlights stay subtle (FAL-484). In the client a texture has one alpha: SetAlpha on a highlight that was tinted
+-- Hover highlights stay subtle (AGB-484). In the client a texture has one alpha: SetAlpha on a highlight that was tinted
 -- with SetVertexColor(1, 1, 1, 0.06) replaces the 0.06, so a Settings row turned into a solid white bar on mouseover and
 -- hid its label. The playground models that, and every highlight a Settings page builds must be faint when a player hovers it.
 __read = function(path)
@@ -10,7 +10,7 @@ local say = print
 dofile("playground/wow/load.lua")
 local PG = PG
 PG.boot({ seed = 1 })
-local A = FAL
+local A = AGB
 local failures = 0
 local function check(cond, msg) if not cond then failures = failures + 1; say("FAIL: " .. msg) end end
 local function tick(n) for _ = 1, n * 4 do PG.tick(0.25) end end

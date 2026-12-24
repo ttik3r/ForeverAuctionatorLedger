@@ -14,8 +14,8 @@ local R = {}
 PG.real = R
 
 -- Files holding what the addon reads (the probe's own save is not read by anything).
-R.FILES = { "ForeverAuctionatorLedger.lua", "Auctionator.lua", "Journalator.lua", "Journalator_Statistics.lua" }
-R.REQUIRED = { ["ForeverAuctionatorLedger.lua"] = true, ["Auctionator.lua"] = true }
+R.FILES = { "AuctionatorGoblin.lua", "Auctionator.lua", "Journalator.lua", "Journalator_Statistics.lua" }
+R.REQUIRED = { ["AuctionatorGoblin.lua"] = true, ["Auctionator.lua"] = true }
 -- Auctionator counts price history days from 2020-01-01 00:00 UTC.
 R.DAY0 = 1577836800
 R.timings = {}
@@ -34,10 +34,15 @@ local function dirOf(dir)
   return dir
 end
 
+-- The save before the rename to AGB (AGB-709): a snapshot fetched from a PC still on the old add-on.
+local OLD_FILE = "ForeverAuctionatorLedger.lua" -- rename-agb: keep
+
 -- Whether the folder holds a ledger save.
 function R.available(dir)
-  local f = io.open(dirOf(dir) .. "ForeverAuctionatorLedger.lua", "rb")
-  if f then f:close() return true end
+  for _, name in ipairs({ "AuctionatorGoblin.lua", OLD_FILE }) do
+    local f = io.open(dirOf(dir) .. name, "rb")
+    if f then f:close() return true end
+  end
   return false
 end
 
@@ -100,17 +105,17 @@ local function timed(name, fn, ...)
   return a, b
 end
 
--- The ledger save and its meta: AHLEDGER_DB and AHLEDGER_META (the names the .toc lists).
-local function ledgerDB() return type(AHLEDGER_DB) == "table" and AHLEDGER_DB or nil end
-local function ledgerMeta() return type(AHLEDGER_META) == "table" and AHLEDGER_META or nil end
+-- The ledger save and its meta: AGB_DB and AGB_META (the names the .toc lists).
+local function ledgerDB() return type(AGB_DB) == "table" and AGB_DB or nil end
+local function ledgerMeta() return type(AGB_META) == "table" and AGB_META or nil end
 
 -- Runs the save files in the global environment, as the client does before the addons start. Returns true, or false and
 -- a message (a missing folder or ledger save, a file that does not parse).
 function R.load(dir)
   dir = dirOf(dir)
-  if not R.available(dir) then return false, "no ForeverAuctionatorLedger.lua in " .. (dir ~= "" and dir or "the current folder") end
+  if not R.available(dir) then return false, "no AuctionatorGoblin.lua in " .. (dir ~= "" and dir or "the current folder") end
   for _, name in ipairs(R.FILES) do
-    local src = readFile(dir .. name)
+    local src = readFile(dir .. name) or (name == "AuctionatorGoblin.lua" and readFile(dir .. OLD_FILE)) or nil
     if not src then
       if R.REQUIRED[name] then return false, "missing " .. name end
     else
@@ -120,13 +125,18 @@ function R.load(dir)
       if not ok then return false, name .. " failed to run: " .. tostring(e) end
     end
   end
-  if not ledgerDB() then return false, "ForeverAuctionatorLedger.lua holds no ledger save" end
+  -- A save under the old names moves to the new ones, as Core/Rename.lua does at the first login.
+  if AGB_DB == nil and AHLEDGER_DB ~= nil then -- rename-agb: keep
+    AGB_DB, AGB_META, AGB_BAK = AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK -- rename-agb: keep
+    AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil -- rename-agb: keep
+  end
+  if not ledgerDB() then return false, "AuctionatorGoblin.lua holds no ledger save" end
   return true
 end
 
 -- ## the logged-in character --------------------------------------------------------------------------------------
 -- The last character the ledger saw ("Name-Realm"), its realm and faction (the house of its records is "Realm-Faction").
--- Forever's realm string is the ruleset: a save from before FAL-593 can name the last character "First-Surname" (the
+-- Forever's realm string is the ruleset: a save from before AGB-593 can name the last character "First-Surname" (the
 -- surname answered as the realm), which the client answers as "First Surname" on the saved ruleset (db.lastRuleset).
 local RULESETS = { Normal = true, PvP = true, RP = true, RPPvP = true, Hardcore = true }
 local function identity(db)
