@@ -46,10 +46,12 @@ out"), so an empty list says why it is empty.
   `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
   (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
   market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
-  sign of a level that is not a lone listing.
+  sign of a level that is not a lone listing. A dip is new only when the day before it was scanned: with days without a
+  price between `prev` and the newest low (`gap > 0`), the price may have fallen on one of them and held since, so the
+  dip is not known to be new (FAL-670). Daily scans lose nothing; the first scan after days away picks no dip.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
-  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low resells like one you hold,
-  under today's lowest: resale must undercut that low, not reach the safe price.
+  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low, or at a low after a gap,
+  resells like one you hold, under today's lowest: resale must undercut that low, not reach the safe price.
 - **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
 
 ## Selling
@@ -97,8 +99,9 @@ An unsold unit is worth nothing at the horizon (the conservative reading) and co
 
 A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
 (scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
-`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`), and a
-profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason an item was left out.
+`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`; and the
+day before it scanned, `gap = 0`, counted as `unscanned`), and a profit `afterCut(safe) − today's price` of at least the
+minimum. The page counts each reason an item was left out.
 
 A pick is a lead for a live Sniper scan, not a confirmed buy: Auctionator's one low per day does not say how many units
 sit at it, nor whether it is still listed.
