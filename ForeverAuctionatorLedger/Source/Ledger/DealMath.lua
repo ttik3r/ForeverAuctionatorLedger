@@ -11,10 +11,12 @@
 --       sigma (robust log volatility: 1.4826 x the median absolute deviation of the log daily lows), safe (price x
 --       exp(-RISK_Z x sigma)), current, age, volume (median units listed a day), listed (units listed on the newest
 --       day), demand (units the market cleared a day: mean drop of the listed units between consecutive days; nil
---       under MIN_PAIRS pairs), pairs, flooded (today's listed units over FLOOD x the median of the days before: a
---       wave of new listings, after which a dip stays low), prev (the low of the newest day before the newest priced
---       day; nil when there is none), held (the previous low was already under FRESH x the usual price: a low that
---       held for 2 scans is the new price, so today's cheap price is no new dip), ok (enough data to trust),
+--       under MIN_PAIRS pairs), pairs, flooded (today's listed units over FLOOD x the median of the days before and
+--       FLOOD_MIN or more over it: a wave of new listings, after which a dip stays low), prev (the low of the newest
+--       day before the newest priced day; nil when there is none), gap (days without a price between prev's day and
+--       the newest priced day; nil without prev), held (the previous low was already under FRESH x the usual price: a
+--       low that held for 2 scans is the new price, so today's cheap price is no new dip; only at HELD_VOLUME units
+--       listed a day or more: on a thinner item it is most likely the same listing, unbought), ok (enough data to trust),
 --       reason (nil | "noPrice" | "stale" | "thin" | "volatile") }
 --   Quality(key, now, ah) -> q   the same from the game's data at an AH ("blackwater": our Blackwater candles and
 --       Auctionator's current price only while it is the neutral one), cached a minute per History.Stamp
@@ -22,7 +24,8 @@
 --       (gear variants) its own newest priced day (History.LastDay) within 60 days; nil = unknown
 --   SellPrice(q, buying) -> copper per unit before the AH cut, nil when q is not ok: buying = true for a unit bought at
 --       today's dip (the dip is yours: q.safe), else min(q.safe, today's current price) less UNDERCUT. A dip that is no
---       longer new (q.held) is no dip: the unit resells under today's price like any other
+--       longer new (q.held) or not known to be new (q.gap > 0: the price may have fallen on a day without a scan and
+--       held since) is no dip: the unit resells under today's price like any other
 --   Demand(q, ownPerDay, mult) -> units a day the market takes (max of MARKET_SHARE x the market's drops and your own
 --       pace, x mult for an event; your own pace counts sales and is not discounted), nil when neither is known
 --   DaysOfSupply(listed, demand) -> days the units listed last at that demand (math.huge without demand)
@@ -59,7 +62,9 @@ DM.MARKET_SHARE = 0.4 -- share of the market's listing drops read as sales (drop
 DM.QUEUE_SHARE = 0.05 -- share of a queue place each competing listed unit takes
 DM.MIN_VOLUME = 5     -- units listed a day under which the price error doubles
 DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not a lone cheap listing
+DM.FLOOD_MIN = 5     -- and this many units over the usual: on a thin item a few more listings are noise, not a wave
 DM.FRESH = 0.85      -- a previous low under this x the usual price: the dip is not new (it held for 2 scans)
+DM.HELD_VOLUME = 25  -- median units listed a day from which a low that held is the new price, not one unbought listing
 DM.BUY_DAYS_WARN = 3  -- a purchase of more days of the market's sales than this shows a warning
 DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
 
@@ -106,7 +111,7 @@ function DM.QualityOf(history, candles, current, age, now, day0)
     end
   end
   local vals, ws, logs, avails = {}, {}, {}, {}
-  local newest, prev, listed, listedDay, sum, pairs_ = nil, nil, nil, nil, 0, 0
+  local newest, prev, prevDay, listed, listedDay, sum, pairs_ = nil, nil, nil, nil, nil, 0, 0
   for day = from, today do
     local e = byDay[day]
     if e then
@@ -119,7 +124,7 @@ function DM.QualityOf(history, candles, current, age, now, day0)
         local p = byDay[day - 1]
         if p and p.avail then sum, pairs_ = sum + math.max(0, p.avail - e.avail), pairs_ + 1 end
       end
-      prev, newest = newest and byDay[newest].close or nil, day
+      prev, prevDay, newest = newest and byDay[newest].close or nil, newest, day
     end
   end
   current = type(current) == "number" and current > 0 and current or nil
@@ -128,7 +133,9 @@ function DM.QualityOf(history, candles, current, age, now, day0)
   local usual = median(before)
   local q = { days = #vals, current = current, age = age, volume = median(avails), listed = listed, pairs = pairs_,
     demand = pairs_ >= DM.MIN_PAIRS and sum / pairs_ or nil,
-    prev = prev, flooded = listedDay == today and usual and usual > 0 and listed > DM.FLOOD * usual or false }
+    prev = prev, gap = prevDay and newest - prevDay - 1 or nil,
+    flooded = listedDay == today and usual and usual > 0 and listed > DM.FLOOD * usual
+      and listed - usual >= DM.FLOOD_MIN or false }
   if q.age == nil and newest then q.age = today - newest end
   if #vals > 0 then
     q.median = median({ unpack(vals) })
@@ -138,7 +145,7 @@ function DM.QualityOf(history, candles, current, age, now, day0)
     for i, l in ipairs(logs) do dev[i] = math.abs(l - ml) end
     q.sigma = LOG_MAD * median(dev)
     q.safe = math.floor(q.price * math.exp(-DM.RISK_Z * q.sigma))
-    q.held = prev ~= nil and prev < DM.FRESH * q.price
+    q.held = prev ~= nil and prev < DM.FRESH * q.price and (q.volume or 0) >= DM.HELD_VOLUME
   end
   if not (q.price or current) then q.reason = "noPrice"
   elseif not q.age or q.age > DM.MAX_AGE then q.reason = "stale"
@@ -196,7 +203,7 @@ end
 function DM.SellPrice(q, buying)
   if not (q and q.ok and q.safe and q.safe > 0) then return nil end
   local live = q.current and q.age and q.age <= 1
-  if not live or (buying and not q.held) then return q.safe end
+  if not live or (buying and not q.held and (q.gap or 0) == 0) then return q.safe end
   return math.max(1, math.min(q.safe, q.current - DM.UNDERCUT))
 end
 

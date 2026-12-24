@@ -76,7 +76,7 @@ return {
         end
       end
       local tip = P.hover(groupRow(mv, "all")) or ""
-      P.expect(tip:find("Range: " .. A.UI.RANGE_NAME[r[2]], 1, true), "the All watched tooltip names the range " .. A.UI.RANGE_NAME[r[2]], tip)
+      P.expect(tip:find("Range  " .. A.UI.RANGE_NAME[r[2]], 1, true), "the All watched tooltip names the range " .. A.UI.RANGE_NAME[r[2]], tip)
       if wantDash then
         P.eq(pct, "-", "All watched has nothing to compare at " .. r[2])
         P.expect(tip:find("two priced days to compare", 1, true), "a dash says why in the tooltip", tip)

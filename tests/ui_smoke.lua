@@ -33,15 +33,18 @@ local function tipText(lines)
 end
 
 -- FAL-583: the Owned block of a tooltip as the player reads it, one string per row ("    Aldric [bags]4 [bank]2 | 6"): the
--- icons as words in brackets, colours dropped; the rows from "Owned" on, up to the first row that is not indented.
+-- icons as words in brackets, colours dropped, the indent under a topic header (FAL-682) taken off; the rows from "Owned"
+-- on, up to the first row that is not indented.
 local OWNED_WORD = { Bag_10_Blue = "[bags]", Box_02 = "[bank]", Letter_15 = "[mail]", Auctioneer = "[ah]", Classes = "[class]" }
 local function ownedRows(lines)
   local out, on = {}, false
+  local pad = A.Tooltip.Config().groupHeads and A.Tooltip.HEAD_INDENT or ""
   for _, l in ipairs(lines or {}) do
     local text = plain((tostring(l.text or ""):gsub("|T(.-)|t", function(spec)
       for key, word in pairs(OWNED_WORD) do if spec:find(key, 1, true) then return word end end
       return "[?]"
     end)))
+    if text:sub(1, #pad) == pad then text = text:sub(#pad + 1) end
     if text:find("^Owned") then on = true
     elseif on and not text:find("^    ") then break end
     if on then out[#out + 1] = text .. " | " .. plain(l.right) end
@@ -600,7 +603,7 @@ do
     if trainer then
       pin:GetScript("OnEnter")(pin)
       check(tipText():find("A trainer", 1, true) and not tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
-        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
+        and tipText():find("set a waypoint there", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
       pin:GetScript("OnLeave")(pin)
       local savedMap, savedPoint, savedST, savedP = C_Map, UiMapPoint, C_SuperTrack, Polestar
       local sent, pinned
@@ -956,7 +959,7 @@ do
     if srow then
       local p = srow._pgData.place
       hover(srow)
-      check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
+      check(visible(GameTooltip) and tipText():find(p.subzone, 1, true) and tipText():find(p.zone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
     end
     do -- FAL-506: Guide me there on a place row, only with Polestar's Nav API and a recorded point for the place
@@ -1031,6 +1034,33 @@ do
     fp.open = {}
     win:SetSize(w0, h0); Sk.ApplyTextSize(0); tickSeconds(0.3)
     fp:RefreshPlaces(); tickSeconds(0.25)
+  end
+  -- A place's item the client has not loaded yet: "?" in What while it loads, its name once it arrives, with no click
+  do
+    local row = rowWhere(function(d) return d.place ~= nil and not d.sub and d.itemID ~= nil end)
+    check(row, "Farming: a place row with an item")
+    if row then
+      local id = row._pgData.itemID
+      local name = C_Item.GetItemNameByID(id)
+      local col
+      for i, c in ipairs(fp.places.columns) do if c.key == "what" then col = i end end
+      local function whatText()
+        local out
+        fp.places.scrollBox:ForEachFrame(function(r)
+          if not out and r:IsVisible() and r.data and not r.data.sub and r.data.itemID == id then out = r.cells[col].fs:GetText() end
+        end)
+        return out or ""
+      end
+      local realName, realOf = C_Item.GetItemNameByID, A.Market.NameOf
+      C_Item.GetItemNameByID = function(x, ...) if x == id then return nil end return realName(x, ...) end
+      A.Market.NameOf = function(x, ...) if x == id then return nil end return realOf(x, ...) end
+      fp:RefreshPlaces(); tickSeconds(0.2)
+      check(name and whatText():find("?", 1, true) and not whatText():find(name, 1, true), "Farming: an item still loading shows ? in What: " .. whatText())
+      C_Item.GetItemNameByID, A.Market.NameOf = realName, realOf
+      PG.fireEvent("GET_ITEM_INFO_RECEIVED", id, true); tickSeconds(0.75)
+      check(name and whatText():find(name, 1, true), "Farming: the place row should show the item's name once it arrives: " .. whatText())
+    end
+    checkNoErrors("farming item names")
   end
   click(visibleButton("Mining"), "Mining chip"); tickSeconds(0.2)
   check(fp.kind == "ore", "the Mining chip picks ore")
@@ -2188,6 +2218,48 @@ do
   tickSeconds(0.3)
   win:SetSize(w, h); goTo("Ledger", "ledger")
   checkNoErrors("FAL-355 long item name")
+end
+
+-- The watched star: a watch group's own rows are all watched, so they have none; search results star the watched ones
+do
+  goTo("Market", "market")
+  local mp = view.pages.market
+  check(mp:Group() == "all", "Market: the page should open on All watched (group " .. tostring(mp:Group()) .. ")")
+  local first = rowWhere(function(d) return d.kind == "item" and d.pinned == true end)
+  check(first, "Market: All watched should list a watched item")
+  local function starredKey()
+    local starred
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f._pgData and f._pgData.kind == "item" and f.star and f.star:IsVisible() then starred = f._pgData.key end
+    end
+    return starred
+  end
+  check(starredKey() == nil, "Market: All watched's rows should have no star (" .. tostring(starredKey()) .. ")")
+  if first then
+    local key, name = first.data.key, first.data.displayName or first.data.name or ""
+    local q = name:sub(1, 6)
+    click(mp.searchBox.edit, "Market search box (watched star)")
+    for c in q:gmatch(".") do PG.char(c) end
+    PG.key("Enter"); tickSeconds(0.5)
+    local hit = rowWhere(function(d) return d.kind == "item" and d.key == key end)
+    check(hit and hit.star:IsVisible(), "Market: a watched item in the search results should have its star")
+    click(mp.searchBox.edit, "Market search box (clear star search)")
+    for _ = 1, #q do PG.key("Backspace") end
+    tickSeconds(0.3)
+    check(starredKey() == nil, "Market: back on All watched after a search, the rows should have no star (" .. tostring(starredKey()) .. ")")
+  end
+  local grow = rowWhere(function(d) return d.id ~= nil and not d.header and d.id ~= "all" and d.id ~= "ungrouped" and (d.count or 0) > 0 end)
+  check(grow, "Market: the groups pane should list a watch group")
+  if grow then
+    click(grow, "Market watch group row"); tickSeconds(0.3)
+    check(mp:Group() == grow._pgData.id, "Market: a group row click should show that group")
+    check(rowWhere(function(d) return d.kind == "item" end) and starredKey() == nil,
+      "Market: a watch group's rows should have no star (" .. tostring(starredKey()) .. ")")
+    mp:SetGroup("all"); tickSeconds(0.3)
+  end
+  goTo("Ledger", "ledger")
+  checkNoErrors("watched star")
 end
 
 -- FAL-475: an item Auctionator has no price for shows its vendor price in the Market detail header, "no price" without one
@@ -5016,7 +5088,7 @@ do
     local SP, Snp = A.SniperPicks, A.Sniper
     local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
     SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
-      volatile = 0, lowVolume = 0, flooded = 0, settled = 0, held = 0, over = 0 } end
+      volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, held = 0, over = 0 } end
     dp:RefreshSnipe()
     local ptext = dp.plist.empty:GetText() or ""
     check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
@@ -5045,7 +5117,7 @@ do
             pct = p / 150000, profit = 120000 - p, days = 5, held = 0, score = 120000 - p }
         end
       end
-      return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+      return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
         lowProfit = low, held = 0, over = over, picked = #rows }
     end
     s.sniperMinProfit, s.sniperMaxPrice = nil, nil
@@ -5163,7 +5235,7 @@ do
       local rx, ry = row:GetCenter()
       PG.mouseMove(rx, PG.SH - ry); tickSeconds(0.25)
       check(visible(GameTooltip) and tipText():find("open the Blackwater and scan there", 1, true)
-        and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
+        and tipText():find("Trust ", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.1)
       click(row, "flip row"); tickSeconds(0.3); checkNoErrors("sniper flips detail")
       check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "flip" and dp.sel.itemID == 2589, "Flips: clicking a row should open its detail pane")
@@ -5194,7 +5266,7 @@ do
           profit = A.Market.AfterCut(130000, nil, cut) - 10000, days = 14, held = 0, score = 120000 },
           { itemID = 2592, key = "2592", current = 70000, safe = 100000, value = 100000, volume = 20, pct = 0.7,
             profit = A.Market.AfterCut(100000, nil, cut) - 70000, days = 14, held = 0, score = 100 } },
-          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0,
+          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0,
           notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 2 }
       end
       local s = A.DB.Get().settings
@@ -5482,7 +5554,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       local txt = {}
       for _, l in ipairs(GameTooltip._lines or {}) do txt[#txt + 1] = l.text end
       txt = table.concat(txt, "\n")
-      check(txt:find("Trust: ", 1, true) and txt:find("Click the row to see each check", 1, true), "hit tooltip lacks the trust level and the pointer to the pane")
+      check(txt:find("Trust", 1, true) and txt:find("see each trust check", 1, true), "hit tooltip lacks the trust level and the pointer to the pane")
       GameTooltip:Hide()
     end
   end
@@ -6429,15 +6501,15 @@ do
       local cx, cy = row:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       local tip = tipText()
-      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
-      if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
-      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
-      check((tip:find("trainer fees", 1, true) ~= nil) == ((d.climbFee or 0) > 0), "the trainer fees line shows only when the climb has fees (" .. tostring(d.climbFee) .. "): " .. tip)
+      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. " ", 1, true), "the tooltip should give the climb: " .. tip)
+      if d.price then check(tip:find("Recipe and climb ", 1, true), "and the recipe and the climb together: " .. tip) end
+      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. " ", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
+      check((tip:find("Trainer fees in the climb", 1, true) ~= nil) == ((d.climbFee or 0) > 0), "the trainer fees line shows only when the climb has fees (" .. tostring(d.climbFee) .. "): " .. tip)
       PG.mouseMove(1, 1); tickSeconds(0.2)
       local fee0 = d.climbFee
       d.climbFee = 4321 -- what trainer fees (SkillUp's, else the data's) would give the climb (FAL-502)
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
-      check(tipText():find("The climb includes trainer fees: ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
+      check(tipText():find("Trainer fees in the climb ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
       d.climbFee = fee0
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
@@ -6664,7 +6736,7 @@ do
       local cx, cy = sub:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       local tip = tipText()
-      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value: ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
+      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
       PG.mouseMove(1, 1); tickSeconds(0.2)
       peekOpens(sub, ROBE_OUT, "Can learn item row")
       local linked
@@ -6708,7 +6780,7 @@ do
       check(plain(oilSub.cells[itemCol].fs:GetText() or "") == "Shadow Oil of the Northern Mists x2", "a craft that makes 2 says x2: " .. tostring(oilSub.cells[itemCol].fs:GetText()))
       local cx, cy = oilSub:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
-      check(tipText():find("One craft makes 2.", 1, true), "its tooltip says how many one craft makes: " .. tipText())
+      check(tipText():find("Makes per craft 2", 1, true), "its tooltip says how many one craft makes: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
     settings.learnProf = "Alchemy"; ll:Apply(); tickSeconds(0.2)
@@ -6962,6 +7034,9 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
     PG.key("Enter"); tickSeconds(0.3); checkNoErrors("plan invest " .. text)
   end
+  -- the dummy bags feed the Free up gold step (FAL-688): its own block below turns it on, the other Plan checks run without it
+  local stockRows = A.Plan.StockRows
+  A.Plan.StockRows = function() return {} end
   goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan")
   tickSeconds(0.4); checkNoErrors("plan mode")
@@ -7058,7 +7133,7 @@ do
     check(pv.result.hidden == 0 and not pv.reset:IsShown() and db.settings.planKindsOff == nil and db.settings.planRisk == nil,
       "plan filters: nothing is hidden and Reset filters is not offered at first")
     local total, kind = #pv.result.actions, nil
-    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates", "stock" }) do
       check(pv.chips[k]:IsVisible() and visibleButton(chipLabel(k)), "plan filters: the " .. k .. " chip should show its count: " .. chipLabel(k))
       if not kind and (pv.result.kinds[k] or 0) > 0 then kind = k end
     end
@@ -7085,7 +7160,7 @@ do
     for _, a in ipairs(pv.result.actions) do check(a.confidence == "high", "plan filters: an action under the floor stayed: " .. tostring(a.itemName)) end
     check(pv.result.hidden >= n and rowsOfKind(kind) == 0, "plan filters: the floor hides more, the tool stays off")
     -- everything hidden: the plan says so and offers the way back
-    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates" }) do
+    for _, k in ipairs({ "buy", "flips", "craft", "cooldown", "de", "vendor", "crates", "stock" }) do
       if not (db.settings.planKindsOff or {})[k] then click(visibleButton(chipLabel(k)), k .. " chip off"); tickSeconds(0.2) end
     end
     check(#pv.result.actions == 0 and #pv.rows == 0 and pv.result.hidden > 0, "plan filters: every tool off leaves an empty plan")
@@ -7118,7 +7193,7 @@ do
     M.Set("sniper", true)
     -- every shown tool off and nothing hidden by it: the empty plan names the filters
     local minKept = db.settings.planMinProfit
-    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, merchant = true, crates = true }
+    db.settings.planKindsOff = { buy = true, flips = true, craft = true, cooldown = true, de = true, vendor = true, merchant = true, crates = true, stock = true }
     db.settings.planMinProfit = 9999990000; M.Set("disenchant", true); dp:RefreshPlan(); tickSeconds(0.2)
     check(pv.result.hidden == 0 and #pv.result.actions == 0, "plan filters: nothing for the filters to hide under a huge Min profit")
     check(plain(pv.summary:GetText()):find("Every tool is turned off in the filters", 1, true) == 1,
@@ -7205,15 +7280,38 @@ do
     check(pv.minBox:GetText() == U.PlainMoney(kept), "after a typo the box should show the saved minimum: " .. tostring(pv.minBox:GetText()))
     type_(pv.minBox, "999999g")
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
-    check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
+    check(plain(pv.summary:GetText()):find(A.L["Nothing to do right now"], 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
-    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(9999990000)), 1, true),
+    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Lower Min profit to see smaller deals (now %s)."]:format(U.CoinsShort(9999990000)), 1, true),
       "Plan: the empty list should show the current min profit: " .. tostring(pv.list.empty:GetText()))
     type_(pv.minBox, "")
     check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
       "an empty box goes back to the default Min profit")
     check(pv.result.small == tiny and #pv.result.actions == #before - tiny, "the default leaves out the actions under 1g")
     for _, a in ipairs(pv.result.actions) do check(a.net >= A.Plan.DEFAULT_MIN_PROFIT, "an action under the default stayed: " .. tostring(a.itemName)) end
+  end
+  -- FAL-687: an Invest under Plan.BANKROLL scales the trade cost, the minimum cost and the default Min profit: the Min
+  -- profit box, the summary note and the (?) say so, and 100g brings the full limits back
+  do
+    local P, investKept = A.Plan, db.settings.planInvest
+    type_(pv.box, "50g")
+    local lim = P.Limits(500000)
+    check(db.settings.planInvest == 500000 and pv.result.limits.trade == lim.trade and lim.trade < P.TRADE_COST,
+      "plan: a 50g Invest should plan with the scaled limits")
+    check(plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(lim.minProfit)),
+      "plan: the empty Min profit box should show the default for 50g, " .. U.PlainMoney(lim.minProfit) .. ", got " .. plain(pv.minBox.edit.placeholder:GetText()))
+    local want = A.L["Scaled to %s: trade cost %s, min cost %s, default Min profit %s"]:format(U.CoinsShort(500000), U.CoinsShort(lim.trade),
+      U.CoinsShort(lim.minCost), U.CoinsShort(lim.minProfit))
+    check(#pv.result.steps > 0 and plain(pv.noteFull or ""):find(plain(want), 1, true) ~= nil,
+      "plan: the summary note should name the scaled limits: " .. plain(pv.noteFull or ""))
+    local tip = plain(helpTipOf({ helpButton = pv.help }))
+    check(tip:find("Small amounts", 1, true) and tip:find("costing under " .. plain(U.CoinsShort(lim.minCost)), 1, true),
+      "plan: the (?) should name the scaled minimum cost and the small-amount rule: " .. tip)
+    type_(pv.box, "100g")
+    check(pv.result.limits.trade == P.TRADE_COST and plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(P.DEFAULT_MIN_PROFIT))
+      and not plain(pv.noteFull or ""):find("Scaled to", 1, true), "plan: 100g should plan with the full limits and no scaled note")
+    type_(pv.box, investKept and U.PlainMoney(investKept) or "")
+    check(db.settings.planInvest == investKept, "plan: the Invest amount should be back")
   end
   -- FAL-364: Sniper Deals fund the plan without a scan, the Profit column is the expected net the
   -- summary and Return use, a bigger amount funds more steps and the banner names what is left out
@@ -7239,7 +7337,7 @@ do
         rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 45000, value = 45000,
           volume = 20, pct = p / 45000, profit = 42750 - p, days = 5, held = 0, score = 42750 - p }
       end
-      return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+      return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
         lowProfit = 0, held = 0, over = 0, picked = count }
     end
     local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred
@@ -7258,7 +7356,7 @@ do
       return n
     end
     type_(pv.minBox, "")
-    type_(pv.box, "7g")
+    type_(pv.box, "100g") -- the full limits (FAL-687): the pick's net sits 50s and more under its profit
     refresh()
     local one
     for _, a in ipairs(pv.result.actions) do if a.source == "picks" then one = a end end
@@ -7300,19 +7398,24 @@ do
       dp:SetMode("plan"); tickSeconds(0.3)
     end
     count = 8
+    type_(pv.box, "7g")
     refresh()
     local at7 = steps(pv.result)
     check(at7 == 5 and pv.banner:IsShown(), "plan: 7g should fund 5 of the 8 picks, got " .. at7)
     check(plain(pv.bannerFull):find("unused: 3 over what is left", 1, true), "plan: the banner should count the 3 over what is left: " .. plain(pv.bannerFull))
     type_(pv.box, "12g")
     check(steps(pv.result) == 8 and steps(pv.result) > at7, "plan: a bigger amount should fund more steps, got " .. steps(pv.result))
-    -- under the default Min profit a pick is counted; Min profit 0 lets it in
+    -- a Min profit over a pick's net leaves it out and counts it; Min profit 0 lets it in (the default for 12g is 12s,
+    -- Plan.Limits, FAL-687)
     count = 9
     refresh()
-    local function has9() for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then return true end end end
-    check(not has9() and pv.result.small == 1, "plan: a pick netting under 1g should be left out and counted under Min profit")
     type_(pv.minBox, "0")
-    check(has9() and pv.result.small == 0, "plan: Min profit 0 should let the sub-1g pick in")
+    local net9
+    for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then net9 = a.net end end
+    check(net9 and pv.result.small == 0, "plan: Min profit 0 should let the ninth pick in")
+    type_(pv.minBox, U.PlainMoney(math.floor(net9 or 0) + 1))
+    local function has9() for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then return true end end end
+    check(net9 and not has9() and pv.result.small == 1, "plan: a pick netting under the Min profit should be left out and counted under it")
     SP.Compute, DMq.Quality = computeKept, qualityKept
     db.settings.planInvest, db.settings.planMinProfit = investKept, minKept
     for k, v in pairs(modKept) do M.Set(k, v) end
@@ -7407,6 +7510,45 @@ do
     db.settings.planInvest, db.settings.planMinProfit, db.settings.planKindsOff, db.settings.planRisk = kept.invest, kept.minP, kept.off, kept.risk
     for k, v in pairs(modKept) do M.Set(k, v) end
     A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan feeds done")
+  end
+  -- FAL-688: Free up gold. The dummy bags hold what the Bags page sells to a vendor: Stock actions that need no gold,
+  -- their gold added to the amount and named in the summary; the row opens the Bags page on the item, in the column
+  -- the Plan said; the chip hides them and their gold
+  do
+    local P = A.Plan
+    A.Plan.StockRows = stockRows
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.3); checkNoErrors("plan stock")
+    local n = pv.result.kinds.stock or 0
+    check(n > 0 and pv.chips.stock:IsVisible() and visibleButton(P.KINDS.stock.chip .. " " .. n),
+      "free up gold: the dummy bags should give Stock actions and a chip counting them (" .. n .. ")")
+    local freed = pv.result.freed
+    check(freed > 0 and plain(pv.summary:GetText()):find(plain(U.CoinsShort(freed)) .. " freed", 1, true),
+      "free up gold: the summary should name the gold freed: " .. plain(pv.summary:GetText()))
+    local row = rowWhere(function(d) return d.kind == "stock" and d.way == "vendor" and not d.stop end)
+    check(row ~= nil, "free up gold: a Sell to a vendor row should be drawn")
+    if row then
+      local act = row._pgData
+      check(act.label == "Sell to a vendor" and visibleTexts():find("Sell to a vendor", 1, true) and (act.gold or 0) == 0,
+        "free up gold: the row names the action and needs no gold")
+      click(row, "stock row"); tickSeconds(0.3)
+      check(plain(pv.go:GetText()) == "Open in Bags" and pv.go:IsEnabled(), "free up gold: the button should read Open in Bags, got " .. plain(pv.go:GetText()))
+      checkDetail("stock", { "A vendor pays", "Sell " .. act.qty .. " to a vendor for" })
+      click(pv.go, "stock: Open in Bags"); tickSeconds(0.3); checkNoErrors("plan stock go")
+      local col
+      for _, c in ipairs(view.pages.bags.columns.cols) do
+        for _, r in ipairs(c.rows) do
+          if r:IsShown() and r.e and r.e.it and r.e.it.itemID == act.itemID then col = c.action end
+        end
+      end
+      check(view.page == "bags" and col == "vendor", "free up gold: the Bags page should show the item in its Vendor column, got " .. tostring(view.page) .. " / " .. tostring(col))
+      goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan after Bags"); tickSeconds(0.3)
+    end
+    click(visibleButton(P.KINDS.stock.chip .. " " .. n), "stock chip off"); tickSeconds(0.3)
+    check(db.settings.planKindsOff and db.settings.planKindsOff.stock and pv.result.freed == 0 and pv.result.kinds.stock == n,
+      "free up gold: the Stock chip off hides the actions and their gold and keeps its count")
+    check(not rowWhere(function(d) return d.kind == "stock" end), "free up gold: no Stock row with the chip off")
+    db.settings.planKindsOff, A.Plan.StockRows = nil, function() return {} end
+    A.Data.Changed(); dp:RefreshPlan(); tickSeconds(0.2)
   end
   -- FAL-689: a merchant opened is recorded; what it sells under the AH value is a Plan action naming the merchant,
   -- with its own chip under the Vendor tool
@@ -7516,9 +7658,9 @@ do
   end
   db.settings.planMinProfit = minProfit0; dp:RefreshPlan(); tickSeconds(0.2)
   local offKept = {}
-  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates" }) do offKept[k] = M.On(k); M.Set(k, false) end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates", "bags" }) do offKept[k] = M.On(k); M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns and Crates. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings link to the Sniper card should show")
   do
     local before = view.page
@@ -7650,6 +7792,7 @@ do
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
   click(visibleButton("Plan"), "Plan again")
   check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  A.Plan.StockRows = stockRows
   -- FAL-487: the Plan's (?) is a structured help: a gold title, a few headed sections and no line wider than the help width
   do
     local Sk = A.UI.Skin
@@ -9122,7 +9265,25 @@ do
 
     -- around the block: the game's sell price line goes Off and On
     local ex = TE.Extras()
-    check(ex.lastTrades and ex.hint and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
+    check(ex.lastTrades and ex.hint and ex.groupHeads and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
+    -- FAL-682: the preview has topic headers ("Ledger Market", "Ledger Values") On (the default), the one "Ledger" header Off
+    local function headers()
+      local out = {}
+      for _, l in ipairs(TE.Tooltip()._lines or {}) do
+        local t = plain(l.text)
+        if t:find("^Ledger") then out[#out + 1] = t end
+      end
+      return table.concat(out, ",")
+    end
+    check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "the preview lacks a topic header: " .. headers())
+    local headsOff = rowButton("groupHeads", "off")
+    check(listTo(headsOff), "the Category headers row is not in the list")
+    if visible(headsOff) then
+      click(headsOff, "Category headers Off"); tickSeconds(0.2)
+      check(cfg().groupHeads == false and headers() == "Ledger", "Category headers Off did not leave the one Ledger header: " .. headers())
+      click(rowButton("groupHeads", "always"), "Category headers On"); tickSeconds(0.2)
+      check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "Category headers On did not bring them back: " .. headers())
+    end
     local sellOff = rowButton("sellPrice", "off")
     check(listTo(sellOff), "the game's sell price row is not in the list")
     if visible(sellOff) then
@@ -9139,7 +9300,7 @@ do
     local ah
     for _, a in ipairs(T.DE_AH) do if a.key ~= T.Defaults().deAH then ah = a.key end end
     local c = cfg()
-    c.hint, c.lastTrades, c.hideSellPrice, c.verdictAt, c.deAH = false, true, true, "line", ah
+    c.hint, c.lastTrades, c.hideSellPrice, c.verdictAt, c.deAH, c.groupHeads = false, true, true, "line", ah, false
     c.lines.mobWorth, c.lines.node = "off", "off"
     c.period, c.trendThreshold, c.lowSupply, c.listRows = per, 12, 9, false
     TE.Refresh(); tickSeconds(0.1)
@@ -9148,7 +9309,7 @@ do
     local d = T.Defaults()
     c = cfg()
     check(c.hint == d.hint and c.lastTrades == d.lastTrades and c.hideSellPrice == d.hideSellPrice and c.verdictAt == d.verdictAt
-      and c.deAH == d.deAH, "Reset left a switch around the block")
+      and c.deAH == d.deAH and c.groupHeads == d.groupHeads, "Reset left a switch around the block")
     check(c.lines.mobWorth == d.lines.mobWorth and c.lines.node == d.lines.node, "Reset left a mob or node line")
     check(T.PresetOf(c) == "minimal" and T.OrderIsDefault(c) and c.order == nil, "Reset did not go back to the default lines and order")
     check(c.period == per and c.trendThreshold == 12 and c.lowSupply == 9 and c.listRows == false, "Reset changed the numbers or the list rows")
@@ -10598,7 +10759,7 @@ do
       check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
       GameTooltip:Hide()
       hover(function() A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false) end)
-      check(tipText():find(" x1: ", 1, true) and not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should give its verdict and not say it: " .. tipText())
+      check(tipText():find(" x1 ", 1, true) and not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should give its verdict and not say it: " .. tipText())
       GameTooltip:Hide()
       checkNoErrors("wait mark")
       SA.Scan, SA.state.result = realScan, realRes
@@ -12021,7 +12182,7 @@ do
       if o:IsShown() then
         check(PG.clickFrame(post) == o and posts == 1, "sell guard: a plain click got past the paid cover")
         hover(o); local t = tipText(); GameTooltip:Hide()
-        check(t:find("Below what you paid", 1, true) and t:find("(manual)", 1, true) and t:find(plain(A.Util.Money(cv * 10)), 1, true),
+        check(t:find("Below what you paid", 1, true) and t:find("manual", 1, true) and t:find(plain(A.Util.Coins(cv * 10, true)), 1, true),
           "sell guard: the paid cover's tooltip does not name your cost and its source: " .. t)
         local pbe = o.res.breakEven
         sf.PriceInput:SetAmount(pbe); tickSeconds(0.5)
@@ -14965,7 +15126,7 @@ do
       local cx, nx = allRow.pct:GetCenter(), allRow.count:GetCenter()
       check(cx and nx and cx < nx, "the change should sit left of the count at " .. r[2])
       local tip = tipOf("all")
-      check(tip:find("Range: " .. A.UI.RANGE_NAME[r[2]], 1, true), "the group tooltip should name the range " .. A.UI.RANGE_NAME[r[2]] .. ": " .. tip)
+      check(tip:find("Range " .. A.UI.RANGE_NAME[r[2]], 1, true), "the group tooltip should name the range " .. A.UI.RANGE_NAME[r[2]] .. ": " .. tip)
       if allWant then
         check(tip:find("Price change of the group's items, summed", 1, true), "the group tooltip should say what the change is: " .. tip)
       else
@@ -17306,7 +17467,7 @@ do
       check(not shown:lower():find("estimated", 1, true), "gold e2e: the row reads as estimated: " .. shown)
       hover(row)
       local tip = tipText()
-      check(tip:find("Buyer: Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
+      check(tip:find("Buyer Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
         "gold e2e: the row's tooltip lacks buyer or cut: " .. tip)
       check(not tip:lower():find("estimated", 1, true), "gold e2e: the row's tooltip says estimated: " .. tip)
       GameTooltip:Hide()
@@ -18139,7 +18300,7 @@ do -- FAL-307: Your data > Export, import and backups > Import Journalator histo
       local x, y = sold:GetCenter()
       PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
       local tip = tipText()
-      check(tip:find(name, 1, true) and tip:find(L["Received %s, AH cut %s"]:format(U.Coins(416, true), U.Coins(20, true)), 1, true),
+      check(tip:find(name, 1, true) and tip:find("Received " .. U.Coins(416, true), 1, true) and tip:find("AH cut " .. U.Coins(20, true), 1, true),
         mode .. ": the sale tooltip should show its item and the 16c deposit refunded with the gross: " .. tip)
       x, y = expiry:GetCenter()
       PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)

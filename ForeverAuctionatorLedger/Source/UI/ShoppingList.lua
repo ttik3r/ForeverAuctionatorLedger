@@ -111,7 +111,7 @@ local function rowTip(self)
   if not tip then return end
   tip:Title(e.name)
   tip:Hint("click", UI.AHOpen() and L["search the AH"] or L["search the AH (closed now)"])
-  tip:Hint("right", L["the item menu"])
+  tip:Hint("right", L["open the item menu"])
   tip:Show()
 end
 
@@ -227,7 +227,7 @@ local function build()
   f.search:SetMotionScriptsWhileDisabled(true) -- the disabled button still says why
   f.search:HookScript("OnEnter", function(self)
     if self:IsEnabled() or UI.AHOpen() or not GameTooltip then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(L["Open the AH first"]):Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(self:GetText() or ""):Warn(L["Open the AH first"]):Show()
   end)
   f.search:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.total = S.Text(inset, S.FONT_SMALL, "LEFT")
