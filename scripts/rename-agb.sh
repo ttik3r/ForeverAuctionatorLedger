@@ -87,9 +87,10 @@ for my $p (@files) {
   my @lines = <$in>;
   close $in;
   my $dirty = 0;
+  # A .toc line takes no comment: the OptionalDeps of the add-on names the stub folder on purpose.
+  my $toc = ($moved{$p} // $p) =~ m{(^|/)AuctionatorGoblin\.toc$};
   for (@lines) {
-    # A .toc line takes no comment: its OptionalDeps names the stub folder on purpose.
-    next if /rename-agb: keep/ || /^## OptionalDeps:.*\bForeverAuctionatorLedger\b/;
+    next if /rename-agb: keep/ || ($toc && /^## OptionalDeps:/);
     my $t = T($_);
     if ($t ne $_) { $_ = $t; $dirty = 1 }
   }

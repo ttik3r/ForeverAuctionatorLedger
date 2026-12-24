@@ -21,7 +21,7 @@ alias for `FAL`, so code written for `FAL.API.v1` alone finds nothing. Write `AG
 In your `.toc`, so Auctionator Goblin loads first when it is installed:
 
 ```
-## OptionalDeps: ForeverAuctionatorLedger
+## OptionalDeps: AuctionatorGoblin
 ```
 
 Look the API up when you use it, not once at file load: Auctionator Goblin may be missing or disabled.
