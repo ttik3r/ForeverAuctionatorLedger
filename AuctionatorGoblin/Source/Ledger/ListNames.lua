@@ -24,8 +24,9 @@ N.PANEL = "(AGB) AH panel" -- the AH panel's Recent and Undercut rows, shift-cli
 -- "<caller> (temporary)" (MultiSearch) and drops temporary lists at load, so it is the "(AGB) Search (temporary)" list.
 N.SEARCH = "(AGB) Search"
 
--- { old name, new name }: lists the Ledger wrote under another name. The AH panel's list used to be just "Ledger": a name
--- a player may have for a list of their own, and the Ledger left no mark of having made it, so it is not moved.
+-- { old name, new name, flag }: lists the Ledger wrote under another name, and the AGB_DB key that says their move is
+-- done (listsRenamed when nil). The AH panel's list used to be just "Ledger": a name a player may have for a list of
+-- their own, and the Ledger left no mark of having made it, so it is not moved.
 N.RENAMES = {
   { "Ledger Plan", N.PLAN },
   { "Ledger Sniper", N.SNIPER },
@@ -36,21 +37,24 @@ N.RENAMES = {
   { "Ledger Vendor", N.VENDOR },
   { "Ledger Craft Vendor", N.CRAFT_VENDOR },
   { "AHLedger Level up", N.LEVEL_UP },
-  -- Before the rename to Auctionator Goblin every name started with "(FAL)". -- rename-agb: keep
-  { "(FAL) Plan", N.PLAN }, -- rename-agb: keep
-  { "(FAL) Sniper", N.SNIPER }, -- rename-agb: keep
-  { "(FAL) Crafts", N.CRAFTS }, -- rename-agb: keep
-  { "(FAL) Disenchant", N.DISENCHANT }, -- rename-agb: keep
-  { "(FAL) Crates", N.CRATES }, -- rename-agb: keep
-  { "(FAL) Writs", N.WRITS }, -- rename-agb: keep
-  { "(FAL) Vendor", N.VENDOR }, -- rename-agb: keep
-  { "(FAL) Craft Vendor", N.CRAFT_VENDOR }, -- rename-agb: keep
-  { "(FAL) Level up", N.LEVEL_UP }, -- rename-agb: keep
+  -- Before the rename to Auctionator Goblin every name started with "(FAL)". A move of their own: a save that did -- rename-agb: keep
+  -- the one above has listsRenamed set.
+  { "(FAL) Plan", N.PLAN, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Sniper", N.SNIPER, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Crafts", N.CRAFTS, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Disenchant", N.DISENCHANT, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Crates", N.CRATES, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Writs", N.WRITS, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Vendor", N.VENDOR, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Craft Vendor", N.CRAFT_VENDOR, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Vendor to AH", N.VENDOR_TO_AH, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) Level up", N.LEVEL_UP, "listsToAGB" }, -- rename-agb: keep
+  { "(FAL) AH panel", N.PANEL, "listsToAGB" }, -- rename-agb: keep
 }
 
 -- Is it the name of a list the Ledger fills on its own?
 function N.IsOurs(listName)
-  if listName == N.PANEL or listName == N.SEARCH or listName == N.VENDOR_TO_AH then return true end
+  if listName == N.SEARCH then return true end
   for _, r in ipairs(N.RENAMES) do
     if listName == r[2] then return true end
   end
@@ -67,27 +71,32 @@ end
 
 N.told = false -- the player was told about a list that would not move this session
 
--- Moves each old list to its new name (History.RenameShoppingList), once per save: AGB_DB.listsRenamed is set when
--- every list is done. A list the Auction House being open or an Auctionator that cannot delete lists holds back stays
--- as it is and is tried again when the AH closes or at the next login; the player is told once a session when one fails.
+-- Moves each old list to its new name (History.RenameShoppingList), once per save: the row's flag (AGB_DB.listsRenamed,
+-- AGB_DB.listsToAGB) is set when every list of that flag is done. A list the Auction House being open or an Auctionator
+-- that cannot delete lists holds back stays as it is and is tried again when the AH closes or at the next login; the
+-- player is told once a session when one fails.
 function N.Migrate()
   if not (A.DB and A.DB.ready) then return end
   local db, H = A.DB.Get(), A.History
-  if db.listsRenamed then return true end
+  if db.listsRenamed and db.listsToAGB then return true end
   if InCombatLockdown and InCombatLockdown() then return end
   if not (H and H.CanCreateShoppingList()) then return end
-  local pending = false
+  local waiting = {} -- [flag] = whether a list of it is still to move
   for _, r in ipairs(N.RENAMES) do
-    local ok, why = H.RenameShoppingList(r[1], r[2], { background = true })
-    if not ok then
-      pending = true
-      if why ~= H.WAIT_AH and not N.told then
+    local flag = r[3] or "listsRenamed"
+    if not db[flag] then
+      local ok, why = H.RenameShoppingList(r[1], r[2], { background = true })
+      waiting[flag] = waiting[flag] or not ok
+      if not ok and why ~= H.WAIT_AH and not N.told then
         N.told = true
         A.Print(L["The Auctionator List \"%s\" could not be moved to \"%s\": %s"]:format(r[1], r[2], tostring(why)))
       end
     end
   end
-  if not pending then db.listsRenamed = true end
+  local pending = false
+  for flag, wait in pairs(waiting) do
+    if wait then pending = true else db[flag] = true end
+  end
   return not pending
 end
 

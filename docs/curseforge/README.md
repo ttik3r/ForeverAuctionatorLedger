@@ -52,8 +52,8 @@ Gold-making plugin for Auctionator: it records what you sell, buy and post, and 
 ## Uploading a release
 
 - **File:** `dist/AuctionatorGoblin-v<version>-forever.zip` from `scripts/package.sh`
-  ([docs/RELEASING.md](../RELEASING.md)). Its one `AuctionatorGoblin/` folder sits at the top level, as
-  CurseForge and its app expect.
+  ([docs/RELEASING.md](../RELEASING.md)). Its two folders, `AuctionatorGoblin/` and the stub
+  `ForeverAuctionatorLedger/` that hands the old saves over, sit at the top level, as CurseForge and its app expect. <!-- rename-agb: keep -->
 - **Display name:** `Auctionator Goblin <version>`
 - **Release type:** Release. The CurseForge app lists a project only once it has a Release file and offers Beta
   files only to players who opt in; the 0.x version says it is early.

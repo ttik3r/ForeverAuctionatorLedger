@@ -86,8 +86,8 @@
    [CurseForge](https://www.curseforge.com/wow/addons/auctionator-goblin/files) or the
    [newest GitHub release](https://github.com/ttik3r/AuctionatorGoblin/releases/latest), under *Assets*
    (not "Source code").
-3. **Unzip it into the game's AddOns folder**, so the `AuctionatorGoblin` folder sits directly inside
-   `World of Warcraft/_forever_/Interface/AddOns/`.
+3. **Unzip it into the game's AddOns folder**, so its two folders, `AuctionatorGoblin` and the small
+   `ForeverAuctionatorLedger`, sit directly inside `World of Warcraft/_forever_/Interface/AddOns/`. <!-- rename-agb: keep -->
 4. **Restart the game completely** and log in, as above.
 
 Good to know:
@@ -98,7 +98,7 @@ Good to know:
 - **Updating:** the CurseForge app updates Auctionator Goblin with your other addons. By hand: delete the old
   `AuctionatorGoblin` folder while the game is closed, then unzip the new release the same way. Either way
   your data is kept: it lives in the SavedVariables, not in the addon folder.
-- **Coming from Forever Auctionator Ledger:** your records, settings and key bindings move over at the first login. Keep the small `ForeverAuctionatorLedger` folder from the zip: it only hands your saves over, and a later release removes it. <!-- rename-agb: keep -->
+- **Coming from Forever Auctionator Ledger:** your records, settings and key bindings move over at the first login. By hand: delete the old `ForeverAuctionatorLedger` folder before you unzip, and keep the small one from the zip: it only hands your saves over, and a later release removes it. <!-- rename-agb: keep -->
 
 ## Two modes
 

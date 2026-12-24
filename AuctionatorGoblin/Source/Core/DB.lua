@@ -1304,7 +1304,7 @@ function DB.ApplyData(data)
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
   for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "merchantItems", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
-    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed", "listsDropped" }) do
+    "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed", "listsToAGB", "listsDropped" }) do
     if old[k] ~= nil then AGB_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -1477,6 +1477,7 @@ function DB.EraseRecords()
   AGB_DB.shoppingLists = old.shoppingLists
   AGB_DB.shoppingSent = old.shoppingSent
   AGB_DB.listsRenamed = old.listsRenamed
+  AGB_DB.listsToAGB = old.listsToAGB
   AGB_DB.listsDropped = old.listsDropped
   AGB_DB.bagSlots = old.bagSlots or AGB_DB.bagSlots
   AGB_DB.trade = old.trade or AGB_DB.trade

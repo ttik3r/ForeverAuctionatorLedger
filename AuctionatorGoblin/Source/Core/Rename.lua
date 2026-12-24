@@ -11,22 +11,41 @@ A.Rename = R
 -- { new, old } saved variables.
 R.SAVES = { { "AGB_DB", "AHLEDGER_DB" }, { "AGB_META", "AHLEDGER_META" }, { "AGB_BAK", "AHLEDGER_BAK" } } -- rename-agb: keep
 
--- Run at ADDON_LOADED before DB.Init. Nothing saved under the new names yet (first login after the update) and
--- something under the old: each old variable becomes the new one, the same table (no copy), and the old name is set
--- to nil so the stub's save file is written empty at logout (the data is stored once). Existing AGB_* data is never
--- overwritten. Returns whether it moved.
-function R.Saves()
-  if AGB_DB ~= nil or AGB_META ~= nil or AGB_BAK ~= nil then return false end
-  local moved = false
-  for _, p in ipairs(R.SAVES) do
-    local old = _G[p[2]]
-    if old ~= nil then
-      _G[p[1]] = old
-      _G[p[2]] = nil
-      moved = true
-    end
+-- Whether a save holds records: live ones, ones its meta counts (a blank load, which DB.Init restores or warns about) or
+-- ones in a backup (taken before Reset or erasing records).
+local function holds(db, meta, bak)
+  local counts = type(meta) == "table" and type(meta.counts) == "table" and tonumber(meta.counts.total) or 0
+  if counts > 0 or A.DB.Counts(db).total > 0 then return true end
+  for _, which in ipairs({ "prev", "safety" }) do
+    local e = type(bak) == "table" and bak[which]
+    if type(e) == "table" and A.DB.Counts(e.data).total > 0 then return true end
   end
-  return moved
+  return false
+end
+
+-- Run at ADDON_LOADED before DB.Init. Each old variable becomes the new one, the same table (no copy), and the old name
+-- is set to nil so the stub's save file is written empty at logout (the data is stored once). That happens when nothing
+-- is saved under the new names (first login after the update), and when what is there holds no records but the old save
+-- does: a login without the stub folder made an empty AGB_DB. When both hold records neither is touched and the player
+-- is told where the old ones are (R.OnLogin). Returns whether it moved.
+R.both = false
+function R.Saves()
+  R.both = false
+  if AHLEDGER_DB == nil and AHLEDGER_META == nil and AHLEDGER_BAK == nil then return false end -- rename-agb: keep
+  if AGB_DB ~= nil or AGB_META ~= nil or AGB_BAK ~= nil then
+    if not holds(AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK) then return false end -- rename-agb: keep
+    if holds(AGB_DB, AGB_META, AGB_BAK) then R.both = true; return false end
+  end
+  for _, p in ipairs(R.SAVES) do _G[p[1]], _G[p[2]] = _G[p[2]], nil end
+  return true
+end
+
+-- Told once per save (AGB_DB.oldSaveTold).
+local function tellBoth()
+  local db = R.both and A.DB.Get()
+  if not db or db.oldSaveTold then return end
+  db.oldSaveTold = true
+  A.Print(A.L["Your records from Forever Auctionator Ledger were not moved: Auctionator Goblin already has records of its own. The old ones are still in WTF\\Account\\<account>\\SavedVariables\\ForeverAuctionatorLedger.lua."]) -- rename-agb: keep
 end
 
 -- { old, new } key binding commands. The stub's Bindings.xml declares the old ones, hidden, so the client keeps the
@@ -64,7 +83,7 @@ end
 
 -- Combat at login holds the move until combat ends.
 local pending = false
-function R.OnLogin() pending = not R.Bindings() end
+function R.OnLogin() tellBoth(); pending = not R.Bindings() end
 function R.OnRegen() if pending then pending = not R.Bindings() end end
 A.Events.Register("PLAYER_LOGIN", function() R.OnLogin() end)
 A.Events.Register("PLAYER_REGEN_ENABLED", function() R.OnRegen() end)

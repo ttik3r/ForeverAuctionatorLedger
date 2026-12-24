@@ -48,11 +48,30 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(lists["(AGB) Vendor"] or {}, ","), "Already,Cloth", "a new list that exists is merged, not replaced")
   eq(table.concat(lists["Mine"] or {}, ","), "Keep me", "a list of the player's own is not touched")
   eq(table.concat(lists["Ledger"] or {}, ","), "A list of the player's own", "so is one called just Ledger: the Ledger left no mark of making it")
-  eq(A.DB.Get().listsRenamed, true, "marked done"); eq(#printed, 0, "nothing said")
+  eq(A.DB.Get().listsRenamed and A.DB.Get().listsToAGB, true, "marked done"); eq(#printed, 0, "nothing said")
   local before = #deleted
   put("Ledger Sniper", { "Late" })
   N.Migrate()
   eq(lists["Ledger Sniper"] ~= nil and #deleted == before, true, "once per save: a later old-named list is left alone")
+
+  -- ## a save that did the "Ledger ..." move before the rename to AGB (listsRenamed set) still gets its "(FAL)" lists moved, once -- rename-agb: keep
+  setup()
+  A.DB.Get().listsRenamed = true
+  put("(FAL) Plan", { "Linen", "By hand" }) -- rename-agb: keep
+  put("(FAL) AH panel", { "Wool" }); put("(FAL) Vendor to AH", { "Silk" }) -- rename-agb: keep
+  put("Ledger Sniper", { "Late" })
+  eq(N.Migrate(), true, "the (FAL) lists moved") -- rename-agb: keep
+  eq(table.concat(lists["(AGB) Plan"] or {}, ","), "Linen,By hand", "with every entry")
+  eq(lists["(AGB) AH panel"] ~= nil and lists["(AGB) Vendor to AH"] ~= nil, true, "the AH panel and Vendor to AH lists too")
+  eq(lists["(FAL) Plan"] == nil and lists["(FAL) AH panel"] == nil and lists["(FAL) Vendor to AH"] == nil, true, "the old ones are gone") -- rename-agb: keep
+  eq(lists["Ledger Sniper"] ~= nil, true, "the earlier move is not run again")
+  eq(A.DB.Get().listsToAGB, true, "marked done")
+  A.DB.ApplyData({ version = A.DB.VERSION })
+  eq(A.DB.Get().listsToAGB, true, "an import keeps the mark")
+  A.DB.EraseRecords()
+  eq(A.DB.Get().listsToAGB, true, "so does erasing the records")
+  put("(FAL) Plan", { "Late" }); N.Migrate() -- rename-agb: keep
+  eq(lists["(FAL) Plan"] ~= nil, true, "once per save") -- rename-agb: keep
 
   -- ## the AH open: nothing is touched and it is tried again; a failed delete leaves the old list and tells once
   setup()

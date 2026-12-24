@@ -3282,6 +3282,7 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Auctionator List"] = "Список Auctionator"
   L["To Auctionator List"] = "В список Auctionator"
   L["The Auctionator List \"%s\" could not be moved to \"%s\": %s"] = "Список Auctionator «%s» не удалось перенести в «%s»: %s"
+  L["Your records from Forever Auctionator Ledger were not moved: Auctionator Goblin already has records of its own. The old ones are still in WTF\\Account\\<account>\\SavedVariables\\ForeverAuctionatorLedger.lua."] = "Ваши записи из Forever Auctionator Ledger не перенесены: в Auctionator Goblin уже есть свои записи. Старые по-прежнему в WTF\\Account\\<учётная запись>\\SavedVariables\\ForeverAuctionatorLedger.lua." -- rename-agb: keep
   L["Auctionator did not keep every entry of \"%s\""] = "Auctionator сохранил не все записи списка \"%s\""
   L["Auctionator has the list \"%s\" more than once and it could not be merged: %s"] = "У Auctionator несколько списков \"%s\", и объединить их не удалось: %s"
   L["/agb kept [<item>|clear]: items never suggested for sale"] = "/agb kept [<item>|clear]: предметы, которые не предлагаются к продаже"

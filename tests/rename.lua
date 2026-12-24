@@ -71,15 +71,49 @@ return function(A, eq, fresh, NOW)
   AGB_META = { t = NOW - 100, counts = { total = 1, sales = 1 }, version = VERSION }
   AHLEDGER_DB = { version = VERSION, nextId = 2, sales = { sale(1, 999) } }
   local keepDB, oldOnly = AGB_DB, AHLEDGER_DB
-  eq(A.Rename.Saves(), false, "nothing moves when AGB_ data exists")
+  eq(A.Rename.Saves(), false, "nothing moves when both hold records")
   eq(AGB_DB, keepDB, "AGB_DB is untouched")
   eq(AGB_DB.sales[1].gross, 111, "with its own sale")
   eq(AHLEDGER_DB, oldOnly, "the old one is left as loaded")
-  -- a save that holds only AGB_BAK (a blank AGB_DB load): still the new names win
+  -- and the player is told once where the old records are
+  local realPrint, said = A.Print, {}
+  A.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+  load(); A.Rename.OnLogin()
+  eq(#said == 1 and said[1]:find("SavedVariables\\ForeverAuctionatorLedger.lua", 1, true) ~= nil, true, "told where they are")
+  load(); A.Rename.OnLogin()
+  eq(#said, 1, "once per save")
+  eq(AGB_DB.sales[1].gross == 111 and AHLEDGER_DB == oldOnly, true, "a login changes neither")
+  A.Print = realPrint
+
+  -- ## a login without the stub (its folder off or not copied) made an empty AGB save: the old records still move after it
   clear()
-  AGB_BAK = { prev = { t = NOW } }
+  load()
+  eq(#AGB_DB.sales, 0, "the login without the stub starts empty")
+  AHLEDGER_DB = { version = VERSION, nextId = 2, sales = { sale(1, 700) } }
+  AHLEDGER_META = { t = NOW - 7200, counts = { total = 1, sales = 1 }, version = VERSION }
+  oldDB = AHLEDGER_DB
+  load()
+  eq(AGB_DB, oldDB, "with the stub back, the old records are the ledger")
+  eq(AGB_META.counts.total, 1, "and counted")
+  eq(AHLEDGER_DB == nil and AHLEDGER_META == nil, true, "the old names are nil")
+
+  -- ## AGB records that are only in a backup or lost in a blank load are not replaced
+  clear()
+  AGB_DB = { version = VERSION, sales = {} }
+  AGB_BAK = { safety = { t = NOW, data = { sales = { sale(1, 222) } } } }
+  AHLEDGER_DB = { version = VERSION, sales = { sale(1, 999) } }
+  eq(A.Rename.Saves(), false, "a backup with records blocks the move")
+  eq(AGB_BAK.safety.data.sales[1].gross, 222, "and stays")
+  clear()
+  AGB_META = { t = NOW, counts = { total = 5 }, version = VERSION }
+  AHLEDGER_DB = { version = VERSION, sales = { sale(1, 999) } }
+  eq(A.Rename.Saves(), false, "so does a blank load the meta knows held records")
+  -- an old save without records replaces nothing
+  clear()
+  AGB_DB = { version = VERSION, sales = {}, settings = { skin = "stone" } }
   AHLEDGER_DB = { version = VERSION, sales = {} }
-  eq(A.Rename.Saves(), false, "a lone AGB_BAK also blocks the move")
+  eq(A.Rename.Saves(), false, "no old records: nothing to move")
+  eq(AGB_DB.settings.skin, "stone", "the settings made since stay")
 
   -- ## a new install: an empty ledger under AGB_DB
   clear()

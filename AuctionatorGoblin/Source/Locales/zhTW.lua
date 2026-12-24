@@ -3282,6 +3282,7 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["Auctionator List"] = "Auctionator 清單"
   L["To Auctionator List"] = "放入 Auctionator 清單"
   L["The Auctionator List \"%s\" could not be moved to \"%s\": %s"] = "無法將 Auctionator 清單「%s」移到「%s」：%s"
+  L["Your records from Forever Auctionator Ledger were not moved: Auctionator Goblin already has records of its own. The old ones are still in WTF\\Account\\<account>\\SavedVariables\\ForeverAuctionatorLedger.lua."] = "來自 Forever Auctionator Ledger 的記錄沒有移過來：Auctionator Goblin 已有自己的記錄。舊記錄仍在 WTF\\Account\\<帳號>\\SavedVariables\\ForeverAuctionatorLedger.lua。" -- rename-agb: keep
   L["Auctionator did not keep every entry of \"%s\""] = "Auctionator 沒有保留「%s」的全部項目"
   L["Auctionator has the list \"%s\" more than once and it could not be merged: %s"] = "Auctionator 中有多個「%s」清單，無法合併：%s"
   L["/agb kept [<item>|clear]: items never suggested for sale"] = "/agb kept [<item>|clear]: 永不建議出售的物品"
