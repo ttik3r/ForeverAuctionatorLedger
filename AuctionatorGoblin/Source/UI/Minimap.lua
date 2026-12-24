@@ -49,7 +49,7 @@ local function create()
     if mouse == "RightButton" then
       UI.OpenMenu(self, function(_, root)
         root:CreateTitle("Auctionator Goblin")
-        root:CreateButton("Auctionator Goblin", function() UI.Toggle() end)
+        root:CreateButton(L["Open AGB"], function() UI.Toggle() end)
         root:CreateButton(L["Disenchant helper"], function() UI.OpenDisenchant() end)
         if A.Modules.On("shopping") then root:CreateButton(L["AGB Shopping List"], function() UI.OpenShopping() end) end
         for _, h in ipairs(UI.Helpers.Shown()) do -- each helper's own window (UI/Helpers.lua)

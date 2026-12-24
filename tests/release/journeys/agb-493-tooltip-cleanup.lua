@@ -1,8 +1,8 @@
--- A shorter item tooltip: by default the Ledger block shows only the verdict on its header; the rest waits behind
+-- A shorter item tooltip: by default the AGB block shows only the verdict on its header; the rest waits behind
 -- Shift or Alt and the hint shows only while rows are hidden. The AH lowest price is a
 -- row of the market value, the vendor row is left to the game's Sell Price line, the AH net sits beside it, and every row
 -- is a grey label with its value on the right. A line the player changed keeps its mode after the update. The equipped
--- comparison gets no Ledger block, and Settings > Tooltips > Tooltip Editor turns the block off in Ledger's own lists.
+-- comparison gets no AGB block, and Settings > Tooltips > Tooltip Editor turns the block off in AGB's own lists.
 local SWORD, LINEN = 15210, 2589
 
 local post
@@ -72,7 +72,7 @@ end
 
 return {
   name = "agb-493-tooltip-cleanup",
-  title = "A player reads the short default item tooltip, holds Shift for the rest, keeps a line she changed after the update, and turns the block off in Ledger's own lists",
+  title = "A player reads the short default item tooltip, holds Shift for the rest, keeps a line she changed after the update, and turns the block off in AGB's own lists",
   covers = { "agb-493-tooltip-cleanup", "agb-537-tooltip-defaults", "agb-559-trend-volume" },
   features = { "Selling" },
   boot = { pro = false },
@@ -92,8 +92,8 @@ return {
 
       P.step("without Shift: only the verdict on the header, and the hint")
       hoverItem(P, SWORD)
-      P.expect(find(P, "Ledger"), "the block has its Ledger header", P.tooltip())
-      P.expect(plain(P, linesOf()[find(P, "Ledger")].right):find("DISENCHANT", 1, true), "the verdict is on the header", P.tooltip())
+      P.expect(find(P, "AGB"), "the block has its AGB header", P.tooltip())
+      P.expect(plain(P, linesOf()[find(P, "AGB")].right):find("DISENCHANT", 1, true), "the verdict is on the header", P.tooltip())
       for _, label in ipairs({ "Sell chance", "Market value", "Disenchant (", "Strange Dust", "Volatility", "Listed", "Trend", "AH lowest", "AH net", "Owned" }) do
         P.expect(not find(P, label), "the default block hides " .. label .. " behind Shift", P.tooltip())
       end
@@ -163,15 +163,15 @@ return {
         A.ItemStats.Invalidate()
       end)
 
-      P.step("the equipped comparison tooltip gets no Ledger block")
+      P.step("the equipped comparison tooltip gets no AGB block")
       P.game("the client has a ShoppingTooltip1 next to the item tooltip", function()
         ShoppingTooltip1 = CreateFrame("GameTooltip", "ShoppingTooltip1", UIParent)
       end)
       hoverItem(P, SWORD, { tip = ShoppingTooltip1 })
-      P.expect(not find(P, "Ledger", ShoppingTooltip1) and not find(P, "Market value", ShoppingTooltip1), "the comparison has no Ledger rows")
+      P.expect(not find(P, "AGB", ShoppingTooltip1) and not find(P, "Market value", ShoppingTooltip1), "the comparison has no AGB rows")
       P.expect(find(P, "Raider Shortsword", ShoppingTooltip1), "but it shows the item")
 
-      P.step("Ledger's own lists: the Stash row's tooltip carries the block until Settings turns it off")
+      P.step("AGB's own lists: the Stash row's tooltip carries the block until Settings turns it off")
       P.game("the character holds Linen; the game dispatches post calls for SetItemByID", function()
         local now = time()
         P.db().inv = { [me] = { bags = { [LINEN] = 10 }, bank = {}, mail = {}, t = { bags = now - 60, bank = now - 120, mail = now - 180 } } }
@@ -204,13 +204,13 @@ return {
       local row = stashRow()
       if not P.expect(row, "Linen has a row in the Stash") then return end
       P.hover(row)
-      P.expect(find(P, "Price now"), "the Stash tooltip is Ledger's own", P.tooltip())
-      P.expect(find(P, "Ledger"), "it carries the Ledger block", P.tooltip())
+      P.expect(find(P, "Price now"), "the Stash tooltip is AGB's own", P.tooltip())
+      P.expect(find(P, "AGB"), "it carries the AGB block", P.tooltip())
       P.unhover()
       P.open("settings")
       local page = P.view().pages.settings
       P.settingsCard("tooltips", "tooltip")
-      local check = P.find({ text = "Ledger rows in the item tooltips of Ledger's own lists", within = page.scroll })
+      local check = P.find({ text = "AGB rows in the item tooltips of AGB's own lists", within = page.scroll })
       if P.expect(check, "Settings > Tooltips > Tooltip Editor has the check") then
         reach(P, page, check.f)
         P.click(check.f)
@@ -222,12 +222,12 @@ return {
       if P.expect(row, "the Stash row is still there") then
         P.hover(row)
         P.expect(find(P, "Price now"), "the Stash tooltip still shows", P.tooltip())
-        P.expect(not find(P, "Market value") and not find(P, "Ledger") and not find(P, "Sell chance"), "but without the Ledger block", P.tooltip())
+        P.expect(not find(P, "Market value") and not find(P, "AGB") and not find(P, "Sell chance"), "but without the AGB block", P.tooltip())
         P.unhover()
       end
       P.step("a hover anywhere else still gets the block")
       hoverItem(P, SWORD)
-      P.expect(find(P, "Ledger"), "the item tooltip elsewhere keeps its block", P.tooltip())
+      P.expect(find(P, "AGB"), "the item tooltip elsewhere keeps its block", P.tooltip())
 
       P.step("a save from the version before: the player had turned Market value and the AH lowest line off, Disenchant sat on Shift, Exact on On")
       P.game("write the old save: no linesV mark, every line the old build wrote", function()

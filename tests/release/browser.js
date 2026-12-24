@@ -3,7 +3,7 @@
 // window with Large text and at the largest window the screen allows with Smaller text, it opens every page by its slash
 // command (typed in the playground's slash box) or by clicking the nav, the cog and the Help button on the canvas, checks
 // the window really landed on that page, and only then screenshots the canvas. At each of those settings it also opens the
-// Auction House (the radio button) and clicks through the Ledger panel's tabs and its Open Ledger tab.
+// Auction House (the radio button) and clicks through the Ledger panel's tabs and its Open AGB tab.
 // A command or click that does nothing is a problem and takes no screenshot. Problems, Lua errors, JS page errors and
 // missing-API warnings other than the one documented below all count in "errors".
 // scripts/release-test.sh opens the page as /playground/#<absolute screenshot folder> and runs this file:
@@ -18,7 +18,7 @@ async page => {
   const W = 1280, H = 800; // the playground's screen, in the units the Lua side clicks in
   const MIN_W = 840, MIN_H = 498; // the window's smallest size (UI/Window.lua)
   // The mock has no AuctionHouseFrameDisplayModeTabTemplate (the Blizzard tab template under the Auction House); the Ledger
-  // panel's "Open Ledger" tab falls back to PanelTabButtonTemplate. The one warning the stage accepts, and only once the
+  // panel's "Open AGB" tab falls back to PanelTabButtonTemplate. The one warning the stage accepts, and only once the
   // Auction House has been opened.
   const KNOWN_WARN = 'missing template: AuctionHouseFrameDisplayModeTabTemplate';
   const LEDGER_TABS = ['ledger', 'activity', 'market', 'bags', 'stats'];
@@ -337,7 +337,7 @@ return true`;
           if (await must('gear', 'click the cog')) await shoot('settings', { page: 'settings' });
         };
         const ahPass = async () => {
-          // Open Ledger shows the page the window was left on: leave Settings or Help for the Ledger page first
+          // Open AGB shows the page the window was left on: leave Settings or Help for the Ledger page first
           if (await must(pro ? 'trade:ledger' : 'tab:ledger', 'go back to the Ledger page before the Auction House')) {
             expect((await st()).page === 'ledger', 'the window is on the Ledger page before the Auction House opens');
           }
@@ -350,7 +350,7 @@ return true`;
           for (const key of tabs) {
             if (await must('ahtab:' + key, `click the ${key} panel tab`)) await shoot(`ah-panel-${key}`, { ah: true, panel: true, panelTab: key });
           }
-          if (await must('ahopen', 'click Open Ledger on the Auction House')) await shoot('ah-open-ledger', { ah: true, panel: true, shown: true, page: 'ledger' });
+          if (await must('ahopen', 'click Open AGB on the Auction House')) await shoot('ah-open-ledger', { ah: true, panel: true, shown: true, page: 'ledger' });
           await setRadio('standalone');
           s = await st();
           expect(!s.ah && s.shown, `standalone mode closes the Auction House and shows the window (ah ${s.ah}, window ${s.shown})`);

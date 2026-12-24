@@ -1,4 +1,4 @@
--- The item tooltip's Ledger block reads in two columns: labels left, amounts right, one fact per line. The Disenchant
+-- The item tooltip's AGB block reads in two columns: labels left, amounts right, one fact per line. The Disenchant
 -- lines show each result's icon in its quality colour, its count and chance, and its value after the AH cut, so the rows
 -- add up to the total, and "beats" keeps the runner-up's value.
 local SWORD = 15210
@@ -38,12 +38,12 @@ end
 
 local function plainLeft(P, ln) return P.Ids.plain(ln.text or "") end
 
--- The tooltip's lines below the "Ledger" title.
+-- The tooltip's lines below the "AGB" title.
 local function ledgerLines()
   local out, on = {}, false
   for _, ln in ipairs(GameTooltip._lines or {}) do
     if on then out[#out + 1] = ln end
-    if (ln.text or ""):find("Ledger", 1, true) and not on then on = true end
+    if (ln.text or ""):find("AGB", 1, true) and not on then on = true end
   end
   return out
 end
@@ -67,7 +67,7 @@ return {
     P.step("hold Shift over the Raider Shortsword")
     hoverItem(P, SWORD)
     local lines = ledgerLines()
-    P.expect(#lines > 6, "the Ledger block has its lines", P.tooltip())
+    P.expect(#lines > 6, "the AGB block has its lines", P.tooltip())
 
     P.step("every fact is one line: a grey label on the left, its amount on the right")
     local want = { "Market value", "Volatility", "Listed", "Trend 1d", "AH lowest", "Sell chance", "Owned", "AH net" }

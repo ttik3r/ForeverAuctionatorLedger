@@ -125,11 +125,11 @@ return {
     P.expect(leather and leather:find("100%", 1, true), "the leather came from every skinned corpse", leather or P.tooltip())
     P.expect(not rowWith(P, "Hold Shift for more"), "nothing waits for Shift: there is no more to show", P.tooltip())
 
-    P.step("a player of the same name, and a mob never looted, get no Ledger lines")
+    P.step("a player of the same name, and a mob never looted, get no AGB lines")
     hoverMob(P, MERC, { shift = true, player = true })
-    P.expect(not rowWith(P, "Ledger"), "no Ledger block on a player", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "no AGB block on a player", P.tooltip())
     hoverMob(P, "Defias Bandit", { shift = true })
-    P.expect(not rowWith(P, "Ledger"), "no Ledger block on a mob never looted", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "no AGB block on a mob never looted", P.tooltip())
 
     P.step("Settings > Tooltips > Tooltip Editor has the mob lines under Mob and node tooltips; Skinning set to Shift waits for the key")
     P.game("the mouse leaves the mob", function() GameTooltip:Hide() end)
@@ -156,6 +156,6 @@ return {
     end
     P.press("close the Tooltip Editor", TE.Close)
     hoverMob(P, MERC, { shift = true })
-    P.expect(not rowWith(P, "Ledger"), "both lines Off: the mercenary has no Ledger block", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "both lines Off: the mercenary has no AGB block", P.tooltip())
   end,
 }

@@ -96,7 +96,7 @@ return {
     P.open("settings")
     local page = P.view().pages.settings
     P.settingsCard("tooltips", "tooltip")
-    local hint = L["Ledger rows in the item tooltips of Ledger's own lists"]
+    local hint = L["AGB rows in the item tooltips of AGB's own lists"]
     local found = P.find({ text = hint })
     local box = found and found.f
     if not P.expect(box, "the Ledger rows check box is on the Item tooltip lines card") then return end

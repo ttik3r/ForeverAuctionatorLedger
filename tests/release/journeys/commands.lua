@@ -236,9 +236,9 @@ return {
       P.step("the minimap tooltip and clicks")
       if P.window():IsShown() then P.slash("/agb") end
       local tip = P.hover(b) or ""
-      P.expect(tip:find(L["Click"] .. " " .. L["open the Ledger"], 1, true), "the minimap tooltip explains a click", tip)
+      P.expect(tip:find(L["Click"] .. " " .. L["open Auctionator Goblin"], 1, true), "the minimap tooltip explains a click", tip)
       P.click(b)
-      P.expect(P.window():IsShown(), "left-click opens the Ledger")
+      P.expect(P.window():IsShown(), "left-click opens the window")
       P.click(b)
       P.expect(not P.window():IsShown(), "left-click closes it again")
       P.shiftClick(b)
@@ -247,11 +247,11 @@ return {
       P.rightClick(b)
       local labels = {}
       for _, item in ipairs(P.menu()) do labels[item.label] = true end
-      for _, key in ipairs({ "Ledger", "Disenchant helper", "Settings" }) do
+      for _, key in ipairs({ "Open AGB", "Disenchant helper", "Settings" }) do
         P.expect(labels[L[key]], "the minimap menu offers " .. key)
       end
-      P.pick(L["Ledger"])
-      P.expect(not P.window():IsShown(), "the Ledger menu item toggles the window")
+      P.pick(L["Open AGB"])
+      P.expect(not P.window():IsShown(), "the Open AGB menu item toggles the window")
       P.rightClick(b)
       P.pick(L["Settings"])
       P.eq(P.view().page, "settings", "the Settings menu item opens Settings")

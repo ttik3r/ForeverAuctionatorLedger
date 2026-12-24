@@ -186,7 +186,7 @@ return {
       P.mail.open()
       P.click({ text = "Send Mail", within = MailFrame })
       P.notSee("Take gold", "Take gold is confined to the Inbox tab")
-      P.see("Ledger Mail")
+      P.see("AGB Mail")
       local panel = P.A.UI.MailHelperFrame()
       if not P.expect(panel, "the mail helper is visible beside Send Mail") then return end
       P.look("Mail helper beside Send Mail", { panel })
@@ -358,7 +358,7 @@ return {
   },
   {
     name = "mail-gold-open",
-    title = "With no gold in the mail, Take gold is greyed out and does nothing, and the Ledger Mail lines sit centred at every text size",
+    title = "With no gold in the mail, Take gold is greyed out and does nothing, and the AGB Mail lines sit centred at every text size",
     covers = { "agb-351-gold-open" },
     features = { "Selling", "What gets counted" },
     boot = { data = "empty", pro = false },
@@ -426,16 +426,16 @@ return {
       P.expect(greyed(gold), "with the gold gone the button is greyed out again")
       P.eq(#P.mail.list(), 3, "the letter, the parcel and the C.O.D. package stay")
 
-      P.step("Open Send Mail and read the Ledger Mail panel")
+      P.step("Open Send Mail and read the AGB Mail panel")
       -- The player's AH alt is set, and their language words the line longer than the panel's usual 180 allows.
       P.game("load the player's AH alt and a translation with longer labels", function()
         P.db().settings.mailRoutes = { { alt = "Maribel" } }
         rawset(P.A.L, "Send %d %s", "Preparar %d objetos para %s ya")
       end)
       P.click({ text = "Send Mail", within = MailFrame })
-      P.see("Ledger Mail")
+      P.see("AGB Mail")
       local panel = A.UI.MailHelperFrame()
-      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      if not P.expect(panel and panel:IsVisible(), "the AGB Mail panel is beside Send Mail") then return end
       local function centred(where)
         local widest = 0
         P.expect(#panel.lines > 0, where .. ": the panel has lines")
@@ -452,14 +452,14 @@ return {
           where, panel:GetWidth(), widest))
         P.look(where, { panel })
       end
-      centred("Ledger Mail at the default text size")
+      centred("AGB Mail at the default text size")
       local narrow = panel:GetWidth()
       P.expect(narrow > 180, string.format("a long route label widens the panel past its usual 180 (%.0f)", narrow))
       P.step("Raise the text to the largest size")
       P.textSize("largest")
       P.wait(0.5)
       P.expect(panel:IsVisible(), "the open panel refits itself as the text grows")
-      centred("Ledger Mail at the largest text size")
+      centred("AGB Mail at the largest text size")
       P.expect(panel:GetWidth() >= narrow, "a bigger text never narrows the panel")
       P.step("Back at the Inbox the greyed-out button still fits its label")
       P.click({ text = "Inbox", within = MailFrame })
@@ -473,7 +473,7 @@ return {
   },
   {
     name = "mail-to-alt",
-    title = "Ledger Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
+    title = "AGB Mail's paper plane and the arrow beside To: put an alt in To: in one click and attach nothing",
     covers = { "agb-362-mail-to-button" },
     features = { "Selling" },
     boot = { pro = false },
@@ -495,11 +495,11 @@ return {
       P.mail.open()
       P.click({ text = "Send Mail", within = MailFrame })
       local panel = A.UI.MailHelperFrame()
-      if not P.expect(panel and panel:IsVisible(), "the Ledger Mail panel is beside Send Mail") then return end
+      if not P.expect(panel and panel:IsVisible(), "the AGB Mail panel is beside Send Mail") then return end
       local plane, noAlt = panel.lines[1].to, panel.lines[2].to
-      if not P.expect(plane and noAlt, "each Ledger Mail row has a paper plane") then return end
+      if not P.expect(plane and noAlt, "each AGB Mail row has a paper plane") then return end
       P.type(SendMailNameEditBox, "Someone")
-      P.look("Ledger Mail with its paper planes", { SendMailFrame, panel })
+      P.look("AGB Mail with its paper planes", { SendMailFrame, panel })
 
       P.step("the paper plane on the AH row")
       P.expect(plane:IsEnabled(), "the plane of the row with an alt can be pressed")

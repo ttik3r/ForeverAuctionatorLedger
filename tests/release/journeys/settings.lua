@@ -1128,9 +1128,9 @@ return {
         return P.tooltip() or ""
       end
 
-      P.step("Item tooltip lines is on: the card is lit and the item tooltip has the Ledger block")
+      P.step("Item tooltip lines is on: the card is lit and the item tooltip has the AGB block")
       P.expect(row.switch:IsVisible() and row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card has a lit on switch")
-      P.expect(hoverLinen():find("Ledger", 1, true), "an item tooltip carries the Ledger block")
+      P.expect(hoverLinen():find("AGB", 1, true), "an item tooltip carries the AGB block")
 
       P.step("the switch turns it off")
       P.click(row.switch)
@@ -1138,14 +1138,14 @@ return {
       P.expect(not row.switch:GetChecked(), "the switch shows off")
       P.eq(P.Ids.plain(row.summary:GetText() or ""), "Off", "the card's summary says it is off")
       local tip = hoverLinen()
-      P.expect(not tip:find("Ledger", 1, true), "an item tooltip has no Ledger block while Tooltips are off", tip)
+      P.expect(not tip:find("AGB", 1, true), "an item tooltip has no AGB block while Tooltips are off", tip)
       P.look("settings tooltips off")
 
       P.step("the switch turns it back on")
       P.click(row.switch)
       P.eq(A.Modules.On("tooltip"), true, "the switch turns Item tooltip lines back on")
       P.expect(row.switch:GetChecked() and P.Ids.plain(row.summary:GetText() or "") ~= "Off", "the card is lit again")
-      P.expect(hoverLinen():find("Ledger", 1, true), "the item tooltip has its Ledger block again")
+      P.expect(hoverLinen():find("AGB", 1, true), "the item tooltip has its AGB block again")
     end,
   },
   {

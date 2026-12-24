@@ -208,7 +208,7 @@ return {
       P.step("the tooltip's runner-up row says disenchant beats the vendor, a second row says what the AH would net")
       hoverItem(P, SWORD)
       local beats, held = rowWith(P, "beats"), rowWith(P, "AH would net")
-      P.expect(rowWith(P, "Ledger") and rowWith(P, "Ledger"):find("DISENCHANT", 1, true), "the verdict is DISENCHANT", P.tooltip())
+      P.expect(rowWith(P, "AGB") and rowWith(P, "AGB"):find("DISENCHANT", 1, true), "the verdict is DISENCHANT", P.tooltip())
       P.expect(beats and beats:find("vendor", 1, true), "the first row: disenchant beats the vendor", P.tooltip())
       P.expect(held and held:find("under your margin", 1, true) and held:find("+%d+"), "the second row: the AH would net more than the vendor, under her margin", P.tooltip())
       P.look("the sword's tooltip with both rows", { GameTooltip })

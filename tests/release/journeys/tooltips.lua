@@ -71,7 +71,7 @@ local function unitValue(P, id)
   return v and v.value
 end
 
--- A Ledger row is its grey label at the left and its value at the right: one tooltip line, the two joined by two spaces.
+-- An AGB row is its grey label at the left and its value at the right: one tooltip line, the two joined by two spaces.
 local function hasRow(P, label, value)
   local want = P.Ids.plain(label .. "  " .. value)
   for _, l in ipairs(lines(P)) do
@@ -86,7 +86,7 @@ local function blockIsThere(P, id, what, shift)
   local tip = P.tooltip() or ""
   local value = unitValue(P, id)
   P.expect(value, what .. ": the item has a market value to show")
-  P.eq(count(P, "Ledger"), 1, what .. ": the Ledger block is on the tooltip once")
+  P.eq(count(P, "AGB"), 1, what .. ": the AGB block is on the tooltip once")
   P.eq(count(P, "Market value"), 1, what .. ": the market value shows once")
   P.eq(count(P, "/day"), shift and 1 or 0, what .. (shift and ": the daily volume shows once" or ": the daily volume waits for Shift"))
   P.eq(count(P, "Sell chance"), 1, what .. ": the sell chance shows once")
@@ -97,16 +97,16 @@ local function blockIsThere(P, id, what, shift)
   P.expect(count(P, "Auction value") == 1, what .. ": Auctionator's price for the whole craft stays on the tooltip", tip)
   local ledgerAt, auctionAt
   for i, l in ipairs(lines(P)) do
-    if l:find("Ledger", 1, true) and not ledgerAt then ledgerAt = i end
+    if l:find("AGB", 1, true) and not ledgerAt then ledgerAt = i end
     if l:find("Auction value", 1, true) then auctionAt = i end
   end
-  P.expect(ledgerAt and auctionAt and ledgerAt > auctionAt, what .. ": the Ledger block comes after Auctionator's line", tip)
+  P.expect(ledgerAt and auctionAt and ledgerAt > auctionAt, what .. ": the AGB block comes after Auctionator's line", tip)
 end
 
 return {
   {
     name = "profession-tooltip",
-    title = "The Ledger block on the item a recipe makes, while the profession window redraws the tooltip every frame",
+    title = "The AGB block on the item a recipe makes, while the profession window redraws the tooltip every frame",
     covers = { "agb-376-tooltip-refresh-block" },
     features = { "Selling" },
     boot = { pro = true },

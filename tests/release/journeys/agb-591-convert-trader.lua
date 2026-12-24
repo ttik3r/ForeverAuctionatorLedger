@@ -1,5 +1,5 @@
 -- AGB-591: the Trader and Full presets of the Tooltip Editor show Convert first ("Worth more as") with no key held, as the
--- first line under the Ledger header, on ore or cloth that sells for more as bars or bolts. Minimal still leaves it out.
+-- first line under the AGB header, on ore or cloth that sells for more as bars or bolts. Minimal still leaves it out.
 local CLOTH, BOLT, RECIPE = 2589, 2996, 2963
 local BOLT_NAME = "Bolt of Linen Cloth"
 
@@ -36,11 +36,11 @@ local function rows(P)
   return out
 end
 
--- The line right under the "Ledger" header, and the whole tooltip for the failure message.
+-- The line right under the "AGB" header, and the whole tooltip for the failure message.
 local function firstLedgerLine(P)
   local all = rows(P)
   for i, r in ipairs(all) do
-    if r:find("^Ledger") then return all[i + 1], table.concat(all, "\n") end
+    if r:find("^AGB") then return all[i + 1], table.concat(all, "\n") end
   end
   return nil, table.concat(all, "\n")
 end
@@ -52,7 +52,7 @@ end
 
 return {
   name = "agb-591-convert-trader",
-  title = "A player picks the Trader, then the Full tooltip preset, and the Worth more as row is the first Ledger line with no key held",
+  title = "A player picks the Trader, then the Full tooltip preset, and the Worth more as row is the first AGB line with no key held",
   covers = { "agb-591-convert-trader" },
   features = { "Selling" },
   boot = { pro = false },
@@ -86,7 +86,7 @@ return {
     hoverItem(P, CLOTH)
     local first, text = firstLedgerLine(P)
     P.expect(first and first:find("^Worth more as") and first:find(BOLT_NAME, 1, true) and first:find("each net", 1, true),
-      "with no key held the first Ledger line is Worth more as the bolt, per unit net", text)
+      "with no key held the first AGB line is Worth more as the bolt, per unit net", text)
 
     P.step("pick Full: the same, with no key held")
     P.click(TE.Presets().full)
@@ -95,7 +95,7 @@ return {
     hoverItem(P, CLOTH)
     first, text = firstLedgerLine(P)
     P.expect(first and first:find("^Worth more as") and first:find(BOLT_NAME, 1, true) and first:find("each net", 1, true),
-      "with no key held the first Ledger line is Worth more as the bolt, per unit net", text)
+      "with no key held the first AGB line is Worth more as the bolt, per unit net", text)
 
     P.step("back to Minimal: the row goes again")
     P.click(TE.Presets().minimal)

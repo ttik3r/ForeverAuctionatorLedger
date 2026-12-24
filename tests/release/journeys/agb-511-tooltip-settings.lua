@@ -123,19 +123,19 @@ return {
     end
     P.press("close the Tooltip Editor", TE.Close)
 
-    P.step("the master switch takes the Ledger lines off the item tooltips")
+    P.step("the master switch takes the AGB lines off the item tooltips")
     hoverItem(P, LINEN, true)
-    P.expect(rowStarting(P, "Ledger"), "with the lines on the item tooltip has the Ledger header", P.tooltip())
+    P.expect(rowStarting(P, "AGB"), "with the lines on the item tooltip has the AGB header", P.tooltip())
     P.settingsCard("tooltips", "tooltip")
     P.click(master)
     P.eq(Mod.On("tooltip"), false, "clicking the switch turns the Item tooltip lines module off")
     P.eq(plain(P, card.summary), "Off", "the card's summary says it is off")
     P.expect(page.tipEditorBtn:IsEnabled(), "the editor's button stays live")
     hoverItem(P, LINEN, true)
-    P.expect(not rowStarting(P, "Ledger") and not rowStarting(P, "Market value"), "the item tooltip has no Ledger lines", P.tooltip())
+    P.expect(not rowStarting(P, "AGB") and not rowStarting(P, "Market value"), "the item tooltip has no AGB lines", P.tooltip())
     P.click(master)
     P.eq(Mod.On("tooltip"), true, "switching on again")
     hoverItem(P, LINEN, true)
-    P.expect(rowStarting(P, "Ledger"), "the Ledger lines are back", P.tooltip())
+    P.expect(rowStarting(P, "AGB"), "the AGB lines are back", P.tooltip())
   end,
 }

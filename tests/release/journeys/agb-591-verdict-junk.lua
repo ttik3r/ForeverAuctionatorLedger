@@ -94,12 +94,12 @@ return {
 
     P.step("a white trade good is no junk: Linen Cloth says AH")
     hoverItem(P, LINEN)
-    P.expect(rowWith(P, "Ledger") and rowWith(P, "Ledger"):find("AH", 1, true), "the header says AH", P.tooltip())
+    P.expect(rowWith(P, "AGB") and rowWith(P, "AGB"):find("AH", 1, true), "the header says AH", P.tooltip())
     P.expect(not rowWith(P, "never sold"), "no junk row on linen", P.tooltip())
 
     P.step("a grey item whose AH price beats the vendor's says VENDOR, with what the AH would net")
     hoverItem(P, SCRAPS)
-    local header, held = rowWith(P, "Ledger"), rowWith(P, "never sold")
+    local header, held = rowWith(P, "AGB"), rowWith(P, "never sold")
     P.expect(header and header:find("VENDOR", 1, true), "the header says VENDOR", P.tooltip())
     P.expect(held and held:find("AH would net %d+", 1, false), "a row says what the AH would net", P.tooltip())
     P.expect(held and held:find("but you never sold one", 1, true), "and why it lost: she never sold one", P.tooltip())
@@ -119,7 +119,7 @@ return {
     local chance = A.SellChance.Chance(SCRAPS, { db = P.db(), now = time(), ah = A.Util.AH() })
     P.expect(chance.confidence == "inferred" and not chance.noData and (chance.sold or 0) == 0, "the scans give it a chance and she sold none", tostring(chance.confidence))
     hoverItem(P, SCRAPS)
-    P.expect(rowWith(P, "Ledger") and rowWith(P, "Ledger"):find("VENDOR", 1, true), "still VENDOR", P.tooltip())
+    P.expect(rowWith(P, "AGB") and rowWith(P, "AGB"):find("VENDOR", 1, true), "still VENDOR", P.tooltip())
     P.expect(rowWith(P, "never sold"), "still the never sold row", P.tooltip())
 
     P.step("My Bags: the stack sits under Sell to a vendor and its hover says what the AH would net")
@@ -145,7 +145,7 @@ return {
       A.History.Bump(); A.ItemStats.Invalidate()
     end)
     hoverItem(P, SWORD)
-    P.expect(rowWith(P, "Ledger") and rowWith(P, "Ledger"):find("VENDOR", 1, true), "the white sword says VENDOR", P.tooltip())
+    P.expect(rowWith(P, "AGB") and rowWith(P, "AGB"):find("VENDOR", 1, true), "the white sword says VENDOR", P.tooltip())
     P.expect(rowWith(P, "never sold"), "with the never sold row", P.tooltip())
     P.step("the same sword as a green item is no junk")
     P.game("the sword is green again", function() quality[SWORD] = GREEN; A.ItemStats.Invalidate() end)
@@ -177,6 +177,6 @@ return {
     P.expect((chance.sold or 0) > 0, "the sale is recorded", tostring(chance.sold))
     hoverItem(P, SCRAPS)
     P.expect(not rowWith(P, "never sold"), "no never sold row once she sold one", P.tooltip())
-    P.expect(rowWith(P, "Ledger") and rowWith(P, "Ledger"):find("AH", 1, true) and not rowWith(P, "Ledger"):find("VENDOR", 1, true), "the verdict is AH again", P.tooltip())
+    P.expect(rowWith(P, "AGB") and rowWith(P, "AGB"):find("AH", 1, true) and not rowWith(P, "AGB"):find("VENDOR", 1, true), "the verdict is AH again", P.tooltip())
   end,
 }

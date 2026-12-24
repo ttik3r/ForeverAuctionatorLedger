@@ -36,7 +36,7 @@ local function tooltipNot(P, text, why)
   P.expect(not tip:find(text, 1, true), why or ("the tooltip does not show " .. text), tip)
 end
 
--- A Ledger row is its grey label at the left and its value at the right, two spaces apart in the tooltip text.
+-- An AGB row is its grey label at the left and its value at the right, two spaces apart in the tooltip text.
 local function tooltipRow(P, label, value, why)
   local tip = " " .. (P.tooltip() or "") .. " "
   P.expect(tip:find(" " .. label .. "  " .. value .. " ", 1, true), why or ("the tooltip row " .. label .. " is " .. value), tip)
@@ -114,7 +114,7 @@ return {
       P.wait(1)
       P.type(market.searchBox.edit, "linen cloth", { enter = true })
       hoverItem(P, { text = "Linen Cloth", within = market.results.frame }, LINEN)
-      tooltipHas(P, "Ledger")
+      tooltipHas(P, "AGB")
       tooltipHas(P, "KEEP", "the item tooltip says KEEP for a kept item")
       P.unhover()
       cols = open(P)
@@ -203,7 +203,7 @@ return {
       local sword = row(cols, SWORD)
       hoverItem(P, sword, SWORD)
       tooltipHas(P, "Raider Shortsword")
-      tooltipHas(P, "Ledger")
+      tooltipHas(P, "AGB")
       tooltipNot(P, "(estimate)", "the disenchant materials wait for Shift")
       tooltipNot(P, "Strange Dust", "the disenchant materials wait for Shift")
       tooltipNot(P, "Volatility", "the market volatility waits for Shift")
@@ -451,9 +451,9 @@ return {
       if bear then
         P.press("hold Shift", P.PG.setMods, true, false, false) -- the market value waits for Shift
         hoverItem(P, bear, SWORD, { hyperlink = BEAR })
-        tooltipHas(P, "Ledger")
+        tooltipHas(P, "AGB")
         tooltipRow(P, "Market value", "25", "the tooltip's market value is the Bear price (25g)")
-        tooltipHas(P, "Ledger  AH", "the tooltip verdict is AH")
+        tooltipHas(P, "AGB  AH", "the tooltip verdict is AH")
         P.unhover()
       end
     end,

@@ -25,7 +25,7 @@ return {
       end
       P.eq(page.step, "start", "setup reaches its final page")
       P.look("ready to open the Ledger")
-      P.click(L["Open the Ledger"])
+      P.click(L["Open AGB"])
       P.eq(A.DB.Get().settings.setupDone, true, "setup is complete")
       P.eq(P.view().page, "ledger", "the setup button opens the Ledger")
       P.look("the new Ledger")

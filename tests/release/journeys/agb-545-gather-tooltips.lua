@@ -191,10 +191,10 @@ return {
     P.expect(copper and copper:find(money(3 * 245 / 2), 1, true), "the copper ore is its best item, at the scan price", copper or P.tooltip())
     P.expect(not itemRow(P, DREAMFOIL), "the herb is not on the vein", P.tooltip())
 
-    P.step("a node never gathered has no Ledger lines")
+    P.step("a node never gathered has no AGB lines")
     pointAt(P, "node", "Briarthorn")
     P.wait(0.2)
-    P.expect(not rowWith(P, "Ledger"), "no Ledger block on a node never gathered", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "no AGB block on a node never gathered", P.tooltip())
 
     P.step("the Tooltip Editor has a row for each of the two lines, all On")
     P.game("the mouse leaves the node", function() GameTooltip:Hide() end)
@@ -226,9 +226,9 @@ return {
     P.press("close the Tooltip Editor", A.UI.TooltipEditor.Close)
     P.eq(A.Tooltip.Config().lines.node, "off", "Nodes goes Off")
     pointAt(P, "node", ORE_NODE, { shift = true })
-    P.expect(not rowWith(P, "Ledger"), "the ore vein has no Ledger block", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "the ore vein has no AGB block", P.tooltip())
     pointAt(P, "node", HERB_NODE, { shift = true })
-    P.expect(not rowWith(P, "Ledger"), "the herb node has no Ledger block", P.tooltip())
+    P.expect(not rowWith(P, "AGB"), "the herb node has no AGB block", P.tooltip())
     pointAt(P, "unit", BOAR, { shift = true })
     P.expect(rowWith(P, "Skinning"), "the boar still shows Skinning", P.tooltip())
   end,

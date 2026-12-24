@@ -47,7 +47,7 @@ return {
       "the ribbon hangs off the panel's edge, level with and right of the X")
     P.expect(rw < panel.tabs[1]:GetWidth(), "the ribbon is smaller than the side tabs")
     local tip = P.hover(rib)
-    P.expect(tip and tip:find("Ledger Shopping List", 1, true) and tip:find("click again to go back", 1, true),
+    P.expect(tip and tip:find("AGB Shopping List", 1, true) and tip:find("click again to go back", 1, true),
       "the ribbon's tooltip names the shopping list and says a second click goes back", tip)
     P.unhover()
 
@@ -63,7 +63,7 @@ return {
       if not P.expect(row, "Recent has an item that is not on the shopping list yet") then return end
       local id, name = row.e.itemID, row.e.itemName
       P.rightClick(row)
-      P.pick("Add to Ledger Shopping List")
+      P.pick("Add to AGB Shopping List")
       P.expect(A.Shopping.Has(P.db(), id), "the item menu put " .. tostring(name) .. " on the shopping list")
       added[#added + 1] = { id = id, name = name }
     end
@@ -73,7 +73,7 @@ return {
 
     P.step("the ribbon shows the shopping list")
     P.click(rib)
-    P.eq(panel.section.name:GetText(), "Ledger Shopping List", "the panel header names the shopping list")
+    P.eq(panel.section.name:GetText(), "AGB Shopping List", "the panel header names the shopping list")
     P.expect(panel.list:IsShown() and not panel.bags.frame:IsShown(), "the shopping rows replace the Bags list")
     P.expect(rib.sel:IsShown(), "the ribbon shows as selected")
     P.expect(not panel.empty:IsShown(), "the list is not empty")
@@ -102,7 +102,7 @@ return {
     P.click(panel.shopSearch)
     P.eq(#rec.advanced, n + 1, "Search on AH makes one search with the whole list")
     P.expect(rec.advanced[#rec.advanced] and #rec.advanced[#rec.advanced] == #added, "the search holds every entry")
-    P.eq(panel.section.name:GetText(), "Ledger Shopping List", "a search leaves the shopping list showing")
+    P.eq(panel.section.name:GetText(), "AGB Shopping List", "a search leaves the shopping list showing")
 
     P.step("the ribbon again brings Bags back")
     P.click(rib)
@@ -115,7 +115,7 @@ return {
     P.step("the ribbon goes back to the tab the player came from")
     P.click(panel.tabs[2])
     P.click(rib)
-    P.eq(panel.section.name:GetText(), "Ledger Shopping List", "the ribbon shows the list from Recent too")
+    P.eq(panel.section.name:GetText(), "AGB Shopping List", "the ribbon shows the list from Recent too")
     P.click(rib)
     P.eq(panel.section.name:GetText(), "Recent", "the second click returns to Recent")
 
@@ -125,7 +125,7 @@ return {
     P.eq(A.Shopping.Count(P.db()), #added, "Clear asks first and takes nothing off")
     accept()
     P.eq(A.Shopping.Count(P.db()), 0, "the confirmed Clear empties the shopping list")
-    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the Ledger Shopping List", 1, true), "the empty list says so")
+    P.expect(panel.empty:IsShown() and panel.empty:GetText():find("Nothing on the AGB Shopping List", 1, true), "the empty list says so")
     P.expect(not panel.shopSearch:IsEnabled() and not panel.shopClear:IsEnabled(), "Search on AH and Clear wait for an item")
     P.click(rib)
     P.eq(panel.section.name:GetText(), "Recent", "the ribbon goes back once more")

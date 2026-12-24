@@ -705,7 +705,7 @@ return {
       send(name)
       P.eq(namesOn(lists[name]), namesOf(items), "the list " .. name .. " holds exactly the group's items")
       P.expect(said(chat):find(#items .. " items sent to the Auctionator List \"" .. name .. "\"", 1, true), "the chat says what was sent", said(chat))
-      P.eq(A.Shopping.Count(P.db()), 0, "the Ledger Shopping List is left alone")
+      P.eq(A.Shopping.Count(P.db()), 0, "the AGB Shopping List is left alone")
       P.look("watch group sent")
 
       P.step("move one item out of the group and send it again")

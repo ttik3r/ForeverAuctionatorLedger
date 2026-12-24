@@ -177,7 +177,7 @@ return {
       P.expect(tip:find("SkillUp route: Tailoring to 150 x" .. NEED, 1, true), "its tooltip gives the route as the reason", tip)
       P.unhover()
       local verdict = hoverItem(P, held, LINEN)
-      P.expect(verdict:find("Ledger", 1, true), "the item tooltip is the Ledger's", verdict)
+      P.expect(verdict:find("AGB", 1, true), "the item tooltip has the AGB block", verdict)
       P.unhover()
     end
     P.ah(false)
@@ -187,7 +187,7 @@ return {
     P.mail.open()
     P.click({ text = "Send Mail", within = MailFrame })
     local mail = A.UI.MailHelperFrame()
-    if not P.expect(mail and mail:IsVisible() and mail.lines[1], "the Ledger Mail panel is beside Send Mail") then return end
+    if not P.expect(mail and mail:IsVisible() and mail.lines[1], "the AGB Mail panel is beside Send Mail") then return end
     local ahTip = P.hover(mail.lines[1]) or ""
     P.expect(not ahTip:find("Linen Cloth", 1, true), "the AH route's list leaves Linen Cloth off", ahTip)
     P.unhover()

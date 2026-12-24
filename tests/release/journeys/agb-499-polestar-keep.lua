@@ -155,7 +155,7 @@ return {
       P.expect(tip:find("Needed by Polestar x", 1, true), "its row says Polestar needs it", tip)
       P.unhover()
       local verdict = hoverItem(P, kept, LINEN)
-      P.expect(verdict:find("Ledger", 1, true) and verdict:find("KEEP", 1, true), "the item tooltip verdict is KEEP", verdict)
+      P.expect(verdict:find("AGB", 1, true) and verdict:find("KEEP", 1, true), "the item tooltip verdict is KEEP", verdict)
       P.unhover()
     end
     P.ah(false)
@@ -165,7 +165,7 @@ return {
     P.mail.open()
     P.click({ text = "Send Mail", within = MailFrame })
     local mail = A.UI.MailHelperFrame()
-    if not P.expect(mail and mail:IsVisible() and mail.lines[1], "the Ledger Mail panel is beside Send Mail") then return end
+    if not P.expect(mail and mail:IsVisible() and mail.lines[1], "the AGB Mail panel is beside Send Mail") then return end
     local ahTip = P.hover(mail.lines[1]) or ""
     P.expect(not ahTip:find("Linen Cloth", 1, true), "the AH route's list leaves Linen Cloth off", ahTip)
     P.expect(not ahTip:find(armedName, 1, true), "and the item Polestar needs", ahTip)

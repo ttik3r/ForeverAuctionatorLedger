@@ -75,7 +75,7 @@ return {
 
     P.step("a disabled check box draws no highlight")
     P.settingsCard("tooltips", "tooltip")
-    local gated = P.find({ text = L["Ledger rows in the item tooltips of Ledger's own lists"] })
+    local gated = P.find({ text = L["AGB rows in the item tooltips of AGB's own lists"] })
     gated = gated and gated.f
     if not P.expect(gated, "a gated check box is on the Item tooltip lines card") then return end
     P.click(page.cards.tooltip.switch)

@@ -41,10 +41,10 @@ end
 local function rowWith(P, text)
   for _, r in ipairs(rows(P)) do if r:find(text, 1, true) then return r end end
 end
--- The verdict word in the Ledger header: VENDOR, AH or DISENCHANT.
+-- The verdict word in the AGB header: VENDOR, AH or DISENCHANT.
 local function verdict(P)
-  local header = rowWith(P, "Ledger")
-  return header and (header:match("Ledger%s+(%u+)")) or nil
+  local header = rowWith(P, "AGB")
+  return header and (header:match("AGB%s+(%u+)")) or nil
 end
 
 -- The verdict card of the Settings page, scrolled to; the control of a settings key on it.

@@ -1,8 +1,8 @@
--- AGB-536: the Ledger Shopping list (ours) and the Auctionator lists (the ones written into Auctionator) have one name each,
+-- AGB-536: the AGB Shopping List (ours) and the Auctionator lists (the ones written into Auctionator) have one name each,
 -- and the Auctionator lists sit at the top of Auctionator's list of lists under "(AGB) ...", old lists moved over.
 return {
   name = "agb-536-shopping-names",
-  title = "A player sees the Ledger Shopping List and the Auctionator Lists named apart, and an old Ledger Vendor list moves to (AGB) Vendor",
+  title = "A player sees the AGB Shopping List and the Auctionator Lists named apart, and an old Ledger Vendor list moves to (AGB) Vendor",
   covers = { "agb-536-shopping-names" },
   features = { "Selling" },
   boot = { pro = true },
@@ -10,13 +10,13 @@ return {
     local A = P.A
     local lists = P.PG.data.shoppingLists
 
-    P.step("the Ledger Shopping List is named in its window, its menu entry and the AH panel")
-    P.game("an empty Ledger Shopping List", function() A.Shopping.Clear(P.db()) end)
+    P.step("the AGB Shopping List is named in its window, its menu entry and the AH panel")
+    P.game("an empty AGB Shopping List", function() A.Shopping.Clear(P.db()) end)
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
     P.click(panel.shopTab)
-    P.eq(panel.section.name:GetText(), "Ledger Shopping List", "the AH panel's side tab is the Ledger Shopping List")
-    P.expect(panel.empty:GetText():find("Nothing on the Ledger Shopping List", 1, true), "and says so when empty")
+    P.eq(panel.section.name:GetText(), "AGB Shopping List", "the AH panel's side tab is the AGB Shopping List")
+    P.expect(panel.empty:GetText():find("Nothing on the AGB Shopping List", 1, true), "and says so when empty")
     P.click(panel.shopTab)
 
     P.step("a tool tab's button puts its rows on the Auctionator List")

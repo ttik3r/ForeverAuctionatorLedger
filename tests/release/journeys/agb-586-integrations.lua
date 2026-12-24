@@ -95,7 +95,7 @@ return {
       "Optional. Keeps items your quests and guide still need off the sell lists; Guide me sets its arrow to a recipe's source or a map point.",
       "Optional. Sell badges on its item buttons, and its categories for the mail helper.",
       "Optional. Its rules for the mail helper.",
-      "Optional. The Ledger's windows take its font, accent colour and panel tone.",
+      "Optional. The Auctionator Goblin windows take its font, accent colour and panel tone.",
     }) do
       P.see(L[use], "the use line is missing: " .. use)
     end
@@ -197,7 +197,7 @@ return {
     for _, key in ipairs({ "useSkillUp", "usePolestar" }) do
       P.settingsReach(page.keys[key].control)
       local tip = P.hover(page.keys[key].control)
-      P.expect(tip and tip:gsub("%s+", " "):find("Off: the Ledger reads nothing from it, as if it were not installed.", 1, true), key .. "'s tooltip says what off does", tip)
+      P.expect(tip and tip:gsub("%s+", " "):find("Off: Auctionator Goblin reads nothing from it, as if it were not installed.", 1, true), key .. "'s tooltip says what off does", tip)
       P.unhover()
     end
     P.settingsReach(page.keys.useSkillUp.control)
