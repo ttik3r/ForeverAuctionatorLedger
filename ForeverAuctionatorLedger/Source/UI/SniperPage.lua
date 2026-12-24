@@ -747,6 +747,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.notCheap, L["%d above %s%% of the market value"], string.format("%.0f", Sn.DefaultPct() * 100))
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
     add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
+    add(st.unscanned, L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
     local hint = ""
     if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
