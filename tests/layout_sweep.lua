@@ -601,7 +601,7 @@ local function modePass(ctx, cell, pro, opts)
   state("what's new", { FALWhatsNew })
   FALWhatsNew:Hide()
 
-  -- Settings: every group on every tab (Essentials too; the cards are always open), the card with the Tooltip Editor,
+  -- Settings: every group on every tab (the cards are always open), the card with the Tooltip Editor,
   -- each group scrolled to the end, the Changed view with a change and with none, then the search
   A.UI.ToggleSettings(view)
   ctx.tick(1)

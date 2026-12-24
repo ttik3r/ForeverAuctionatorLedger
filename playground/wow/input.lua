@@ -4,11 +4,14 @@ local rect = PG.rect
 
 local function inside(r, x, y) return x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] end
 
+-- The part of rect a inside rect b; one that contains no point when they do not overlap (a frame scrolled out of its
+-- scroll frame takes no click, not even on the edge it shares with it).
 local function intersect(a, b)
   if not a then return b end
   local l, bt = math.max(a[1], b[1]), math.max(a[2], b[2])
   local r, t = math.min(a[1] + a[3], b[1] + b[3]), math.min(a[2] + a[4], b[2] + b[4])
-  return { l, bt, math.max(0, r - l), math.max(0, t - bt) }
+  if r <= l or t <= bt then return { l, bt, -1, -1 } end
+  return { l, bt, r - l, t - bt }
 end
 
 -- Visible frames, top-most first.

@@ -27,9 +27,8 @@ SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", l
 
 -- Groups of the Settings page (FAL-605), in sidebar order: seven by what they are for, then About at the foot. Icon
 -- file and the one-line description under the title. tabs: the group's places, in order: the sidebar lists them under
--- the open group and the page shows them as folder tabs; each holds feature cards (SE.CARDS keys). essentials: the
--- settings keys of the starred Essentials tab that opens first, each a live copy of its home row. Every group shows in
--- both modes; a card or a block inside one can be Goblinomics only.
+-- the open group and the page shows them as folder tabs; each holds feature cards (SE.CARDS keys). Every group shows
+-- in both modes; a card or a block inside one can be Goblinomics only.
 SE.SECTIONS = {
   { key = "everyday", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = L["How the window opens and looks, its keys, and help."],
@@ -38,16 +37,13 @@ SE.SECTIONS = {
       { key = "look", label = L["Look"], cards = { "look" } },
       { key = "keys", label = L["Minimap and keys"], cards = { "minimap", "keys" } },
       { key = "help", label = L["Help"], cards = { "help" } },
-    },
-    essentials = { "defaultTab", "range", "skin", "scale", "textSize", "fadeMoving", "whatsNewPopup" } },
+    } },
   { key = "selling", label = L["Selling"], icon = "Interface\\Icons\\INV_Misc_Coin_02",
     desc = L["The cards when things sell, undercuts, the sell verdict, vendor and disenchant."],
     tabs = {
       { key = "ah", label = L["At the Auction House"], cards = { "cards", "ahpanel", "sellguard", "scanspeed" } },
       { key = "verdict", label = L["Sell verdict"], cards = { "verdict", "vendor", "disenchant" } },
-    },
-    essentials = { "alertSold", "alertUndercut", "alertSound", "verdictMargin", "verdictPriceNow", "verdictJunk",
-      "deAfterMail" } },
+    } },
   { key = "mail", label = L["Mail"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = L["Expiring mail, the summary and the mail helper."],
     tabs = {
@@ -67,8 +63,7 @@ SE.SECTIONS = {
       { key = "market", label = L["Market and price history"], cards = { "market", "history" } },
       { key = "sniper", label = L["Deals and the Sniper"], cards = { "sniper", "safety" } },
       { key = "pc", label = L["Price checks"], cards = { "pc" } },
-    },
-    essentials = { "recordAllPrices", "dealMinProfit", "dealChime", "sniperDefaultPct", "sniperBudget", "sniperAsk" } },
+    } },
   { key = "tooltips", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Scroll_03",
     desc = L["The lines on item tooltips and the Tooltip Editor."],
     tabs = {
@@ -92,14 +87,12 @@ SE.SECTIONS = {
       { key = "backup", label = L["Backups"], cards = { "backup" } },
       { key = "integrations", label = L["Integrations"], cards = { "integrations", "debug" } },
       { key = "danger", label = L["Danger"], cards = { "danger" } },
-    },
-    essentials = { "includeTransfers", "flipsSameChar", "useSkillUp", "usePolestar" } },
+    } },
   { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
     desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
 
 SE.DEFAULT_SECTION = "everyday"
-SE.ESSENTIALS = "essentials" -- the key of a group's Essentials tab
 
 -- Section keys an older version stored in settings.settingsSection, and the group that holds most of it now.
 SE.SECTION_ALIAS = { general = "everyday", look = "everyday", home = "everyday", modules = "everyday", keys = "everyday",
@@ -197,32 +190,28 @@ end
 
 -- A tab's name: its own label, else its first card's title.
 function SE.TabLabel(t)
-  if t.key == SE.ESSENTIALS then return L["Essentials"] end
   return t.label or SE.CardLabel(CARD_DEFS[t.cards[1]])
 end
 
--- Whether a tab is shown now: it holds a card shown now (Essentials always is).
+-- Whether a tab is shown now: it holds a card shown now.
 local function tabShown(t)
-  if t.key == SE.ESSENTIALS then return true end
   for _, k in ipairs(t.cards) do if SE.CardShown(CARD_DEFS[k]) then return true end end
   return false
 end
 
--- The tabs of a group shown now, in order: Essentials first when the group has some, then its own. Empty for About.
+-- The tabs of a group shown now, in order. Empty for About.
 function SE.Tabs(section)
   local d = SE.SectionDef(section)
   local out = {}
   if not (d and d.tabs) then return out end
-  if d.essentials then out[1] = { key = SE.ESSENTIALS } end
   for _, t in ipairs(d.tabs) do if tabShown(t) then out[#out + 1] = t end end
   return out
 end
 
--- A group's tab named key (Essentials too), or nil.
+-- A group's tab named key, or nil.
 function SE.TabDef(section, key)
   local d = SE.SectionDef(section)
   if not (d and d.tabs) then return end
-  if key == SE.ESSENTIALS then return d.essentials and { key = SE.ESSENTIALS } or nil end
   for _, t in ipairs(d.tabs) do if t.key == key then return t end end
 end
 

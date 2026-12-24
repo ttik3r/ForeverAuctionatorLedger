@@ -1,5 +1,5 @@
 -- The new Settings layout (FAL-605): a player opens Settings with the cog and reads the eight groups in the list on
--- the left, opens each group on its first tab (Essentials where it has one) and its tabs of cards (most with a switch),
+-- the left, opens each group on its first tab and its tabs of cards (most with a switch),
 -- changes a setting in three groups, reads the counts beside them and the Changed list, puts settings back with the
 -- arrow, a right-click on the name and a card's Reset link, hovers a name for its help, and finds no Modules page,
 -- no cogs on the rows and no "Expand less common settings" anywhere.
@@ -40,7 +40,7 @@ end
 return {
   name = "fal-605-settings-layout",
   title = "A player reads Settings' eight groups and their tabs, changes settings, sees the counts and the Changed list, and puts them back",
-  covers = { "fal-605-settings-layout" },
+  covers = { "fal-605-settings-layout", "fal-703-no-essentials" },
   features = { "Setup, profiles and settings" },
   boot = { pro = false },
   run = function(P)
@@ -77,23 +77,16 @@ return {
     P.notSee("Modules", "no Modules entry is on screen")
     P.look("settings list")
 
-    P.step("each group opens on Essentials, or on its first tab where it has none, and holds its cards in tabs")
+    P.step("each group opens on its first tab and holds its cards in tabs")
     local seen, withSwitch, total = {}, 0, 0
     for i, g in ipairs(want) do
       local key = rows[i].key
       local tabs = SE.Tabs(key)
       P.click(page.rows[key])
       P.eq(page.section, key, g .. " opens")
-      if SE.SectionDef(key).essentials then
-        P.eq(tabs[1].key, SE.ESSENTIALS, g .. " lists Essentials first")
-        P.eq(page.tab, SE.ESSENTIALS, g .. " starts on its Essentials tab")
-        P.expect(page.tabRows[key][SE.ESSENTIALS].sel:IsShown(), g .. ": the Essentials tab is the selected one")
-        P.see(L["Most used"], g .. ": Essentials shows its Most used box")
-      else
-        P.expect(page.tabRows[key][SE.ESSENTIALS] == nil, g .. " has no Essentials tab")
-        P.eq(page.tab, tabs[1].key, g .. " starts on its first tab")
-        P.expect(page.tabRows[key][tabs[1].key].sel:IsShown(), g .. ": the first tab is the selected one")
-      end
+      P.eq(page.tab, tabs[1].key, g .. " starts on its first tab")
+      P.expect(page.tabRows[key][tabs[1].key].sel:IsShown(), g .. ": the first tab is the selected one")
+      P.notSee("Most used", g .. " has no Most used box")
       -- every tab in turn: the tab's own cards show, the others' do not
       for _, t in ipairs(tabs) do
         P.click(page.tabRows[key][t.key])
@@ -101,18 +94,16 @@ return {
         P.eq(cogs(page.frame), 0, g .. " > " .. t.key .. ": no cog sits on a row")
         P.notSee("Expand less common settings", g .. " > " .. t.key .. " has no Expand less common settings option")
         P.notSee("Modules", g .. " > " .. t.key .. " has no Modules entry")
-        if t.key ~= SE.ESSENTIALS then
-          for _, c in ipairs(SE.CARDS[key]) do
-            if SE.CardShown(c) then
-              local card = page.cards[c.key]
-              P.eq(card.frame:IsVisible(), c.tab == t.key, g .. ": the " .. c.key .. " card shows on its own tab only")
-              if c.tab == t.key and not seen[c.key] then
-                seen[c.key] = true
-                total = total + 1
-                if card.switch then
-                  withSwitch = withSwitch + 1
-                  P.expect(card.switch:IsVisible(), g .. ": the " .. c.key .. " card shows its switch")
-                end
+        for _, c in ipairs(SE.CARDS[key]) do
+          if SE.CardShown(c) then
+            local card = page.cards[c.key]
+            P.eq(card.frame:IsVisible(), c.tab == t.key, g .. ": the " .. c.key .. " card shows on its own tab only")
+            if c.tab == t.key and not seen[c.key] then
+              seen[c.key] = true
+              total = total + 1
+              if card.switch then
+                withSwitch = withSwitch + 1
+                P.expect(card.switch:IsVisible(), g .. ": the " .. c.key .. " card shows its switch")
               end
             end
           end
@@ -121,7 +112,7 @@ return {
       P.look("settings " .. key .. " tabs")
     end
     P.click(page.rows.everyday)
-    P.eq(page.tab, SE.ESSENTIALS, "going back to General from the last tab of Your data opens on Essentials")
+    P.eq(page.tab, SE.Tabs("everyday")[1].key, "going back to General from the last tab of Your data opens on its first tab")
     P.expect(withSwitch * 2 > total, "most cards have their own on/off switch (" .. withSwitch .. " of " .. total .. ")")
     P.expect(withSwitch < total, "a few cards have none (" .. withSwitch .. " of " .. total .. ")")
     P.type(page.search.edit, "Expand less common settings")

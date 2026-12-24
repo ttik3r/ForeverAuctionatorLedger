@@ -1164,7 +1164,7 @@ return {
       H.section(P, page, "market")
       P.eq(page.tab, SE.TabKey("market", page.tab), "the group shows one of its tabs")
       local tabs = SE.Tabs("market")
-      P.expect(#tabs >= 3 and tabs[1].key == SE.ESSENTIALS, "Prices and deals lists Essentials first and its other tabs")
+      P.expect(#tabs >= 3 and tabs[1].key == "market", "Prices and deals lists Market and price history first and its other tabs")
       P.click(page.tabRows.market[tabs[#tabs].key])
       P.eq(page.tab, tabs[#tabs].key, "a click on a tab opens it")
       P.eq(st().settingsTab, tabs[#tabs].key, "the open tab is remembered")
