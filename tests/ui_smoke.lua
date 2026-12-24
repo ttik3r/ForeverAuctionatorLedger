@@ -18717,6 +18717,144 @@ do -- FAL-495: mob worth on nameplates. Settings > Bags and loot > Farming turns
   C_NamePlate, UnitName, UnitIsPlayer, F.OwnMob = real.C_NamePlate, real.UnitName, real.UnitIsPlayer, real.OwnMob
   checkNoErrors("nameplates")
 end
+do -- FAL-698: the merchant window marks what is worth buying to resell on the AH; its tooltip says why. A stubbed
+  -- merchant window as the game's: a page of item buttons whose ID is the merchant slot, drawn by
+  -- MerchantFrame_UpdateMerchantInfo, a buyback tab, a next-page button, a hover setting GameTooltip to the slot.
+  local M, db, DMq = A.Modules, A.DB.Get(), A.DealMath
+  local names = { "UnitGUID", "UnitName", "GetRealZoneText", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemInfo",
+    "GetMerchantItemLink", "GetMerchantItemCostInfo", "GetMerchantItemCostItem", "C_MerchantFrame", "BuyMerchantItem",
+    "MerchantFrame", "MERCHANT_ITEMS_PER_PAGE", "MerchantFrame_UpdateMerchantInfo", "MerchantFrame_UpdateBuybackInfo" }
+  local g = {}
+  for _, k in ipairs(names) do g[k] = _G[k] end
+  local kept = { quality = DMq.Quality, vendor = M.On("vendor"), items = db.merchantItems, minP = db.settings.planMinProfit }
+  M.Set("vendor", true)
+  db.merchantItems, db.settings.planMinProfit = {}, 10000 -- Plan's 1g floor: the marks take any profit
+  local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 0, volume = 20, listed = 0,
+    demand = 1 / A.DealMath.MARKET_SHARE }
+  -- a bulk item: 8c on an AH that sells about 2000 a day
+  local bulk = { ok = true, days = 14, price = 8, safe = 8, sigma = 0, current = 9, age = 0, volume = 13000, listed = 13000,
+    demand = 2000 / A.DealMath.MARKET_SHARE }
+  DMq.Quality = function(key, ...)
+    local id = tonumber(key)
+    if id == 9606 then return bulk end
+    if id and id >= 9601 and id <= 9612 then return steady end
+    return kept.quality(key, ...)
+  end
+  -- the AH takes each at 3g: 2g and a pack of 5 at 1g each are worth it, 5g is not; a token item and one under a
+  -- standing the character lacks are left out; slot 6 is 20c for 5 (4c a unit) of an 8c bulk item; slot 11, on the
+  -- second page, is worth it too
+  local wares = {
+    { name = "Made-up Vial", price = 20000, stack = 1, avail = -1 }, { name = "Made-up Tabard", price = 0, cur = true },
+    { name = "Made-up Thread", price = 50000, stack = 5, avail = 2 }, { name = "Made-up Charm", price = 20000, ok = false },
+  }
+  for i = 5, 12 do wares[i] = { name = "Made-up Ware " .. i, price = 50000 } end
+  wares[6].price, wares[6].stack = 20, 5
+  wares[11].price = 10000
+  for i, w in ipairs(wares) do w.id, w.stack, w.avail = 9600 + i, w.stack or 1, w.avail or -1 end
+  local unitName, bought = UnitName, 0
+  UnitGUID = function(u) if u == "npc" then return "Creature-0-1-0-1-77601-0000ABCDEF" end return g.UnitGUID and g.UnitGUID(u) end
+  UnitName = function(u) if u == "npc" then return "Made-up Trader" end return unitName(u) end
+  GetRealZoneText = function() return "Made-up Town" end
+  GetMerchantNumItems = function() return #wares end
+  GetMerchantItemID = function(i) return wares[i] and wares[i].id end
+  GetMerchantItemLink = function(i) local w = wares[i]; return w and ("|cffffffff|Hitem:%d::::::::|h[%s]|h|r"):format(w.id, w.name) end
+  GetMerchantItemInfo = function(i)
+    local w = wares[i]
+    return w.name, nil, w.price, w.stack, w.avail, w.ok ~= false, true, w.cur == true
+  end
+  GetMerchantItemCostInfo = function(i) return wares[i].cur and 1 or 0 end
+  GetMerchantItemCostItem = function() return nil, 3, nil, "Made-up Token" end
+  C_MerchantFrame = nil
+  BuyMerchantItem = function() bought = bought + 1 end
+  MERCHANT_ITEMS_PER_PAGE = 10
+  local mf = CreateFrame("Frame", "MerchantFrame", UIParent)
+  mf:SetSize(336, 447); mf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116); mf:SetFrameStrata("FULLSCREEN_DIALOG"); mf:Hide()
+  mf.selectedTab, mf.page = 1, 1
+  for i = 1, MERCHANT_ITEMS_PER_PAGE do
+    local item = CreateFrame("Frame", "MerchantItem" .. i, mf)
+    item:SetSize(153, 44); item:SetPoint("TOPLEFT", mf, "TOPLEFT", 11 + ((i - 1) % 2) * 167, -69 - math.floor((i - 1) / 2) * 52)
+    local b = CreateFrame("Button", "MerchantItem" .. i .. "ItemButton", item)
+    b:SetSize(37, 37); b:SetPoint("TOPLEFT", item, "TOPLEFT", 0, 0)
+    b:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetMerchantItem(self:GetID()); GameTooltip:Show() end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  MerchantFrame_UpdateMerchantInfo = function()
+    for i = 1, MERCHANT_ITEMS_PER_PAGE do
+      local slot, b = (mf.page - 1) * MERCHANT_ITEMS_PER_PAGE + i, _G["MerchantItem" .. i .. "ItemButton"]
+      if slot <= GetMerchantNumItems() then b:SetID(slot); b:Show() else b:Hide() end
+    end
+  end
+  MerchantFrame_UpdateBuybackInfo = function()
+    for i = 1, MERCHANT_ITEMS_PER_PAGE do local b = _G["MerchantItem" .. i .. "ItemButton"]; b:SetID(i); b:SetShown(i <= 2) end
+  end
+  mf:SetScript("OnShow", function() MerchantFrame_UpdateMerchantInfo() end)
+  local nextPage = CreateFrame("Button", nil, mf)
+  nextPage:SetSize(32, 32); nextPage:SetPoint("BOTTOMRIGHT", mf, "BOTTOMRIGHT", -20, 60)
+  nextPage:SetScript("OnClick", function() mf.page = mf.page + 1; MerchantFrame_UpdateMerchantInfo() end)
+  local function btn(i) return _G["MerchantItem" .. i .. "ItemButton"] end
+  local function marked(i) local t = btn(i).falMerchantMark; return t ~= nil and t:IsVisible() end
+  local function line(label)
+    for _, l in ipairs(GameTooltip._lines or {}) do if plain(l.text) == label then return plain(l.right) end end
+  end
+  -- the window opens as the game opens it: MERCHANT_SHOW, then the frame draws its page
+  A.Events.Dispatch("MERCHANT_SHOW"); mf:Show(); tickSeconds(0.2); checkNoErrors("merchant marks: opened")
+  check(marked(1) and marked(3) and marked(6),
+    "merchant marks: the 2g item, the 1g-each pack under a 3g AH value and the 4c bulk item under an 8c one carry a mark (Min profit 1g)")
+  check(not marked(2) and not marked(4) and not marked(5),
+    "merchant marks: no mark on the token item, the one under a standing the character lacks, or the 5g one")
+  hover(btn(1), 0.2)
+  check(visible(GameTooltip) and line("Worth buying to resell on the AH") ~= nil, "merchant marks: the marked item's tooltip says why: " .. tipText())
+  check(line("Merchant price") == plain(A.Util.Coins(20000, true)), "merchant marks: the merchant price a unit, got " .. tostring(line("Merchant price")))
+  local net = A.Market.AfterCut(30000, nil, A.Util.Cut(A.Sniper.ResaleAH())) - (A.Plan.MarketInputs(db, time(), {}).depositOf(9601) or 0)
+  check(line("AH net after the cut and deposit") == plain(A.Util.Coins(A.Util.Round(net), true)),
+    "merchant marks: the AH net after the cut and deposit, got " .. tostring(line("AH net after the cut and deposit")))
+  local per = A.Util.Round(net - 20000)
+  check(line("Profit per unit") == plain(A.Util.SignedMoney(per)) .. " (" .. string.format("%+.0f%%", (net - 20000) / 20000 * 100) .. ")",
+    "merchant marks: the profit a unit and its percent, got " .. tostring(line("Profit per unit")))
+  local worth = tonumber(line("Worth buying") or "")
+  check(worth and worth >= 1, "merchant marks: how many are worth buying, got " .. tostring(line("Worth buying")))
+  check(line("Total profit") ~= nil and line("AH sales") == "1.0 a day",
+    "merchant marks: the total profit and the AH's sales a day, got " .. tostring(line("Total profit")) .. " / " .. tostring(line("AH sales")))
+  check(line("In stock") == nil, "merchant marks: an unlimited item has no stock line")
+  GameTooltip:Hide()
+  hover(btn(6), 0.2)
+  local bulkQty = tonumber((line("Worth buying") or ""):match("^%d+") or "") or 0
+  check((line("Profit per unit") or ""):find("%%") ~= nil and bulkQty > A.Plan.MERCHANT_MAX,
+    "merchant marks: the bulk item: its profit a unit and more than Plan's cap worth buying, got " .. tostring(line("Profit per unit")) .. " / " .. tostring(line("Worth buying")))
+  GameTooltip:Hide()
+  hover(btn(3), 0.2)
+  check((line("Worth buying") or ""):find("purchases", 1, true) and line("In stock") == "10",
+    "merchant marks: a pack counts its purchases and its stock (2 packs of 5), got " .. tostring(line("Worth buying")) .. " / " .. tostring(line("In stock")))
+  GameTooltip:Hide()
+  hover(btn(2), 0.2)
+  check(line("Worth buying to resell on the AH") == nil, "merchant marks: an unmarked item's tooltip has no advice")
+  GameTooltip:Hide()
+  -- the next page: slot 11 is the first button's now
+  click(nextPage, "merchant next page"); tickSeconds(0.2)
+  check(btn(1):GetID() == 11 and marked(1) and not marked(2) and not btn(3):IsShown(), "merchant marks: the next page marks its own items")
+  mf.page = 1; MerchantFrame_UpdateMerchantInfo()
+  -- the buyback tab shows none
+  mf.selectedTab = 2; MerchantFrame_UpdateBuybackInfo()
+  check(not marked(1) and not marked(2), "merchant marks: the buyback tab has no marks")
+  mf.selectedTab = 1; MerchantFrame_UpdateMerchantInfo()
+  check(marked(1), "merchant marks: back on the merchant tab the marks return")
+  -- sold out: MERCHANT_UPDATE reads the window again
+  wares[3].avail = 0
+  A.Events.Dispatch("MERCHANT_UPDATE"); tickSeconds(0.2)
+  check(marked(1) and not marked(3), "merchant marks: a sold-out item loses its mark")
+  -- Vendor off: no marks, no advice
+  M.Set("vendor", false)
+  A.Events.Dispatch("MERCHANT_UPDATE"); tickSeconds(0.2)
+  hover(btn(1), 0.2)
+  check(not marked(1) and line("Worth buying to resell on the AH") == nil, "merchant marks: Vendor off takes the marks and the advice away")
+  GameTooltip:Hide()
+  check(bought == 0, "merchant marks: advice only, nothing is bought")
+  A.Events.Dispatch("MERCHANT_CLOSED"); mf:Hide()
+  for _, k in ipairs(names) do _G[k] = g[k] end
+  DMq.Quality, db.merchantItems, db.settings.planMinProfit = kept.quality, kept.items, kept.minP
+  M.Set("vendor", kept.vendor)
+  checkNoErrors("merchant marks")
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
