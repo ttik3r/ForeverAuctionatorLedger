@@ -5019,7 +5019,7 @@ do
     local SP, Snp = A.SniperPicks, A.Sniper
     local computeKept, statusKept, buyKept = SP.Compute, Snp.Status, Snp.BuyList
     SP.Compute = function() return {}, { seen = 5, picked = 0, lowProfit = 2, notCheap = 1, noPrice = 0, stale = 0, noHistory = 0,
-      volatile = 0, lowVolume = 0, flooded = 0, settled = 0, held = 0, over = 0 } end
+      volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, held = 0, over = 0 } end
     dp:RefreshSnipe()
     local ptext = dp.plist.empty:GetText() or ""
     check(ptext:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(SP.MinProfit(A.DB.Get().settings))), 1, true),
@@ -5048,7 +5048,7 @@ do
             pct = p / 150000, profit = 120000 - p, days = 5, held = 0, score = 120000 - p }
         end
       end
-      return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+      return rows, { seen = #prices, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
         lowProfit = low, held = 0, over = over, picked = #rows }
     end
     s.sniperMinProfit, s.sniperMaxPrice = nil, nil
@@ -5197,7 +5197,7 @@ do
           profit = A.Market.AfterCut(130000, nil, cut) - 10000, days = 14, held = 0, score = 120000 },
           { itemID = 2592, key = "2592", current = 70000, safe = 100000, value = 100000, volume = 20, pct = 0.7,
             profit = A.Market.AfterCut(100000, nil, cut) - 70000, days = 14, held = 0, score = 100 } },
-          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0,
+          { seen = 2, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0,
           notCheap = 0, lowProfit = 0, held = 0, over = 0, picked = 2 }
       end
       local s = A.DB.Get().settings
@@ -7242,7 +7242,7 @@ do
         rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 45000, value = 45000,
           volume = 20, pct = p / 45000, profit = 42750 - p, days = 5, held = 0, score = 42750 - p }
       end
-      return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+      return rows, { seen = count, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
         lowProfit = 0, held = 0, over = 0, picked = count }
     end
     local function cell(list, pred, key) -- the font string of column key in the drawn row whose data passes pred

@@ -2322,6 +2322,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["%d with prices too unsteady to trust"] = "%d con precios demasiado inestables para fiarse"
   L["%d cheap only because far more are listed than usual"] = "%d baratos solo porque hay muchos más publicados de lo habitual"
   L["%d already as cheap yesterday (the price fell and stayed)"] = "%d ya eran así de baratos ayer (el precio bajó y se quedó)"
+  L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"] = "%d baratos hoy, pero el día anterior no se escaneó (el precio pudo bajar entonces y quedarse)"
   L["%d under %s profit per unit"] = "%d con menos de %s de beneficio por unidad"
   L["Current Default buy price: %s%% of the market value"] = "Precio de compra predeterminado actual: %s%% del valor de mercado"
   L["%d bought, %d resold"] = "%d comprados, %d revendidos"

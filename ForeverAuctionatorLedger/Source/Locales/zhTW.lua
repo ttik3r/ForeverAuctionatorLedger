@@ -2322,6 +2322,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["%d with prices too unsteady to trust"] = "%d 個價格太不穩定，不可信"
   L["%d cheap only because far more are listed than usual"] = "%d 個便宜只因上架數量遠超平常"
   L["%d already as cheap yesterday (the price fell and stayed)"] = "%d 個昨天就已這麼便宜（價格下跌後維持不變）"
+  L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"] = "%d 個今天便宜，但前一天沒有掃描（價格可能那時就已下跌並維持不變）"
   L["%d under %s profit per unit"] = "%d 個每個利潤低於 %s"
   L["Current Default buy price: %s%% of the market value"] = "目前預設購買價：市場價的 %s%%"
   L["%d bought, %d resold"] = "已購買 %d，已轉賣 %d"
