@@ -647,7 +647,7 @@ local function rowTip(owner, title, text)
   local g = S.Tip(owner, "ANCHOR_RIGHT")
   if not g then return end
   g:Title(title)
-  if text then g:Line(text, nil, true) end
+  if text then g:Line(text, "white", true) end
   g:Show()
 end
 

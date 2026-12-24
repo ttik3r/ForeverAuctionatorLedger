@@ -64,10 +64,10 @@ local function confCell(d) return d.conf and S.Color(U.ConfText(d.conf), CONF_CO
 local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red" }
 local function confTip(d, tip)
   if not d.conf then return end
-  tip:Line(" ")
+  tip:Gap()
   tip:Data(L["Confidence"], U.ConfText(d.conf), CONF_COLOR[d.conf])
   for _, r in ipairs(F.Why(d.info)) do tip:Line(r.text, STATUS_COLOR[r.status] or "dim", true) end
-  if d.conf == "low" then tip:Line(L["A low confidence row is dimmed: its value a day may not hold."], "dim", true) end
+  if d.conf == "low" then tip:Foot(L["A low confidence row is dimmed: its value a day may not hold."]) end
 end
 
 -- The market read behind a row's trend and confidence (Farming.Confidence), memoised in `memo` so an item is read once:
@@ -313,12 +313,12 @@ function UI.CreateFarmingPage(parent, ctx)
   local function placeTip(d, tip)
     tip = S.TipOn(tip)
     local p = d.place
-    tip:Line(" ")
-    tip:Line(zoneName(p.zone) .. (d.sub and (" \194\187 " .. subName(p.subzone)) or ""), "gold", true)
+    if d.sub then tip:Title(subName(p.subzone), nil):Line(zoneName(p.zone), "white") else tip:Title(zoneName(p.zone)) end
+    tip:Gap()
     tip:Data(L["Gathers"], tostring(p.gathers))
     tip:Data(L["Time"], minutes(p.secs))
     tip:Data(L["Gold/hour"], money(p.gph))
-    if p.few then tip:Line(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS), "dim", true) end
+    if p.few then tip:Foot(L["Fewer than %d gathers: the rate may not hold."]:format(F.FEW_GATHERS)) end
   end
   -- Guide me there (FAL-506): the place's newest recorded map point (Ledger/PlacePoints) as Polestar's arrow, on the click.
   -- nil without Polestar's Nav API or without a point for the place: then the menu has no such entry.
@@ -455,7 +455,7 @@ function UI.CreateFarmingPage(parent, ctx)
     isSelected = function(d) return d.here == true end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
-      if d.here then tip:Good(L["You gathered it here."]) end
+      if d.here then tip:Good(L["You gathered it here"]) end
       confTip(d, tip)
     end })
   local detailLists = { items = itemsList, trips = tripsList, what = whatList }
@@ -509,8 +509,8 @@ function UI.CreateFarmingPage(parent, ctx)
     tip:Data(L["Coin"], money(m.coin))
     tip:Data(L["Drops"], money(m.value))
     tip:Data(L["Per kill"], money(m.perKill))
-    if m.inst then tip:Line(L["Killed in an instance"], "dim") end
-    if m.few then tip:Line(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS), "dim", true) end
+    if m.inst then tip:Foot(L["Killed in an instance"]) end
+    if m.few then tip:Foot(L["Fewer than %d kills: the rate may not hold."]:format(F.FEW_KILLS)) end
   end
   -- The name alone (the row's tooltip names the mob whole); the "few" flag sits in the Kills column, which grows to
   -- fit it, so a long name never cuts it off (as Gathers does for the places).
@@ -594,10 +594,10 @@ function UI.CreateFarmingPage(parent, ctx)
     onSort = function() page:RefreshDetailMobs() end, onClick = pickItem,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
-      if d.n then tip:Line(L["%d of %d kills"]:format(d.n, d.m)) end
+      if d.n then tip:Data(L["Kills"], ("%d / %d"):format(d.n, d.m)) end
       if d.classic then
-        tip:Line(L["You looted it on %d of %d kills."]:format(d.got, d.m))
-        tip:Line(L["Drop % from original Classic data."], "dim", true)
+        tip:Data(L["You looted it"], ("%d / %d"):format(d.got, d.m))
+        tip:Foot(L["Drop % from original Classic data"])
       end
     end })
   local runsList = UI.CreateList(mRight, {
@@ -640,7 +640,7 @@ function UI.CreateFarmingPage(parent, ctx)
       tip:Title(d.classic and d.name or d.mob.name)
       local z = d.mob and d.mob.zone or d.zone -- a Classic row has no mob; some have no zone
       if z and z ~= "" then tip:Line(z) end
-      if d.classic then tip:Line(L["(Classic data: not checked in Forever)"], "dim", true) end
+      if d.classic then tip:Foot(L["(Classic data: not checked in Forever)"]) end
     end,
     onClick = function(d, button) if button ~= "RightButton" and d.mob and not d.classic then page:SelectMob(d.mob.name) end end })
   local mobLists = { loot = mobLoot, runs = runsList }
@@ -667,7 +667,7 @@ function UI.CreateFarmingPage(parent, ctx)
   watchBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Title(L["Add to Watchlist"], "gold"):Line(L["Watch all, grouped by kind."], "white", true):Show()
+    tip:Title(L["Add to Watchlist"]):Line(L["Watch all, grouped by kind."], "white", true):Show()
   end)
   watchBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local matNote = S.Text(matBar, S.FONT_SMALL, "LEFT", C.muted)
@@ -698,10 +698,10 @@ function UI.CreateFarmingPage(parent, ctx)
     onSort = function() page:RefreshMaterials() end, onClick = UI.PeekRow,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["Per day is the net market value times what sells a day."], "dim", true)
-      if d.got then tip:Good(L["You looted %d in this range."]:format(d.got)) end
+      tip:Gap()
+      if d.got then tip:Data(L["Looted in this range"], tostring(d.got)) end
       confTip(d, tip)
+      tip:Foot(L["Per day is the net market value times what sells a day."])
     end })
   matList.frame:SetPoint("TOPLEFT", matBar, "BOTTOMLEFT", 0, -2)
   matList.frame:SetPoint("BOTTOMRIGHT", matView, "BOTTOMRIGHT", 0, 0)

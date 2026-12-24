@@ -83,13 +83,14 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not shown then shown = it.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, it.link) end
   if not shown then tip:Title(name or "?") end
   local v = it.verdict
+  tip:Gap()
   if it.kept or it.held then
     local worth = v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""
     tip:Line(it.holdWhy and not (it.tool or it.kept) and (it.holdWhy .. " x" .. it.count .. worth)
       or (it.tool and L["Profession tool x%d%s"] or it.polestar and L["Needed by Polestar x%d%s"]
-      or L["Kept x%d%s"]):format(it.count, worth), "blue")
+      or L["Kept x%d%s"]):format(it.count, worth), "white", true)
   else
-    tip:Line(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), "gold")
+    tip:Data(A.SellAdvisor.LABEL[v.best] .. " x" .. it.count, U.CoinsShort(it.total), "gold")
     if v.runner then
       tip:Line(L["+%s over %s"]:format(U.CoinsShort(U.Round(v.margin * it.count)), A.SellAdvisor.SHORT[v.runner]), "dim")
     end
@@ -101,13 +102,15 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
       tip:Line(L["Disenchant would net %s, under your margin"]:format(U.CoinsShort(U.Round(v.deHeld.net * it.count))), "dim")
     end
     if v.wait then
-      tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(U.Round(v.wait.net)), U.CoinsShort(U.Round(v.wait.vendor))), "blue")
+      tip:Gap()
+      tip:Line(L["Worth waiting for: usual AH %s after the cut and deposit, vendor %s"]:format(U.CoinsShort(U.Round(v.wait.net)), U.CoinsShort(U.Round(v.wait.vendor))), "white", true)
     end
   end
   local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())
   if cv and v.best == "ah" then
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
+      tip:Gap()
       local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
       tip:Good(L["Worth +%s as %s (x%d)"]:format(U.CoinsShort(cv.gain * units), out, units), true)
     end
@@ -183,7 +186,7 @@ function UI.CreateBagsList(parent, opts)
       local it = self.e and self.e.it
       if self.e and self.e.g and self.e.g.action == "de" then
         local tip = S.Tip(self, "ANCHOR_LEFT")
-        if tip then tip:Title(L["Disenchant helper"], "gold"):Hint("click", L["open the Disenchant helper"]):Show() end
+        if tip then tip:Title(L["Disenchant helper"]):Hint("click", L["open the Disenchant helper"]):Show() end
       elseif it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name, ahOpen()) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

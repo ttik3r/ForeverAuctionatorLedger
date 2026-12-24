@@ -229,8 +229,10 @@ function UI.CreateSniperPage(parent, ctx)
   riskyBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
     if not tip then return end
-    tip:Line(A.Trust.ShowRisky(UI.Settings()) and L["Low-trust deals are listed now. Click to hide them."]
-      or L["Low-trust deals are hidden now. Click to list them too."], "white", true)
+    local on = A.Trust.ShowRisky(UI.Settings())
+    tip:Title(L["Low-trust deals"])
+    tip:Line(on and L["Low-trust deals are listed now"] or L["Low-trust deals are hidden now"], "white", true)
+    tip:Hint("click", on and L["hide them"] or L["list them too"])
     tip:Show()
   end)
   riskyBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -394,25 +396,40 @@ function UI.CreateSniperPage(parent, ctx)
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
       local names = A.Crafting.NamedSources(d.sources)
-      tip:Line(" ")
+      tip:Gap()
       if d.unlearned then
-        tip:Line(L["Unlearned"], "gold")
-        for _, line in ipairs(UI.CraftLearnLines(d)) do tip:Line(line, nil, true) end
+        local lw = d.learn
+        tip:Heading(L["Unlearned"])
+        if d.recipePrice then tip:Money(L["Recipe price"], d.recipePrice)
+        else tip:Warn(L["Recipe price unknown: not on the AH and no vendor price seen"], true) end
+        if d.payback then tip:Data(L["Pays back"], (d.payback == 1 and L["%s craft"] or L["%s crafts"]):format(d.payback)) end
+        if lw.ah then tip:Money(L["On the AH"], lw.ah) end
+        if lw.favorGold then tip:Money(L["%d Favor at the cheapest crate fill"]:format(lw.favor), lw.favorGold) end
+        local where, classic = A.RecipeSources.WhereText(lw.row)
+        tip:Line(where .. (classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), nil, true)
+        if lw.can then
+          tip:Line(L["%s %d. Can learn: %s"]:format(lw.row.prof, lw.row.skill, A.RecipeSources.Names(lw.can, nil, 99)), nil, true)
+        elseif lw.row.prof and lw.row.skill then
+          tip:Line(L["Needs %s %s"]:format(lw.row.prof, lw.row.skill), nil, true)
+        end
+        tip:Gap()
       elseif d.knownBy and #d.knownBy > 0 then
         tip:Line(L["Known by"] .. ": " .. A.RecipeSources.Names(d.knownBy, nil, 99), nil, true)
       end
-      tip:Line((d.recipe.p and (d.recipe.p .. ": ") or "") .. L["%s materials, %s per craft"]:format(#d.recipe.r, d.recipe.q))
-      if #names > 0 then tip:Line(L["Prices from %s"]:format(table.concat(names, ", ")), "dim") end
-      if d.chance then tip:Line(L["%d%% sell chance in a day; the deposit is lost when it does not"]:format(math.floor(d.chance * 100 + 0.5)), "dim", true) end
+      if d.recipe.p then tip:Data(L["Profession"], d.recipe.p) end
+      tip:Data(L["Materials"], tostring(#d.recipe.r))
+      tip:Data(L["Makes per craft"], tostring(d.recipe.q))
       local t = d.trust
       if t then
         local lv = A.Trust.LEVELS[t.level]
-        tip:Line(S.Color(L["Trust: %s (%d/100)"]:format(lv.label, t.score), lv.color), "white")
+        tip:Data(L["Trust"], S.Color(lv.label .. " " .. t.score .. "/100", lv.color))
         for _, c in ipairs(t.checks) do
           local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
           tip:Line(S.Color(pts .. c.text, TRUST_COLOR[c.status] or "muted"), "white", true)
         end
       end
+      if #names > 0 then tip:Foot(L["Prices from %s"]:format(table.concat(names, ", "))) end
+      if d.chance then tip:Foot(L["%d%% sell chance in a day; the deposit is lost when it does not"]:format(math.floor(d.chance * 100 + 0.5))) end
     end,
     emptyText = L["No recipes cached yet: open each profession window once"] })
   clist.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -653,12 +670,14 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(d) UI.PeekItem(d.itemID) end,
     onTooltip = function(d, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
+      tip:Gap()
       if d.value then
-        tip:Line(L["Market value %s (14-day median, or the median since a price step). %s buys listings up to %s per unit."]:format(
-          U.Coins(d.value, true), threshText(d), d.thr and U.Coins(d.thr, true) or "-"), nil, true)
+        tip:Money(L["Market value"], d.value)
+        tip:Data(L["Buys up to"], d.thr and U.Coins(d.thr, true) or "-")
+        tip:Data(L["Rule"], threshText(d))
+        tip:Foot(L["Market value is the 14-day median, or the median since a price step."])
       else
-        tip:Line(L["No market value yet: the scan skips it unless it has a fixed maximum."], nil, true)
+        tip:Warn(L["No market value yet: the scan skips it unless it has a fixed maximum."], true)
       end
     end,
     emptyText = L["My list is empty.\nType or shift-click an item into the box above, or add your Watchlist."] })
@@ -675,11 +694,12 @@ function UI.CreateSniperPage(parent, ctx)
     local lv = A.Trust.LEVELS[t.level]
     return S.Color(lv.label .. " " .. t.score, lv.color)
   end
-  -- The trust level on a tooltip: one line; the checks are in the detail pane a click opens.
+  -- The trust level on a tooltip: one row; the checks are in the detail pane a click opens (trustHint, last).
   local function trustLine(tip, t)
     local lv = A.Trust.LEVELS[t.level]
-    tip:Line(S.Color(L["Trust: %s (%d/100). Click the row to see each check."]:format(lv.label, t.score), lv.color), "white", true)
+    tip:Data(L["Trust"], S.Color(lv.label .. " " .. t.score .. "/100", lv.color))
   end
+  local function trustHint(tip) tip:Hint("click", L["see each trust check"]) end
 
   -- Recommended: SniperPicks rows, best first. Click shows the item.
   local function tagsText(r)
@@ -711,26 +731,30 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(r) page:Select("pick", r) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["Today %s, %.0f%% of the market value %s (%d-day median)."]:format(
-        U.Coins(r.current, true), r.pct * 100, U.Coins(r.value, true), r.days), nil, true)
-      tip:Line(L["About %.0f listed a day.\nProfit at market value, net of the %.0f%% AH cut: %s a unit."]:format(
-        r.volume, Sn.Cut() * 100, U.Coins(r.profit, true)), nil, true)
+      tip:Gap()
+      tip:Money(L["Price now"], r.current)
+      tip:Money(L["Market value"], r.value)
+      tip:Data(L["Of market value"], string.format("%.0f%%", r.pct * 100))
+      tip:Money(L["Profit per unit"], r.profit, true)
+      tip:Data(L["Listed / day"], string.format("%.0f", r.volume))
+      tip:Data(L["Held"], tostring(r.held))
       if r.flips and r.flips > 0 and r.flipROI then
-        tip:Line(L["You flipped it %d %s, average return %+.0f%%%s."]:format(r.flips, r.flips == 1 and L["time"] or L["times"],
-          r.flipROI * 100, r.score > r.profit and L[": it ranks higher"] or ""), nil, true)
+        tip:Data(L["Your flips"], L["%d, average ROI %+.0f%%"]:format(r.flips, r.flipROI * 100))
+        if r.score > r.profit then tip:Good(L["They rank it higher"]) end
       end
-      tip:Line(L["You hold %d."]:format(r.held), nil, true)
       if r.trust then trustLine(tip, r.trust) end
-      tip:Line(L["The listing may be gone. Scan checks it live."], "dim", true)
+      tip:Foot(L["Market value is the %d-day median; profit is net of the %.0f%% AH cut."]:format(r.days, Sn.Cut() * 100))
+      tip:Foot(L["The listing may be gone. Scan checks it live."])
+      if r.trust then trustHint(tip) end
     end,
     emptyText = "" })
   plist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
   plist.frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 0, 0)
   page.plist = plist
 
-  -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st). `waiting`: a Min profit just
-  -- raised hid every row before the walk at the new minimum is done.
+  -- Why nothing is recommended, as the empty list's line and reason: a quip (S.Quip), then the counts of what each rule
+  -- left out (SniperPicks st), the largest first, and what to change. `waiting`: a Min profit just raised hid every row
+  -- before the walk at the new minimum is done.
   local function picksEmpty(st, waiting)
     if st.pending or waiting then return L["Looking through Auctionator's prices for deals..."] end
     if st.seen == 0 then
@@ -738,7 +762,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local s = UI.Settings()
     local parts = {}
-    local function add(n, text, a) if n > 0 then parts[#parts + 1] = text:format(n, a) end end
+    local function add(n, text, a) if n > 0 then parts[#parts + 1] = { n = n, i = #parts, text = text:format(n, a) } end end
     add(st.noPrice, L["%d without a price"])
     add(st.stale, L["%d not seen today (run an Auctionator scan)"])
     add(st.noHistory, L["%d with under %s days of prices"], Picks.MIN_DAYS)
@@ -749,13 +773,16 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
     add(st.unscanned, L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
-    local hint = ""
-    if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
+    table.sort(parts, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.i < b.i end)
+    local counts = {}
+    for i, p in ipairs(parts) do counts[i] = p.text end
+    local lines = { L["Looked at %d items, none a deal: %s"]:format(st.seen, table.concat(counts, " \194\183 ")),
+      L["Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Prices and deals > Deals and the Sniper."] }
+    if st.lowProfit > 0 then lines[#lines + 1] = L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
     if st.notCheap > 0 then
-      hint = hint .. "\n" .. L["Current Default buy price: %s%% of the market value"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
+      lines[#lines + 1] = L["Current Default buy price: %s%% of the market value"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
     end
-    return L["No deals right now. Looked at %d items: %s. Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Prices and deals > Deals and the Sniper."]:format(
-      st.seen, table.concat(parts, ", ")) .. hint
+    return S.Quip(), table.concat(lines, "\n")
   end
 
   function page:SetView(which)
@@ -801,16 +828,22 @@ function UI.CreateSniperPage(parent, ctx)
       local g, info = cal.levels[lv], A.Trust.LEVELS[lv]
       local tip = S.Tip(self, "ANCHOR_BOTTOM")
       if not tip then return end
-      tip:Title(L["%s trust deals you bought"]:format(info.label), "gold")
-      tip:Line(L["%d %s: %s units. Resold %s of the units old enough to judge (%dd)."]:format(g.lots,
-        g.lots == 1 and L["deal"] or L["deals"], outcome(g), share(g.share), A.Outcomes.STUCK_DAYS), nil, true)
+      tip:Title(L["%s trust deals you bought"]:format(info.label))
+      tip:Gap()
+      tip:Data(L["Deals"], tostring(g.lots))
+      tip:Line(outcome(g), nil, true)
+      tip:Data(L["Resold"], share(g.share))
       if g.expected > 0 then
-        tip:Line(L["Realised %s vs expected %s on the resold units (%s)."]:format( U.CoinsShort(math.floor(g.realised + 0.5)),
-          U.CoinsShort(math.floor(g.expected + 0.5)), vs(g.vs)), nil, true)
+        tip:Gap()
+        tip:Money(L["Realised"], math.floor(g.realised + 0.5))
+        tip:Money(L["Expected"], math.floor(g.expected + 0.5))
+        tip:Data(L["Versus expected"], vs(g.vs))
       end
+      if #(g.top or {}) > 0 then tip:Heading(L["Items"]) end
       for _, it in ipairs(g.top or {}) do
-        tip:Line(string.format("%s: %s%s", it.name or tostring(it.key), outcome(it), it.vs and (DOT .. L["%s vs expected"]:format(vs(it.vs))) or ""), "white", true)
+        tip:Data(it.name or tostring(it.key), outcome(it) .. (it.vs and (DOT .. L["%s vs expected"]:format(vs(it.vs))) or ""))
       end
+      tip:Foot(L["Resold counts the units old enough to judge (%dd)."]:format(A.Outcomes.STUCK_DAYS))
       tip:Show()
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -1021,24 +1054,35 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(h) page:Select("hit", h) end,
     onTooltip = function(h, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["Market value %s, you pay %s a unit (%.0f%%).\nNet of the %.0f%% AH cut: %s a unit, %s for %d."]:format(
-        U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
-        U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), nil, true)
+      tip:Gap()
+      if not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
+      tip:Money(L["Market value"], h.value)
+      tip:Money(L["You pay each"], h.unitPrice)
+      tip:Data(L["Of market value"], string.format("%.0f%%", h.pctOfValue * 100))
+      tip:Money(L["Net each"], h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())))
+      tip:Data(L["Quantity"], tostring(h.qty))
+      tip:Money(L["Profit"], h.estProfit, true)
       if h.noData then
-        tip:Line(L["No usable sell chance yet for this item.\nRanked after the listings with data; rank score %s, from the average sell chance of everything you posted."]:format(
-          U.Coins(math.floor(h.score or 0), true)), nil, true)
+        tip:Gap()
+        tip:Warn(L["No usable sell chance yet"])
+        tip:Money(L["Rank score"], math.floor(h.score or 0))
       elseif h.chance then
-        tip:Line(L["Sell chance in %dh: %.0f%% (%s: %s).\nRank = profit per unit x sell chance = %s"]:format(
-          h.horizon, h.chance * 100, U.ConfText(h.confidence), h.confText or "", U.Coins(math.floor(h.score or 0), true)), nil, true)
+        tip:Gap()
+        tip:Data(L["Sell chance in %dh"]:format(h.horizon), string.format("%.0f%%", h.chance * 100))
+        tip:Data(L["Confidence"], U.ConfText(h.confidence))
+        tip:Money(L["Rank score"], math.floor(h.score or 0))
+        tip:Line(L["Rank = profit per unit x sell chance"], "calc")
       end
       if h.trust then trustLine(tip, h.trust) end
       if h.flipN and h.flipN > 0 and h.flipROI then
-        tip:Line(L["Your flips of this item: %d, average ROI %+.0f%%."]:format( h.flipN, h.flipROI * 100), nil, true)
+        tip:Data(L["Your flips"], L["%d, average ROI %+.0f%%"]:format(h.flipN, h.flipROI * 100))
       end
-      if not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
-      tip:Line(h.commodity and L["Commodity: Buy quotes the price, a second press confirms it."]
-        or L["Single auction: Buy searches it again, a second press pays the buyout."], "dim", true)
+      tip:Foot(L["Net is the market value after the %.0f%% AH cut."]:format((h.cut or A.Sniper.Cut()) * 100))
+      if h.noData then tip:Foot(L["Ranked after the listings with data; the score comes from the average sell chance of everything you posted."]) end
+      if h.confText and h.confText ~= "" then tip:Foot(h.confText) end
+      tip:Foot(h.commodity and L["Commodity: Buy quotes the price, a second press confirms it."]
+        or L["Single auction: Buy searches it again, a second press pays the buyout."])
+      if h.trust then trustHint(tip) end
     end,
     emptyText = "" })
   rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
@@ -1070,12 +1114,17 @@ function UI.CreateSniperPage(parent, ctx)
     onClick = function(r) page:Select("flip", r) end,
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["%s: buy at %s, sell at %s (market values). Net of the %.0f%% AH cut: %s, %s profit a unit, %+.0f%% margin."]:format(
-        r.typeText, U.Coins(math.floor(r.buy + 0.5), true), U.Coins(math.floor(r.sell + 0.5), true), r.cut * 100,
-        U.Coins(math.floor(r.afterCut + 0.5), true), U.Coins(math.floor(r.profit + 0.5), true), r.roi * 100), nil, true)
-      tip:Line(L["To buy it, open the %s and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)), "blue", true)
+      tip:Gap()
+      tip:Data(L["Type"], r.typeText)
+      tip:Money(L["Buy"], math.floor(r.buy + 0.5))
+      tip:Money(L["Sell"], math.floor(r.sell + 0.5))
+      tip:Money(L["Net"], math.floor(r.afterCut + 0.5))
+      tip:Money(L["Profit"], math.floor(r.profit + 0.5), true)
+      tip:Data(L["Margin"], string.format("%+.0f%%", r.roi * 100), r.roi >= 0 and "green" or "red")
       if r.trust then trustLine(tip, r.trust) end
+      tip:Foot(L["Buy and sell are market values; net is after the %.0f%% AH cut."]:format(r.cut * 100))
+      tip:Foot(L["To buy it, open the %s and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)))
+      if r.trust then trustHint(tip) end
     end,
     emptyText = "" })
   -- Flips has its own footer under its list: the view's area sits above the results, whose footer is the page's.

@@ -837,10 +837,8 @@ function Body:cycle(text, options, get, set, offKey, wide, help)
     if not tip then return end
     tip:Title(text)
     local cur = index()
-    for i, o in ipairs(options) do
-      if i == cur then tip:Line("> " .. o.label, "gold")
-      else tip:Line("   " .. o.label) end
-    end
+    tip:Gap()
+    for i, o in ipairs(options) do tip:Line(o.label, i == cur and "gold" or "grey") end
     tip:Hint("click", L["next"]):Hint("right", L["previous"]):Show()
   end)
   btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -989,7 +987,8 @@ function Body:feature(key, o)
       if not tip then return end
       local now = on()
       tip:Title(title)
-      tip:Line(now and L["On"] or L["Off"], "white")
+      tip:Gap()
+      tip:Data(L["State"], now and L["On"] or L["Off"], now and "green" or "dim")
       tip:Hint("click", now and L["turn it off"] or L["turn it on"]):Show()
     end)
     sw:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -999,7 +998,7 @@ function Body:feature(key, o)
   reset:SetFrameLevel(card:GetFrameLevel() + 2)
   reset:HookScript("OnEnter", function(b)
     local tip = S.Tip(b, "ANCHOR_RIGHT")
-    if tip then tip:Title(title):Line(L["Back to its default"], "white"):Show() end
+    if tip then tip:Title(L["Back to its default"]):Line(title, "white", true):Show() end
   end)
   reset:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
@@ -2105,7 +2104,7 @@ local function buildSections(add, page)
       ap:HookScript("OnEnter", function(self)
         if not GameTooltip then return end
         local ok, why = A.AuctionatorPosts.Available()
-        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(L["Import posting history"], "gold")
+        local tip = S.Tip(self, "ANCHOR_RIGHT"):Title(L["Import posting history"])
           :Line(L["Adds Auctionator's past postings to yours.\nTheir outcome is unknown, so sale rates and expiries skip them."], "white", true)
         if not ok then tip:Line(why, "red", true) end
         tip:Show()

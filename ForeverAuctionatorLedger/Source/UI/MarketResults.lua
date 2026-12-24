@@ -162,7 +162,7 @@ function UI.CreateMarketResults(parent, mv)
   local function ahButton(ah, label, tip)
     local b = S.FitWidth(S.Button(ahBar, label, 80, nil, function() mv:SetAH(ah) end), 80)
     b:HookScript("OnEnter", function(self)
-      if GameTooltip then S.Tip(self, "ANCHOR_BOTTOM"):Title(label, "gold"):Line(tip, "white", true):Show() end
+      if GameTooltip then S.Tip(self, "ANCHOR_BOTTOM"):Title(label):Line(tip, "white", true):Show() end
     end)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     return b
@@ -206,7 +206,7 @@ function UI.CreateMarketResults(parent, mv)
       if not t then return end
       t:Title(title)
       t:Line(tip, "white", true)
-      if ranged then t:Line(L["Range: %s"]:format(UI.RANGE_NAME[range()] or range())) end
+      if ranged then t:Data(L["Range"], UI.RANGE_NAME[range()] or range()) end
       t:Show()
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -384,7 +384,7 @@ function UI.CreateMarketResults(parent, mv)
       row.expand:SetScript("OnClick", function() if row.data and row.data.nVariants then res:ToggleVariants(row.data.key) end end)
       row.expand:SetScript("OnEnter", function(self)
         local tip = S.Tip(self, "ANCHOR_RIGHT")
-        if tip then tip:Title(L["Show or hide the other versions of this gear"]):Show() end
+        if tip then tip:Title(L["Versions"]):Hint("click", L["show or hide the other versions of this gear"]):Show() end
       end)
       row.expand:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       for _, c in ipairs(COLS) do row[c.key] = S.Text(row, S.FONT_SMALL, "RIGHT") end
@@ -418,7 +418,7 @@ function UI.CreateMarketResults(parent, mv)
           shown = A.Tooltip.OwnRow(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         end
         if not shown then tip:Title(d.displayName or d.key) end
-        if d.noBlackwater then tip:Line(L["No Blackwater prices recorded for this item yet."], "dim", true) end
+        if d.noBlackwater then tip:Foot(L["No Blackwater prices recorded for this item yet."]) end
         tip:Hint("right", d.pinned and L["move to a group or unwatch"] or L["pin to the watchlist"]):Show()
       end)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

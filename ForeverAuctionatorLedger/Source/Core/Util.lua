@@ -544,21 +544,15 @@ function U.ResetCharCache() good = {} end
 A.Events.Register("PLAYER_LOGIN", function() U.Refresh() end)
 A.Events.Register("PLAYER_ENTERING_WORLD", function() U.Refresh() end)
 
-function U.Money(copper)
-  copper = copper or 0
-  if GetCoinTextureString then
-    local ok, s = pcall(GetCoinTextureString, copper)
-    if ok and s then return s end
-  end
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  return string.format("%dg %ds %dc", g, s, c)
+-- Signed money with coin icons: "+1[g] 2[s]" for a gain, "-74[s] 50[c]" for a loss, "0[c]" for nothing.
+function U.SignedMoney(copper)
+  copper = math.floor(copper or 0)
+  return (copper > 0 and "+" or copper < 0 and "-" or "") .. U.Coins(copper, true)
 end
 
--- Like Money but handles negative amounts ("-1g 2s 3c").
-function U.SignedMoney(copper)
-  copper = copper or 0
-  if copper < 0 then return "-" .. U.Money(-copper) end
-  return U.Money(copper)
+-- A time as a day in the client's short date (U.DayText), with its time of day in the `clock` format ("%H:%M") when given.
+function U.DateText(t, clock)
+  return U.DayText(date("%Y-%m-%d", t)) .. (clock and (" " .. date(clock, t)) or "")
 end
 
 function U.Round(x) return math.floor(x + 0.5) end

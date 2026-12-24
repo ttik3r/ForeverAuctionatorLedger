@@ -265,7 +265,7 @@ return {
         end
         unloaded = true
       end)
-      local function coins(copper) return P.Ids.plain(A.Util.Money(copper)) end
+      local function coins(copper) return P.Ids.plain(A.Util.Coins(copper, true)) end
 
       -- Item tooltips leave the vendor value to the game's own Sell Price line; hiding that line makes the add-on show it.
       P.step("Hide the game's sell price line, so the add-on's own Vendor rows show")

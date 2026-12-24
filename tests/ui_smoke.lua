@@ -603,7 +603,7 @@ do
     if trainer then
       pin:GetScript("OnEnter")(pin)
       check(tipText():find("A trainer", 1, true) and not tipText():find("Nearest trainer", 1, true) and tipText():find(trainer[2], 1, true)
-        and tipText():find("Click to set a waypoint there.", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
+        and tipText():find("set a waypoint there", 1, true), "Level up: the pin's tooltip should name a trainer, got " .. tipText())
       pin:GetScript("OnLeave")(pin)
       local savedMap, savedPoint, savedST, savedP = C_Map, UiMapPoint, C_SuperTrack, Polestar
       local sent, pinned
@@ -959,7 +959,7 @@ do
     if srow then
       local p = srow._pgData.place
       hover(srow)
-      check(visible(GameTooltip) and tipText():find(p.zone .. " \194\187 " .. p.subzone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
+      check(visible(GameTooltip) and tipText():find(p.subzone, 1, true) and tipText():find(p.zone, 1, true), "a subzone row's tooltip names the zone and subzone whole")
       GameTooltip:Hide()
     end
     do -- FAL-506: Guide me there on a place row, only with Polestar's Nav API and a recorded point for the place
@@ -5235,7 +5235,7 @@ do
       local rx, ry = row:GetCenter()
       PG.mouseMove(rx, PG.SH - ry); tickSeconds(0.25)
       check(visible(GameTooltip) and tipText():find("open the Blackwater and scan there", 1, true)
-        and tipText():find("Trust:", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
+        and tipText():find("Trust ", 1, true), "Flips: the row tooltip should name the buy-side AH and give the trust: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.1)
       click(row, "flip row"); tickSeconds(0.3); checkNoErrors("sniper flips detail")
       check(dp.detail.frame:IsShown() and dp.sel and dp.sel.kind == "flip" and dp.sel.itemID == 2589, "Flips: clicking a row should open its detail pane")
@@ -5554,7 +5554,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       local txt = {}
       for _, l in ipairs(GameTooltip._lines or {}) do txt[#txt + 1] = l.text end
       txt = table.concat(txt, "\n")
-      check(txt:find("Trust: ", 1, true) and txt:find("Click the row to see each check", 1, true), "hit tooltip lacks the trust level and the pointer to the pane")
+      check(txt:find("Trust", 1, true) and txt:find("see each trust check", 1, true), "hit tooltip lacks the trust level and the pointer to the pane")
       GameTooltip:Hide()
     end
   end
@@ -6501,15 +6501,15 @@ do
       local cx, cy = row:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       local tip = tipText()
-      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. ":", 1, true), "the tooltip should give the climb: " .. tip)
-      if d.price then check(tip:find("Recipe and climb:", 1, true), "and the recipe and the climb together: " .. tip) end
-      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. ":", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
-      check((tip:find("trainer fees", 1, true) ~= nil) == ((d.climbFee or 0) > 0), "the trainer fees line shows only when the climb has fees (" .. tostring(d.climbFee) .. "): " .. tip)
+      check(tip:find("Climb from " .. d.climbFrom .. " to " .. (d.skillEst and "~" or "") .. d.climbTo .. " ", 1, true), "the tooltip should give the climb: " .. tip)
+      if d.price then check(tip:find("Recipe and climb ", 1, true), "and the recipe and the climb together: " .. tip) end
+      if d.skillEst then check(tip:find("to ~" .. d.climbTo .. " ", 1, true), "a trainer recipe's climb target is marked as an estimate: " .. tip) end
+      check((tip:find("Trainer fees in the climb", 1, true) ~= nil) == ((d.climbFee or 0) > 0), "the trainer fees line shows only when the climb has fees (" .. tostring(d.climbFee) .. "): " .. tip)
       PG.mouseMove(1, 1); tickSeconds(0.2)
       local fee0 = d.climbFee
       d.climbFee = 4321 -- what trainer fees (SkillUp's, else the data's) would give the climb (FAL-502)
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
-      check(tipText():find("The climb includes trainer fees: ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
+      check(tipText():find("Trainer fees in the climb ", 1, true), "the tooltip should name the trainer fees in the climb: " .. tipText())
       d.climbFee = fee0
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
@@ -6736,7 +6736,7 @@ do
       local cx, cy = sub:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
       local tip = tipText()
-      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value: ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
+      check(visible(GameTooltip) and tip:find("Red Linen Robe", 1, true) and tip:find("Market value ", 1, true), "hovering the item row shows the item's tooltip and its value: " .. tip)
       PG.mouseMove(1, 1); tickSeconds(0.2)
       peekOpens(sub, ROBE_OUT, "Can learn item row")
       local linked
@@ -6780,7 +6780,7 @@ do
       check(plain(oilSub.cells[itemCol].fs:GetText() or "") == "Shadow Oil of the Northern Mists x2", "a craft that makes 2 says x2: " .. tostring(oilSub.cells[itemCol].fs:GetText()))
       local cx, cy = oilSub:GetCenter()
       PG.mouseMove(cx, PG.SH - cy); tickSeconds(0.3)
-      check(tipText():find("One craft makes 2.", 1, true), "its tooltip says how many one craft makes: " .. tipText())
+      check(tipText():find("Makes per craft 2", 1, true), "its tooltip says how many one craft makes: " .. tipText())
       PG.mouseMove(1, 1); tickSeconds(0.2)
     end
     settings.learnProf = "Alchemy"; ll:Apply(); tickSeconds(0.2)
@@ -7280,9 +7280,9 @@ do
     check(pv.minBox:GetText() == U.PlainMoney(kept), "after a typo the box should show the saved minimum: " .. tostring(pv.minBox:GetText()))
     type_(pv.minBox, "999999g")
     check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
-    check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
+    check(plain(pv.summary:GetText()):find(A.L["Nothing to do right now"], 1, true) == 1,
       "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
-    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Current min profit: %s"]:format(U.CoinsShort(9999990000)), 1, true),
+    check((pv.list.empty:GetText() or ""):find("\n" .. A.L["Lower Min profit to see smaller deals (now %s)."]:format(U.CoinsShort(9999990000)), 1, true),
       "Plan: the empty list should show the current min profit: " .. tostring(pv.list.empty:GetText()))
     type_(pv.minBox, "")
     check(db.settings.planMinProfit == nil and pv.minBox:GetText() == "" and A.Plan.MinProfit(db.settings) == A.Plan.DEFAULT_MIN_PROFIT,
@@ -10705,7 +10705,7 @@ do
       check(tipText():find("Worth waiting for", 1, true), "the marked row's hover should say why: " .. tipText())
       GameTooltip:Hide()
       hover(function() A.UI.ShowBagsTooltip(win, "ANCHOR_RIGHT", list[2], "Sword", false) end)
-      check(tipText():find(" x1: ", 1, true) and not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should give its verdict and not say it: " .. tipText())
+      check(tipText():find(" x1 ", 1, true) and not tipText():find("Worth waiting for", 1, true), "an unmarked row's hover should give its verdict and not say it: " .. tipText())
       GameTooltip:Hide()
       checkNoErrors("wait mark")
       SA.Scan, SA.state.result = realScan, realRes
@@ -12128,7 +12128,7 @@ do
       if o:IsShown() then
         check(PG.clickFrame(post) == o and posts == 1, "sell guard: a plain click got past the paid cover")
         hover(o); local t = tipText(); GameTooltip:Hide()
-        check(t:find("Below what you paid", 1, true) and t:find("(manual)", 1, true) and t:find(plain(A.Util.Money(cv * 10)), 1, true),
+        check(t:find("Below what you paid", 1, true) and t:find("manual", 1, true) and t:find(plain(A.Util.Coins(cv * 10, true)), 1, true),
           "sell guard: the paid cover's tooltip does not name your cost and its source: " .. t)
         local pbe = o.res.breakEven
         sf.PriceInput:SetAmount(pbe); tickSeconds(0.5)
@@ -15072,7 +15072,7 @@ do
       local cx, nx = allRow.pct:GetCenter(), allRow.count:GetCenter()
       check(cx and nx and cx < nx, "the change should sit left of the count at " .. r[2])
       local tip = tipOf("all")
-      check(tip:find("Range: " .. A.UI.RANGE_NAME[r[2]], 1, true), "the group tooltip should name the range " .. A.UI.RANGE_NAME[r[2]] .. ": " .. tip)
+      check(tip:find("Range " .. A.UI.RANGE_NAME[r[2]], 1, true), "the group tooltip should name the range " .. A.UI.RANGE_NAME[r[2]] .. ": " .. tip)
       if allWant then
         check(tip:find("Price change of the group's items, summed", 1, true), "the group tooltip should say what the change is: " .. tip)
       else
@@ -17413,7 +17413,7 @@ do
       check(not shown:lower():find("estimated", 1, true), "gold e2e: the row reads as estimated: " .. shown)
       hover(row)
       local tip = tipText()
-      check(tip:find("Buyer: Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
+      check(tip:find("Buyer Bob", 1, true) and tip:find("AH cut " .. A.Util.Coins(5, true), 1, true),
         "gold e2e: the row's tooltip lacks buyer or cut: " .. tip)
       check(not tip:lower():find("estimated", 1, true), "gold e2e: the row's tooltip says estimated: " .. tip)
       GameTooltip:Hide()
@@ -18246,7 +18246,7 @@ do -- FAL-307: Your data > Export, import and backups > Import Journalator histo
       local x, y = sold:GetCenter()
       PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
       local tip = tipText()
-      check(tip:find(name, 1, true) and tip:find(L["Received %s, AH cut %s"]:format(U.Coins(416, true), U.Coins(20, true)), 1, true),
+      check(tip:find(name, 1, true) and tip:find("Received " .. U.Coins(416, true), 1, true) and tip:find("AH cut " .. U.Coins(20, true), 1, true),
         mode .. ": the sale tooltip should show its item and the 16c deposit refunded with the gross: " .. tip)
       x, y = expiry:GetCenter()
       PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)

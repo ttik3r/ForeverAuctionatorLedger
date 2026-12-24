@@ -15,7 +15,7 @@ local function collect()
 end
 
 local function describe(e)
-  local r, m = e.r, A.Util.Money
+  local r, m = e.r, function(c) return A.Util.Coins(c, true) end
   local name = r.itemName or "?"
   local head = string.format("#%d %s %s x%d", r.id, date("%m-%d %H:%M", r.t), name, r.qty)
   if e.kind == "post" then
@@ -38,7 +38,7 @@ local function dump(n)
 end
 
 local function stats()
-  local db, m = A.DB.Get(), A.Util.Money
+  local db, m = A.DB.Get(), function(c) return A.Util.Coins(c, true) end
   local gross, cut, lost, spent, np = 0, 0, 0, 0, 0
   for _ in pairs(db.postings) do np = np + 1 end
   for _, r in ipairs(db.sales) do gross = gross + (r.gross or 0); cut = cut + (r.cut or 0) end
@@ -232,7 +232,7 @@ local function handler(msg)
     if not f then return A.Print(why) end
     local rec, err = A.Manual.Add(A.DB.Get(), kind, f)
     if not rec then return A.Print(err) end
-    A.Print(L["added a manual %s: %s x%d, %s"]:format(kind, f.name, f.qty, A.Util.Money(f.amount)))
+    A.Print(L["added a manual %s: %s x%d, %s"]:format(kind, f.name, f.qty, A.Util.Coins(f.amount, true)))
   elseif cmd == "craft" then
     if arg == "scan" then
       local ok, why = A.Recipes.Scan()
@@ -254,7 +254,7 @@ local function handler(msg)
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print(L["/fal cost <item link or name> <gold, e.g. 12g 5s | clear>"]) end
     A.Cost.SetOverride(A.DB.Get(), item, value or nil)
-    A.Print(value and L["cost of %s set to %s"]:format(item.name or item.itemID, A.Util.Money(value))
+    A.Print(value and L["cost of %s set to %s"]:format(item.name or item.itemID, A.Util.Coins(value, true))
       or L["cost override of %s cleared"]:format(item.name or item.itemID))
   elseif cmd == "archive" then
     local db = A.DB.Get()
