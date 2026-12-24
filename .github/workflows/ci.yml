@@ -4,7 +4,7 @@ name: CI
 # branches: a Lua 5.1 syntax check of every addon file (the client runs Lua 5.1) and of the playground's Lua (it
 # runs headless under 5.1), every tests/*.lua file (under Lua 5.1 and under LuaJIT, which contributors use without
 # Lua 5.1), the changelog fragments in changes/, and the zip scripts/package.sh builds (every file the .toc lists,
-# one top-level folder; the zip is not kept). Tests is a check next requires (docs/RELEASING.md, "Repository
+# the two top-level folders, the addon and the old-saves stub; the zip is not kept). Tests is a check next requires (docs/RELEASING.md, "Repository
 # settings").
 #
 # Runs are kept few: a draft pull request runs nothing (the jobs are skipped, and a draft cannot merge); marking it

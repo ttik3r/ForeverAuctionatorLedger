@@ -1,33 +1,34 @@
 ---
 name: agb-api
 description: Use when writing, changing or debugging another WoW Forever addon or WeakAura that reads Auctionator Goblin data (sale rate, last sold or bought price, cost basis, profit per unit, post price hint, market value, AH totals) through AGB.API.v1.
-compatibility: WoW Forever (Interface 16001, Lua 5.1) with Auctionator Goblin installed (it needs Auctionator). No clone of the Ledger is needed.
+compatibility: WoW Forever (Interface 16001, Lua 5.1) with Auctionator Goblin installed (it needs Auctionator). No clone of Auctionator Goblin is needed.
 ---
 
 # Reading Auctionator Goblin from another addon
 
-The Ledger's public API is the global table `AGB.API.v1`, and nothing else. The rest of `AGB`,
+Auctionator Goblin's public API is the global table `AGB.API.v1`, and nothing else. The rest of `AGB`,
 the saved variables (`AGB_DB`, `AGB_META`, `AGB_BAK`) and the slash commands are internal
-and change without notice. The API only reads: no call changes the Ledger's data. The full reference is
+and change without notice. The API only reads: no call changes Auctionator Goblin's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/AuctionatorGoblin/blob/main/docs/api.md).
 
-The global was `AHLedger` up to Ledger 0.1.6.1 (AGB-571). 0.1.7 renamed it `AGB` and kept `AHLedger` as another
-name for the same table; 0.1.8 removed `AHLedger` (AGB-574), so code written for `AHLedger.API.v1` alone finds nothing.
-Write `AGB`, and look it up as `AGB or AHLedger` so a player still on a Ledger before 0.1.7 is served too.
+The global was `AHLedger` up to Ledger 0.1.6.1 (AGB-571), `FAL` in 0.1.7 and 0.1.8 (0.1.7 kept `AHLedger` as another <!-- rename-agb: keep -->
+name for the same table; 0.1.8 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no <!-- rename-agb: keep -->
+alias for `FAL`, so code written for `FAL.API.v1` alone finds nothing. Write `AGB`, and look it up as <!-- rename-agb: keep -->
+`AGB or FAL or AHLedger` so a player still on a Ledger before the rename is served too. <!-- rename-agb: keep -->
 
 ## Setup
 
-In your `.toc`, so the Ledger loads first when it is installed:
+In your `.toc`, so Auctionator Goblin loads first when it is installed:
 
 ```
 ## OptionalDeps: ForeverAuctionatorLedger
 ```
 
-Look the API up when you use it, not once at file load: the Ledger may be missing or disabled.
+Look the API up when you use it, not once at file load: Auctionator Goblin may be missing or disabled.
 
 ```lua
 local function LedgerAPI()
-  local ledger = AGB or AHLedger -- AHLedger: a Ledger from before 0.1.7 (AGB-571)
+  local ledger = AGB or FAL or AHLedger -- FAL, AHLedger: a Ledger from before the rename (AGB-709) -- rename-agb: keep
   local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
@@ -36,7 +37,7 @@ end
 ## What every call does
 
 - Never raises on ordinary values; a secret value passed as `item` can (see the example). Returns `nil`
-  before the Ledger's database is ready (its `ADDON_LOADED`), for an item with no records, and for an
+  before Auctionator Goblin's database is ready (its `ADDON_LOADED`), for an item with no records, and for an
   unusable argument. Check every return before you use it.
 - Money is copper. `profitPerUnit` (and `GetProfitPerUnit`'s first return) and `profitPct` can be
   fractional and negative: round before display. Times are Unix seconds, as `time()` gives.
@@ -44,11 +45,11 @@ end
   `GetMarketValue` needs an itemID or a link and returns `nil` for a bare name.
 - `period` is `"1d"`, `"7d"`, `"30d"`, `"90d"` or `"all"`. Anything else, a number of days included,
   silently means `"all"`.
-- Numbers are account-wide: every character the player has not ignored in the Ledger's settings,
+- Numbers are account-wide: every character the player has not ignored in Auctionator Goblin's settings,
   archived records included.
 - Multiple returns are plain Lua returns: `local unit, when = api.GetLastSold(itemID)`.
 - Treat every returned table as read-only; copy it before you change it. `GetPostHint`'s table is shared
-  with the Ledger's own tooltip and Auction House panel.
+  with Auctionator Goblin's own tooltip and Auction House panel.
 - Each call goes through the player's records for that item. Call on a player action or a tooltip, never
   from `OnUpdate`; for many items at once (a bag scan), spread the calls or keep your own results until
   your next refresh.
@@ -74,7 +75,7 @@ docs/api.md has what each field means.
 
 ```lua
 local function LedgerAPI()
-  local ledger = AGB or AHLedger -- AHLedger: a Ledger from before 0.1.7 (AGB-571)
+  local ledger = AGB or FAL or AHLedger -- FAL, AHLedger: a Ledger from before the rename (AGB-709) -- rename-agb: keep
   local api = ledger and ledger.API and ledger.API.v1
   if api and api.GetVersion and api.GetVersion() >= 1 then return api end
 end
@@ -110,13 +111,13 @@ else
 end
 ```
 
-The Ledger draws its own tooltip block (last sold, sale rate, post hint, verdict). Add what your addon
+Auctionator Goblin draws its own tooltip block (last sold, sale rate, post hint, verdict). Add what your addon
 knows that the block does not show, not a second copy of it.
 
 ## Testing
 
 - In game: `/dump AGB.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
-- Offline: stub the global three ways: no `AGB` (and no `AHLedger`, AGB-571) at all, every call returning `nil`, and calls
+- Offline: stub the global three ways: no `AGB` (and no `FAL` or `AHLedger`, AGB-709) at all, every call returning `nil`, and calls <!-- rename-agb: keep -->
   returning values. The `nil` stub: `AGB = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
 - `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `AGB.API.v2` next
   to it.
@@ -126,7 +127,7 @@ knows that the block does not show, not a second copy of it.
 | Mistake | Instead |
 |---|---|
 | A global named after the folder (`AuctionatorGoblin`) | `AGB.API.v1` |
-| `AHLedger.API.v1` alone (AGB-571) | `AGB or AHLedger`: `AHLedger` is gone from 0.1.8 on (AGB-574), `AGB` is missing before 0.1.7 |
+| `FAL.API.v1` or `AHLedger.API.v1` alone (AGB-709) | `AGB or FAL or AHLedger`: `FAL` and `AHLedger` are gone from the rename release on, `AGB` is missing before it <!-- rename-agb: keep --> |
 | Days as a number (`30`) or a start time as the period | `"30d"`; anything else means all time |
 | `avgSellPrice`, `profit`, `lastSold` as field names | the names in the table above |
 | Reading `AGB_DB` or other `AGB` tables | only `AGB.API.v1`; the rest changes without notice |
@@ -138,5 +139,5 @@ knows that the block does not show, not a second copy of it.
 
 A call or field you need that v1 does not have: open an issue on
 [GitHub](https://github.com/ttik3r/AuctionatorGoblin/issues) naming it and what your addon does
-with it. Never reach into the internals instead, and never drive the Ledger's Sniper, posting or mail
+with it. Never reach into the internals instead, and never drive Auctionator Goblin's Sniper, posting or mail
 code from your addon.

@@ -2,7 +2,7 @@
 
 Public API of Auctionator Goblin for other addons. Everything lives on the global table `AGB.API.v1` (check `AGB and AGB.API` first; add `## OptionalDeps: AuctionatorGoblin` to your toc). Agents writing such an addon have the skill [skills/agb-api/SKILL.md](../skills/agb-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing agb-api](../CONTRIBUTING.md#installing-agb-api)); a change here goes into it too.
 
-The global was called `AHLedger` up to 0.1.6.1 (AGB-571). From 0.1.7 it is `AGB`; 0.1.7 also kept `AHLedger` as another name for the same table, and 0.1.8 removed it (AGB-574), so addons, WeakAuras and macros use `AGB`. Look the table up as `AGB or AHLedger` only to work with a Ledger from before 0.1.7 too.
+The global was called `AHLedger` up to 0.1.6.1 (AGB-571), `FAL` from 0.1.7 to 0.1.8 (0.1.7 also kept `AHLedger` as another name for the same table; 0.1.8 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no alias for `FAL`: addons, WeakAuras and macros use `AGB`. Look the table up as `AGB or FAL or AHLedger` only to work with a Ledger from before the rename too. <!-- rename-agb: keep -->
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
@@ -34,7 +34,7 @@ Cost basis, first match wins: the user's manual override, the weighted average o
 ## Example
 
 ```lua
-local ledger = AGB or AHLedger -- AHLedger: a Ledger from before 0.1.7 (AGB-571)
+local ledger = AGB or FAL or AHLedger -- FAL, AHLedger: a Ledger from before the rename (AGB-709) -- rename-agb: keep
 local api = ledger and ledger.API and ledger.API.v1
 if api then
   local unit, when = api.GetLastSold(itemID)

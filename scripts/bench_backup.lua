@@ -53,7 +53,11 @@ local function build()
 end
 
 local file = arg[1]
-if file then dofile(file) else build() end
+if file then
+  dofile(file)
+  -- a save still under the old names (the file ForeverAuctionatorLedger.lua, before the rename to AGB): the same move Core/Rename.lua makes -- rename-agb: keep
+  if AGB_DB == nil and AHLEDGER_DB ~= nil then A.Rename.Saves() end -- rename-agb: keep
+else build() end
 local function measure(label, mutate)
   if mutate then mutate() end
   collectgarbage(); collectgarbage("stop")

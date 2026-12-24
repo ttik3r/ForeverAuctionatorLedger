@@ -30,7 +30,9 @@ AGB_PC_ACCOUNT=${env_account:-${AGB_PC_ACCOUNT:-}}
 dest=${env_dest:-${AGB_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
 # what the playground and scripts/real_smoke.lua read, then the probe's save (kept for AGBProbe work)
-required=(AuctionatorGoblin.lua Auctionator.lua)
+required=(Auctionator.lua)
+# The ledger save is AuctionatorGoblin.lua; a PC not yet on the rename release still has it as ForeverAuctionatorLedger.lua (old # rename-agb: keep
+# names), which is taken when there is no new file (AGB-709).
 optional=(Journalator.lua Journalator_Statistics.lua AGBProbe.lua AHLedgerProbe.lua) # AHLedgerProbe.lua: the probe save from before AGB-571
 
 # playground/data/real -> <dest>/latest. Never replaces a real folder or file, never links where git would track it.
@@ -56,7 +58,7 @@ read -r -d '' ps1 <<PS || true
 \$wow = "$(printf '%s' "$wow" | tr / '\\')"
 if (Get-Process -Name "Wow*" -ErrorAction SilentlyContinue) { Write-Output "AGB:RUNNING" }
 \$accounts = Join-Path \$wow "WTF\\Account"
-Get-ChildItem \$accounts -Directory | Where-Object { Test-Path (Join-Path \$_.FullName "SavedVariables\\AuctionatorGoblin.lua") } | ForEach-Object { Write-Output ("AGB:ACCOUNT:" + \$_.Name) }
+Get-ChildItem \$accounts -Directory | Where-Object { (Test-Path (Join-Path \$_.FullName "SavedVariables\\AuctionatorGoblin.lua")) -or (Test-Path (Join-Path \$_.FullName "SavedVariables\\ForeverAuctionatorLedger.lua")) } | ForEach-Object { Write-Output ("AGB:ACCOUNT:" + \$_.Name) } # rename-agb: keep
 PS
 enc=$(printf '%s' "$ps1" | iconv -t UTF-16LE | base64 | tr -d '\n') # portable: BSD base64 has no -w0
 reply=$(ssh -o ConnectTimeout=15 "$host" "powershell -NoProfile -EncodedCommand $enc" 2>/dev/null | tr -d '\r' | grep '^AGB:' || true)
@@ -80,6 +82,7 @@ scratch=$(mktemp -d "$dest/.fetch.XXXXXX") # template form: BSD (macOS) mktemp h
 trap 'rm -rf "$scratch"' EXIT
 src="$host:$wow/WTF/Account/$account/SavedVariables"
 for f in "${required[@]}"; do scp -q "$src/$f" "$scratch/$f" 2>/dev/null || { echo "could not copy $f from $host" >&2; exit 1; }; done
+scp -q "$src/AuctionatorGoblin.lua" "$scratch/AuctionatorGoblin.lua" 2>/dev/null || scp -q "$src/ForeverAuctionatorLedger.lua" "$scratch/AuctionatorGoblin.lua" 2>/dev/null || { echo "could not copy AuctionatorGoblin.lua or ForeverAuctionatorLedger.lua from $host" >&2; exit 1; } # rename-agb: keep
 for f in "${optional[@]}"; do scp -q "$src/$f" "$scratch/$f" 2>/dev/null || echo "skipped $f (not on the PC)"; done
 if [[ -n $lua ]]; then
   for f in "$scratch"/*.lua; do

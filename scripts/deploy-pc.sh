@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mirror the addon (and the probe) from this checkout onto a Windows test PC over ssh, replacing what is there.
+# Mirror the addon, the old-saves stub folder (ForeverAuctionatorLedger) and the probe from this checkout onto a Windows test PC over ssh, replacing what is there. # rename-agb: keep
 # Usage: scripts/deploy-pc.sh [host]
 # The PC's ssh shell must be PowerShell. Settings come from the environment, else from .agb_local/pc.env (shell
 # syntax, git-ignored) in the main checkout, which its worktrees share; scripts/fetch-saves.sh reads the same file:
@@ -34,7 +34,7 @@ tarball=""
 trap 'rm -rf "$lock"; [ -z "$tarball" ] || rm -f "$tarball"' EXIT
 trap 'exit 1' INT TERM HUP
 tarball=$(mktemp "${TMPDIR:-/tmp}/agb-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
-tar -C "$root" -cf "$tarball" AuctionatorGoblin AGBProbe
+tar -C "$root" -cf "$tarball" AuctionatorGoblin ForeverAuctionatorLedger AGBProbe # rename-agb: keep
 scp -q "$tarball" "$host:ahl-deploy.tar"
 
 # the AddOns folder as a PowerShell single-quoted string: backslashes, ' doubled
@@ -46,10 +46,14 @@ $tmp = Join-Path $env:TEMP "ahl-deploy"
 if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
 New-Item -ItemType Directory $tmp | Out-Null
 tar -xf $tar -C $tmp
-foreach ($d in "AuctionatorGoblin", "AGBProbe") {
+# ForeverAuctionatorLedger is the stub that carries the old saves (AGB-709): /MIR leaves only its .toc and Bindings.xml, so the # rename-agb: keep
+# old full addon (Source, Media) never loads beside the new one.
+foreach ($d in "AuctionatorGoblin", "ForeverAuctionatorLedger", "AGBProbe") { # rename-agb: keep
   robocopy (Join-Path $tmp $d) (Join-Path $addons $d) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $d ($LASTEXITCODE)" }
 }
+# The probe folder from before the rename to AGB (AGB-709) goes too.
+$oldp = Join-Path $addons "FALProbe"; if (Test-Path $oldp) { Remove-Item -Recurse -Force $oldp } # rename-agb: keep
 # The probe folder from before the rename (AGB-571) goes: with AGBProbe next to it both would load.
 $old = Join-Path $addons "AHLedgerProbe"; if (Test-Path $old) { Remove-Item -Recurse -Force $old } # AGB-571
 Remove-Item -Recurse -Force $tmp

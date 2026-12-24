@@ -34,10 +34,15 @@ local function dirOf(dir)
   return dir
 end
 
+-- The save before the rename to AGB (AGB-709): a snapshot fetched from a PC still on the old add-on.
+local OLD_FILE = "ForeverAuctionatorLedger.lua" -- rename-agb: keep
+
 -- Whether the folder holds a ledger save.
 function R.available(dir)
-  local f = io.open(dirOf(dir) .. "AuctionatorGoblin.lua", "rb")
-  if f then f:close() return true end
+  for _, name in ipairs({ "AuctionatorGoblin.lua", OLD_FILE }) do
+    local f = io.open(dirOf(dir) .. name, "rb")
+    if f then f:close() return true end
+  end
   return false
 end
 
@@ -110,7 +115,7 @@ function R.load(dir)
   dir = dirOf(dir)
   if not R.available(dir) then return false, "no AuctionatorGoblin.lua in " .. (dir ~= "" and dir or "the current folder") end
   for _, name in ipairs(R.FILES) do
-    local src = readFile(dir .. name)
+    local src = readFile(dir .. name) or (name == "AuctionatorGoblin.lua" and readFile(dir .. OLD_FILE)) or nil
     if not src then
       if R.REQUIRED[name] then return false, "missing " .. name end
     else
@@ -119,6 +124,11 @@ function R.load(dir)
       local ok, e = pcall(timed, "run " .. name, fn)
       if not ok then return false, name .. " failed to run: " .. tostring(e) end
     end
+  end
+  -- A save under the old names moves to the new ones, as Core/Rename.lua does at the first login.
+  if AGB_DB == nil and AHLEDGER_DB ~= nil then -- rename-agb: keep
+    AGB_DB, AGB_META, AGB_BAK = AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK -- rename-agb: keep
+    AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil -- rename-agb: keep
   end
   if not ledgerDB() then return false, "AuctionatorGoblin.lua holds no ledger save" end
   return true

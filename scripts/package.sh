@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build dist/AuctionatorGoblin-vX.Y.Z-forever.zip from git HEAD.
+# Build dist/AuctionatorGoblin-vX.Y.Z-forever.zip from git HEAD: the addon folder and the old-saves stub folder.
 # Usage: scripts/package.sh [--version X.Y.Z] [--skip-tests] [--allow-dirty]
 set -euo pipefail
 
 ADDON=AuctionatorGoblin
+STUB=ForeverAuctionatorLedger # rename-agb: keep (the old-saves stub folder, Core/Rename.lua)
 VERSION=""; SKIP_TESTS=0; ALLOW_DIRTY=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -48,11 +49,13 @@ fi
 STAGE=$(mktemp -d)
 CHECK=$(mktemp -d)
 trap 'rm -rf "$STAGE" "$CHECK"' EXIT
-mkdir -p "$STAGE/$ADDON"
+mkdir -p "$STAGE/$ADDON" "$STAGE/$STUB"
 # Only the addon folder from HEAD; dotfiles, backups and docs/images are dropped.
 git archive --format=tar "HEAD:$ADDON" | tar -x -C "$STAGE/$ADDON" \
   --exclude='.*' --exclude='*.bak' --exclude='*.orig' --exclude='*~' \
   --exclude='*.md' --exclude='*.png' --exclude='*.jpg' --exclude='*.psd'
+# The stub folder (.toc and Bindings.xml) carries the old saves and key bindings over (AGB-709).
+git archive --format=tar "HEAD:$STUB" | tar -x -C "$STAGE/$STUB"
 # Top-level LICENSE, third-party notices and README, if committed.
 for f in LICENSE THIRD_PARTY_NOTICES README.md; do
   if git cat-file -e "HEAD:$f" 2>/dev/null; then git show "HEAD:$f" > "$STAGE/$ADDON/$f"; fi
@@ -62,24 +65,25 @@ mkdir -p dist
 OUT="$PWD/dist/$ADDON-v$VERSION-forever.zip"
 rm -f "$OUT"
 if command -v zip >/dev/null 2>&1; then
-  (cd "$STAGE" && zip -qr -X "$OUT" "$ADDON")
+  (cd "$STAGE" && zip -qr -X "$OUT" "$ADDON" "$STUB")
 else
-  python3 -I - "$STAGE" "$ADDON" "$OUT" <<'PY'
+  python3 -I - "$STAGE" "$ADDON" "$STUB" "$OUT" <<'PY'
 import os, sys, zipfile
-stage, addon, out = sys.argv[1:4]
+stage, out = sys.argv[1], sys.argv[-1]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for root, dirs, files in os.walk(os.path.join(stage, addon)):
-        dirs.sort()
-        for f in sorted(files):
-            p = os.path.join(root, f)
-            z.write(p, os.path.relpath(p, stage))
+    for folder in sys.argv[2:-1]:
+        for root, dirs, files in os.walk(os.path.join(stage, folder)):
+            dirs.sort()
+            for f in sorted(files):
+                p = os.path.join(root, f)
+                z.write(p, os.path.relpath(p, stage))
 PY
 fi
 
-# Verify: single top-level folder, every toc entry present, Lua syntax.
+# Verify: the two top-level folders, every toc entry present, Lua syntax.
 unzip -q "$OUT" -d "$CHECK"
 tops=$(unzip -Z1 "$OUT" | cut -d/ -f1 | sort -u)
-[ "$tops" = "$ADDON" ] || { echo "error: zip top level is not just $ADDON/: $tops" >&2; exit 1; }
+[ "$tops" = "$(printf '%s\n%s' "$ADDON" "$STUB" | sort)" ] || { echo "error: zip top level is not just $ADDON/ and $STUB/: $tops" >&2; exit 1; }
 fail=0
 while IFS= read -r line; do
   line=${line%$'\r'}
@@ -87,6 +91,9 @@ while IFS= read -r line; do
   rel=${line//\\//}
   if [ ! -f "$CHECK/$ADDON/$rel" ]; then echo "error: toc lists missing file: $rel" >&2; fail=1; fi
 done < "$CHECK/$ADDON/$ADDON.toc"
+# the stub's .toc lists no code files and its Bindings.xml is there
+[ -f "$CHECK/$STUB/$STUB.toc" ] && [ -f "$CHECK/$STUB/Bindings.xml" ] || { echo "error: $STUB/ lacks its .toc or Bindings.xml" >&2; fail=1; }
+! grep -qi '\.\(lua\|xml\)[[:space:]]*$' "$CHECK/$STUB/$STUB.toc" || { echo "error: $STUB .toc lists code files" >&2; fail=1; }
 while IFS= read -r -d '' lf; do
   luac5.1 -p "$lf" || { echo "error: syntax error in ${lf#$CHECK/}" >&2; fail=1; }
 done < <(find "$CHECK" -name '*.lua' -print0)

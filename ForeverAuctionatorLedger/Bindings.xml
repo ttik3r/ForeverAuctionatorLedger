@@ -1,0 +1,13 @@
+<Bindings>
+  <!-- The commands of Forever Auctionator Ledger (FAL), hidden from the key binding screen: the client keeps the keys
+       bound to them, the keys still work, and Auctionator Goblin's Core/Rename.lua moves each key to its AGB command at
+       login. They live in this stub folder, not in AuctionatorGoblin/Bindings.xml, so a player who unzips over the old
+       folder replaces the old Bindings.xml and no command is declared twice. Gone with the stub folder one release later. -->
+  <Binding name="FAL_TOGGLE" hidden="true" category="ADDONS">AGB_ToggleWindow()</Binding>
+  <Binding name="FAL_SNIPE_SCAN" hidden="true" category="ADDONS">AGB_SnipeScan()</Binding>
+  <Binding name="FAL_SNIPE_BUY" hidden="true" category="ADDONS">AGB_SnipeBuy()</Binding>
+  <Binding name="FAL_MASS_BUY" hidden="true" category="ADDONS">AGB_MassBuy()</Binding>
+  <Binding name="CLICK FALDEButton:LeftButton" hidden="true" category="ADDONS"></Binding>
+  <Binding name="FAL_HELPER_DISENCHANTING" hidden="true" category="ADDONS">AGB_ToggleHelper("disenchanting")</Binding>
+  <Binding name="FAL_HELPER_SERVICES" hidden="true" category="ADDONS">AGB_ToggleHelper("services")</Binding>
+</Bindings>

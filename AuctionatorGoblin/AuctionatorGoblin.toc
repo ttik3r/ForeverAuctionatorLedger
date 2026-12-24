@@ -11,7 +11,7 @@
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
-## OptionalDeps: Journalator, ForeverProfiteer, Polestar, SkillUpForever, Baganator, BetterBags, AuctionMaster
+## OptionalDeps: ForeverAuctionatorLedger, Journalator, ForeverProfiteer, Polestar, SkillUpForever, Baganator, BetterBags, AuctionMaster
 ## SavedVariables: AGB_DB, AGB_META, AGB_BAK
 ## IconTexture: Interface\AddOns\AuctionatorGoblin\Media\Goblinomics
 ## X-License: MIT
@@ -19,6 +19,7 @@
 ## X-Curse-Project-ID: 1862614
 
 Source/Core/Init.lua
+Source/Core/Rename.lua
 Source/Core/Locale.lua
 Source/Locales/esES.lua
 Source/Locales/ruRU.lua

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Auctionator Goblin (old saves)
+## Notes: Only carries your saved data and key bindings from Forever Auctionator Ledger over to Auctionator Goblin. It goes in a later release; delete this folder then.
+## Author: ttik3r
+## Group: Auctionator
+## Category: Auctions
+## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
+## X-License: MIT
+## X-Website: https://github.com/ttik3r/AuctionatorGoblin
