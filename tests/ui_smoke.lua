@@ -9346,23 +9346,23 @@ do
     -- around the block: the game's sell price line goes Off and On
     local ex = TE.Extras()
     check(ex.lastTrades and ex.hint and ex.groupHeads and ex.sellPrice and ex.verdictAt, "the editor lacks a switch around the block")
-    -- AGB-682: the preview has topic headers ("Ledger Market", "Ledger Values") On (the default), the one "Ledger" header Off
+    -- AGB-682: the preview has topic headers ("AGB Market", "AGB Values") On (the default), the one "AGB" header Off
     local function headers()
       local out = {}
       for _, l in ipairs(TE.Tooltip()._lines or {}) do
         local t = plain(l.text)
-        if t:find("^Ledger") then out[#out + 1] = t end
+        if t:find("^AGB") then out[#out + 1] = t end
       end
       return table.concat(out, ",")
     end
-    check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "the preview lacks a topic header: " .. headers())
+    check(cfg().groupHeads == true and headers():find("AGB ", 1, true), "the preview lacks a topic header: " .. headers())
     local headsOff = rowButton("groupHeads", "off")
     check(listTo(headsOff), "the Category headers row is not in the list")
     if visible(headsOff) then
       click(headsOff, "Category headers Off"); tickSeconds(0.2)
       check(cfg().groupHeads == false and headers() == "AGB", "Category headers Off did not leave the one AGB header: " .. headers())
       click(rowButton("groupHeads", "always"), "Category headers On"); tickSeconds(0.2)
-      check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "Category headers On did not bring them back: " .. headers())
+      check(cfg().groupHeads == true and headers():find("AGB ", 1, true), "Category headers On did not bring them back: " .. headers())
     end
     local sellOff = rowButton("sellPrice", "off")
     check(listTo(sellOff), "the game's sell price row is not in the list")
