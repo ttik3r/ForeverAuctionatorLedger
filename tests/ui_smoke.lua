@@ -7287,6 +7287,29 @@ do
     check(pv.result.small == tiny and #pv.result.actions == #before - tiny, "the default leaves out the actions under 1g")
     for _, a in ipairs(pv.result.actions) do check(a.net >= A.Plan.DEFAULT_MIN_PROFIT, "an action under the default stayed: " .. tostring(a.itemName)) end
   end
+  -- FAL-687: an Invest under Plan.BANKROLL scales the trade cost, the minimum cost and the default Min profit: the Min
+  -- profit box, the summary note and the (?) say so, and 100g brings the full limits back
+  do
+    local P, investKept = A.Plan, db.settings.planInvest
+    type_(pv.box, "50g")
+    local lim = P.Limits(500000)
+    check(db.settings.planInvest == 500000 and pv.result.limits.trade == lim.trade and lim.trade < P.TRADE_COST,
+      "plan: a 50g Invest should plan with the scaled limits")
+    check(plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(lim.minProfit)),
+      "plan: the empty Min profit box should show the default for 50g, " .. U.PlainMoney(lim.minProfit) .. ", got " .. plain(pv.minBox.edit.placeholder:GetText()))
+    local want = A.L["Scaled to %s: trade cost %s, min cost %s, default Min profit %s"]:format(U.CoinsShort(500000), U.CoinsShort(lim.trade),
+      U.CoinsShort(lim.minCost), U.CoinsShort(lim.minProfit))
+    check(#pv.result.steps > 0 and plain(pv.noteFull or ""):find(plain(want), 1, true) ~= nil,
+      "plan: the summary note should name the scaled limits: " .. plain(pv.noteFull or ""))
+    local tip = plain(helpTipOf({ helpButton = pv.help }))
+    check(tip:find("Small amounts", 1, true) and tip:find("costing under " .. plain(U.CoinsShort(lim.minCost)), 1, true),
+      "plan: the (?) should name the scaled minimum cost and the small-amount rule: " .. tip)
+    type_(pv.box, "100g")
+    check(pv.result.limits.trade == P.TRADE_COST and plain(pv.minBox.edit.placeholder:GetText()) == plain(U.PlainMoney(P.DEFAULT_MIN_PROFIT))
+      and not plain(pv.noteFull or ""):find("Scaled to", 1, true), "plan: 100g should plan with the full limits and no scaled note")
+    type_(pv.box, investKept and U.PlainMoney(investKept) or "")
+    check(db.settings.planInvest == investKept, "plan: the Invest amount should be back")
+  end
   -- FAL-364: Sniper Deals fund the plan without a scan, the Profit column is the expected net the
   -- summary and Return use, a bigger amount funds more steps and the banner names what is left out
   do
@@ -7330,7 +7353,7 @@ do
       return n
     end
     type_(pv.minBox, "")
-    type_(pv.box, "7g")
+    type_(pv.box, "100g") -- the full limits (FAL-687): the pick's net sits 50s and more under its profit
     refresh()
     local one
     for _, a in ipairs(pv.result.actions) do if a.source == "picks" then one = a end end
@@ -7372,19 +7395,24 @@ do
       dp:SetMode("plan"); tickSeconds(0.3)
     end
     count = 8
+    type_(pv.box, "7g")
     refresh()
     local at7 = steps(pv.result)
     check(at7 == 5 and pv.banner:IsShown(), "plan: 7g should fund 5 of the 8 picks, got " .. at7)
     check(plain(pv.bannerFull):find("unused: 3 over what is left", 1, true), "plan: the banner should count the 3 over what is left: " .. plain(pv.bannerFull))
     type_(pv.box, "12g")
     check(steps(pv.result) == 8 and steps(pv.result) > at7, "plan: a bigger amount should fund more steps, got " .. steps(pv.result))
-    -- under the default Min profit a pick is counted; Min profit 0 lets it in
+    -- a Min profit over a pick's net leaves it out and counts it; Min profit 0 lets it in (the default for 12g is 12s,
+    -- Plan.Limits, FAL-687)
     count = 9
     refresh()
-    local function has9() for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then return true end end end
-    check(not has9() and pv.result.small == 1, "plan: a pick netting under 1g should be left out and counted under Min profit")
     type_(pv.minBox, "0")
-    check(has9() and pv.result.small == 0, "plan: Min profit 0 should let the sub-1g pick in")
+    local net9
+    for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then net9 = a.net end end
+    check(net9 and pv.result.small == 0, "plan: Min profit 0 should let the ninth pick in")
+    type_(pv.minBox, U.PlainMoney(math.floor(net9 or 0) + 1))
+    local function has9() for _, a in ipairs(pv.result.actions) do if a.itemID == 9109 then return true end end end
+    check(net9 and not has9() and pv.result.small == 1, "plan: a pick netting under the Min profit should be left out and counted under it")
     SP.Compute, DMq.Quality = computeKept, qualityKept
     db.settings.planInvest, db.settings.planMinProfit = investKept, minKept
     for k, v in pairs(modKept) do M.Set(k, v) end
