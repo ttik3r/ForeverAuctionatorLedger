@@ -46,10 +46,14 @@ out"), so an empty list says why it is empty.
   `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
   (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
   market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
-  sign of a level that is not a lone listing.
+  sign of a level that is not a lone listing. That holds from `HELD_VOLUME = 25` units listed a day: on a thinner item
+  the low that stayed is most likely the same listing, unbought, and stays a dip. A dip is new only when the day before
+  it was scanned: with days without a price between `prev` and the newest low (`gap > 0`), the price may have fallen on
+  one of them and held since, so the dip is not known to be new (FAL-670). Daily scans lose nothing; the first scan
+  after days away picks no dip.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
-  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low resells like one you hold,
-  under today's lowest: resale must undercut that low, not reach the safe price.
+  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low, or at a low after a gap,
+  resells like one you hold, under today's lowest: resale must undercut that low, not reach the safe price.
 - **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
 
 ## Selling
@@ -69,8 +73,8 @@ out"), so an empty list says why it is empty.
   about N days of sales.", `BUY_DAYS_WARN = 3`) when the rounded figure is above 3: units you buy beyond what the
   market takes in a few days sit in your bags or on your postings. It is a warning only: the quantity is never changed
   and the buy is never blocked. No known `D` means no warning.
-- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
-  not a dip, so it is no buy.
+- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual and `FLOOD_MIN = 5` or more over it. A dip in a wave
+  of new listings is the new price, not a dip, so it is no buy; on a thin item a few more listings are no wave.
 - **Units sold** of `n` you list within `t` days, listed `L` competing:
 
   `Sold(n) = n × (1 − e^(−D t / (n + QUEUE_SHARE × L)))`, `QUEUE_SHARE = 0.05`
@@ -97,8 +101,9 @@ An unsold unit is worth nothing at the horizon (the conservative reading) and co
 
 A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
 (scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
-`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`), and a
-profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason an item was left out.
+`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`; and the
+day before it scanned, `gap = 0`, counted as `unscanned`), and a profit `afterCut(safe) − today's price` of at least the
+minimum. The page counts each reason an item was left out.
 
 A pick is a lead for a live Sniper scan, not a confirmed buy: Auctionator's one low per day does not say how many units
 sit at it, nor whether it is still listed.
@@ -220,6 +225,14 @@ recency-weighted median already follows; the rule catches the days in between, w
 On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
 picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
 
+**Held on thin items** (FAL-684, `HELD_VOLUME` = 25): `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each
+Sniper pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. Held lows let
+back in on items listed under 25 a day made money in about 90%. Sniper: 476 picks made 296g, 78% made money, before;
+519 made 384g, 79%, after. 1 and 5 scanned days ahead: 232g to 289g, 272g to 299g. The older half barely changed (109g
+to 115g; few held lows in its days), the newer half 187g to 269g (made money 82% to 84%); in a replay with FAL-670 and
+FAL-683 in, more on each of the 8 days it fired. The Plan made 84g to 88g. Dropping the rule for every item instead
+also lets back in held lows of items listed 25+ a day, and those made money in only 57-60%.
+
 **Market value step** (FAL-645, `Market.ComputeValue`'s `VALUE_STEP`): 38 days of lows to 14 Dec, each day an item had
 6+ priced days in its 14 and 2+ in the next 3, the realised price the next 3 days' median low. The rule as shipped
 moved the value by more than 10% on 251 item-days (187 keys, 140 down, 111 up); its median log error fell from 0.803
@@ -235,6 +248,25 @@ days before them, not the whole window, fired 6× as often and was worse (0.462 
 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
+
+**Min listed a day** (FAL-678, `SniperPicks.DEFAULT_MIN_VOLUME` 5 to 3): `scripts/calls_backtest.lua --sweep` on 16
+replayed days, each pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. At 3:
+older half 250 picks, 78% made money, 148g (109g at 5, 74%), return on gold paid 9% (7%); newer half 277, 81%, 258g
+(187g, 82%), 19% (17%). At 10 both halves made less. The 52 picks it adds (with FAL-670's unscanned rule) made money in
+84%, 105g at a 29% return, mostly thin recipes, patterns and gear; one recipe made 61g of it, and without the three best
+the rest still made 23g. The 11 it pushes past the 50 a day made 0.14g. At 1 and 5 scanned days ahead the same: 247g
+against 176g and 283g against 230g, made money 71% and 82% against 70% and 80%. 4 was no better than 5 at 1 day ahead.
+With FAL-670 it made more on 12 of 13 replayed days (the 13th: 3g less), 369g against 264g, and the same at 200 picks
+a day (370g against 264g).
+
+**Flood minimum** (FAL-683, `DealMath.FLOOD_MIN` = 5): with `FLOOD` alone an item usually listed 4 a day was flooded at
+7. `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each Sniper pick resold at the floor of the next 3
+scanned days (FAL's resale price at most) after the cut: 476 picks made 296g, 78% made money, before; 491 made 327g,
+79%, after; more on both halves (109g to 122g, 187g to 205g, return 7% to 8% and 17% to 18%). At 1 and 5 scanned days
+ahead the same. With the Sniper's min listed a day at 3 (FAL-678) the thin items it lets in gain most: older half 148g
+to 210g, newer 258g to 356g. The picks it adds are thin gear and recipes; on items listed 10 to 24 a day they made
+nothing. 3 was no better than without it; 10 made more with a resale promised further over what it made. The Plan
+was unchanged.
 
 **Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1

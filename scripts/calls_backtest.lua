@@ -357,6 +357,7 @@ end
 -- 60 s, so a variant never reads another's. The constants come back after each run.
 local SWEEP_SPEC = {
   { "DealMath", "RISK_Z", { 0.35, 1.05 } }, { "DealMath", "MAX_SIGMA", { 0.35, 0.7 } }, { "DealMath", "FLOOD", { 1.25, 2, 3 } },
+  { "DealMath", "FLOOD_MIN", { 3, 10 } },
   { "DealMath", "FRESH", { 0.75, 0.95 } }, { "DealMath", "HALF_LIFE", { 1.5, 6 } }, { "DealMath", "MIN_DAYS", { 2, 5 }, "SniperPicks" },
   { "opts", "minVolume", { 3, 10 } }, { "opts", "pct", { 0.6, 0.8 } }, { "opts", "minProfit", { 5000, 20000 } },
 }
@@ -757,7 +758,7 @@ local FIX = {
     ["listed a day"] = { "Ledger/SniperPicks.lua candidate() (P.DEFAULT_MIN_VOLUME), Ledger/DealMath.lua QualityOf() volume", fmt("the only liquidity rule is units listed a day (%d or more)", A.SniperPicks.MinVolume(A.DB.Get().settings or {})) },
     ["days of data"] = { "Ledger/DealMath.lua QualityOf(): DM.MIN_DAYS, RISK_Z", fmt("trusts a usual price from %d days and discounts it by the volatility of those days alone", DM.MIN_DAYS) },
     ["volatility"] = { "Ledger/DealMath.lua QualityOf(): sigma, RISK_Z (safe = price x exp(-RISK_Z x sigma)), DM.MAX_SIGMA", fmt("the safe resale price is the usual price less %s sigma; items under %s sigma are picks", DM.RISK_Z, DM.MAX_SIGMA) },
-    ["listed now / usual"] = { "Ledger/DealMath.lua QualityOf(): flooded, DM.FLOOD", fmt("a dip counts as a flood only at %s times the usual listed units", DM.FLOOD) },
+    ["listed now / usual"] = { "Ledger/DealMath.lua QualityOf(): flooded, DM.FLOOD, DM.FLOOD_MIN", fmt("a dip counts as a flood only at %s times the usual listed units and %d more", DM.FLOOD, DM.FLOOD_MIN) },
     ["safe / usual"] = { "Ledger/DealMath.lua QualityOf(): safe", "the resale price the profit rests on" },
     ["profit a unit"] = { "Ledger/SniperPicks.lua candidate(): minProfit, score", "ranks by profit a unit on the safe price" },
     ["price a unit"] = { "Ledger/SniperPicks.lua candidate()", "no rule looks at the price band" },
@@ -840,8 +841,8 @@ if SWEEP then
   say("  makes more on both halves at no lower return (2 points) and no lower made $ (3 points)")
   say("  RISK_Z also moves the resale price the score caps at: a lower one plans a higher price, so it scores higher by itself")
   local s = A.DB.Get().settings or {}
-  say(fmt("  as shipped: RISK_Z %s, MAX_SIGMA %s, FLOOD %s, FRESH %s, HALF_LIFE %s, MIN_DAYS %s; the saves' Sniper settings: minVolume %s, pct %s, minProfit %s",
-    DM.RISK_Z, DM.MAX_SIGMA, DM.FLOOD, DM.FRESH, DM.HALF_LIFE, DM.MIN_DAYS, A.SniperPicks.MinVolume(s), A.Sniper.DefaultPct(), A.SniperPicks.MinProfit(s)))
+  say(fmt("  as shipped: RISK_Z %s, MAX_SIGMA %s, FLOOD %s, FLOOD_MIN %s, FRESH %s, HALF_LIFE %s, MIN_DAYS %s; the saves' Sniper settings: minVolume %s, pct %s, minProfit %s",
+    DM.RISK_Z, DM.MAX_SIGMA, DM.FLOOD, DM.FLOOD_MIN, DM.FRESH, DM.HALF_LIFE, DM.MIN_DAYS, A.SniperPicks.MinVolume(s), A.Sniper.DefaultPct(), A.SniperPicks.MinProfit(s)))
   local mid = replay[math.ceil(#replay / 2)]
   local function sum(list)
     local st, paid = stats(list), 0
