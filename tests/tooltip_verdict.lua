@@ -95,6 +95,16 @@ return function(A, eq, fresh, NOW)
   vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
   eq(#vr == 1 and vr[1].right:find("margin", 1, true) ~= nil, true, "a held AH alone fills the right column")
   cfg.verdictAt, cfg.lines.verdict = "header", "off"
+  -- FAL-682: a block of the hint alone keeps the one Ledger header, topic headers on or off
+  for _, on in ipairs({ true, false }) do
+    cfg.groupHeads = on
+    local only = {}
+    T.AddBlock({ AddLine = function(_, l) only[#only + 1] = l end, AddDoubleLine = function(_, l, r) only[#only + 1] = l .. "|" .. r end },
+      S, nil, cfg, false, NOW)
+    eq(#only == 3 and only[2] == T.HeadText(nil) .. "|" and only[3]:find("Hold Shift", 1, true) == 1, true,
+      "the hint alone under Ledger (groupHeads " .. tostring(on) .. "): " .. table.concat(only, " / "))
+  end
+  cfg.groupHeads = true
 
   -- ## Vendor price wrapper: the client's sellPrice only (FAL-345)
   local H = A.History
