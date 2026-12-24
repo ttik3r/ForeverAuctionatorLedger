@@ -7,7 +7,8 @@
 -- "(FAL) Vendor" (FAL-480).
 -- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
 -- materials cost on the AH, with the materials to buy and the most to pay for each. Shift-click puts that
--- recipe's materials on the Auctionator list "(FAL) Craft Vendor". settings.vendorView picks the section.
+-- recipe's materials on the Auctionator list "(FAL) Craft Vendor". A third, Vendor to AH (FAL-702): recorded merchant
+-- items that resell on the AH at a profit (UI/MerchantResaleList.lua). settings.vendorView picks the section.
 local A = FAL
 local L = A.L
 local UI = A.UI
@@ -16,9 +17,9 @@ local U, Q = A.Util, A.Query
 
 -- parent: the page frame; anchor: the frame the list sits under; bottom: the frame whose top edge the list ends at (the
 -- page's footer).
--- Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
--- section up), Refresh() -> help spec, bar line, Export() -> csv, Specs() and ListName() (what the page's Create
--- shopping list button puts) }.
+-- Returns { list, craftList, merchantList (UI.CreateMerchantResaleList's), frame, rows (the under-vendor rows),
+-- craftRows, Craft() (is the Craft section up), Section() ("deals", "craft" or "merchant"), Refresh() -> help spec,
+-- bar line, Export() -> csv, Specs() and ListName() (what the page's Create shopping list button puts) }.
 local EMPTY = L["No vendor deals yet.\nScan the AH so Auctionator has prices."]
 -- The extra lines of an empty list: the filters that may be hiding its rows (none when they are off): Min profit (the
 -- page's own box or the minimum deal profit, the higher one: VendorDeals.Floor) and the page's Max price.
@@ -38,8 +39,15 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   box:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", 0, 0)
   box:Hide()
-  local function craftOn() return UI.Settings().vendorView == "craft" and A.Modules.On("crafts") end -- the section is the Crafts module's recipes
+  -- The section up: settings.vendorView, Craft for vendor only with the Crafts module on (its recipes).
+  local function section()
+    local v = UI.Settings().vendorView
+    if v == "craft" and A.Modules.On("crafts") then return "craft" end
+    return v == "merchant" and "merchant" or "deals"
+  end
+  local function craftOn() return section() == "craft" end
   function obj:Craft() return craftOn() end
+  function obj:Section() return section() end
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function ageText(r)
     if r.age == nil then return S.Color("-", "dim") end
@@ -111,13 +119,23 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     emptyText = CRAFT_EMPTY })
   obj.craftList = clist
 
+  -- Vendor to AH: the page's Min profit (a unit) and Max price (the merchant's price of a unit) filter it too.
+  local mres = UI.CreateMerchantResaleList(box, { floor = VD.Floor, maxPrice = VD.MaxPrice, hint = minHint })
+  mres.onMessage = function(spec)
+    obj.footerStats = mres.footerStats
+    if obj.onMessage then obj.onMessage(spec) end
+  end
+  obj.merchantList = mres
+
   -- The section chips on top, the Min profit and Max price boxes right of them, or on a second row under them when the
   -- one row is wider than the box (as the Sniper bar's row 2: 840 px at the largest text in Spanish); the lists fill the
   -- rest of the box.
   local chips = {}
   local function layout()
     local craftShown = chips.craft:IsShown()
-    local chipsW = chips.deals:GetWidth() + (craftShown and 6 + chips.craft:GetWidth() or 0)
+    chips.merchant:ClearAllPoints()
+    chips.merchant:SetPoint("LEFT", craftShown and chips.craft or chips.deals, "RIGHT", 6, 0)
+    local chipsW = chips.deals:GetWidth() + (craftShown and 6 + chips.craft:GetWidth() or 0) + 6 + chips.merchant:GetWidth()
     local filtersW = chips.minLabel:GetUnboundedStringWidth() + 8 + chips.minBox:GetWidth() + 12
       + chips.maxLabel:GetUnboundedStringWidth() + 8 + chips.maxBox:GetWidth()
     local width = box:GetWidth() or 0
@@ -128,10 +146,10 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
       chips.minLabel:SetPoint("LEFT", box, "TOPLEFT", 8, -(chipH + 4 + math.floor(boxH / 2))) -- the text off the window's border
       h = chipH + 4 + boxH
     else
-      chips.minLabel:SetPoint("LEFT", craftShown and chips.craft or chips.deals, "RIGHT", 12, 0)
+      chips.minLabel:SetPoint("LEFT", chips.merchant, "RIGHT", 12, 0)
       h = math.max(chipH, boxH)
     end
-    for _, l in ipairs({ list, clist }) do
+    for _, l in ipairs({ list, clist, mres.list }) do
       l.frame:ClearAllPoints()
       l.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(h + 6))
       l.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
@@ -153,23 +171,27 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
     layout()
   end
   local function showSection()
-    local craft = craftOn()
-    chips.deals:SetSelected(not craft)
+    local which = section()
+    chips.deals:SetSelected(which == "deals")
     chips.craft:SetShown(A.Modules.On("crafts"))
-    chips.craft:SetSelected(craft)
-    list.frame:SetShown(not craft)
-    clist.frame:SetShown(craft)
+    chips.craft:SetSelected(which == "craft")
+    chips.merchant:SetSelected(which == "merchant")
+    list.frame:SetShown(which == "deals")
+    clist.frame:SetShown(which == "craft")
+    mres.frame:SetShown(which == "merchant")
     fillBoxes()
   end
   chips.deals = S.FitWidth(S.Button(box, L["Under the vendor price"], 150, "compact", function() obj:SetSection("deals") end), 150)
   chips.craft = S.FitWidth(S.Button(box, L["Craft for vendor"], 110, "compact", function() obj:SetSection("craft") end), 110)
+  chips.merchant = S.FitWidth(S.Button(box, L["Vendor to AH"], 100, "compact", function() obj:SetSection("merchant") end), 100)
   chips.deals:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.craft:SetPoint("LEFT", chips.deals, "RIGHT", 6, 0)
   -- Min profit and Max price (FAL-609, as the Sniper's Deals view): settings.vendorMinProfit and vendorMaxPrice
-  -- (VendorDeals.MinProfit, MaxPrice). Min profit is per item for an under-vendor row and per craft for a Craft for vendor
-  -- row; Max price is the AH price per item and the materials per craft. The list follows them as you type (VD.Compute
-  -- walks for the best rows that pass them). The minimum deal profit (Settings > Prices and deals) still applies when it
-  -- is higher than Min profit; empty or 0 = that minimum alone. Empty Max price = no limit.
+  -- (VendorDeals.MinProfit, MaxPrice). Min profit is per item for an under-vendor row, per craft for a Craft for vendor
+  -- row and per unit for a Vendor to AH row; Max price is the AH price per item, the materials per craft and the
+  -- merchant's price of a unit. The list follows them as you type (VD.Compute walks for the best rows that pass them).
+  -- The minimum deal profit (Settings > Prices and deals) still applies when it is higher than Min profit; empty or 0 =
+  -- that minimum alone. Empty Max price = no limit.
   local function saveFilter(key)
     return function(v)
       UI.Settings()[key] = v and v >= 1 and math.min(v, 1e12) or nil
@@ -191,7 +213,8 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   S.OnTextSize(fillBoxes) -- the chips and boxes refit their widths at a new text size
 
   function obj:SetSection(which)
-    UI.Settings().vendorView = which == "craft" and "craft" or nil
+    local v = UI.Settings()
+    v.vendorView = (which == "craft" or which == "merchant") and which or nil
     showSection()
     if self.onSection then self.onSection() end
   end
@@ -228,9 +251,14 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   end
 
   -- What the page's Create shopping list button puts, and where.
-  function obj:ListName() return craftOn() and VD.CRAFT_LIST_NAME or VD.LIST_NAME end
+  function obj:ListName()
+    local which = section()
+    return which == "craft" and VD.CRAFT_LIST_NAME or which == "merchant" and mres:ListName() or VD.LIST_NAME
+  end
   function obj:Specs()
-    if not craftOn() then return VD.Specs(self.rows) end
+    local which = section()
+    if which == "merchant" then return mres:Specs() end
+    if which == "deals" then return VD.Specs(self.rows) end
     local top = {}
     for i = 1, math.min(#self.craftRows, A.Crafting.MAX_LIST) do top[i] = self.craftRows[i] end
     return (VD.CraftSpecs(top, A.Crafting.Batch(UI.Settings()), function(id) return A.Market.NameOf(id) end))
@@ -248,6 +276,12 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
   function obj:Refresh()
     if craftOn() then return self:RefreshCraft() end
+    if section() == "merchant" then
+      local spec = mres:Refresh()
+      fillBoxes()
+      self.footerStats = mres.footerStats
+      return spec
+    end
     local rows, st = VD.Compute({ page = true })
     local s = UI.Settings()
     local min, own = VD.Floor(s)
@@ -352,6 +386,7 @@ function UI.CreateVendorDealsList(parent, anchor, bottom)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemData)
 
   function obj:Export()
+    if section() == "merchant" then return mres:Export() end
     if craftOn() then
       local out = {}
       for _, r in ipairs(self.craftRows) do

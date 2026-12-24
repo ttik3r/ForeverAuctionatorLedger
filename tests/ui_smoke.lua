@@ -6136,7 +6136,7 @@ do
       local where = skin .. " " .. section
       checkNoErrors("vendor large text " .. where)
       local list = section == "craft" and vd.craftList or vd.list
-      local frames = { vd.chips.deals, vd.chips.craft, vd.chips.minBox, vd.chips.maxBox, list.frame, dp.createButton }
+      local frames = { vd.chips.deals, vd.chips.craft, vd.chips.merchant, vd.chips.minBox, vd.chips.maxBox, list.frame, dp.createButton }
       local page, shown = rect(dp.frame), {}
       check((section == "craft" and #vd.craftRows or #vd.rows) >= 1, "vendor " .. where .. ": no rows to lay out")
       check(list.frame:IsShown() and not (section == "craft" and vd.list.frame:IsShown()) and not (section == "deals" and vd.craftList.frame:IsShown()), "vendor " .. where .. ": the wrong list shows")
@@ -6176,7 +6176,10 @@ do
     check(visible(minBox) and visible(maxBox) and visibleTexts():find("MIN PROFIT", 1, true) and visibleTexts():find("MAX PRICE", 1, true)
       and (minBox.edit.placeholder:GetText() or ""):find("empty = ", 1, true) and (maxBox.edit.placeholder:GetText() or ""):find("empty = no limit", 1, true),
       "Vendor: the Min profit and Max price boxes should show beside the section chips with their empty values as placeholders")
-    check(minBox:GetRight() < maxBox:GetLeft() and vd.chips.craft:GetRight() < minBox:GetLeft(), "Vendor: the chips, then Min profit, then Max price")
+    local mc = vd.chips.merchant
+    check(minBox:GetRight() < maxBox:GetLeft() and (mc:GetRight() < minBox:GetLeft() or minBox:GetTop() <= mc:GetBottom()),
+      "Vendor: the chips, then Min profit, then Max price (beside them or on the row under them): chips end at "
+      .. tostring(mc:GetRight()) .. ", Min profit at " .. tostring(minBox:GetLeft()) .. "/" .. tostring(minBox:GetTop()) .. ", page " .. tostring(vd.frame:GetWidth()))
     check(all > atBest and all > atCheapest, "Vendor: the dummy data should have rows under the best profit and over the cheapest price, got "
       .. all .. ", " .. atBest .. ", " .. atCheapest)
     typeIn(minBox, A.Util.PlainMoney(best))
@@ -8310,6 +8313,72 @@ do
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
   expectFooter("Vendor", vd.rows, "profit", nil, vd.list, vd.stats.under + vd.stats.use)
+  -- Vendor to AH (FAL-702): recorded merchant items whose AH net beats the merchant's unit price (the coins' rule)
+  do
+    local db, DMq, M = A.DB.Get(), A.DealMath, A.Market
+    local st = db.settings
+    local kept = { items = db.merchantItems, quality = DMq.Quality, nameOf = M.NameOf, min = st.vendorMinProfit }
+    db.merchantItems = {}
+    click(visibleButton("Vendor to AH"), "Vendor to AH section"); tickSeconds(0.2); checkNoErrors("vendor to AH (none recorded)")
+    local mr = vd.merchantList
+    check(vd:Section() == "merchant" and st.vendorView == "merchant" and mr.frame:IsShown() and not vd.list.frame:IsShown()
+      and not vd.craftList.frame:IsShown(), "Vendor to AH should replace the other lists")
+    check(#mr.rows == 0 and (mr.list.empty:GetText() or ""):find("Open merchants with the Vendor tool on", 1, true),
+      "no merchant recorded: the list says to open merchants with the Vendor tool on: " .. tostring(mr.list.empty:GetText()))
+    -- the AH takes each at 3g; 2g at one merchant, 1g each in packs of 5 (sold out at the last visit) at another, 5g at a
+    -- third; one for tokens and one under a standing another character has are left out
+    local steady = { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 2, volume = 20, listed = 0,
+      demand = 10 / DMq.MARKET_SHARE }
+    DMq.Quality = function(key, ...) local id = tonumber(key); if id and id >= 9701 and id <= 9705 then return steady end return kept.quality(key, ...) end
+    local names = { [9701] = "Made-up Vial", [9702] = "Made-up Thread", [9703] = "Made-up Anvil", [9704] = "Made-up Tabard", [9705] = "Made-up Charm" }
+    M.NameOf = function(id, ...) return names[id] or kept.nameOf(id, ...) end
+    db.merchantItems = { [A.MerchantItems.Faction()] = {
+      [9701] = { [77701] = { n = "Made-up Trader", z = "Made-up Town", c = 20000, t = time() } },
+      [9702] = { [77702] = { n = "Made-up Weaver", z = "Made-up Vale", c = 50000, q = 5, lim = 0, t = time() } },
+      [9703] = { [77703] = { n = "Made-up Smith", z = "Made-up Town", c = 50000, t = time() } },
+      [9704] = { [77704] = { n = "Made-up Quartermaster", z = "Made-up Keep", cur = "Made-up Token", amt = 3, t = time() } },
+      [9705] = { [77705] = { n = "Made-up Envoy", z = "Made-up Keep", c = 10000, rep = { ["Someone-Else"] = true }, t = time() } },
+    } }
+    click(visibleButton("Vendor to AH"), "Vendor to AH (recorded)"); tickSeconds(0.2); checkNoErrors("vendor to AH rows")
+    local ids = {}
+    for i, r in ipairs(mr.rows) do ids[i] = r.itemID end
+    check(table.concat(ids, ",") == "9702,9701", "Vendor to AH: the two that resell, by profit a unit: " .. table.concat(ids, ","))
+    local thread, vial = mr.rows[1], mr.rows[2]
+    check(thread and thread.merchantText == "Made-up Weaver (Made-up Vale)" and thread.unitPrice == 10000 and thread.qty >= 1 and thread.qty <= 5,
+      "Vendor to AH: the pack: its merchant, 1g a unit, and one purchase at most (its stock refills)")
+    check(visibleTexts():find("SOLD BY", 1, true) and visibleTexts():find("TOTAL PROFIT", 1, true), "Vendor to AH: headers not drawn")
+    expectFooter("Vendor to AH", mr.rows, "total", nil, mr.list, 2)
+    local vrow = rowWhere(function(d) return d.itemID == 9701 end)
+    check(vrow, "no row frame for the 2g item")
+    hover(vrow, 0.2)
+    local function line(label)
+      for _, l in ipairs(GameTooltip._lines or {}) do if plain(l.text) == label then return plain(l.right) end end
+    end
+    check(line("Sold by") == "Made-up Trader (Made-up Town)" and line("Merchant price") == plain(A.Util.Coins(20000, true))
+      and (line("Profit per unit") or ""):find("%%") and line("Total profit") ~= nil,
+      "Vendor to AH: the row's tooltip has the coins' lines: " .. tipText())
+    GameTooltip:Hide()
+    PG.data.shoppingLists[A.ListNames.VENDOR_TO_AH] = nil
+    shiftClick(vrow, "Vendor to AH row"); tickSeconds(0.2); checkNoErrors("vendor to AH list")
+    local l = PG.data.shoppingLists[A.ListNames.VENDOR_TO_AH]
+    check(l and #l == 1 and l[1]:find("Made-up Vial", 1, true), "Shift-click should put the item on \"(FAL) Vendor to AH\"")
+    check(#vd:Specs() == 2 and vd:ListName() == A.ListNames.VENDOR_TO_AH, "the create button should list the Vendor to AH items")
+    check((dp:Export() or ""):find("Merchant price", 1, true) and dp:Export():find("Made-up Weaver", 1, true), "Vendor to AH export")
+    local help = helpTipOf(dp):gsub("%s+", " ")
+    check(help:find("Profit = AH price - AH cut - deposit - merchant price", 1, true), "the (?) gives the Vendor to AH formula: " .. help)
+    -- Min profit (a unit) hides the 2g item's 0.85g; at 1000g both go and the empty list names the floor
+    st.vendorMinProfit = 10000
+    click(visibleButton("Vendor to AH"), "Vendor to AH (Min profit 1g)"); tickSeconds(0.2)
+    check(#mr.rows == 1 and mr.rows[1].itemID == 9702, "Min profit 1g a unit: only the pack stays")
+    st.vendorMinProfit = 1000000000
+    click(visibleButton("Vendor to AH"), "Vendor to AH (Min profit 1000g)"); tickSeconds(0.2)
+    check(#mr.rows == 0 and (mr.list.empty:GetText() or ""):find("Current min profit", 1, true),
+      "every row under Min profit: the empty list names the floor: " .. tostring(mr.list.empty:GetText()))
+    st.vendorMinProfit = kept.min
+    db.merchantItems, DMq.Quality, M.NameOf = kept.items, kept.quality, kept.nameOf
+    click(visibleButton("Under the vendor price"), "back to vendor deals (from Vendor to AH)"); tickSeconds(0.2)
+    check(vd:Section() == "deals" and vd.list.frame:IsShown() and not mr.frame:IsShown(), "the deals list should come back after Vendor to AH")
+  end
   -- every deal under Min profit: both empty lists name the floor on a second line (FAL-399)
   do
     local st = A.DB.Get().settings
@@ -8468,7 +8537,7 @@ do
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
           dp.riskyButton, dp.minProfitBox, dp.maxPriceBox, dp.learnButton, dp.cooldownsButton, dp.minProfitButton, dp.deHelperButton, dp.planView.box, dp.planView.minBox, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.planView.help, dp.helpButton,
-          dp.cr.chips.crates, dp.cr.chips.writs, dp.vd.chips.deals, dp.vd.chips.craft }
+          dp.cr.chips.crates, dp.cr.chips.writs, dp.vd.chips.deals, dp.vd.chips.craft, dp.vd.chips.merchant }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
@@ -8490,7 +8559,7 @@ do
           local tops = {}
           for _, s in ipairs(shown) do
             if s.f ~= dp.itemBox and s.f ~= dp.addButton and s.f ~= dp.watchlistButton and s.f:GetParent() == dp.helpButton:GetParent()
-              or s.f == dp.vd.chips.deals or s.f == dp.vd.chips.craft or s.f == dp.cr.chips.crates or s.f == dp.cr.chips.writs then
+              or s.f == dp.vd.chips.deals or s.f == dp.vd.chips.craft or s.f == dp.vd.chips.merchant or s.f == dp.cr.chips.crates or s.f == dp.cr.chips.writs then
               local t, seen = s.r[4], false
               for _, v in ipairs(tops) do if math.abs(v - t) <= 3 then seen = true end end
               if not seen then tops[#tops + 1] = t end

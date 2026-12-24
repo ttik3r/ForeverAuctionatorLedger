@@ -86,23 +86,29 @@ local function hasLine(tt, text)
   return false
 end
 
--- The lines of a marked item under its tooltip; none for an item not worth buying.
-function MM.AddTip(tt, slot)
-  local a = on() and MM.At(slot)
-  if not a then return end
-  local heading = L["Worth buying to resell on the AH"]
-  if hasLine(tt, heading) then return end
+-- The resale lines of a MerchantItems.Advice or Resale entry, in the Tip style (tip: Skin.TipOn's), shared by the coins'
+-- tooltip and Goblinomics' Vendor to AH rows (FAL-702). recorded: the stock is the one seen at the last visit.
+function MM.TipLines(tip, a, recorded)
   local U = A.Util
-  local tip = A.UI.Skin.TipOn(tt)
-  tip:Heading(heading)
   tip:Money(L["Merchant price"], U.Round(a.unitPrice))
   tip:Money(L["AH net after the cut and deposit"], U.Round(a.sellNet))
   tip:Data(L["Profit per unit"], MM.ProfitText(a), "green")
   tip:Data(L["Worth buying"], MM.QtyText(a))
   tip:Money(L["Total profit"], U.Round(a.profit * a.qty), true)
   tip:Data(L["AH sales"], L["%s a day"]:format(MM.UnitsText(a.demand)))
-  if a.stock then tip:Data(L["In stock"], tostring(a.stock * a.stack)) end
+  if a.stock then tip:Data(recorded and L["Stock at the last visit"] or L["In stock"], tostring(a.stock * a.stack)) end
   tip:Foot(L["AH net: the lower of the safe price and today's lowest, less the AH cut and one deposit. Worth buying: what the AH sells in your Plan horizon, less what you hold and list."])
+end
+
+-- The lines of a marked item under its tooltip; none for an item not worth buying.
+function MM.AddTip(tt, slot)
+  local a = on() and MM.At(slot)
+  if not a then return end
+  local heading = L["Worth buying to resell on the AH"]
+  if hasLine(tt, heading) then return end
+  local tip = A.UI.Skin.TipOn(tt)
+  tip:Heading(heading)
+  MM.TipLines(tip, a)
   tt:Show()
 end
 

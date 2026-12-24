@@ -168,6 +168,7 @@ Source/UI/ResetDialog.lua
 Source/UI/ActivityPage.lua
 Source/UI/FarmingPage.lua
 Source/UI/DEDealsList.lua
+Source/UI/MerchantResaleList.lua
 Source/UI/VendorDealsList.lua
 Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua

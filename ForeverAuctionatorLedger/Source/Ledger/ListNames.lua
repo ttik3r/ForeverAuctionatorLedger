@@ -17,6 +17,7 @@ N.CRATES = "(FAL) Crates"
 N.WRITS = "(FAL) Writs"
 N.VENDOR = "(FAL) Vendor"
 N.CRAFT_VENDOR = "(FAL) Craft Vendor"
+N.VENDOR_TO_AH = "(FAL) Vendor to AH" -- Goblinomics > Vendor > Vendor to AH (FAL-702)
 N.LEVEL_UP = "(FAL) Level up"
 N.PANEL = "(FAL) AH panel" -- the AH panel's Recent and Undercut rows, shift-clicked
 -- The add-on name every Auctionator API call carries. Auctionator names its one temporary list for searches
@@ -39,7 +40,7 @@ N.RENAMES = {
 
 -- Is it the name of a list the Ledger fills on its own?
 function N.IsOurs(listName)
-  if listName == N.PANEL or listName == N.SEARCH then return true end
+  if listName == N.PANEL or listName == N.SEARCH or listName == N.VENDOR_TO_AH then return true end
   for _, r in ipairs(N.RENAMES) do
     if listName == r[2] then return true end
   end
