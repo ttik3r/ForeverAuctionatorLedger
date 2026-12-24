@@ -747,6 +747,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.notCheap, L["%d above %s%% of the market value"], string.format("%.0f", Sn.DefaultPct() * 100))
     add(st.flooded, L["%d cheap only because far more are listed than usual"])
     add(st.settled, L["%d already as cheap yesterday (the price fell and stayed)"])
+    add(st.unscanned, L["%d cheap today, but the day before was not scanned (the price may have fallen then and stayed)"])
     add(st.lowProfit, L["%d under %s profit per unit"], U.CoinsShort(Picks.MinProfit(s)))
     local hint = ""
     if st.lowProfit > 0 then hint = "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
@@ -1623,9 +1624,10 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  function page:RefreshPlan()
-    planView:Refresh()
-    planView:SetHelp({
+  -- the Plan's (?), naming the limits of the last plan's amount (P.Limits, FAL-687)
+  planView:SetHelp(function(res)
+    local lim = res and res.limits or P.Limits(nil)
+    return {
       title = L["Plan"],
       intro = L["Buys, crafts, cooldowns, crates, disenchants and vendor deals."],
       sections = {
@@ -1639,15 +1641,19 @@ function UI.CreateSniperPage(parent, ctx)
         { heading = L["Filters and settings"], rows = {
           { term = L["Invest"], text = L["the gold to plan (empty: all you hold)."] },
           { term = L["Time"], text = L["Quick: 2 days, up to 7 for slow sellers. Week: 7 days."] },
-          { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(P.MIN_COST)) },
+          { term = L["Left out"], text = L["under Min profit, under %s%% return or costing under %s."]:format(math.floor(P.MIN_RETURN * 100 + 0.5), U.CoinsShort(lim.minCost)) },
+          { term = L["Small amounts"], text = L["under %s the trade cost (%s), the minimum cost (%s) and the default Min profit (%s) shrink with the amount."]:format(
+            U.CoinsShort(P.BANKROLL), U.CoinsShort(P.TRADE_COST), U.CoinsShort(P.MIN_COST), U.CoinsShort(P.DEFAULT_MIN_PROFIT)) },
         } },
         { heading = L["Clicks"], rows = {
           { key = "click", text = L["show why a row is in the plan; click again to clear it"] },
         } },
       },
       foot = L["Suggestions only: you do every buy and craft."],
-    })
-  end
+    }
+  end)
+
+  function page:RefreshPlan() planView:Refresh() end
 
   local function mode() return UI.GoldMode(page) end
   -- a finished deal walk (DEDeals.Subscribe, name "de" or "vendor"): the list that shows it, and the Plan, which reads both

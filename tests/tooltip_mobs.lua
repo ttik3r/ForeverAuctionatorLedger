@@ -142,6 +142,8 @@ return function(A, eq, fresh, NOW)
     T.ProcessNode(t)
     eq(text(t):find("Ledger", 1, true) ~= nil and text(t):find("Per gather", 1, true) ~= nil and text(t):find("(3 gathers)", 1, true) ~= nil, true,
       "a node you gathered: the Ledger header and Per gather: " .. text(t))
+    eq(text(t):find(T.HeadText("mobs", "node"), 1, true) ~= nil and text(t):find("Ledger Mobs", 1, true) == nil, true,
+      "FAL-682: a node's header names Nodes, not Mobs: " .. text(t))
     eq(t.shown, 1, "the tooltip is shown again to fit the rows")
     local n = #t.lines
     T.ProcessNode(t)

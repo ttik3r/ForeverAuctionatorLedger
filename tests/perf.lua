@@ -524,7 +524,7 @@ return function(A, eq, fresh, NOW)
     for _, fn in ipairs(hooks) do fn() end
     P.Compute()
     eq(walks, 2, "picks: a second update inside P.TTL waits")
-    A.DB.Get().settings.sniperMinVolume = 3
+    A.DB.Get().settings.sniperMinVolume = 10
     P.Compute()
     eq(walks, 3, "picks: a settings change walks them at once")
     H.Keys, time, Auctionator = savedKeys, savedTime, savedAuc

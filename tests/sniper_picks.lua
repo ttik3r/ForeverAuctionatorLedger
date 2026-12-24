@@ -19,15 +19,16 @@ return function(A, eq, fresh, NOW)
     ["9"] = { 690, 0, 1000, 14, 20 },             -- 69%: cheap, but 950 - 690 = 260 profit
     ["11"] = { 650, 0, 1000, 14, 50 },            -- picked: profit 300, high volume
     ["12"] = { 600, 0, 1000, 14, 20, true },      -- as cheap as 1: but yesterday's low was already that low (held 2 days)
+    ["13"] = { 600, 0, 1000, 14, 20, false, 3 },  -- as cheap as 1: but the 3 days before today had no scan (FAL-670)
   }
   -- DealMath.Quality's fields the picks read: a steady price (sigma 0), so the safe price is the usual one
   local function qualityOf(key)
     local d = data[key]
     if not d then return { days = 0 } end
-    return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3], held = d[6] }
+    return { price = d[3], days = d[4], volume = d[5], sigma = 0, safe = d[3], held = d[6], gap = d[7] }
   end
   local held = { [11] = 3 }
-  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "g:12:200", "p:55", "n:Thing" }
+  local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "g:12:200", "p:55", "n:Thing" }
   local function run(extra, fn)
     local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300,
       qualityOf = qualityOf, currentOf = function(k) return data[k] and data[k][1] end,
@@ -48,7 +49,9 @@ return function(A, eq, fresh, NOW)
   eq(rows[1].itemID, 1, "picks: best profit first")
   eq(by[12], nil, "picks: a cheap price that held since yesterday is the new price, not a dip")
   eq(st.settled, 1, "picks: the held low has its own reason in the counts")
-  eq(st.seen, 11, "picks: only plain item keys are looked at")
+  eq(by[13], nil, "picks: a cheap price after days without a scan may have held since one of them: not a dip")
+  eq(st.unscanned, 1, "picks: the low after a gap in the scans has its own reason in the counts")
+  eq(st.seen, 12, "picks: only plain item keys are looked at")
   eq(st.noPrice, 1, "picks: no current price counted")
   eq(st.stale, 2, "picks: yesterday and unknown age count as not seen today")
   eq(st.noHistory, 1, "picks: thin price history counted")
@@ -62,6 +65,9 @@ return function(A, eq, fresh, NOW)
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
   eq(by[1] == nil, true, "picks: profit 350 fails a 351 minimum")
+  -- the default min listed a day (FAL-678: 3, backtested in docs/deal-math.md) takes a thin item listed 4 a day
+  _, by = run({ minVolume = P.MinVolume({}) })
+  eq(by[6] ~= nil and by[7] == nil, true, "picks: 4 listed a day passes the default min listed; unknown volume does not")
 
   -- ## Shown (FAL-531): the deals the Deals list, the Plan, the chime and the Ledger card may show. Low-trust deals are
   -- left out unless Show low-trust is on (settings.sniperShowRisky) and counted; each shown row carries its trust.
@@ -131,7 +137,7 @@ return function(A, eq, fresh, NOW)
   eq(P.Held(50, db, NOW), 11, "held: an ignored character is left out")
 
   -- ## Settings defaults and bounds
-  eq(P.MinVolume({}), 5, "settings: min volume default")
+  eq(P.MinVolume({}), 3, "settings: min volume default")
   eq(P.MinProfit({}), 10000, "settings: min profit default 1g")
   eq(P.ScanTop({ sniperScanTop = 0 }), 50, "settings: scan top below 1 falls back to the default")
   eq(P.MinProfit({ sniperMinProfit = 0 }), 0, "settings: Min profit 0 means any profit")
