@@ -9360,7 +9360,7 @@ do
     check(listTo(headsOff), "the Category headers row is not in the list")
     if visible(headsOff) then
       click(headsOff, "Category headers Off"); tickSeconds(0.2)
-      check(cfg().groupHeads == false and headers() == "Ledger", "Category headers Off did not leave the one Ledger header: " .. headers())
+      check(cfg().groupHeads == false and headers() == "AGB", "Category headers Off did not leave the one AGB header: " .. headers())
       click(rowButton("groupHeads", "always"), "Category headers On"); tickSeconds(0.2)
       check(cfg().groupHeads == true and headers():find("Ledger ", 1, true), "Category headers On did not bring them back: " .. headers())
     end

@@ -66,7 +66,7 @@ return function(A, eq, fresh, NOW)
   eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
   eq(added[1], " ", "a blank line above the block")
   eq(added[2]:find("AGB", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
-    "header is only Ledger and the verdict word")
+    "header is only AGB and the verdict word")
   eq(added[3]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
   eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), true, "line: shown without Shift (Always)")
@@ -95,14 +95,14 @@ return function(A, eq, fresh, NOW)
   vr = rowsOf("verdict", T.BuildLines(SH, nil, cfg, true, NOW))
   eq(#vr == 1 and vr[1].right:find("margin", 1, true) ~= nil, true, "a held AH alone fills the right column")
   cfg.verdictAt, cfg.lines.verdict = "header", "off"
-  -- AGB-682: a block of the hint alone keeps the one Ledger header, topic headers on or off
+  -- AGB-682: a block of the hint alone keeps the one AGB header, topic headers on or off
   for _, on in ipairs({ true, false }) do
     cfg.groupHeads = on
     local only = {}
     T.AddBlock({ AddLine = function(_, l) only[#only + 1] = l end, AddDoubleLine = function(_, l, r) only[#only + 1] = l .. "|" .. r end },
       S, nil, cfg, false, NOW)
     eq(#only == 3 and only[2] == T.HeadText(nil) .. "|" and only[3]:find("Hold Shift", 1, true) == 1, true,
-      "the hint alone under Ledger (groupHeads " .. tostring(on) .. "): " .. table.concat(only, " / "))
+      "the hint alone under AGB (groupHeads " .. tostring(on) .. "): " .. table.concat(only, " / "))
   end
   cfg.groupHeads = true
 

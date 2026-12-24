@@ -733,8 +733,8 @@ local function buildList()
     L["Two lines with the price and age of your last sale and your last purchase."], two)
   extras.hint = newRow("hint", L["Hold-key hint"], L["Show the \"Hold <key> for more\" hint"],
     L["A last line that names the key which shows the lines still hidden."], two)
-  extras.groupHeads = newRow("groupHeads", L["Category headers"], L["A header for each category: Ledger Market, Ledger Values and so on"],
-    L["Off puts every line under the one Ledger header."], two)
+  extras.groupHeads = newRow("groupHeads", L["Category headers"], L["A header for each category: AGB Market, AGB Values and so on"],
+    L["Off puts every line under the one AGB header."], two)
   extras.sellPrice = newRow("sellPrice", L["Game sell price line"], L["Game sell price line"],
     L["The game's own Sell Price line. Off takes it off every item tooltip, with the AGB lines off too."], two)
   extras.verdictAt = newDropdown("verdictAt", "verdict", L["Sell verdict goes"],

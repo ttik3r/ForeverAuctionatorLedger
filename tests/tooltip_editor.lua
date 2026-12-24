@@ -86,29 +86,29 @@ return function(A, eq, fresh, NOW)
   eq(joined:find("hint", 1, true), nil, "the hint row has no mark")
   eq(added[marks[1].line]:find("AGB", 1, true) ~= nil, true, "the first mark is the header line")
 
-  -- ## AGB-682: each topic under its own "Ledger <topic>" header, the rows indented; Off: the one Ledger header
+  -- ## AGB-682: each topic under its own "AGB <topic>" header, the rows indented; Off: the one AGB header
   eq(T.Defaults().groupHeads, true, "topic headers on by default")
   eq(T.Config({ tooltip = { groupHeads = "x" } }).groupHeads, true, "config repairs the switch")
   local function headsOf(lines)
     local out = {}
-    for _, l in ipairs(lines) do if l:find("Ledger", 1, true) then out[#out + 1] = T.Plain(l) end end
+    for _, l in ipairs(lines) do if l:find("AGB", 1, true) then out[#out + 1] = T.Plain(l) end end
     return table.concat(out, ",")
   end
   local function lineOf(key, ms)
     for _, m in ipairs(ms) do if m.key == key then return m.line end end
   end
-  eq(headsOf(added):find("^Ledger|") ~= nil and headsOf(added):find(",Ledger Market|", 1, true) ~= nil, true,
-    "the advice header reads Ledger and carries the verdict, Market has its own header: " .. headsOf(added))
+  eq(headsOf(added):find("^AGB|") ~= nil and headsOf(added):find(",AGB Market|", 1, true) ~= nil, true,
+    "the advice header reads AGB and carries the verdict, Market has its own header: " .. headsOf(added))
   local mkLine = lineOf("market", marks)
   eq(added[mkLine]:sub(1, #T.HEAD_INDENT), T.HEAD_INDENT, "a row is indented under its header")
   local gh = lineOf("groupHeads", marks)
-  eq(gh ~= nil and T.Plain(added[gh]):find("^Ledger Market|") ~= nil and gh < lineOf("rate", marks), true,
+  eq(gh ~= nil and T.Plain(added[gh]):find("^AGB Market|") ~= nil and gh < lineOf("rate", marks), true,
     "the Market header is marked groupHeads, above its rows")
   c2.groupHeads = false
   added, marks = {}, {}
   T.AddBlock(tt, S, Mk, c2, {}, NOW, false, marks)
-  eq(headsOf(added):find("^Ledger|") ~= nil and headsOf(added):find("Ledger Market", 1, true) == nil, true,
-    "Off: the one Ledger header: " .. headsOf(added))
+  eq(headsOf(added):find("^AGB|") ~= nil and headsOf(added):find("AGB Market", 1, true) == nil, true,
+    "Off: the one AGB header: " .. headsOf(added))
   eq(added[lineOf("market", marks)]:sub(1, #T.HEAD_INDENT) ~= T.HEAD_INDENT, true, "Off: the rows are not indented")
   eq(lineOf("groupHeads", marks), nil, "Off: no topic header to mark")
   c2.groupHeads = true
@@ -265,11 +265,11 @@ return function(A, eq, fresh, NOW)
   eq(drawn[soldMark.line]:find("|cff", 1, true), nil, "without its colour codes")
   eq(hintMark ~= nil, true, "the hint row is marked in the edit view")
   -- AGB-682: a topic whose rows are all dimmed (Trades: every line Off) has its header drawn grey too; the advice one
-  -- ("Ledger"), with the verdict shown, stays lit
+  -- ("AGB"), with the verdict shown, stays lit
   local tradesAt, adviceAt
   for i, l in ipairs(drawn) do
-    if l:find("^Ledger Trades|") then tradesAt = i end
-    if T.Plain(l):find("^Ledger|") then adviceAt = i end
+    if l:find("^AGB Trades|") then tradesAt = i end
+    if T.Plain(l):find("^AGB|") then adviceAt = i end
   end
   eq(tradesAt ~= nil and colours[tradesAt], 0.5, "the all-dimmed Trades header is grey")
   eq(adviceAt ~= nil and colours[adviceAt] == nil and drawn[adviceAt]:find("|cff", 1, true) ~= nil, true, "the advice header keeps its colour")
