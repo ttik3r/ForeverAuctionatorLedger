@@ -195,9 +195,10 @@ function UI.LastSearchButton(parent, take, size)
     local tip = UI.Skin.Tip(self, "ANCHOR_LEFT")
     if not tip then return end
     tip:Title(L["Last Auctionator search"])
+    tip:Gap()
     if id then
       local info = IP.Info(id)
-      tip:Line((info.color or "") .. (info.name or text) .. "|r")
+      tip:Data(L["Item"], UI.Skin.QualityColor(id, info.link) .. (info.name or text) .. "|r")
     else
       tip:Line(L["Search an item in Auctionator first."])
     end

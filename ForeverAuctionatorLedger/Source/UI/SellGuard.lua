@@ -132,18 +132,30 @@ local function showTip(o)
   if not tip then return end
   if r.kind == "paid" then
     tip:Title(L["Below what you paid"], "red")
-    tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. You paid %s each (%s), %s in all."]:format(
-      U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.paidUnit), A.Cost.SOURCE_LABEL[r.source] or "",
-      U.Money(r.paidTotal)), "white", true)
-    tip:Line(L["Post at %s or more each to cover what you paid."]:format(U.Money(r.breakEven)), "gold", true)
+    tip:Gap()
+    tip:Money(L["AH cut"], r.cut)
+    tip:Money(L["Deposit"], r.deposit)
+    tip:Money(L["Net"], r.net, true)
+    tip:Gap()
+    tip:Money(L["You paid each"], r.paidUnit)
+    tip:Money(L["You paid in all"], r.paidTotal)
+    if A.Cost.SOURCE_LABEL[r.source] then tip:Data(L["Source"], A.Cost.SOURCE_LABEL[r.source]) end
+    tip:Gap()
+    tip:Money(L["Break-even each"], r.breakEven)
+    tip:Foot(L["Post at the break-even price or more to cover what you paid"])
   else
     tip:Title(L["Below what a vendor pays"], "red")
-    tip:Line(L["Net of the AH cut (%s) and the deposit (%s), this posting pays %s. A vendor pays %s."]:format(
-      U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), "white", true)
-    tip:Line(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), "gold", true)
+    tip:Gap()
+    tip:Money(L["AH cut"], r.cut)
+    tip:Money(L["Deposit"], r.deposit)
+    tip:Money(L["Net"], r.net, true)
+    tip:Gap()
+    tip:Money(L["A vendor pays"], r.vendorTotal)
+    tip:Money(L["Break-even each"], r.breakEven)
+    tip:Foot(L["Post at the break-even price or more to beat the vendor"])
   end
-  tip:Line(L["Changing the item, price, quantity or duration locks Post again."], "white", true)
-  tip:Line(L["Keys, macros and Enter in Auctionator still post."], "dim", true)
+  tip:Foot(L["Changing the item, price, quantity or duration locks Post again."])
+  tip:Foot(L["Keys, macros and Enter in Auctionator still post."])
   tip:Hint("alt", L["post anyway"]):Show()
 end
 
@@ -181,8 +193,8 @@ local function place(o, f, res)
   local b = f.button
   o.res = res
   local scale, strata, level = b:GetEffectiveScale() / UIParent:GetEffectiveScale(), b:GetFrameStrata(), b:GetFrameLevel() + 10
-  local msg = res.kind == "paid" and L["Below what you paid: post at %s or more"]:format(U.Money(res.breakEven))
-    or L["Below what a vendor pays: post at %s or more"]:format(U.Money(res.breakEven))
+  local msg = res.kind == "paid" and L["Below what you paid: post at %s or more"]:format(U.Coins(res.breakEven, true))
+    or L["Below what a vendor pays: post at %s or more"]:format(U.Coins(res.breakEven, true))
   -- the 5 Hz refresh finds it all unchanged almost always: the anchors follow the button by themselves
   if o.placed and o.placed.b == b and o.placed.scale == scale and o.placed.strata == strata and o.placed.level == level
       and o.placed.msg == msg and o.placed.w == o.text:GetStringWidth() and o:IsShown() then

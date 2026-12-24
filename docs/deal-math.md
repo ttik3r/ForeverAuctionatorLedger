@@ -46,10 +46,14 @@ out"), so an empty list says why it is empty.
   `FRESH = 0.85` of the usual price means yesterday was normal and today fell; under it, the low has held for two scans
   (`held`), and a price that moved down and stayed is the new price, even while the usual price, which lags a falling
   market, still reads high. Auctionator keeps one low per day, not how many units sit at it, so a held low is the only
-  sign of a level that is not a lone listing.
+  sign of a level that is not a lone listing. That holds from `HELD_VOLUME = 25` units listed a day: on a thinner item
+  the low that stayed is most likely the same listing, unbought, and stays a dip. A dip is new only when the day before
+  it was scanned: with days without a price between `prev` and the newest low (`gap > 0`), the price may have fallen on
+  one of them and held since, so the dip is not known to be new (FAL-670). Daily scans lose nothing; the first scan
+  after days away picks no dip.
 - **Sell price** of what you hold or craft: `min(safe, today's lowest − UNDERCUT)`, `UNDERCUT = 1`. A unit bought at
-  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low resells like one you hold,
-  under today's lowest: resale must undercut that low, not reach the safe price.
+  today's dip resells at `safe` (the dip is the one you bought); a unit bought at a held low, or at a low after a gap,
+  resells like one you hold, under today's lowest: resale must undercut that low, not reach the safe price.
 - **After the cut**: `sell − floor(sell × cut)`, the AH's own rounding (5% at a faction AH).
 
 ## Selling
@@ -69,8 +73,8 @@ out"), so an empty list says why it is empty.
   about N days of sales.", `BUY_DAYS_WARN = 3`) when the rounded figure is above 3: units you buy beyond what the
   market takes in a few days sit in your bags or on your postings. It is a warning only: the quantity is never changed
   and the buy is never blocked. No known `D` means no warning.
-- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual. A dip in a wave of new listings is the new price,
-  not a dip, so it is no buy.
+- **Flood**: today's listed units over `FLOOD = 1.5 ×` the usual and `FLOOD_MIN = 5` or more over it. A dip in a wave
+  of new listings is the new price, not a dip, so it is no buy; on a thin item a few more listings are no wave.
 - **Units sold** of `n` you list within `t` days, listed `L` competing:
 
   `Sold(n) = n × (1 − e^(−D t / (n + QUEUE_SHARE × L)))`, `QUEUE_SHARE = 0.05`
@@ -97,8 +101,9 @@ An unsold unit is worth nothing at the horizon (the conservative reading) and co
 
 A screener: one item at a time, no portfolio. An item is picked when, in this order, it has a price, a fresh one
 (scanned today), enough days, a steady price (`σ < 0.5`), enough volume, today's price at or under the chosen share of
-`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`), and a
-profit `afterCut(safe) − today's price` of at least the minimum. The page counts each reason an item was left out.
+`price`, no flood, a fresh dip (not `held`: the low did not already sit there yesterday, counted as `settled`; and the
+day before it scanned, `gap = 0`, counted as `unscanned`), and a profit `afterCut(safe) − today's price` of at least the
+minimum. The page counts each reason an item was left out.
 
 A pick is a lead for a live Sniper scan, not a confirmed buy: Auctionator's one low per day does not say how many units
 sit at it, nor whether it is still listed.
@@ -148,10 +153,22 @@ The deep advisor: what to do with an amount of gold.
   (one unit at the price Auctionator saw, when the marginal rule says it pays; left out when ScanDiff saw it sold out
   since; not checked live: leads for a live Sniper scan, always low confidence, so a confidence floor hides them), crafts,
   disenchants and vendor deals.
+- **Merchant resale** (FAL-689): an item a merchant sells for gold (recorded when its window opens) whose sell price
+  after the cut beats its unit price `c / stack` (the purchase's price over the units it gives). Bought in whole
+  purchases while the next one's expected value is positive (the marginal rule, its units behind every other buy of the
+  item), at most the merchant's stock and `MERCHANT_MAX = 100` units. It pays the trade and `MIN_COST` like a buy.
+  Its confidence is the market's: the price paid is set. Items sold for another currency, and those under a standing
+  the character was not seen to have, are left out.
 - **Worth a click**: a purchase costs at least `MIN_COST = 50s` (a price that low is noise: a copper-dust listing shows a
   return of thousands of percent and earns nothing; counted in the banner as "costing under 50s"), then
   `ret ≥ MIN_RETURN = 10%` and `net ≥ Min profit` (the setting, default 1g, 0 = no floor), both after the trade. Below
   that is price noise or pennies.
+- **Small amounts** (FAL-687): under `BANKROLL = 100g` the trade cost, the minimum cost and the default Min profit
+  scale with the amount (Invest, else the gold on hand): each is multiplied by `amount / BANKROLL`, rounded, at least
+  1c (`Plan.Limits`). A trade costs a starting player's time in proportion to what he has, so 5s plans with a 3c trade,
+  a 3c minimum and a 5c Min profit, 50s with 25c, 25c and 50c, 5g with 2.5s, 2.5s and 5s. A Min profit the player
+  typed stays as typed. At or over 100g, and with no amount known, the limits are the constants and the plan is the
+  same as without scaling. The summary note and the (?) name the scaled limits.
 - **Rank**: actions that need no gold first, then by `net`, the expected gain of one trade after its cost, ties by
   `ret`. Not `net / gold / day`: that puts a near-zero price first whatever it earns, because a return per gold
   is a ratio, and a trade costs a click however small it is. The return stays a floor (`MIN_RETURN`).
@@ -170,6 +187,12 @@ The deep advisor: what to do with an amount of gold.
   `BIG_CHANCE = 90%` or more. The gap stands for the next listing: once the cheap listing is gone the market's price is
   where the others sit, so a price far under the market's safe price is a wide gap to the next listing. The detail panel
   says why it is over the cap. Two or more would be a bet on estimates, so the rest stay under the cap.
+- **Free up gold** (held stock): the Bags page's verdict decides, so the Plan never contradicts it. Sell to a vendor
+  when the verdict is vendor, or AH with the item on Results' stop list: the AH keeps losing deposits on it. Relist when
+  the verdict is AH and nothing of it came in within its selling window: the units `k` after yours on the AH are posted
+  while `chance_k × sellNet − (1 − chance_k) × deposit × reposts > vendor`, the rest are worth more vendored. A vendor
+  sale needs no gold and frees `vendor × units` now: the plan's amount grows by it before funding, so the gold funds the
+  later actions.
 
 ## Backtests
 
@@ -220,6 +243,14 @@ recency-weighted median already follows; the rule catches the days in between, w
 On the Dec 14 scan (offline, Sniper Recommended): 31 picks before, 15 after (28 items counted as held); Plan's buys from
 picks 23 before, 12 after. Half of the old picks had already sat at their low on the previous scan.
 
+**Held on thin items** (FAL-684, `HELD_VOLUME` = 25): `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each
+Sniper pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. Held lows let
+back in on items listed under 25 a day made money in about 90%. Sniper: 476 picks made 296g, 78% made money, before;
+519 made 384g, 79%, after. 1 and 5 scanned days ahead: 232g to 289g, 272g to 299g. The older half barely changed (109g
+to 115g; few held lows in its days), the newer half 187g to 269g (made money 82% to 84%); in a replay with FAL-670 and
+FAL-683 in, more on each of the 8 days it fired. The Plan made 84g to 88g. Dropping the rule for every item instead
+also lets back in held lows of items listed 25+ a day, and those made money in only 57-60%.
+
 **Market value step** (FAL-645, `Market.ComputeValue`'s `VALUE_STEP`): 38 days of lows to 14 Dec, each day an item had
 6+ priced days in its 14 and 2+ in the next 3, the realised price the next 3 days' median low. The rule as shipped
 moved the value by more than 10% on 251 item-days (187 keys, 140 down, 111 up); its median log error fell from 0.803
@@ -236,10 +267,38 @@ days before them, not the whole window, fired 6× as often and was worse (0.462 
 **Sniper Recommended**, 8 days: 767 picks with 43% losers and a realised profit of 0.20× the promised, before; 51 picks
 with 29% losers and 0.50×, after.
 
+**Min listed a day** (FAL-678, `SniperPicks.DEFAULT_MIN_VOLUME` 5 to 3): `scripts/calls_backtest.lua --sweep` on 16
+replayed days, each pick resold at the floor of the next 3 scanned days (FAL's resale price at most) after the cut. At 3:
+older half 250 picks, 78% made money, 148g (109g at 5, 74%), return on gold paid 9% (7%); newer half 277, 81%, 258g
+(187g, 82%), 19% (17%). At 10 both halves made less. The 52 picks it adds (with FAL-670's unscanned rule) made money in
+84%, 105g at a 29% return, mostly thin recipes, patterns and gear; one recipe made 61g of it, and without the three best
+the rest still made 23g. The 11 it pushes past the 50 a day made 0.14g. At 1 and 5 scanned days ahead the same: 247g
+against 176g and 283g against 230g, made money 71% and 82% against 70% and 80%. 4 was no better than 5 at 1 day ahead.
+With FAL-670 it made more on 12 of 13 replayed days (the 13th: 3g less), 369g against 264g, and the same at 200 picks
+a day (370g against 264g).
+
+**Flood minimum** (FAL-683, `DealMath.FLOOD_MIN` = 5): with `FLOOD` alone an item usually listed 4 a day was flooded at
+7. `scripts/calls_backtest.lua --no-relax` on 16 replayed days, each Sniper pick resold at the floor of the next 3
+scanned days (FAL's resale price at most) after the cut: 476 picks made 296g, 78% made money, before; 491 made 327g,
+79%, after; more on both halves (109g to 122g, 187g to 205g, return 7% to 8% and 17% to 18%). At 1 and 5 scanned days
+ahead the same. With the Sniper's min listed a day at 3 (FAL-678) the thin items it lets in gain most: older half 148g
+to 210g, newer 258g to 356g. The picks it adds are thin gear and recipes; on items listed 10 to 24 a day they made
+nothing. 3 was no better than without it; 10 made more with a resale promised further over what it made. The Plan
+was unchanged.
+
 **Plan**, standing 1, 3, 5 and 7 days back: 6, 11, 17 and 15 actions before, every day with pennies (under 1g), and up
 to 11 with guessed sell chances, resale over the safe price or more units than the market takes; 0, 0, 2 and 1
 after, none of those patterns. Over 8 days of next-days' lows the old plan realised far under its promise on several
 days, a loss on some; the new one funded 3 buys.
+
+**Plan bankroll** (FAL-687), `calls_backtest.lua --sweep --tools plan` over 16 replayed days, each plan judged on the next
+3 scanned days, the saves' Invest and Min profit set aside: with the full limits a 5s or 50s amount funded nothing on any
+day and 5g funded 5 actions in all. Linear scaling to 25g, 50g, 100g, 200g and 500g, and a square-root curve to 100g and
+500g, were compared at 5s, 50s, 5g and 50g. The square root keeps the minimum cost over a silver at 5s and funds nothing
+there; 25g and 50g leave 50g amounts unchanged. 100g linear has the best or near-best share of actions that made money
+at each amount, about 3 to 6 actions a day, and keeps every plan from 100g up identical. Before and after, at 5s: 0 and
+46 actions (91% made money, 78.6s made); 50s: 0 and 67 (91%, 5.31g); 5g: 5 (60%, 2.90g) and 97 (79%, 29.5g); 50g: 38
+(74%, 55.7g) and 72 (76%, 86.4g); 100g and 500g: the same output.
 
 **Plan ranking** (FAL-547), on a 25g amount from a real scan, offline: ranked by return per gold per day, the plan funded 21
 buys for 8.8g expected, 7 of them costing 10s or less (the first at 5 copper, a 24,975% return), each a search, a buy

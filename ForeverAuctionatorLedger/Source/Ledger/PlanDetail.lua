@@ -41,10 +41,12 @@ local function market(a, now, ah)
   return ok2 and v or nil
 end
 
--- Why a vendor, disenchant or crate action is as sure as it is, as one check line ({ status, points, text }).
+-- Why a vendor, merchant, disenchant or crate action is as sure as it is, as one check line ({ status, points, text }).
 local function reasonOf(a)
-  if a.kind == "vendor" then
+  if a.kind == "vendor" or a.way == "vendor" then
     return { status = "ok", points = 0, text = L["A vendor always pays its set price: nothing to sell on the AH."] }
+  elseif a.kind == "merchant" then
+    return { status = "ok", points = 0, text = L["The merchant sells it at a set price: the AH sale is the market's."] }
   elseif a.kind == "de" then
     if a.deSource == "measured" then
       return { status = "ok", points = 0, text = L["The materials are what your own disenchants gave."] }
@@ -125,10 +127,27 @@ function D.Build(a, opts)
     row(L["A vendor pays"], nil, gain)
     trade()
     m.what = L["Buy at %s, sell to a vendor at %s"]:format(coins(a.cost), coins(gain))
+  elseif kind == "merchant" then
+    local at = a.merchant and (a.zone and L["%s (%s)"]:format(a.merchant, a.zone) or a.merchant) or nil
+    row(L["Merchant price"], at, unit)
+    if qty > 1 then parts() end
+    row(L["Market value"], L["the lower of the safe price and today's lowest"], sellUnit)
+    cutRow(units)
+    deposit()
+    trade()
+    m.what = L["Buy %d from %s at %s, post at %s"]:format(qty, a.merchant or L["a merchant"], coins(unit), coins(sellUnit))
   elseif kind == "crates" then
     parts()
     row(L["The Favor is worth"], nil, gain)
     m.what = L["Fill %d crates, turn them in for Favor"]:format(qty)
+  elseif kind == "stock" and a.way == "vendor" then
+    row(L["A vendor pays"], nil, a.vendor)
+    m.what = L["Sell %d to a vendor for %s"]:format(qty, coins(a.frees))
+  elseif kind == "stock" then
+    row(L["Market value"], nil, a.price)
+    cutRow(units)
+    deposit()
+    m.what = L["Post %d at %s"]:format(qty, coins(a.price))
   end
 
   -- Confidence: the Sniper's trust (a scan listing's and a flip's come with the action) with each check's reason; a
@@ -140,8 +159,11 @@ function D.Build(a, opts)
   end
   if trust then
     checks = trust.checks
-  elseif kind == "craft" or kind == "cooldown" then
+  elseif kind == "craft" or kind == "cooldown" or a.way == "relist" then
     checks = market(a, now, opts.ah)
+  elseif kind == "merchant" then
+    checks = { reasonOf(a) }
+    for _, c in ipairs(market(a, now, opts.ah) or {}) do checks[#checks + 1] = c end
   else
     local r = reasonOf(a)
     checks = r and { r } or nil

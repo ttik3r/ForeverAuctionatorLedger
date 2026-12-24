@@ -75,7 +75,7 @@ return {
     walk(page.goldChart.frame)
     if P.expect(last, "the chart has a point for today") then
       local ctip = P.hover(last)
-      P.expect(ctip and ctip:find("Mailbox: " .. plain(P, A.Util.Coins(mail, true)), 1, true), "today's point lists the mailbox", ctip)
+      P.expect(ctip and ctip:find("Gold in the mailbox  " .. plain(P, A.Util.Coins(mail, true)), 1, true), "today's point lists the mailbox", ctip)
       P.unhover()
     end
     P.open("settings")

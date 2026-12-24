@@ -20,6 +20,7 @@ lua5.1 scripts/live_smoke.lua --top 60           # more rows of every section
 lua5.1 scripts/raid_backtest.lua         # the raid checklist (RAID.ITEMS, keep = N) against the prices since the unlock
 lua5.1 scripts/calls_backtest.lua        # score FAL's past calls on what the market did next, with the rule behind each miss pattern
 lua5.1 scripts/calls_backtest.lua --sweep --no-relax --tools sniper   # each deal-math constant nudged, scored on both halves
+lua5.1 scripts/calls_backtest.lua --sweep --no-relax --tools plan     # the Plan of 5s to 50g under each bankroll curve
 ```
 
 Saves come from `scripts/fetch-saves.sh`. The snapshot has each item's floor and True Value, not its listings or sales:

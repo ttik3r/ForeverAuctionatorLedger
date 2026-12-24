@@ -252,9 +252,9 @@ local function rgb(name, default)
 end
 
 -- The first line (SetText, the tooltip's header font) when the tooltip is empty, else a line in that colour.
--- colour: a TIP name, white when omitted.
+-- colour: a TIP name, gold when omitted.
 function Tip:Title(text, colour)
-  local r, g, b = rgb(colour, "white")
+  local r, g, b = rgb(colour, "gold")
   if self.gt:NumLines() == 0 then self.gt:SetText(text, r, g, b, 1, true) else self.gt:AddLine(text, r, g, b, true) end
   return self
 end
@@ -272,14 +272,36 @@ function Tip:Data(label, value, valueColour)
 end
 function Tip:Good(text, wrap) return self:Line(text, "green", wrap) end
 function Tip:Warn(text, wrap) return self:Line(text, "orange", wrap) end
--- "<Key> action": the key in gold, the action dim. Hints come last; one blank line goes in before the first.
+-- A blank line between two groups (the item and the rows under it, details and totals, figures and notes): none at
+-- the top or right after another gap.
+function Tip:Gap()
+  local n = self.gt:NumLines()
+  if n > 0 and n ~= self.gap then self.gt:AddLine(" "); self.gap = n + 1 end
+  return self
+end
+-- A section's name in blue, after a gap.
+function Tip:Heading(text) self:Gap(); return self:Line(text, "blue") end
+-- A sum of money beside its label, with coin icons. signed: "+" or "-" in front, green for a gain, red for a loss.
+function Tip:Money(label, copper, signed)
+  copper = copper or 0
+  if not signed then return self:Data(label, U.Coins(copper, true)) end
+  return self:Data(label, U.SignedMoney(copper), copper > 0 and "green" or copper < 0 and "red" or nil)
+end
+-- A dim side note after a gap, before the hints: a source, a caveat, what a figure leaves out.
+function Tip:Foot(text) self:Gap(); return self:Line(text, "dim", true) end
+-- "<Key> action": the key in gold, the action dim. Hints come last, after a gap.
 -- key: a S.KEY name ("click", "shift", "ctrl", "alt", "right", "drag") or the key's own text.
 function Tip:Hint(key, action, wrap)
-  if not self.hinted and self.gt:NumLines() > 0 then self.gt:AddLine(" ") end
+  if not self.hinted then self:Gap() end
   self.hinted = true
   return self:Line(TIP_KEY:format(S.KEY[key] or key) .. " " .. action, "dim", wrap ~= false)
 end
 function Tip:Show() self.gt:Show(); return self end
+-- A small square in a colour ({ r, g, b }, 0 to 1) before a tooltip label: the key to a chart's colours.
+function S.TipSwatch(c)
+  return ("|TInterface\\Buttons\\WHITE8X8:10:10:0:0:8:8:0:8:0:8:%d:%d:%d|t "):format(math.floor(c[1] * 255 + 0.5),
+    math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
 
 -- ## Help tips: the (?) of a tool, drawn from a spec instead of one wall of text.
 --   { title = "Plan",                          gold, the tooltip's header
@@ -422,7 +444,7 @@ function Tip:Help(spec)
       if gt:NumLines() == 0 then gt:SetText(l, r, g, b, 1, false) else gt:AddLine(l, r, g, b, false) end
     end
   end
-  local function gap() if gt:NumLines() > 0 then gt:AddLine(" ") end end
+  local function gap() self:Gap() end
   if spec.title then self:Title(spec.title, "gold") end
   for _, t in ipairs(spec.status or {}) do lines(t, "orange") end
   if spec.intro then lines(spec.intro, "white") end
@@ -2564,6 +2586,24 @@ function S.Icon(parent, size)
 end
 
 -- ## Empty state ----------------------------------------------------------------
+
+-- The line of a list with nothing worth doing (Plan, Sniper deals): one of a few light ones, the same all day; its own
+-- during Winter Veil. now: a time, the clock when nil.
+local QUIPS = {
+  L["Nothing to do right now. The goblins went for coffee, and so can you."],
+  L["The market is quiet. A fine time to go fishing."],
+  L["No deal is worth your gold right now. It stays in your pocket, where it is warm."],
+  L["Nothing pays right now. Even the auctioneer is napping."],
+  L["All quiet on the auction front. Go stretch your legs."],
+  L["Your gold is resting. So could you."],
+}
+function S.Quip(now)
+  now = now or time()
+  if S.WinterVeil(date("*t", now)) then
+    return L["Greatfather Winter has the auctioneers wrapping presents. Nothing worth buying until the feast is over."]
+  end
+  return QUIPS[math.floor(now / 86400) % #QUIPS + 1]
+end
 
 local EMPTY_GLYPH = "Interface\\Common\\UI-Searchbox-Icon"
 local EMPTY_GLYPH_SIZE, EMPTY_GAP, EMPTY_INSET = 28, 6, 12

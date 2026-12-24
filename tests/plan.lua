@@ -17,7 +17,7 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for k in pairs(P.KINDS) do kinds[#kinds + 1] = k end
   table.sort(kinds)
-  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,flips,vendor", "buy, flips, craft, cooldown, crates, disenchant and vendor are the plan kinds")
+  eq(table.concat(kinds, ","), "buy,cooldown,craft,crates,de,flips,merchant,stock,vendor", "buy, flips, craft, cooldown, crates, disenchant, vendor, merchant and held stock are the plan kinds")
   for k, d in pairs(P.KINDS) do eq(P.KIND_NAME[k] ~= nil and d.module ~= nil and d.tool ~= nil, true, k .. " has its CSV name, module and tool") end
 
   -- A market as DealMath.Market makes it: demand (units a day), listed, sell (what you hold or craft sells for, before the
@@ -500,6 +500,46 @@ return function(A, eq, fresh, NOW)
   local thin2 = P.Build({ now = NOW, cut = 0.05, gold = 100 * G, slots = 9, hours = 48, minProfit = 0, marketOf = function() return thinM2 end,
     buys = { { itemID = 238, unitPrice = 10 * G, qty = 1, units = 1, commodity = true, score = 30 } } })
   eq(#thin2.actions, 0, "14% profit on 10g is under the 10% floor once the trade is paid"); eq(thin2.dropped, 1, "and counted as under the return")
+
+  -- ## FAL-687: under P.BANKROLL the trade cost, the minimum cost and the default Min profit scale with the amount
+  do
+    local S = 5 * 100 -- a starting player's 5 silver
+    local base = P.Limits(nil)
+    eq(base.trade == P.TRADE_COST and base.minCost == P.MIN_COST and base.minProfit == P.DEFAULT_MIN_PROFIT, true,
+      "an unknown amount: the full limits")
+    local at = P.Limits(P.BANKROLL)
+    eq(at.trade == P.TRADE_COST and at.minCost == P.MIN_COST and at.minProfit == P.DEFAULT_MIN_PROFIT, true,
+      "at the bankroll threshold: the full limits")
+    local half, few = P.Limits(P.BANKROLL / 2), P.Limits(S)
+    eq(half.trade < P.TRADE_COST and half.minCost < P.MIN_COST and half.minProfit < P.DEFAULT_MIN_PROFIT, true, "under it they shrink")
+    eq(few.trade <= half.trade and few.minCost <= half.minCost and few.minProfit <= half.minProfit, true, "and keep shrinking with the amount")
+    eq(few.trade >= 1 and few.minCost >= 1 and few.minProfit >= 1, true, "a trade still costs at least a copper")
+    eq(P.MinProfit({}, S), few.minProfit, "the default Min profit of a 5s amount is the scaled one")
+    eq(P.MinProfit({}, P.BANKROLL), P.DEFAULT_MIN_PROFIT, "at the threshold it is the default")
+    eq(P.MinProfit({ planMinProfit = 2 * G }, S), 2 * G, "a Min profit the player set stays what he set")
+    -- made-up market: an item bought at 80c resells at 1s 50c on a deep market, a vendor pays 45c for one listed at 20c,
+    -- and a 1c dust listing resells at 1s 50c (a huge return on nothing)
+    local cheapM = market({ sell = 150 })
+    local function plan(gold)
+      return P.Build({ now = NOW, cut = 0.05, gold = gold, slots = 9, hours = 48, minProfit = P.MinProfit({}, gold),
+        marketOf = function() return cheapM end,
+        buys = { { itemID = 251, unitPrice = 80, qty = 1, units = 1, commodity = true, score = 30 },
+          { itemID = 252, unitPrice = 1, qty = 1, units = 1, commodity = true, score = 30 } },
+        vendor = { { key = "v253", itemID = 253, kind = "under", price = 20, vendor = 45, profit = 25 } } })
+    end
+    local small = plan(S)
+    local funded = {}
+    for _, a in ipairs(small.steps) do funded[a.itemID] = a end
+    eq(funded[251] ~= nil and funded[253] ~= nil, true, "5 silver funds the 80c buy and the 20c vendor deal")
+    eq(funded[252], nil, "the 1c dust listing stays out"); eq(small.cheap, 1, "counted as costing under the minimum")
+    eq(funded[251].trade, few.trade, "the buy pays the scaled trade cost"); near(funded[251].net, funded[251].profit - few.trade, "its net is after it")
+    eq(funded[253].net, 25 - few.trade, "the vendor deal nets its 25c less the trade")
+    eq(small.totals.gold <= S, true, "the plan spends within the 5 silver")
+    eq(small.limits.trade == few.trade and small.limits.minCost == few.minCost, true, "the result carries the limits it used")
+    local big = plan(P.BANKROLL)
+    eq(#big.steps, 0, "at the threshold the same deals are under the full limits: nothing funded, as before")
+    eq(big.cheap, 3, "all three cost under the full minimum")
+  end
 
   -- ## Fill: skip what does not fit, a cheaper later row still funds
   local f = P.Fill(P.Rank({ act("buy", 900, 500, 1, 1), act("buy", 450, 400, 1, 2), act("buy", 20, 100, 1, 3) }), { gold = 600 })
