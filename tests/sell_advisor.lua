@@ -78,6 +78,31 @@ return function(A, eq, fresh, NOW)
   eq(V.Compute(with({ vendor = false, junk = true })).best, "ah", "junk no vendor buys: the AH stays")
   eq(V.Compute(with({ vendor = 950, junk = true, margin = 0.25 })).ahHeld, nil, "vendor beats the AH anyway: nothing held")
   eq(V.Compute(with({ vendor = false, margin = 0.25 })).best, "ah", "no vendor: no margin to beat")
+  -- FAL-700: a sure sale (high confidence, chance and stack share at least V.SURE_CHANCE) needs no margin.
+  -- Silk Cloth: about 180c net on the AH against the vendor's 150, 20% over it, under the 25% margin
+  local silk = { chance = 0.998, confidence = "high", market = 190, cut = 0.05, deposit = 90, vendor = 150, margin = 0.25 }
+  local function silkWith(t) local o = {}; for k, x in pairs(silk) do o[k] = x end; for k, x in pairs(t) do o[k] = x end; return o end
+  r = V.Compute(silk)
+  eq(r.best, "ah", "a sure sale 20% over the vendor beats it under a 25% margin"); eq(r.sure, true, "marked sure")
+  eq(r.gate, 0, "a sure sale is held to no margin"); eq(r.ahHeld, nil, "nothing held")
+  r = V.Compute(silkWith({ stack = 216, stackChance = true, listed = 16000 }))
+  eq(r.best, "ah", "216 units into 16000 listed still sell: AH"); eq(r.stackShare > V.SURE_CHANCE, true, "share " .. r.stackShare)
+  eq(V.Compute(silkWith({ confidence = "medium" })).best, "vendor", "medium confidence keeps the margin")
+  eq(V.Compute(silkWith({ chance = 0.9 })).best, "vendor", "a 90% chance keeps the margin")
+  -- a stale record (no activity in SellChance.STALE_DAYS) that proved itself keeps its sure sale; an unproven one does not
+  eq(V.Compute(silkWith({ confidence = "stale", proven = true })).best, "ah", "stale but proven (431 sold): still sure")
+  eq(V.Compute(silkWith({ confidence = "stale" })).best, "vendor", "stale and unproven keeps the margin")
+  local SC = A.SellChance
+  eq(SC.Proven({ sold = SC.HIGH_SOLD, hours = SC.HIGH_HOURS }), true, "high-confidence evidence is proof")
+  eq(SC.Proven({ sold = SC.HIGH_SOLD - 1, hours = 500 }), false, "under HIGH_SOLD sold: not proven")
+  eq(SC.Proven({ sold = 400, hours = SC.HIGH_HOURS - 1 }), false, "under HIGH_HOURS posted: not proven")
+  eq(V.Compute(silkWith({ noData = true })).best, "vendor", "the no-data prior is never sure")
+  r = V.Compute(silkWith({ chance = 0.96, stack = 400, stackChance = true, listed = 0 }))
+  eq(r.stackShare < V.SURE_CHANCE and r.best, "vendor", "a stack the market won't take keeps the margin: share " .. r.stackShare)
+  eq(V.Compute(silkWith({ junk = true })).best, "vendor", "junk stays vendor when sure")
+  eq(V.Compute(silkWith({ vendor = 185 })).best, "vendor", "a sure sale still has to net more than the vendor")
+  r = V.Compute(silkWith({ market = 100, de = 170, canDE = true, deMargin = true }))
+  eq(r.deHeld and r.deHeld.why, "margin", "disenchant keeps its margin: the sure sale is the AH's")
   -- the wait mark needs the same margin, and never marks junk
   wv = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900, margin = 0.2 })
   eq(wv.gate, 0.2, "the wait mark reads the verdict's margin")
@@ -143,6 +168,19 @@ return function(A, eq, fresh, NOW)
   eq(r.best, "ah", "Earthroot: V 87, C 87, vendor 20: AH")
   r = V.Compute({ market = 87, current = 1, mad = 8, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true, relist = true })
   eq(r.best, "ah", "Earthroot dumped to 1c: still AH"); eq(r.options.ah.price, 79, "priced at V - MAD")
+  -- day high (FAL-701): one dump under a day that priced higher stays at V - MAD; a crash the whole day's scans show is
+  -- the price, so Peacebloom that every scan has at 16c is no longer priced at its old 60c
+  r = V.Compute({ market = 87, current = 1, mad = 8, dayHigh = 85, vendor = 20, deposit = 12, chance = 0.85, cut = 0.05, margin = 0.25, priceNow = true })
+  eq(r.options.ah.price, 79, "one dump at 1c, the day's high 85c: still V - MAD")
+  local crash = { market = 68, current = 16, mad = 8, dayHigh = 16, vendor = 5, deposit = 0, chance = 1, cut = 0.05, margin = 0.25, priceNow = true }
+  eq(V.Compute(crash).options.ah.price, 16, "the whole day at 16c: priced at 16c")
+  crash.dayHigh = 30
+  eq(V.Compute(crash).options.ah.price, 30, "today's 16c under a day that reached 30c: the day's high")
+  crash.dayHigh, crash.current = 16, 70
+  eq(V.Compute(crash).options.ah.price, 68, "a current price over the value: the value, whatever the day's high")
+  crash.current, crash.vendor = 16, 13
+  eq(V.Compute(crash).best .. "/" .. tostring(V.Compute(crash).ahHeld and V.Compute(crash).ahHeld.why), "vendor/margin",
+    "crashed to 16c against a 13c vendor: held by the margin, where the old 60c said AH")
 
   -- ## Relist (FAL-603): with a chance from real data, the deposit of every failed post until it sells
   local rl = { chance = 0.5, market = 1000, cut = 0.05, deposit = 100, relist = true }

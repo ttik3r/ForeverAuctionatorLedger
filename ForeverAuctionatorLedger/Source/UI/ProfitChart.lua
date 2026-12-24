@@ -76,7 +76,6 @@ function UI.CreateProfitChart(parent)
     local spec = chart.spec
     if spec.tooltip and GameTooltip then
       S.Tip(self, "ANCHOR_RIGHT")
-      GameTooltip:ClearLines()
       spec.tooltip(self.i, GameTooltip)
       GameTooltip:Show()
     end

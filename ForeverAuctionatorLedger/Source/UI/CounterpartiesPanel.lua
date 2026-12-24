@@ -65,10 +65,10 @@ function UI.BuildCounterparties(page, ctx, section, H)
     emptyText = L["No items in this range"], emptyHint = function() return UI.FilterHint({ range = true }) end, emptyAction = UI.ShowAllAction({ range = true }),
     onTooltip = function(r, t)
       t = S.TipOn(t)
-      t:Line(" ")
+      t:Gap()
       for i, d in ipairs(A.StatsMore.DURATIONS) do
         local x = r.byDuration[i]
-        t:Line(L["%s: %d sold, %d expired, %d cancelled, %d unresolved"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), "white")
+        t:Data(d.label, L["%d sold, %d expired, %d cancelled, %d unresolved"]:format(x.sold, x.expired, x.cancelled, x.lost))
       end
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)

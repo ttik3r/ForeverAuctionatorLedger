@@ -46,9 +46,10 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     onClick = UI.ActionRowClick(function(r) obj:Click(r) end),
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Line(" ")
-      tip:Line(L["Disenchant value at the %s: %s net"]:format(AH_LABEL[r.ah] or r.ah, U.Coins(r.de, true)), "gold")
-      tip:Line(L["Value = material price x sell chance in a day - deposit lost"], nil, true)
+      tip:Gap()
+      tip:Money(L["DE value at the %s"]:format(AH_LABEL[r.ah] or r.ah), r.de)
+      tip:Line(L["Value = material price x sell chance in a day - deposit lost"], "calc", true)
+      tip:Heading(L["Materials"])
       for _, m in ipairs(r.mats) do
         local name = M.NameOf(m.id)
         if not name then M.RequestName(m.id); name = L["Item %s"]:format(m.id) end
@@ -61,10 +62,12 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
         tip:Warn(L["%s material(s) without price data good enough to trust count as nothing"]:format(r.untrusted), true)
       end
       if r.deFaction and r.deBW then
-        tip:Line(L["Materials sold at the faction AH: %s; at Blackwater: %s"]:format(U.Coins(r.deFaction, true), U.Coins(r.deBW, true)), nil, true)
+        tip:Gap()
+        tip:Money(L["Materials at the faction AH"], r.deFaction)
+        tip:Money(L["Materials at Blackwater"], r.deBW)
       end
-      tip:Line(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
-        or L["Yield is an estimate from Classic's disenchanting table"], "dim", true)
+      tip:Foot(r.source == "measured" and L["Yield measured from your %d disenchants of this quality and level"]:format(r.n)
+        or L["Yield is an estimate from Classic's disenchanting table"])
       tip:Hint("right", L["Ledger Shopping List, Watchlist, keep or ignore"])
       tip:Hint("shift", UI.ShiftHint(L["put it on the Auctionator List \"%s\""]:format(DD.LIST_NAME)))
     end,

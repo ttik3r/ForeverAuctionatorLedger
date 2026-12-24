@@ -360,9 +360,12 @@ function UI.CreateLevelUpPage(parent, ctx)
     local tip = S.Tip(owner, anchor or "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(st.name or "")
-    tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from))
+    if st.estimate then tip:Warn(L["Estimate: its colours above your skill are guessed until you get there."], true) end
+    tip:Line(L["%s, skill %d to %d, %s at %d"]:format(craftsText(st.crafts), st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.from), "white", true)
+    tip:Gap()
     if st.chanceFrom then tip:Data(L["Skill-up chance"], chanceText(st)) end
     if st.train then tip:Line(LU.TrainText(st.train) .. ": " .. L["your cap stops you there until you do"], "red", true) end
+    if st.train then tip:Gap() end
     tip:Data(L["Cost"], coins(st.gross))
     if st.learnFirst then tip:Data(LEARN_TEXT[st.learn.how], st.learn.cost and coins(st.learn.cost) or "?") end
     if st.itemID then
@@ -370,10 +373,9 @@ function UI.CreateLevelUpPage(parent, ctx)
       if st.ahUnits then tip:Line(L["%d at the AH, %d to a vendor"]:format(st.ahUnits or 0, st.vendorUnits or 0), "dim") end
       tip:Data(L["Net"], netText(st.net))
     else
-      tip:Line(L["An enchant makes no item: no resale."], "dim", true)
+      tip:Foot(L["An enchant makes no item: no resale."])
     end
-    if st.kept then tip:Line(L["Kept: on the route you put on the list, crafted here even when another recipe got cheaper."], "gold", true) end
-    if st.estimate then tip:Line(L["Estimate: its colours above your skill are guessed until you get there."], "orange", true) end
+    if st.kept then tip:Foot(L["Kept: on the route you put on the list, crafted here even when another recipe got cheaper."]) end
     tip:Show()
   end
   local rungs = pool(function()
@@ -490,13 +492,14 @@ function UI.CreateLevelUpPage(parent, ctx)
       local tip = S.Tip(self, "ANCHOR_TOP")
       if not tip then return end
       tip:Title(LU.RANKS[self.skill] or tostring(self.skill))
-      tip:Line(LU.TrainText(self.skill) .. ": " .. L["your cap stops you there until you do"], nil, true)
+      tip:Line(LU.TrainText(self.skill) .. ": " .. L["your cap stops you there until you do"], "white", true)
       local r, near = A.Trainers.Find(self.en, self.skill)
+      tip:Gap()
       if r then
         tip:Data(near and L["Nearest trainer"] or L["A trainer"], trainerAt(r))
-        tip:Line(L["Click to set a waypoint there."], "dim", true)
+        tip:Hint("click", L["set a waypoint there"])
       else
-        tip:Line(L["No trainer known for this rank yet."], "dim", true)
+        tip:Foot(L["No trainer known for this rank yet."])
       end
       tip:Show()
     end)
@@ -554,11 +557,12 @@ function UI.CreateLevelUpPage(parent, ctx)
       local tip = lr and S.Tip(self, "ANCHOR_RIGHT")
       if not tip then return end
       tip:Title(lr.name or "")
-      tip:Line(L["Used from skill %d on this route."]:format(lr.at))
       tip:Line(whereOf(lr, true), nil, true)
-      if lr.classic then tip:Line(L["(Classic data: not checked in Forever)"], "dim", true) end
+      tip:Gap()
+      tip:Data(L["Used from skill"], tostring(lr.at))
       tip:Data(LEARN_TEXT[lr.how], lr.cost and coins(lr.cost) or "?")
-      if not lr.cost then tip:Line(L["The trainer's fee is not known: SkillUp Forever gives it."], "dim", true) end
+      if lr.classic then tip:Foot(L["(Classic data: not checked in Forever)"]) end
+      if not lr.cost then tip:Foot(L["The trainer's fee is not known: SkillUp Forever gives it."]) end
       tip:Show()
     end)
     r:SetScript("OnLeave", hideTip)
@@ -661,7 +665,8 @@ function UI.CreateLevelUpPage(parent, ctx)
   mo.onTooltip = function(d, gt)
     local tip, g, res = S.TipOn(gt), d.g, obj.res
     if not res then return end
-    tip:Line(L["The plan needs %d"]:format(g.want or 0))
+    tip:Gap()
+    tip:Data(L["Need"], tostring(g.want or 0))
     if (g.here or 0) > 0 then tip:Data(sn(res.char), tostring(g.here)) end
     for _, a in ipairs(g.away or {}) do
       tip:Data(L["%s, mail it to %s"]:format(sn(a.char), sn(res.char)), tostring(a.n))
@@ -670,8 +675,8 @@ function UI.CreateLevelUpPage(parent, ctx)
       local n = rb.items and rb.items[g.itemID]
       if n and n > 0 then tip:Data(L["Counted by %s's %s route"]:format(sn(rb.char), rb.prof), tostring(n), "orange") end
     end
-    tip:Data(L["AH %s each"]:format(d.each and coins(d.each) or "-"), g.need > 0 and L["buy %d"]:format(g.need) or L["all held"])
-    if g.need > 0 then tip:Data(L["Cost"], d.cost and coins(d.cost) or "-") end
+    tip:Data(L["AH %s each"]:format(d.each and coins(d.each) or "–"), g.need > 0 and L["buy %d"]:format(g.need) or L["all held"])
+    if g.need > 0 then tip:Data(L["Cost"], d.cost and coins(d.cost) or "–") end
   end
   local mats = UI.CreateList(area, {
     { key = "name", title = L["Material"], weight = 50, kind = "item", firstAsc = true },

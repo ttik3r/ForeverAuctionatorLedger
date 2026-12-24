@@ -89,7 +89,7 @@ return {
     if P.expect(col, "the Gold chart has a day to hover") then
       P.hover(col)
       local tip = P.tooltip() or ""
-      P.expect(tip:find("+" .. (#chars - 12) .. " more: ", 1, true), "the hover sums the characters past the 12 richest", tip)
+      P.expect(tip:find("+" .. (#chars - 12) .. " more  ", 1, true), "the hover sums the characters past the 12 richest", tip)
       P.unhover()
     end
     P.click(lp.chartButtons.profit)

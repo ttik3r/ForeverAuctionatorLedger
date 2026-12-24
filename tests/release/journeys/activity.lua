@@ -447,7 +447,7 @@ J[#J + 1] = {
     if not P.expect(after ~= nil, "the active session is still on screen") then return end
     P.eq(after.d.gold, before.d.gold + 20000, "the session counts the coins once, not both the slot and chat")
     P.eq(after.d.items, before.d.items + 5, "the session counts all five looted units")
-    tipHas(P, after.f, tostring(after.d.items) .. " items looted")
+    tipHas(P, after.f, "Items looted  " .. tostring(after.d.items))
     P.look("updated session with the new loot")
 
     P.step("reopen Sessions with both stacks in history")

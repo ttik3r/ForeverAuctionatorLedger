@@ -66,7 +66,7 @@ local function create()
   b:SetScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_LEFT")
     if not tip then return end
-    tip:Title("Forever Auctionator Ledger")
+    tip:Title(L["Forever Auctionator Ledger"])
     -- AH net (cash flow, as the Ledger page shows it) over the same ranges as the range chips
     if A.DB.ready then
       local db, now = A.DB.Get(), time()
@@ -74,13 +74,14 @@ local function create()
         local ok, T = pcall(A.Query.Totals, db, r[1], nil, now)
         local net = ok and T and T.net
         if net then
-          tip:Data(r[2], (net < 0 and "-" or "") .. A.Util.Coins(math.abs(net), true), net >= 0 and "green" or "red")
+          tip:Money(r[2], net, true)
         end
       end
       -- mail with items or gold about to expire, per character (Recorder/MailExpiry)
       local ME = A.MailExpiry
       if A.Modules.On("mailexpiry") then
         local ok, due = pcall(ME.Due, db, now, ME.Days(db.settings))
+        if ok and due and #due > 0 then tip:Gap() end
         for _, d in ipairs(ok and due or {}) do
           tip:Data(ME.Name(d.char) .. ": " .. ME.What(d), (d.count == 1 and L["expires in %s"] or L["first in %s"]):format(ME.Left(d.first)), "orange")
         end

@@ -173,6 +173,12 @@ return function(A, eq, fresh, NOW)
   eq(H.LastDay("100"), day, "last day: the newest of the entry's days")
   eq(H.LastDay("103"), day - 1, "last day: a quantity without a price is no priced day")
   eq(histCalls, 0, "last day: the db entry is read directly, no price history built")
+  -- and that day's high: the sell verdict's price today stays under it (FAL-701)
+  eq(select(2, H.LastDay("100")), 120, "last day's high off the entry"); eq(select(2, H.LastDay("104")), 12, "and off H.History")
+  eq(A.Market.LastHighAt("100"), 120, "faction AH: the high of Auctionator's newest day")
+  eq(A.Market.LastHighAt("100", "blackwater", { candlesBW = { ["100"] = { [5] = { h = 30, c = 25 }, [6] = { c = 20 } } } }), 20,
+    "Blackwater: the newest candle's, its close when it has no high")
+  eq(A.Market.LastHighAt("100", "blackwater", { candlesBW = {} }), nil, "Blackwater without candles: none")
   eq(H.LastDay("none"), nil, "last day: no entry")
   Auctionator = aucDB({ ["107"] = { h = { [s] = "SECRET", [y] = 5 }, l = { [s] = 5, [y] = 5 } } })
   issecretvalue = function(v) return v == "SECRET" end
