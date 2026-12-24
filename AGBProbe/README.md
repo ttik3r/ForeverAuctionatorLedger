@@ -1,6 +1,6 @@
 # AGBProbe
 
-One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real AH Ledger addon is built. Every result goes to the SavedVariables file; chat echo is off by default (`/agbprobe chat on`).
+One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real addon is built. Every result goes to the SavedVariables file; chat echo is off by default (`/agbprobe chat on`).
 
 ## Install
 

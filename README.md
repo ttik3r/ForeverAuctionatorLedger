@@ -13,6 +13,10 @@
 </p>
 
 <p align="center">
+  <sub>Formerly Forever Auctionator Ledger. Your records and settings carry over. <!-- rename-agb: keep --></sub>
+</p>
+
+<p align="center">
   <a href="https://www.curseforge.com/wow/addons/auctionator-goblin"><img alt="Get it on CurseForge" src="docs/assets/curseforge.svg" height="56"></a>
 </p>
 
@@ -40,7 +44,7 @@
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/media/ah-panel.png" width="418" alt="Auctionator's Selling tab with the ledger panel beside it: a post price hint, the chance to sell in 24 hours and recent sales">
+      <img src="docs/media/ah-panel.png" width="418" alt="Auctionator's Selling tab with the side panel beside it: a post price hint, the chance to sell in 24 hours and recent sales">
       <br><sub><b>At the auction house.</b> A side panel with today's net, a post price hint and your latest sales.</sub>
     </td>
     <td width="50%" align="center">
@@ -76,7 +80,7 @@
 
 **By hand:**
 
-1. **Install [Auctionator](https://github.com/Auctionator/Auctionator)** if you don't have it. The ledger plugs into
+1. **Install [Auctionator](https://github.com/Auctionator/Auctionator)** if you don't have it. Auctionator Goblin plugs into
    it and uses its prices.
 2. **Download** `AuctionatorGoblin-<version>-forever.zip` from
    [CurseForge](https://www.curseforge.com/wow/addons/auctionator-goblin/files) or the
@@ -91,16 +95,17 @@ Good to know:
 - Open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the mail.
 - `/agb` opens the window, as does the minimap button. At the auction house the side panel docks to the AH window.
 - `/agb help` (or the `?` beside the cog) answers the common questions and links to the setting it talks about.
-- **Updating:** the CurseForge app updates the ledger with your other addons. By hand: delete the old
+- **Updating:** the CurseForge app updates Auctionator Goblin with your other addons. By hand: delete the old
   `AuctionatorGoblin` folder while the game is closed, then unzip the new release the same way. Either way
   your data is kept: it lives in the SavedVariables, not in the addon folder.
+- **Coming from Forever Auctionator Ledger:** your records, settings and key bindings move over at the first login. Keep the small `ForeverAuctionatorLedger` folder from the zip: it only hands your saves over, and a later release removes it. <!-- rename-agb: keep -->
 
 ## Two modes
 
 The goblin logo in the title bar (or `/agb pro`) switches between them. Both read the same history, prices and
 watchlists, so you can switch any time.
 
-- **Keep it simple: Ledger** (the default). The accounting workspace: the Ledger page with today, this week and
+- **Keep it simple: Ledger mode** (the default). The accounting workspace: the Ledger page with today, this week and
   any range; Activity, every sale, purchase, expiry, cancel and other gold; Market, the price history of what you
   trade; Bags, what your bags are worth and where to sell each item; and Stats.
 - **Be a goblin: Goblinomics.** Adds the trading tools: Plan, what to do with an amount of gold; Sniper, deals from
@@ -128,13 +133,13 @@ Everything, by area: the [docs](https://ttik3r.github.io/AuctionatorGoblin/docs/
 
 ## Your data
 
-Everything stays in the game client: no server, no companion app, nothing sent anywhere. The ledger is saved in
+Everything stays in the game client: no server, no companion app, nothing sent anywhere. Your records are saved in
 `WTF/Account/<ACCOUNT>/SavedVariables/AuctionatorGoblin.lua` inside the game folder, written at logout or
 `/reload`. Copy that file to back up everything.
 
-- `AGB_DB` holds the ledger, `AGB_META` the record counts of the last save, and `AGB_BAK` up to two
+- `AGB_DB` holds your records, `AGB_META` the record counts of the last save, and `AGB_BAK` up to two
   backups.
-- If the game loads an empty ledger while the last save had records, the addon restores the previous-session
+- If the game loads empty records while the last save had records, the addon restores the previous-session
   backup and warns in chat.
 - `/agb export` and `/agb import string` move your records and settings between accounts as one text string.
 
@@ -169,7 +174,7 @@ Bug reports, ideas and code are welcome. Clone and branch from `next`, the defau
 there; `main` holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Writing an addon that reads the Ledger: the public API is [AGB.API.v1](docs/api.md). For your coding
+Writing an addon that reads Auctionator Goblin's data: the public API is [AGB.API.v1](docs/api.md). For your coding
 agent, install the `agb-api` skill. In Claude Code:
 `claude plugin marketplace add ttik3r/AuctionatorGoblin#main --sparse .claude-plugin skills`, then
 `claude plugin install agb-api@agb`. Other agents: [CONTRIBUTING.md](CONTRIBUTING.md#installing-agb-api).

@@ -1,5 +1,5 @@
 name: Bug report
-description: A Lua error, or something in the Ledger that does not work.
+description: A Lua error, or something in Auctionator Goblin that does not work.
 labels: [bug]
 body:
   - type: markdown
@@ -54,7 +54,7 @@ body:
   - type: dropdown
     id: alone
     attributes:
-      label: With only Auctionator and the Ledger enabled
+      label: With only Auctionator and Auctionator Goblin enabled
       description: Turn off every other addon in the AddOns list, `/reload`, and try again.
       options:
         - Didn't try

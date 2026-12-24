@@ -1,5 +1,5 @@
 name: Feature request
-description: Something the Ledger does not do yet that would help you at the auction house.
+description: Something Auctionator Goblin does not do yet that would help you at the auction house.
 labels: [enhancement]
 body:
   - type: markdown

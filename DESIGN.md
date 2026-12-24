@@ -1,6 +1,6 @@
 ---
 name: Auctionator Goblin
-description: A WoW addon ledger window with live-switchable skins (Stone, Classic, Terminal, EllesmereUI) inside a Blizzard frame.
+description: The Auctionator Goblin window for WoW: Forever, with live-switchable skins (Stone, Classic, Terminal, EllesmereUI) inside a Blizzard frame.
 colors:
   stone-bg: "#2a2d33"
   stone-panel: "#1b1d21"

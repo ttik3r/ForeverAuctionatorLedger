@@ -6,6 +6,7 @@
 # (bun tools/readme/brand.ts), and Auctionator linked for shopping (scripts/link-addons.sh).
 #
 # Usage: tools/readme/gallery.sh [slug ...]      (no slug: all of shots.json)
+#   P=cmd         the browser command (default playwright-cli -s=agb-gallery; P=playwright-cli is the nameless session)
 #   OUT=dir       where the JPGs go (default docs/curseforge/gallery)
 #   SKIP_CAPTURE=1  reuse the captures in tools/readme/.cache/gallery/ and only compose
 #   ONLY_CAPTURE=1  capture only
@@ -15,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 OUT=${OUT:-docs/curseforge/gallery}
-PORT=${PORT:-8751}; S=agb-gallery; P="playwright-cli -s=$S"
+PORT=${PORT:-8751}; P=${P:-"playwright-cli -s=agb-gallery"}   # P=playwright-cli: the nameless session
 CFG=tools/readme/gallery/playwright.json   # headless Chromium, forced sRGB: no display profile, no HDR/P3
 CAP=tools/readme/.cache/gallery
 SHOTS=tools/readme/gallery/shots.json
@@ -90,7 +91,7 @@ function GAL_rect(f)   -- left top width height, UI pixels
   return string.format("%d %d %d %d", px(f:GetLeft() * s), px(PG.SH - f:GetTop() * s), px(f:GetWidth() * s), px(f:GetHeight() * s))
 end
 -- geq alpha test (2x pixels, origin ox oy) covering the frame and its shown children: the AH panel, its side tabs
--- (padded for their tab frame art) and the Open Ledger button, so the stage around them goes transparent
+-- (padded for their tab frame art) and the Open AGB button, so the stage around them goes transparent
 function GAL_mask(f, ox, oy)
   local out = {}
   local function add(r, pad)
@@ -186,7 +187,7 @@ capture() {
     boot "?locale=ruRU"; click $LOGO; win lang-ru
     boot "?locale=zhCN"; win lang-zh
   fi
-  # In game, cut out of the screenshot: the panel, its tabs and Open Ledger, the world and other players masked away.
+  # In game, cut out of the screenshot: the panel, its tabs and Open AGB, the world and other players masked away.
   # The playground draws stand-in borders, buttons and fonts, so its panel does not look like the game.
   if want ah-panel; then cp tools/readme/gallery/ah-panel-ingame.png "$CAP/ah-panel.png"; fi
   if want shopping; then   # its own boot, last
@@ -194,9 +195,9 @@ capture() {
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
       # right-click > Add to shopping list on panel rows, then the ribbon right of the X
-      for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Major Healing Potion"; do tap "$it" 1 2; tap "Add to Ledger Shopping List"; done
+      for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Thorium Bar"; do tap "$it" 1 2; tap "Add to AGB Shopping List"; done
       at "AGB.UI.AHPanelFrame().shopTab"
-      # the panel, its tabs and Open Ledger, no Auctionator edges; the stage around them goes transparent (cutout kind)
+      # the panel, its tabs and Open AGB, no Auctionator edges; the stage around them goes transparent (cutout kind)
       raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AGB.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
     else
       echo "SKIP shopping: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2

@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PORT=${PORT:-8731}; S=agb-media; W=836
-P="playwright-cli -s=$S"
+P=${P:-"playwright-cli -s=$S"}   # P=playwright-cli: the nameless session
 TMP=$(mktemp -d); mkdir -p docs/media
 cleanup() { $P close >/dev/null 2>&1 || true; [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true; rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -48,7 +48,7 @@ for d in $(cat "$TMP/durations"); do printf "file 'f%s.png'\nduration %s\n" $i $
 echo "file 'f7.png'" >>"$TMP/list"
 ffmpeg -loglevel error -y -f concat -safe 0 -i "$TMP/list" -vf "fps=12,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" -loop 0 docs/media/hero.gif
 
-# ah-panel.png: the ledger panel docked to the Blizzard-like AH window with Auctionator's Selling tab and a
+# ah-panel.png: the side panel docked to the Blizzard-like AH window with Auctionator's Selling tab and a
 # bag item selected (post price hint). Needs the real Auctionator, linked into git-ignored playground/addons/.
 if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
   $P eval "location.href='/playground/?addons=Auctionator'" >/dev/null; sleep 8   # generated demo data, never ?data=real

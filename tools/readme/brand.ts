@@ -179,8 +179,10 @@ const server = Bun.serve({
 		return new Response(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:${current[4] ? "transparent" : "#14161a"}}img{display:block}</style><img src="art.svg" width="${current[2]}" height="${current[3]}">`, { headers: { "content-type": "text/html" } });
 	},
 });
+// P=playwright-cli runs the screenshots in the nameless session instead of agb-brand.
+const PW = (process.env.P ?? "playwright-cli -s=agb-brand").split(" ");
 const sh = async (args: string[]) => {
-	const p = Bun.spawn(["playwright-cli", "-s=agb-brand", ...args], { stdout: "pipe", stderr: "pipe" });
+	const p = Bun.spawn([...PW, ...args], { stdout: "pipe", stderr: "pipe" });
 	const code = await p.exited;
 	if (code) throw new Error(`playwright-cli ${args.join(" ")}: ${await new Response(p.stderr).text()}${await new Response(p.stdout).text()}`);
 };

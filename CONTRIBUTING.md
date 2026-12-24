@@ -86,7 +86,7 @@ request, and be ready to answer review on it. Name the AI model in the pull requ
 ran it in (Claude Code, Codex, Cursor and the like) is optional.
 Agents read [AGENTS.md](AGENTS.md) and [skills/agb-contributing/SKILL.md](skills/agb-contributing/SKILL.md),
 which hold these rules for them, and [skills/agb-triage/SKILL.md](skills/agb-triage/SKILL.md) for a bug report.
-[skills/agb-api/SKILL.md](skills/agb-api/SKILL.md) is for authors of other addons that read the Ledger through
+[skills/agb-api/SKILL.md](skills/agb-api/SKILL.md) is for authors of other addons that read Auctionator Goblin's data through
 [AGB.API.v1](docs/api.md). Never claim a check you did not run.
 
 ### Installing agb-api

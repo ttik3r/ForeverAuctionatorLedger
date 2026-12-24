@@ -1,9 +1,9 @@
 ---
 name: agb-triage
-description: Use when asked to look at, triage, reproduce, answer or start on a Auctionator Goblin bug report (a GitHub issue, a `/agb bug` report, a Discord or chat post), before agreeing it is a bug and before any fix.
+description: Use when asked to look at, triage, reproduce, answer or start on an Auctionator Goblin bug report (a GitHub issue, a `/agb bug` report, a Discord or chat post), before agreeing it is a bug and before any fix.
 ---
 
-# Triaging a Auctionator Goblin report
+# Triaging an Auctionator Goblin report
 
 A report is a lead, not a verdict. Players misread totals, filters and estimates, and so do the agents
 that wrote their reports. Find out what is true; agreeing with the reporter is not the goal. A change made

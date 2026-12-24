@@ -37,7 +37,7 @@ Gold-making plugin for Auctionator: it records what you sell, buy and post, and 
 
 ## Project settings
 
-- **Name:** Auctionator Goblin
+- **Name:** Auctionator Goblin | Flip Track Profit (the addon itself is Auctionator Goblin, AGB for short)
 - **Logo:** `logo-400.png`
 - **Summary:** the text above
 - **Main category:** Auction & Economy; **additional:** Tooltip
@@ -68,3 +68,4 @@ Moderation reviews the project with its first file, so the description's picture
 The description says what the addon does, so most releases need no change. When a release adds or removes a
 feature it names, edit description.html, merge it to `next`, then paste it into CurseForge's Source code view and
 check that each picture shows and the GIF moves.
+The "Formerly Forever Auctionator Ledger" line stays: players still search for the old name. <!-- rename-agb: keep -->

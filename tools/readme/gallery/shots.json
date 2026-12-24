@@ -1,6 +1,6 @@
 [
-  {"n":"01","slug":"modes","kind":"modes","title":"Keep it simple, or be a goblin","line":"Ledger shows what you earn. One click on the goblin adds a plan for your gold.",
-   "pieces":[["ledger","Ledger"],["goblinomics","Goblinomics"]]},
+  {"n":"01","slug":"modes","kind":"modes","title":"Keep it simple, or be a goblin","line":"Ledger mode shows what you earn. One click on the goblin adds a plan for your gold.",
+   "pieces":[["ledger","Ledger mode"],["goblinomics","Goblinomics"]]},
   {"n":"02","slug":"ledger","kind":"plain","title":"What you really earn","line":"Every sale after the AH cut and deposits, with the rest of your gold beside it."},
   {"n":"03","slug":"activity","kind":"plain","title":"Every sale, buy and fee","line":"Sold, posted, expired and cancelled in one list, with the profit on each flip."},
   {"n":"04","slug":"looks","kind":"looks","title":"Pick your look","line":"Stone, Classic or Terminal, plus EllesmereUI if you run it. Pick it in Settings.",
