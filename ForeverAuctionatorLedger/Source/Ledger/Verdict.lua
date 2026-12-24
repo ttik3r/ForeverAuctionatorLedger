@@ -3,8 +3,10 @@
 -- in tests (Ledger/SellAdvisor.lua gathers the inputs for the tooltip and the bag list). Nets are fractional copper;
 -- whatever prints one rounds it.
 --   AH net     = P x (1 - cut) - deposit loss, P the price the AH way is priced at: the market value V, or with
---                `priceNow` min(V, max(C, V - MAD)) (C Auctionator's current price, MAD the median absolute deviation of
---                the market value, the volatility the tooltip shows): today's price, never above V nor under V - MAD
+--                `priceNow` min(V, max(C, min(V - MAD, H))) (C Auctionator's current price, MAD the median absolute
+--                deviation of the market value, the volatility the tooltip shows, H the high of the newest scanned day):
+--                today's price, never above V, and under V - MAD only when the whole day's scans were (FAL-701: a crash
+--                every scan shows is the market; one dumped listing under a day that priced higher is not)
 --   Vendor net = the vendor price
 --   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
 --                de x (1 - cut); a candidate only when a character is known to disenchant
@@ -119,8 +121,9 @@ local function stackShare(chance, n, listed)
   return DM.Sold(demand, 1, n, listed) / n
 end
 
--- inp: { market (V), current (C: Auctionator's current price), mad (copper), priceNow (true: price the AH way at
--- min(V, max(C, V - MAD)); without C or MAD it is V), vendor, de (per unit, copper), canDE (true = DE is a candidate),
+-- inp: { market (V), current (C: Auctionator's current price), mad (copper), dayHigh (H: the newest scanned day's high;
+-- nil = none), priceNow (true: price the AH way at min(V, max(C, min(V - MAD, H))); without C or MAD it is V), vendor,
+-- de (per unit, copper), canDE (true = DE is a candidate),
 -- deposit (per unit) | nil (nil: the formula from vendor, duration and qty, the units in one auction), depositSource,
 -- duration (index), ah, chance (0-1, SellChance: your own, or its prior estimate when you never posted the item),
 -- confidence (SellChance's), proven (SellChance.Proven: a high-confidence record, however old), hours (the chance's
@@ -156,9 +159,11 @@ function V.Compute(inp)
   local market = inp.market
   local loss = lossOf(deposit, chance, false, 0)
   if type(market) == "number" and market > 0 then
-    local price, cur, mad = market, inp.current, inp.mad
+    local price, cur, mad, high = market, inp.current, inp.mad, inp.dayHigh
     if inp.priceNow and type(cur) == "number" and cur > 0 and type(mad) == "number" and mad >= 0 then
-      price = math.min(market, math.max(cur, market - mad))
+      local floor = market - mad
+      if type(high) == "number" and high > 0 and high < floor then floor = high end
+      price = math.min(market, math.max(cur, floor))
     end
     loss = lossOf(deposit, chance, relist, price)
     local unit = price * (1 - cutRate) - loss

@@ -3562,7 +3562,7 @@ FAL.AddLocale({ "zhCN" }, function(L)
   L["Disenchant needs the same margin"] = "分解也要满足同样的差额"
   L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."] = "分解同样要比商人多出该百分比。关闭：只要分解所得更多就建议分解。"
   L["Price the AH at today's listings"] = "按今天的拍卖行挂单估价"
-  L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings. Off: always the usual price."] = "按常规价格出售，但若 Auctionator 今天的价格更低，则取更低价，降幅不超过该价格通常的波动幅度。关闭：始终使用常规价格。"
+  L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings unless the whole day's scans were lower. Off: always the usual price."] = "按常规价格出售，但若 Auctionator 今天的价格更低，则取更低价，降幅不超过该价格通常的波动幅度，除非当天所有扫描都更低。关闭：始终使用常规价格。"
   L["Count relisting for items that rarely sell"] = "对很少卖出的物品计入重新上架"
   L["When your sales or AH scans show an item sells rarely, the lost deposit counts every repost until it sells (never more than the item is worth). Off: one posting's deposit."] = "当你的销售记录或拍卖行扫描显示某物品很少卖出时，损失的保证金按每次重新上架直到卖出来计算（不超过物品价值）。关闭：只计一次上架的保证金。"
   L["Grey items and white gear you never sold say vendor"] = "从未卖过的灰色物品和白色装备建议卖给商人"

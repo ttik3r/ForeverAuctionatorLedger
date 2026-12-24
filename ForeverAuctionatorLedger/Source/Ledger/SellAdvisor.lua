@@ -3,7 +3,7 @@
 -- posts, sells or destroys anything.
 -- One AH per pass (ctx.ah: the one you are at, faction when none is open); every input is read at it.
 --   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles); the AH way is
---            priced at today's price, min(value, max(Auctionator's current price, value - MAD)), with verdictPriceNow
+--            priced at today's price, min(value, max(Auctionator's current price, min(value - MAD, the newest day's high))), with verdictPriceNow
 --   cut      U.Cut of that AH (learned from your sale invoices, else the known rate)
 --   vendor   History.VendorPrice (the client's sell price; unknown until it loads); none when the bag slot has hasNoValue
 --   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for) of the item's count: the client's own
@@ -410,8 +410,10 @@ function SA.Evaluate(item, ctx)
   if vendor == nil and not item.noValue and id and itemInfo(item) == nil then SA.waiting[id] = true end
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
-  -- today's price (Auctionator's current one) and the market value's spread: the median absolute deviation, V x volatility
+  -- today's price (Auctionator's current one), the newest scanned day's high and the market value's spread: the median
+  -- absolute deviation, V x volatility
   local current = vs.priceNow and value and value.value and A.Market.CurrentAt(key, ctx.ah) or nil
+  local dayHigh = current and A.Market.LastHighAt(key, ctx.ah, ctx.db) or nil
   local mad = value and value.value and value.volatility and value.value * value.volatility / 100 or nil
   local learned = id and ctx.deposits[id]
   -- the deposit of the post the chance is for: SellChance's 24 h horizon
@@ -438,7 +440,7 @@ function SA.Evaluate(item, ctx)
     local q = A.DealMath.Quality(key, ctx.now, ctx.ah)
     listed = q and q.listed
   end
-  local r = V.Compute({ market = value and value.value, current = current, mad = mad, priceNow = vs.priceNow,
+  local r = V.Compute({ market = value and value.value, current = current, mad = mad, dayHigh = dayHigh, priceNow = vs.priceNow,
     vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
     confidence = c.confidence, proven = A.SellChance.Proven(c) or nil, hours = c.horizon, noData = c.noData, cut = ctx.cut,

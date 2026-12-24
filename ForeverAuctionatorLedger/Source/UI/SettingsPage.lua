@@ -1509,7 +1509,7 @@ local function buildSections(add, page)
         onCheck("verdictDEMargin", L["Disenchant needs the same margin"],
           L["Disenchanting also has to beat the vendor by that percent. Off: it wins whenever it pays more."])
         onCheck("verdictPriceNow", L["Price the AH at today's listings"],
-          L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings. Off: always the usual price."])
+          L["Sells at the usual price, but lower when Auctionator's price today is under it, by no more than that price usually swings unless the whole day's scans were lower. Off: always the usual price."])
         onCheck("verdictRelist", L["Count relisting for items that rarely sell"],
           L["When your sales or AH scans show an item sells rarely, the lost deposit counts every repost until it sells (never more than the item is worth). Off: one posting's deposit."])
         onCheck("verdictJunk", L["Grey items and white gear you never sold say vendor"],
