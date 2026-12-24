@@ -27,7 +27,7 @@ local QUESTIONS = { L["Who sells on the AH?"], L["Who disenchants?"] }
 local function tip(b, text)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(type(text) == "function" and text() or text):Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(self:GetText() or ""):Line(type(text) == "function" and text() or text, "white", true):Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end

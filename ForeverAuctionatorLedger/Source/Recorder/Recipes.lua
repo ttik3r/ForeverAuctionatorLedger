@@ -249,28 +249,6 @@ end
 
 local function readable(v) if type(v) == "string" and A.Util.Readable(v) and v ~= "" then return v end end
 
--- One merchant slot: itemID, price in copper (nil when it costs something else), other currency name, amount.
-local function slot(i)
-  local id = call(GetMerchantItemID, i)
-  if type(id) ~= "number" then id = A.Util.ItemIDFromLink(call(GetMerchantItemLink, i)) end
-  if type(id) ~= "number" then return nil end
-  local price, extended
-  local info = C_MerchantFrame and call(C_MerchantFrame.GetItemInfo, i)
-  if type(info) == "table" then
-    price, extended = info.price, info.hasExtendedCost
-  else
-    local _, _, p, _, _, _, _, ext = call(GetMerchantItemInfo, i)
-    price, extended = p, ext
-  end
-  local currency, amount
-  if extended and (tonumber(call(GetMerchantItemCostInfo, i)) or 0) > 0 then
-    local _, value, link, name = call(GetMerchantItemCostItem, i, 1)
-    currency = readable(name) or (type(link) == "string" and A.Util.NameFromLink(link)) or nil
-    amount = tonumber(value)
-  end
-  return id, type(price) == "number" and price or nil, currency, amount
-end
-
 -- On MERCHANT_SHOW: every recipe item the merchant sells, with its npc, zone and price (Ledger/RecipeSources.lua).
 -- Returns how many were recorded.
 function R.OnMerchant()
@@ -283,7 +261,7 @@ function R.OnMerchant()
   local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
   local seen = 0
   for i = 1, n do
-    local id, price, currency, amount = slot(i)
+    local id, price, currency, amount = A.Merchant.Slot(i) -- Recorder/Merchant.lua
     local recipe = id and (RS.Static(id) or select(6, call(instant, id)) == 9) -- 9: Enum.ItemClass.Recipe
     if recipe and RS.RecordSeen(db, id, npc, { name = name, zone = zone, price = price, currency = currency, amount = amount }, now) then
       seen = seen + 1

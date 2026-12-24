@@ -182,7 +182,7 @@ local function newSideTab(f, key, text, size)
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(self.text)
-    if self.desc then tip:Line(self.desc, nil, true) end
+    if self.desc then tip:Line(self.desc, "white", true) end
     tip:Show()
   end)
   b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -256,6 +256,7 @@ local function rowEnter(self)
   if not tip then return end
   local shown = e.link and A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then tip:Title(nameOf(e) or "?") end
+  if e.note or (e.adviceLines and #e.adviceLines > 0) then tip:Gap() end
   if e.note then tip:Line(e.note, nil, true) end
   for _, line in ipairs(e.adviceLines or {}) do tip:Line(line, nil, true) end
   local search = e.search and A.L["search the AH for %s"]:format(e.what or A.L["its materials"]) or A.L["search the AH"]
@@ -269,7 +270,7 @@ local function rowEnter(self)
     tip:Hint("shift", A.L["add %s to the Auctionator List \"%s\""]:format(e.specs and (e.what or A.L["its missing materials"]) or A.L["it"], listOf()))
   end
   tip:Hint("ctrl", A.L["open it in the Ledger"])
-  if e.itemID then tip:Hint("right", A.L["the item menu"]) end
+  if e.itemID then tip:Hint("right", A.L["open the item menu"]) end
   tip:Show()
 end
 
@@ -331,7 +332,7 @@ local function skipEnter(self)
   local tip = S.Tip(self, "ANCHOR_LEFT")
   if not tip then return end
   tip:Title(e.skipped and A.L["Put it back"] or A.L["Leave it up"])
-  tip:Line(A.L["Cancel undercut passes over this auction until the next scan."], nil, true)
+  tip:Line(A.L["Cancel undercut passes over this auction until the next scan."], "white", true)
   tip:Show()
 end
 
@@ -429,7 +430,7 @@ local function build()
     local tip = S.Tip(self, "ANCHOR_RIGHT")
     if not tip then return end
     tip:Title(self.checked and A.L["Goblinomics on"] or A.L["Goblinomics off"])
-    tip:Line(A.Mode.ABOUT, nil, true)
+    tip:Line(A.Mode.ABOUT, "white", true)
     tip:Hint("click", A.L["switch, or /fal pro on|off"]):Show()
   end)
   function gob:SetChecked(on)
@@ -507,7 +508,7 @@ local function build()
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(A.L["Put these rows on the Auctionator List \"%s\""]:format(self.listName)):Show()
+    S.Tip(self, "ANCHOR_TOP"):Title(self:GetText() or ""):Line(A.L["Put these rows on the Auctionator List \"%s\""]:format(self.listName), "white", true):Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Undercut tab: Undercut scan (one AH search per press) and Cancel undercut (one confirmed auction per press).
@@ -531,16 +532,14 @@ local function build()
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     local r = A.UndercutScan.CancelTarget(f.undercutRows)
-    local text, lines = nil, {}
+    local text, lines, rows = nil, {}, nil
     if r then
       local v = A.UndercutScan.Verdict(r)
-      local by = U.CoinsShort(v and v.under or 0)
-      if r.depositLost then
-        text = A.L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(nameOf(r) or "?", by, U.CoinsShort(r.depositLost))
-        lines[1] = adviceLine(r)
-      else
-        text = A.L["Cancel %s, undercut by %s. Deposit lost."]:format(nameOf(r) or "?", by)
-      end
+      text = self:GetText() or ""
+      rows = { { A.L["Undercut by"], U.CoinsShort(v and v.under or 0) } }
+      if r.depositLost then rows[2] = { A.L["Deposit lost"], U.CoinsShort(r.depositLost) } else rows.warn = A.L["Deposit lost"] end
+      lines[1] = r.depositLost and adviceLine(r) or nil
+      rows.name = nameOf(r) or "?"
     else
       local checked, left = false, false
       for _, row in ipairs(f.undercutRows or {}) do
@@ -551,6 +550,12 @@ local function build()
       text = left and A.L["Only auctions left up remain"] or checked and A.L["Nothing undercut"] or A.L["Scan first"]
     end
     local tip = S.Tip(self, "ANCHOR_TOP"):Title(text)
+    if rows then
+      tip:Line(rows.name, "white", true):Gap()
+      for _, row in ipairs(rows) do tip:Data(row[1], row[2]) end
+      if rows.warn then tip:Warn(rows.warn) end
+      if #lines > 0 then tip:Gap() end
+    end
     for _, line in ipairs(lines) do tip:Line(line, nil, true) end
     tip:Show()
   end)
@@ -894,13 +899,13 @@ TOOLS = {
       local e = { itemID = a.itemID, link = a.link, itemName = a.itemName, agoText = GREY .. coins(a.gold) .. "|r",
         kindText = (a.step and (WHITE .. a.step .. ".|r " .. YELLOW) or GREY) .. K.label .. "|r" .. qtyText(a.qty),
         amountText = money(math.floor((a.net or 0) + 0.5)) }
-      -- funded buys go on the list; a craft's row searches its product
-      if K.buys and a.step and a.itemName then
+      -- funded AH buys go on the list; a craft's row searches its product, a merchant item's (bought in the world) the item
+      if K.buys and not K.merchant and a.step and a.itemName then
         e.spec = { searchString = a.itemName, isExact = true, quantity = a.qty,
           maxPrice = a.gold and a.qty and a.qty > 0 and math.floor(a.gold / a.qty) or nil }
       end
       -- a click searches the item itself, not the row's text ("Mooncloth on Aldric", a crate named without "Waylaid Crate:")
-      if not K.buys then
+      if not K.buys or K.merchant then
         local name = a.itemID and A.Market.NameOf(a.itemID)
         if name then e.search = { name } end
       end

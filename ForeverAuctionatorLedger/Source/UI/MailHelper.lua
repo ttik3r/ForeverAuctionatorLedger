@@ -59,7 +59,7 @@ local function lineEnter(self)
   local r = scan.routes[i]
   local tip = S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
-  tip:Title((MH.Line(i, scan)), "gold")
+  tip:Title((MH.Line(i, scan)))
   for k, e in ipairs(r.items) do
     if k > 12 then tip:Line(L["+%d more"]:format(#r.items - 12), "dim"); break end
     tip:Line((e.link or L["item %s"]:format(e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), "white")
@@ -67,7 +67,7 @@ local function lineEnter(self)
   if #r.items == 0 then tip:Line(L["None in your bags."], "dim") end
   local from = scan.source and L["From your %s."]:format(MH.SOURCE_LABEL[scan.source])
     or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
-  tip:Line(from, "dim", true)
+  tip:Foot(from)
   if self.action == "alt" then tip:Hint("click", L["pick the alt in Settings"])
   else tip:Hint("click", L["Fill the mail"], true) end
   tip:Show()
@@ -79,10 +79,10 @@ local function toEnter(self)
   if not tip then return end
   local alt = MH.ToAlt(self.route)
   if alt then
-    tip:Title(L["To: %s"]:format(MH.ClassName(alt)), "gold")
+    tip:Title(L["To: %s"]:format(MH.ClassName(alt)))
     tip:Hint("click", L["Fill To:"], true)
   else
-    tip:Title((MH.Line(self.route, scan or MH.Scan())), "gold")
+    tip:Title((MH.Line(self.route, scan or MH.Scan())))
   end
   tip:Show()
 end
@@ -187,7 +187,7 @@ local function toBox() return type(SendMailNameEditBox) == "table" and SendMailN
 
 local function toMenuEnter(self)
   if not GameTooltip then return end
-  S.Tip(self, "ANCHOR_RIGHT"):Title(L["Pick an alt for To:"], "gold"):Show()
+  S.Tip(self, "ANCHOR_RIGHT"):Title(L["Pick an alt for To:"]):Show()
 end
 
 -- Read when it opens, so an alt picked or seen since is in it.
@@ -258,7 +258,7 @@ end
 local function goldEnter(self, scan)
   local tip = S.Tip(self, "ANCHOR_RIGHT")
   if not tip then return end
-  tip:Title(L["Take gold"], "gold")
+  tip:Title(L["Take gold"])
   local take
   if MH.GoldRunning() then
     local n = MH.GoldTaken()
@@ -269,7 +269,7 @@ local function goldEnter(self, scan)
     if g.n == 0 then tip:Line(L["No gold in your mail."], "white")
     else take = (g.n == 1 and L["take %s from %d mail"] or L["take %s from %d mails"]):format(A.Util.Coins(g.money), g.n) end
   end
-  tip:Line(L["Items, letters and C.O.D. mail stay in your inbox."], "dim", true)
+  tip:Foot(L["Items, letters and C.O.D. mail stay in your inbox."])
   if take then tip:Hint("click", take, true) end
   tip:Show()
 end

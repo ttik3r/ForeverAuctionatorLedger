@@ -111,7 +111,11 @@ function UI.CreateActivityPage(parent, ctx)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
   addBtn:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Title(L["/fal add sale|purchase|other <item> <qty> <gold>"]):Show() end
+    if tip then
+      tip:Title(L["Add entry"])
+      tip:Foot(L["/fal add sale|purchase|other <item> <qty> <gold>"])
+      tip:Hint("click", L["add a sale, a purchase or other gold by hand"]):Show()
+    end
   end)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
@@ -211,33 +215,35 @@ function UI.CreateActivityPage(parent, ctx)
   local function amount(r) return r.amount and S.Signed(r.amount) or S.Color("-", "dim") end
   local function rowTip(d, tip)
     tip = S.TipOn(tip)
-    if d.t then tip:Line(date("%Y-%m-%d %H:%M:%S", d.t)) end
+    tip:Gap()
+    if d.t then tip:Line(U.DateText(d.t, "%H:%M:%S")) end
     if d.kind == "sold" then
       local fl = d.flip -- only in Goblinomics (page:Events)
       if fl then
         tip:Good(L["Flip: %d of %d units bought on the AH, %s, held %s%s"]:format(fl.qty, fl.saleQty,
-          (fl.net >= 0 and "+" or "-") .. U.Coins(math.abs(fl.net), true), U.Elapsed(fl.hold),
-          fl.roi and (", " .. L["ROI %+.0f%%"]:format(fl.roi)) or ""))
+          U.SignedMoney(fl.net), U.Elapsed(fl.hold),
+          fl.roi and (", " .. L["ROI %+.0f%%"]:format(fl.roi)) or ""), true)
       end
-      tip:Line(L["Received %s, AH cut %s"]:format(U.Coins(d.inn, true), U.Coins(d.out, true)))
-      if d.buyer then tip:Line(L["Buyer: %s"]:format(d.buyer)) end
+      tip:Money(L["Received"], d.inn)
+      tip:Money(L["AH cut"], d.out)
+      if d.buyer then tip:Data(L["Buyer"], d.buyer) end
     elseif d.kind == "bought" and d.seller and d.seller ~= "" then
-      tip:Line(L["Seller: %s"]:format(d.seller))
+      tip:Data(L["Seller"], d.seller)
     elseif d.kind == "posted" then
-      tip:Line(L["Deposit %s"]:format(U.Coins(d.out, true)))
+      tip:Money(L["Deposit"], d.out)
     elseif (d.kind == "expired" or d.kind == "cancelled") and d.depositLost then
-      tip:Line(L["Deposit lost %s"]:format(U.Coins(d.depositLost, true)))
+      tip:Money(L["Deposit lost"], d.depositLost)
     end
-    if d.char and d.char ~= "" then tip:Line(L["Character: %s"]:format(d.char)) end
+    if d.char and d.char ~= "" then tip:Data(L["Character"], d.char) end
     if d.estimated then
-      tip:Warn(L["Estimated at the market value (invoice not readable)"])
+      tip:Gap():Warn(L["Estimated at the market value (invoice not readable)"], true)
     elseif d.provisional then
-      tip:Warn(L["Estimated from the mail (invoice not readable)"])
+      tip:Gap():Warn(L["Estimated from the mail (invoice not readable)"], true)
     end
-    if d.manual then tip:Line(L["Manual entry (right-click to edit or delete)"], "gold") end
+    if d.manual then tip:Foot(L["Manual entry (right-click to edit or delete)"]) end
     if d.edited then
-      tip:Line(L["Edited by hand"], "gold")
-      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line) end
+      tip:Foot(L["Edited by hand"])
+      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line, "dim") end
     end
   end
 

@@ -18,11 +18,12 @@ local PARTS_SHOWN = 10 -- the rows of a folded row its tooltip lists; the rest i
 -- Recent activity.
 function UI.AddFoldedParts(tip, d)
   if not d.parts then return end
-  local day = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t) and "%H:%M:%S" or "%Y-%m-%d %H:%M:%S"
-  tip:Line(date("%Y-%m-%d %H:%M:%S", d.first) .. " - " .. date(day, d.t))
+  local sameDay = date("%Y-%m-%d", d.first) == date("%Y-%m-%d", d.t)
+  tip:Gap()
+  tip:Line(U.DateText(d.first, "%H:%M:%S") .. " - " .. (sameDay and date("%H:%M:%S", d.t) or U.DateText(d.t, "%H:%M:%S")))
   for i, p in ipairs(d.parts) do
     if i > PARTS_SHOWN then
-      tip:Line(L["+%d more"]:format(#d.parts - PARTS_SHOWN))
+      tip:Line(L["+%d more"]:format(#d.parts - PARTS_SHOWN), "dim")
       break
     end
     tip:Data(date("%H:%M:%S", p.t or 0) .. "  " .. O.SourceText(p.source, p.kind), S.Signed(p.amount))
@@ -99,19 +100,19 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   local function rowTip(d, tip)
     tip = S.TipOn(tip)
-    tip:Title(O.KIND_LABEL[d.kind] or d.kind)
+    tip:Gap():Title(O.KIND_LABEL[d.kind] or d.kind)
     if d.t and not d.parts then
-      tip:Line(date("%Y-%m-%d %H:%M:%S", d.t))
+      tip:Line(U.DateText(d.t, "%H:%M:%S"))
     end
     if d.source and d.source ~= "" then tip:Line(O.SourceText(d.source, d.kind)) end
-    tip:Line((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)))
+    tip:Money(d.amount >= 0 and L["Received"] or L["Paid"], math.abs(d.amount))
     if d.itemCount and d.itemCount > 0 then tip:Line((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount)) end
-    if d.char and d.char ~= "" then tip:Line(L["Character: %s"]:format(d.char)) end
+    if d.char and d.char ~= "" then tip:Data(L["Character"], d.char) end
     UI.AddFoldedParts(tip, d)
-    if d.manual then tip:Line(L["Manual entry (right-click to edit or delete)"], "gold") end
+    if d.manual then tip:Foot(L["Manual entry (right-click to edit or delete)"]) end
     if d.edited then
-      tip:Line(L["Edited by hand"], "gold")
-      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line) end
+      tip:Foot(L["Edited by hand"])
+      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:Line(line, "dim") end
     end
   end
 
@@ -164,9 +165,12 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26, id = "activity.sessions",
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
-      tip:Title((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0))
-      tip:Line(L["%s items looted, net %s"]:format(r.items, U.Coins(math.floor(r.net), true)))
-      if r.played then tip:Line(L["Played %s on this character"]:format(hours(r.played / 3600))) end
+      tip:Title(r.char or "")
+      tip:Line(U.DateText(r.start or 0, "%H:%M"))
+      tip:Gap()
+      tip:Data(L["Items looted"], tostring(r.items))
+      tip:Money(L["Net"], math.floor(r.net), true)
+      if r.played then tip:Data(L["Played"], hours(r.played / 3600)) end
     end, emptyText = L["No sessions recorded yet"] })
   ov.sessions.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   ov.sessions.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)

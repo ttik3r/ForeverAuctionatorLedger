@@ -104,6 +104,7 @@ Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
 Source/Ledger/Plan.lua
 Source/Ledger/PlanDetail.lua
+Source/Ledger/PlanStock.lua
 Source/Ledger/ToolsCard.lua
 Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
@@ -112,6 +113,7 @@ Source/Ledger/Favor.lua
 Source/Ledger/LevelUp.lua
 Source/Data/RecipeSources.lua
 Source/Ledger/RecipeSources.lua
+Source/Ledger/MerchantItems.lua
 Source/Ledger/Services.lua
 Source/Data/DropSources.lua
 Source/Ledger/DropSources.lua
@@ -124,6 +126,7 @@ Source/Recorder/Prices.lua
 Source/Recorder/ScanDiff.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
+Source/Recorder/Merchant.lua
 Source/Recorder/Recipes.lua
 Source/Import/Log.lua
 Source/Import/Journalator.lua
@@ -193,6 +196,7 @@ Source/UI/AHPanel.lua
 Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
 Source/UI/DEHelper.lua
+Source/UI/MerchantMarks.lua
 Source/UI/ShoppingList.lua
 Source/UI/Tooltip.lua
 Source/UI/TooltipEditor.lua

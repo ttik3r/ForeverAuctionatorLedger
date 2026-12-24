@@ -80,13 +80,13 @@ function UI.CreateDisenchantingHelper(parent)
   end
   tileTip(tiles[2], function(tip)
     tip:Title(L["Materials got"])
-    tip:Line(L["What the materials were worth when you got them."], nil, true)
     local n = obj.hist and obj.hist.oldPriced or 0
     if n > 0 then tip:Warn(L["%d disenchants from before this was recorded are valued at today's prices."]:format(n), true) end
+    tip:Line(L["What the materials were worth when you got them."], "white", true)
   end)
   tileTip(tiles[3], function(tip)
     tip:Title(L["Worth now"])
-    tip:Line(L["What the same materials are worth today: green above what they were worth then, red below."], nil, true)
+    tip:Line(L["What the same materials are worth today: green above what they were worth then, red below."], "white", true)
   end)
 
   -- the two lists side by side, or one over the other when the helper is too narrow for both
